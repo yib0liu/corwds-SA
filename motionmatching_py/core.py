@@ -31,8 +31,47 @@ class SearchResult:
     world_positions: np.ndarray
     world_rotations: np.ndarray
 
+@dataclass
+class ControllerState:
+    current_frame: int
+    matched_start_frame: int
+    frames_since_requery: int
+
+
+@dataclass
+class ControllerResult:
+    requery: bool
+    matched_frame: int
+    playback_frame: int
+    search_cost: float
+    result: SearchResult
 
 class MotionMatcher:
+    def default_weights(self) -> np.ndarray:
+        """Approximate the Unity feature weighting using weights stored in the config.
+
+        When the Unity asset exposes per-feature weights, use them. Otherwise fall back
+        to 1.0. This is much closer to the Unity controller than forcing pose weights
+        near zero, which makes the search keep jumping back to the same clip start.
+        """
+        weights = np.ones(self.feature_size, dtype=np.float64)
+        offset = 0
+        for feat in self.config.trajectory_features:
+            dim = 3 - int(feat.zero_x) - int(feat.zero_y) - int(feat.zero_z)
+            base_w = float(
+                getattr(feat, "weight", getattr(feat, "feature_weight", getattr(feat, "cost_weight", 1.0)))
+            )
+            for _ in feat.frames_prediction:
+                weights[offset:offset + dim] = base_w
+                offset += dim
+        for feat in self.config.pose_features:
+            base_w = float(
+                getattr(feat, "weight", getattr(feat, "feature_weight", getattr(feat, "cost_weight", 1.0)))
+            )
+            weights[offset:offset + 3] = base_w
+            offset += 3
+        return weights
+
     def __init__(
         self,
         config: MMConfig,
@@ -125,7 +164,12 @@ class MotionMatcher:
         self.current_frame = frame_index
         return self.get_pose_result(frame_index, float(costs[rel]))
 
-    def make_query(self, trajectory_positions: np.ndarray, trajectory_directions: Optional[np.ndarray], current_frame: int) -> np.ndarray:
+    def make_query(
+        self,
+        trajectory_positions: np.ndarray,
+        trajectory_directions: Optional[np.ndarray],
+        current_frame: int,
+    ) -> np.ndarray:
         traj_pos = np.asarray(trajectory_positions, dtype=np.float64)
         if traj_pos.ndim != 2 or traj_pos.shape[1] not in (2, 3):
             raise ValueError('trajectory_positions must have shape [K,2] or [K,3]')
@@ -142,7 +186,10 @@ class MotionMatcher:
                 traj_dir = np.column_stack([traj_dir[:, 0], np.zeros(len(traj_dir)), traj_dir[:, 1]])
         traj_dir = normalize(traj_dir)
 
-        query = np.zeros(self.feature_size, dtype=np.float64)
+        # Unity starts from the normalized current feature vector, overwrites only
+        # the raw trajectory terms, then normalizes the trajectory slice. Pose terms
+        # must stay in their already-normalized form.
+        query = self.features[current_frame].copy()
         offset = 0
         pos_i = 0
         dir_i = 0
@@ -162,8 +209,9 @@ class MotionMatcher:
                     dir_i += 1
             else:
                 raise NotImplementedError('Custom trajectory features are not implemented in this Python port')
-        query[self.pose_feature_offset:] = self.features[current_frame, self.pose_feature_offset:]
-        query = (query - self.feature_mean) / self.feature_std
+        query[:self.pose_feature_offset] = (
+            query[:self.pose_feature_offset] - self.feature_mean[:self.pose_feature_offset]
+        ) / self.feature_std[:self.pose_feature_offset]
         return query
 
     def get_pose_result(self, frame_index: int, cost: float = 0.0) -> SearchResult:
@@ -190,6 +238,167 @@ class MotionMatcher:
             total += len(feat.frames_prediction) * size
         return total
 
+
+class MotionMatchingController:
+    """
+    Black-box motion matching controller similar to the Unity controller.
+
+    Handles:
+    - periodic motion matching search
+    - advancing frames from the matched pose
+    - exposing poses for simulation / rendering
+    """
+
+    def __init__(
+        self,
+        matcher: MotionMatcher,
+        requery_every: int = 10,
+        pose_weight: float = 1.0,
+        output_fps: float = 30.0,
+        advance_best_frame: bool = True,
+        continuity_ratio: float = 1.15,
+        ignore_surrounding_frames: int = 20,
+    ):
+        self.matcher = matcher
+        self.requery_every = int(requery_every)
+        self.pose_weight = float(pose_weight)
+        self.output_fps = float(output_fps)
+        self.advance_best_frame = bool(advance_best_frame)
+
+        self.continuity_ratio = float(continuity_ratio)
+        self.ignore_surrounding_frames = int(ignore_surrounding_frames)
+
+        self.db_frame_step = max(
+            1,
+            int(round((1.0 / self.output_fps) / float(self.matcher.animation.frame_time))),
+        )
+
+        self.state = ControllerState(
+            current_frame=int(self.matcher.current_frame),
+            matched_start_frame=int(self.matcher.current_frame),
+            frames_since_requery=0,
+        )
+
+    @classmethod
+    def from_unity_repo(
+        cls,
+        repo_root: str | Path,
+        bvh_scale: float = 1.0,
+        requery_every: int = 10,
+        pose_weight: float = 1.0,
+        output_fps: float = 30.0,
+        advance_best_frame: bool = True,
+        continuity_ratio: float = 1.15,
+        ignore_surrounding_frames: int = 20,
+    ) -> "MotionMatchingController":
+
+        matcher = MotionMatcher.from_unity_repo(repo_root, bvh_scale=bvh_scale)
+
+        return cls(
+            matcher,
+            requery_every=requery_every,
+            pose_weight=pose_weight,
+            output_fps=output_fps,
+            advance_best_frame=advance_best_frame,
+            continuity_ratio=continuity_ratio,
+            ignore_surrounding_frames=ignore_surrounding_frames,
+        )
+
+    def _weights(self) -> np.ndarray:
+        weights = self.matcher.default_weights().copy()
+        weights[self.matcher.pose_feature_offset:] *= self.pose_weight
+        return weights
+
+    def reset(self, frame_index: int = 0) -> None:
+        frame_index = int(frame_index)
+
+        self.matcher.reset(frame_index)
+
+        self.state = ControllerState(
+            current_frame=frame_index,
+            matched_start_frame=-1,
+            frames_since_requery=0,
+        )
+
+    def step(
+        self,
+        trajectory_positions: np.ndarray,
+        trajectory_directions: Optional[np.ndarray] = None,
+        allowed_tags: Optional[List[str]] = None,
+        force_requery: bool = False,
+    ) -> ControllerResult:
+
+        n_frames = len(self.matcher.poses)
+
+        do_requery = (
+            force_requery
+            or self.state.matched_start_frame < 0
+            or (self.requery_every > 0 and self.state.frames_since_requery >= self.requery_every)
+        )
+
+        search_cost = 0.0
+
+        if do_requery:
+            weights = self._weights()
+            search = self.matcher.step(
+                trajectory_positions,
+                trajectory_directions,
+                current_frame=self.state.current_frame,
+                weights=weights,
+                allowed_tags=allowed_tags,
+            )
+
+            best_frame = int(search.frame_index)
+            matched_frame = best_frame
+            if self.advance_best_frame:
+                matched_frame = min(best_frame + self.db_frame_step, n_frames - 1)
+
+            # Continuity heuristic: if simply continuing from the current playback frame
+            # is almost as good as the newly searched frame, prefer continuity and avoid
+            # snapping back to the start of the same clip every re-query.
+            current_query = self.matcher.make_query(
+                trajectory_positions,
+                trajectory_directions,
+                self.state.current_frame,
+            )
+            current_cost = np.inf
+            if 0 <= self.state.current_frame < n_frames and self.matcher.valid[self.state.current_frame]:
+                diff = self.matcher.features[self.state.current_frame] - current_query
+                current_cost = float(np.sum(weights * diff * diff))
+
+            is_near_current = (
+                self.ignore_surrounding_frames >= 0
+                and abs(best_frame - self.state.current_frame) <= self.ignore_surrounding_frames
+            )
+            if current_cost <= float(search.cost) * self.continuity_ratio or is_near_current:
+                advance = self.db_frame_step if self.advance_best_frame else 0
+                matched_frame = min(self.state.current_frame + advance, n_frames - 1)
+
+            self.state.matched_start_frame = matched_frame
+            self.state.frames_since_requery = 0
+            search_cost = float(search.cost)
+
+        else:
+            self.state.frames_since_requery += 1
+
+        playback_frame = min(
+            self.state.matched_start_frame
+            + self.db_frame_step * self.state.frames_since_requery,
+            n_frames - 1,
+        )
+
+        self.state.current_frame = int(playback_frame)
+        self.matcher.current_frame = int(playback_frame)
+
+        result = self.matcher.get_pose_result(playback_frame, cost=search_cost)
+
+        return ControllerResult(
+            requery=bool(do_requery),
+            matched_frame=int(self.state.matched_start_frame),
+            playback_frame=int(playback_frame),
+            search_cost=float(search_cost),
+            result=result,
+        )
 
 # ---------- helpers ----------
 def _apply_zero_flags(v: np.ndarray, zero_x: bool, zero_y: bool, zero_z: bool) -> np.ndarray:
