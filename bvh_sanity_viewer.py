@@ -6,7 +6,6 @@ from typing import List, Tuple
 
 import numpy as np
 
-from motionmatching_py import bvh
 from motionmatching_py.bvh import BVHAnimation, load_bvh
 
 
@@ -55,13 +54,15 @@ def _default_bvh_from_repo(repo_root: Path) -> Path:
     return repo_root / 'com.jlpm.motionmatching' / 'Samples~' / 'Examples' / 'Animations' / 'BVH' / 'jl_motionMatching_hd.txt'
 
 
-def render(animation: BVHAnimation, out_path: Path, fps: int = 30, max_frames: int | None = None):
+def render(animation: BVHAnimation, out_path: Path, fps: int = 30, max_frames: int | None = None, start_frame: int = 0):
     import matplotlib.pyplot as plt
     from matplotlib.animation import FuncAnimation, PillowWriter, FFMpegWriter
 
-    world = _fk_world(animation)
-    if max_frames is not None:
-        world = world[800:max_frames]
+    world_all = _fk_world(animation)
+    n_total = len(world_all)
+    start_frame = max(0, min(start_frame, n_total - 1))
+    end_frame = n_total if max_frames is None else min(n_total, start_frame + max_frames)
+    world = world_all[start_frame:end_frame]
 
     edges = _build_edges(animation)
     roots = world[:, 0]
@@ -77,7 +78,9 @@ def render(animation: BVHAnimation, out_path: Path, fps: int = 30, max_frames: i
     for _ in edges:
         ln, = ax.plot([], [], [], lw=2)
         lines.append(ln)
-    root_trace, = ax.plot([], [], [], lw=1.5)
+    root_trace, = ax.plot([], [], [], lw=2.5, color='tab:blue', alpha=0.9)
+    root_ground_trace, = ax.plot([], [], [], lw=2.0, linestyle='--', color='tab:red', alpha=0.8)
+    current_root, = ax.plot([], [], [], marker='o', markersize=6, color='tab:blue')
 
     plane_half = max(radius * 1.2, 2.0)
     gx = np.array([
@@ -106,7 +109,7 @@ def render(animation: BVHAnimation, out_path: Path, fps: int = 30, max_frames: i
 
     def init():
         _set_axes()
-        return lines + [root_trace]
+        return lines + [root_trace, root_ground_trace, current_root]
 
     def update(frame_id: int):
         p = world[frame_id]
@@ -119,7 +122,7 @@ def render(animation: BVHAnimation, out_path: Path, fps: int = 30, max_frames: i
         root_trace.set_3d_properties(trace[:, 1])
         ax.set_title(f'Raw BVH skeleton — frame {frame_id}')
         _set_axes()
-        return lines + [root_trace]
+        return lines + [root_trace, root_ground_trace, current_root]
 
     ani = FuncAnimation(fig, update, frames=len(world), init_func=init, interval=1000 / fps, blit=False)
     if out_path.suffix.lower() == '.gif':
@@ -135,6 +138,7 @@ def main():
     parser.add_argument('--output', type=Path, default=Path('bvh_sanity.gif'))
     parser.add_argument('--fps', type=int, default=30)
     parser.add_argument('--frames', type=int, default=180)
+    parser.add_argument('--start-frame', type=int, default=800)
     parser.add_argument('--scale', type=float, default=0.01)
     args = parser.parse_args()
 
@@ -143,27 +147,8 @@ def main():
         bvh_path = _default_bvh_from_repo(path)
     else:
         bvh_path = path
-    bvh = load_bvh(bvh_path, scale=args.scale)
-
-    print(bvh.root_motion.shape)
-    print(bvh.root_motion[0])
-    print(bvh.root_motion[500])
-    print(bvh.root_motion[1000])
-    # print(type(bvh))
-    # print(dir(bvh))
-    # print("nframes:", bvh.root_motion.shape[0])
-
-    # for f in [0, 1, 2, 10, 100, 500, 1000]:
-    #     print(f, bvh.root_motion[f])
-
-    # print("frame 0   ", bvh.root_motion[0])
-    # print("frame 500 ", bvh.root_motion[500])
-    # print("frame 1000", bvh.root_motion[1000])
-
-    # for f in [0, 1, 2, 10]:
-    #     print(f, bvh.local_rotations[f, 5])  # any joint inde
-
-    render(bvh, args.output, fps=args.fps, max_frames=args.frames)
+    animation = load_bvh(bvh_path, scale=args.scale)
+    render(animation, args.output, fps=args.fps, max_frames=args.frames, start_frame=args.start_frame)
     print(f'Saved raw BVH render to {args.output}')
 
 
