@@ -2,41 +2,120 @@
 
 Small Python port of the core runtime ideas from the Unity repo at `JLPM22/MotionMatching`.
 
-What it does:
-- parses the sample BVH animation (`jl_motionMatching_hd.txt`)
-- parses the sample Unity `JLData.asset`
-- extracts a simulation-bone-based pose database
+It currently:
+- parses the sample BVH animation, `jl_motionMatching_hd.txt`
+- parses the sample Unity `JLData.asset` and animation tags
+- builds a simulation-bone-based pose database
 - extracts and normalizes trajectory + pose features
-- runs a simple nearest-neighbor motion-matching query in NumPy
-- returns the matched pose, root transform, and global joint positions
+- runs a NumPy nearest-neighbor motion-matching query
+- returns matched root transforms, local joint transforms, and world joint transforms
 
-What it does **not** do yet:
-- Unity serialization / database binaries
-- custom feature extractors
-- inertialization, foot locking, KD-tree / BVH acceleration
-- full parity with the Unity package
+It does not yet implement Unity database binaries, custom feature extractors, inertialization, foot locking, KD-tree acceleration, or full parity with the Unity package.
 
-## Quick use
+## Quick integration
+
+Use `MotionMatchingController` when you want a stateful rollout. It handles periodic re-querying and advances through the matched animation between searches.
 
 ```python
-from motionmatching_py import MotionMatcher
+import numpy as np
+from motionmatching_py import load_controller
 
-matcher = MotionMatcher.from_unity_repo('/path/to/MotionMatching-main')
+controller = load_controller(
+    "MotionMatching-main",
+    bvh_scale=0.01,
+    output_fps=30.0,
+    use_cache=True,
+)
+controller.reset(0)
 
-# 3 future samples, because the sample MMData uses 20, 40, 60 frames.
-traj_positions = [
-    [0.0, 0.4],
-    [0.0, 0.8],
-    [0.0, 1.2],
-]
-traj_directions = [
+# Future trajectory samples in Unity ground-plane coordinates: [local_x, local_z].
+trajectory_positions = np.array([
+    [0.0, 0.20],
+    [0.0, 0.45],
+    [0.0, 0.65],
+], dtype=np.float64)
+trajectory_directions = np.array([
     [0.0, 1.0],
     [0.0, 1.0],
     [0.0, 1.0],
-]
+], dtype=np.float64)
 
-result = matcher.step(traj_positions, traj_directions)
-print(result.frame_index)
-print(result.root_position)
-print(result.world_positions.shape)
+out = controller.step(trajectory_positions, trajectory_directions)
+pose = out.result
+
+print(out.playback_frame, out.requery, out.search_cost)
+print(pose.root_position)
+print(pose.root_rotation)
+print(pose.joint_local_positions.shape)
+print(pose.joint_local_rotations.shape)
+print(pose.world_positions.shape)
 ```
+
+Run the included example:
+
+```bash
+python example.py MotionMatching-main --steps 12 --bvh-scale 0.01
+```
+
+## Units And Axes
+
+The code uses Unity axes internally:
+- `x` is character right
+- `y` is up
+- `z` is forward
+
+For trajectory queries, pass either:
+- `[K, 2]` arrays for ground-plane `[x, z]` samples
+- `[K, 3]` arrays for full `[x, y, z]` samples
+
+The query distances must use the same units as the loaded BVH. With `bvh_scale=0.01`, the BVH is scaled down by 100x, so a forward query of `0.65` means `0.65` scaled output units. With `bvh_scale=1.0`, use the raw BVH units instead.
+
+The sample Unity config currently uses three future trajectory samples. You can inspect this after loading:
+
+```python
+matcher = controller.matcher
+print(matcher.trajectory_position_count)
+print(matcher.trajectory_direction_count)
+```
+
+## Stateless Search
+
+Use `MotionMatcher` directly when you want independent queries for evaluation or research sweeps. `search(...)` preserves the matcher's current frame; `step(...)` mutates it.
+
+```python
+import numpy as np
+from motionmatching_py import load_matcher
+
+matcher = load_matcher("MotionMatching-main", bvh_scale=0.01, use_cache=True)
+
+result = matcher.search(
+    trajectory_positions=np.array([[0.0, 0.20], [0.0, 0.45], [0.0, 0.65]]),
+    trajectory_directions=np.array([[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]]),
+    current_frame=0,
+)
+print(result.frame_index, result.cost)
+```
+
+For batches, pass `[B, K, 2]` or `[B, K, 3]` arrays:
+
+```python
+results = matcher.search_many(batch_positions, batch_directions, current_frames=0)
+```
+
+This batch helper loops in Python for now. It is meant as a clean API for experiments, not as a fully optimized search backend.
+
+## Caching
+
+`load_controller(...)` and `load_matcher(...)` use the matcher cache by default. The cache is stored under `.cache/motionmatching_py/` unless you pass `cache_dir=...`. It is invalidated when the Unity assets, BVH file, `bvh_scale`, or relevant Python source files change.
+
+Direct calls to `MotionMatcher.from_unity_repo(...)` and `MotionMatchingController.from_unity_repo(...)` keep `use_cache=False` by default, so library callers can choose their own cache policy explicitly.
+
+## Visualization
+
+Use the stick visualizer to sanity-check a rollout:
+
+```bash
+python animate_sticks.py MotionMatching-main --frames 300 --mode s --bvh-scale 0.01 --follow-camera
+```
+
+It writes `mm_sticks.mp4` by default. Use `--output something.gif` only if you specifically need a GIF; GIF output is much slower and larger.

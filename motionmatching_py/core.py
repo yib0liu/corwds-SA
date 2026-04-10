@@ -108,6 +108,22 @@ class MotionMatcher:
         self.pose_feature_offset = self._trajectory_feature_size()
         self.joint_index_by_name = {j.name: j.index for j in animation.joints}
 
+    @property
+    def trajectory_position_count(self) -> int:
+        return sum(
+            len(feat.frames_prediction)
+            for feat in self.config.trajectory_features
+            if feat.feature_type == 0
+        )
+
+    @property
+    def trajectory_direction_count(self) -> int:
+        return sum(
+            len(feat.frames_prediction)
+            for feat in self.config.trajectory_features
+            if feat.feature_type == 1
+        )
+
     @classmethod
     def from_unity_repo(
         cls,
@@ -205,6 +221,79 @@ class MotionMatcher:
         frame_index = int(np.flatnonzero(mask)[rel])
         self.current_frame = frame_index
         return self.get_pose_result(frame_index, float(costs[rel]))
+
+    def search(
+        self,
+        trajectory_positions: np.ndarray,
+        trajectory_directions: Optional[np.ndarray] = None,
+        current_frame: Optional[int] = None,
+        weights: Optional[np.ndarray] = None,
+        allowed_tags: Optional[List[str]] = None,
+    ) -> SearchResult:
+        """Run one stateless nearest-neighbor query without changing current_frame."""
+        previous_frame = int(self.current_frame)
+        try:
+            return self.step(
+                trajectory_positions=trajectory_positions,
+                trajectory_directions=trajectory_directions,
+                current_frame=previous_frame if current_frame is None else int(current_frame),
+                weights=weights,
+                allowed_tags=allowed_tags,
+            )
+        finally:
+            self.current_frame = previous_frame
+
+    def search_many(
+        self,
+        trajectory_positions: np.ndarray,
+        trajectory_directions: Optional[np.ndarray] = None,
+        current_frames: Optional[np.ndarray] = None,
+        weights: Optional[np.ndarray] = None,
+        allowed_tags: Optional[List[str]] = None,
+    ) -> List[SearchResult]:
+        """Run stateless queries for one or more trajectories.
+
+        `trajectory_positions` may be [K, 2/3] for one query or [B, K, 2/3]
+        for a batch. `trajectory_directions` may be omitted, one [K, 2/3]
+        array broadcast to the batch, or one [B, K, 2/3] array.
+        """
+        positions = np.asarray(trajectory_positions, dtype=np.float64)
+        if positions.ndim == 2:
+            positions = positions[None, ...]
+        if positions.ndim != 3:
+            raise ValueError('trajectory_positions must have shape [K,2/3] or [B,K,2/3]')
+
+        directions = None
+        if trajectory_directions is not None:
+            directions = np.asarray(trajectory_directions, dtype=np.float64)
+            if directions.ndim == 2:
+                directions = np.broadcast_to(directions[None, ...], (positions.shape[0],) + directions.shape)
+            elif directions.ndim == 3 and directions.shape[0] == 1 and positions.shape[0] > 1:
+                directions = np.broadcast_to(directions, (positions.shape[0],) + directions.shape[1:])
+            elif directions.ndim != 3:
+                raise ValueError('trajectory_directions must have shape [K,2/3] or [B,K,2/3]')
+            if directions.shape[0] != positions.shape[0]:
+                raise ValueError('trajectory_directions batch size must match trajectory_positions')
+
+        if current_frames is None:
+            frames = np.full(positions.shape[0], int(self.current_frame), dtype=np.int64)
+        else:
+            frames = np.asarray(current_frames, dtype=np.int64)
+            if frames.ndim == 0:
+                frames = np.full(positions.shape[0], int(frames), dtype=np.int64)
+            elif frames.shape != (positions.shape[0],):
+                raise ValueError('current_frames must be scalar or have shape [B]')
+
+        return [
+            self.search(
+                positions[i],
+                None if directions is None else directions[i],
+                current_frame=int(frames[i]),
+                weights=weights,
+                allowed_tags=allowed_tags,
+            )
+            for i in range(positions.shape[0])
+        ]
 
     def make_query(
         self,
