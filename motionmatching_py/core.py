@@ -7,16 +7,8 @@ from typing import Dict, List, Optional
 import numpy as np
 from numba import njit
 
-from .bvh import BVHAnimation, Joint, load_bvh
-from .math3d import (
-    normalize,
-    quat_from_forward_up,
-    quat_inverse,
-    quat_mul,
-    quat_rotate,
-    world_dir_to_character_local,
-    world_to_character_local,
-)
+from .bvh import BVHAnimation, load_bvh
+from .math3d import normalize, quat_rotate
 from .unity_assets import MMConfig, parse_animation_tags_asset, parse_mmdata_asset
 
 
@@ -41,10 +33,20 @@ class SearchResult:
 
 
 class MotionMatcher:
-    def __init__(self, config: MMConfig, animation: BVHAnimation, poses: List[PoseVector], features: np.ndarray,
-                 valid: np.ndarray, feature_mean: np.ndarray, feature_std: np.ndarray,
-                 all_world_positions: np.ndarray, all_world_rotations: np.ndarray,
-                 tags: Optional[Dict[str, List[tuple[int, int]]]] = None):
+    def __init__(
+        self,
+        config: MMConfig,
+        animation: BVHAnimation,
+        poses: List[PoseVector],
+        features: np.ndarray,
+        valid: np.ndarray,
+        feature_mean: np.ndarray,
+        feature_std: np.ndarray,
+        all_world_positions: np.ndarray,
+        all_world_rotations: np.ndarray,
+        raw_main_future_positions: np.ndarray,
+        tags: Optional[Dict[str, List[tuple[int, int]]]] = None,
+    ):
         self.config = config
         self.animation = animation
         self.poses = poses
@@ -54,6 +56,7 @@ class MotionMatcher:
         self.feature_std = feature_std
         self.all_world_positions = all_world_positions
         self.all_world_rotations = all_world_rotations
+        self.raw_main_future_positions = raw_main_future_positions
         self.tags = tags or {}
         self.current_frame = int(np.argmax(valid)) if np.any(valid) else 0
         self.feature_size = features.shape[1]
@@ -61,24 +64,43 @@ class MotionMatcher:
         self.joint_index_by_name = {j.name: j.index for j in animation.joints}
 
     @classmethod
-    def from_unity_repo(cls, repo_root: str | Path) -> 'MotionMatcher':
+    def from_unity_repo(cls, repo_root: str | Path, bvh_scale: float = 0.01) -> 'MotionMatcher':
         repo_root = Path(repo_root)
         mm_asset = repo_root / 'com.jlpm.motionmatching' / 'Samples~' / 'Examples' / 'Animations' / 'MMData' / 'JLData.asset'
         anim_asset = repo_root / 'com.jlpm.motionmatching' / 'Samples~' / 'Examples' / 'Animations' / 'AnimationData' / 'jl_motionMatching.asset'
         bvh_file = repo_root / 'com.jlpm.motionmatching' / 'Samples~' / 'Examples' / 'Animations' / 'BVH' / 'jl_motionMatching_hd.txt'
         config = parse_mmdata_asset(mm_asset)
         tags = parse_animation_tags_asset(anim_asset)
-        animation = load_bvh(bvh_file, scale=0.01)
+        animation = load_bvh(bvh_file, scale=float(bvh_scale))
         poses, all_world_positions, all_world_rotations = _extract_poses_and_fk(animation, config)
-        features, valid, mean, std = _extract_and_normalize_features(animation, poses, config, all_world_positions, all_world_rotations)
-        return cls(config, animation, poses, features, valid, mean, std, all_world_positions, all_world_rotations, tags=tags)
+        features, valid, mean, std, raw_main_future_positions = _extract_and_normalize_features(
+            animation, poses, config, all_world_positions, all_world_rotations
+        )
+        return cls(
+            config,
+            animation,
+            poses,
+            features,
+            valid,
+            mean,
+            std,
+            all_world_positions,
+            all_world_rotations,
+            raw_main_future_positions,
+            tags=tags,
+        )
 
     def reset(self, frame_index: int = 0) -> None:
         self.current_frame = int(frame_index)
 
-    def step(self, trajectory_positions: np.ndarray, trajectory_directions: Optional[np.ndarray] = None,
-             current_frame: Optional[int] = None, weights: Optional[np.ndarray] = None,
-             allowed_tags: Optional[List[str]] = None) -> SearchResult:
+    def step(
+        self,
+        trajectory_positions: np.ndarray,
+        trajectory_directions: Optional[np.ndarray] = None,
+        current_frame: Optional[int] = None,
+        weights: Optional[np.ndarray] = None,
+        allowed_tags: Optional[List[str]] = None,
+    ) -> SearchResult:
         if current_frame is not None:
             self.current_frame = int(current_frame)
         query = self.make_query(trajectory_positions, trajectory_directions, self.current_frame)
@@ -169,6 +191,7 @@ class MotionMatcher:
         return total
 
 
+# ---------- helpers ----------
 def _apply_zero_flags(v: np.ndarray, zero_x: bool, zero_y: bool, zero_z: bool) -> np.ndarray:
     out = []
     if not zero_x:
@@ -286,7 +309,7 @@ def _extract_and_normalize_features(animation: BVHAnimation, poses: List[PoseVec
     n = len(poses)
     traj_sizes = [3 - int(f.zero_x) - int(f.zero_y) - int(f.zero_z) for f in config.trajectory_features]
     feature_size = sum(len(f.frames_prediction) * s for f, s in zip(config.trajectory_features, traj_sizes)) + 3 * len(config.pose_features)
-    features = np.zeros((n, feature_size), dtype=np.float64)
+    raw_features = np.zeros((n, feature_size), dtype=np.float64)
     valid = np.ones(n, dtype=bool)
     valid[n - max_pred:] = False
 
@@ -298,6 +321,21 @@ def _extract_and_normalize_features(animation: BVHAnimation, poses: List[PoseVec
     yaws = np.arctan2(character_fwds[:, 0], character_fwds[:, 2])
     cos_y = np.cos(yaws)
     sin_y = np.sin(yaws)
+
+    # Use the main trajectory position feature as the raw future positions exposed to debug code.
+    main_pos_feat = None
+    for feat in config.trajectory_features:
+        if feat.feature_type == 0 and feat.is_main_position_feature:
+            main_pos_feat = feat
+            break
+    if main_pos_feat is None:
+        for feat in config.trajectory_features:
+            if feat.feature_type == 0:
+                main_pos_feat = feat
+                break
+    if main_pos_feat is None:
+        raise ValueError('No position trajectory feature found in config')
+    raw_main_future_positions = np.zeros((n, len(main_pos_feat.frames_prediction), 3), dtype=np.float64)
 
     def to_local_pos(world_p: np.ndarray, pose_idx: int) -> np.ndarray:
         d = world_p - character_origins[pose_idx]
@@ -319,12 +357,16 @@ def _extract_and_normalize_features(animation: BVHAnimation, poses: List[PoseVec
             continue
         next_pose_idx = min(pose_idx + 1, n - 1)
         write = 0
+        main_pos_i = 0
         for feat in config.trajectory_features:
             joint_idx = 0 if feat.simulation_bone else joint_indices[enum_to_joint[feat.bone_enum]]
             for pred in feat.frames_prediction:
                 fidx = pose_idx + pred
                 if feat.feature_type == 0:
                     local = to_local_pos(world_positions[fidx, joint_idx], pose_idx)
+                    if feat is main_pos_feat:
+                        raw_main_future_positions[pose_idx, main_pos_i] = local
+                        main_pos_i += 1
                     packed = _apply_zero_flags(local, feat.zero_x, feat.zero_y, feat.zero_z)
                 elif feat.feature_type == 1:
                     lf = np.array([0.0, 0.0, 1.0]) if feat.simulation_bone else local_forward_cache[enum_to_joint[feat.bone_enum]]
@@ -333,7 +375,7 @@ def _extract_and_normalize_features(animation: BVHAnimation, poses: List[PoseVec
                     packed = _apply_zero_flags(local, feat.zero_x, feat.zero_y, feat.zero_z)
                 else:
                     raise NotImplementedError('Custom features are not implemented in this Python port')
-                features[pose_idx, write:write + len(packed)] = packed
+                raw_features[pose_idx, write:write + len(packed)] = packed
                 write += len(packed)
         for pose_feat in config.pose_features:
             joint_idx = joint_indices[enum_to_joint[pose_feat.bone_enum]]
@@ -345,11 +387,11 @@ def _extract_and_normalize_features(animation: BVHAnimation, poses: List[PoseVec
                 local = (to_local_pos(pos1, pose_idx) - to_local_pos(pos0, pose_idx)) / animation.frame_time
             else:
                 raise NotImplementedError(f'Unsupported pose feature type {pose_feat.feature_type}')
-            features[pose_idx, write:write + 3] = local
+            raw_features[pose_idx, write:write + 3] = local
             write += 3
 
-    mean = np.mean(features[valid], axis=0)
-    variance = np.mean((features[valid] - mean[None, :]) ** 2, axis=0)
+    mean = np.mean(raw_features[valid], axis=0)
+    variance = np.mean((raw_features[valid] - mean[None, :]) ** 2, axis=0)
     std = np.ones(feature_size, dtype=np.float64)
     offset = 0
     for feat, dim in zip(config.trajectory_features, traj_sizes):
@@ -361,8 +403,9 @@ def _extract_and_normalize_features(animation: BVHAnimation, poses: List[PoseVec
         s = float(np.mean(np.sqrt(variance[offset:offset + 3])))
         std[offset:offset + 3] = 1.0 if s <= 1e-8 else s
         offset += 3
+    features = raw_features.copy()
     features[valid] = (features[valid] - mean[None, :]) / std[None, :]
-    return features, valid, mean, std
+    return features, valid, mean, std, raw_main_future_positions
 
 
 def _joint_local_forward(config: MMConfig, joint_name: str) -> np.ndarray:

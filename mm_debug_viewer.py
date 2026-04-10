@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
 import numpy as np
 from scipy.interpolate import CubicSpline
@@ -14,16 +14,44 @@ from motionmatching_py.math3d import normalize, quat_rotate
 
 @dataclass
 class DebugMatch:
-    variant: str
     frame_index: int
     total_cost: float
     traj_cost: float
     pose_cost: float
-    result: object
     query_pos2: np.ndarray
     query_dir2: np.ndarray
     dense2: np.ndarray
+    viz_traj_scale: float
 
+
+def _get_raw_future_positions(matcher, frame_idx):
+    for attr in (
+        "raw_future_positions_local",
+        "raw_main_future_positions",
+        "database_future_positions",
+    ):
+        if hasattr(matcher, attr):
+            data = getattr(matcher, attr)
+            arr = np.asarray(data[frame_idx], dtype=np.float64)
+            if arr.ndim == 3 and arr.shape[0] == 1:
+                arr = arr[0]
+            if arr.shape == (2, 3):
+                arr = arr.T
+            if arr.shape == (3, 3):
+                arr = arr[:, [0, 2]]
+            if arr.ndim == 1 and arr.size == 6:
+                arr = arr.reshape(3, 2)
+            if arr.shape != (3, 2):
+                raise ValueError(
+                    f"Unexpected raw future trajectory shape {arr.shape} from attribute {attr}"
+                )
+            return arr
+
+    raise AttributeError(
+        "MotionMatcher has no raw future trajectory buffer. "
+        "Expected one of: raw_future_positions_local, "
+        "raw_main_future_positions, database_future_positions."
+    )
 
 def _build_edges(matcher: MotionMatcher) -> List[Tuple[int, int]]:
     edges: List[Tuple[int, int]] = [(0, 1)]
@@ -53,59 +81,37 @@ def _rotate_y_dirs(d2: np.ndarray, yaw: float) -> np.ndarray:
     return normalize(out)
 
 
-def _make_query(mode: str, scale: float = 1.0):
+def _make_query(mode: str, frame_time: float, scale: float = 1.0):
     if mode == "forward":
-        ctrl = np.array([[0.0, 0.0], [0.0, 0.20], [0.0, 0.38], [0.0, 0.60]], dtype=np.float64)
-        tt = np.array([0.0, 0.28, 0.66, 1.0], dtype=np.float64)
+        ctrl = np.array([[0.0, 0.0], [0.0, 0.18], [0.0, 0.42], [0.0, 0.60]], dtype=np.float64)
+        tt = np.array([0.0, 0.25, 0.65, 1.0], dtype=np.float64)
     elif mode == "left":
-        ctrl = np.array([[0.0, 0.0], [-0.05, 0.16], [-0.18, 0.36], [-0.36, 0.56]], dtype=np.float64)
-        tt = np.array([0.0, 0.28, 0.66, 1.0], dtype=np.float64)
+        ctrl = np.array([[0.0, 0.0], [-0.08, 0.10], [-0.22, 0.28], [-0.35, 0.50]], dtype=np.float64)
+        tt = np.array([0.0, 0.25, 0.65, 1.0], dtype=np.float64)
     elif mode == "right":
-        ctrl = np.array([[0.0, 0.0], [0.05, 0.16], [0.18, 0.36], [0.36, 0.56]], dtype=np.float64)
-        tt = np.array([0.0, 0.28, 0.66, 1.0], dtype=np.float64)
+        ctrl = np.array([[0.0, 0.0], [0.08, 0.10], [0.22, 0.28], [0.35, 0.50]], dtype=np.float64)
+        tt = np.array([0.0, 0.25, 0.65, 1.0], dtype=np.float64)
     elif mode == "arc":
-        ctrl = np.array([[0.0, 0.0], [0.08, 0.14], [0.24, 0.34], [0.46, 0.55]], dtype=np.float64)
-        tt = np.array([0.0, 0.24, 0.62, 1.0], dtype=np.float64)
+        ctrl = np.array([[0.0, 0.0], [0.12, 0.10], [0.25, 0.25], [0.38, 0.40]], dtype=np.float64)
+        tt = np.array([0.0, 0.25, 0.65, 1.0], dtype=np.float64)
     elif mode == "s":
-        ctrl = np.array([[0.0, 0.0], [0.12, 0.12], [-0.06, 0.30], [0.26, 0.56]], dtype=np.float64)
-        tt = np.array([0.0, 0.22, 0.62, 1.0], dtype=np.float64)
+        ctrl = np.array([[0.0, 0.0], [0.12, 0.10], [-0.08, 0.28], [0.20, 0.45]], dtype=np.float64)
+        tt = np.array([0.0, 0.25, 0.65, 1.0], dtype=np.float64)
     else:
         raise ValueError(f"unknown mode: {mode}")
 
     ctrl = ctrl * scale
-    sx = CubicSpline(tt, ctrl[:, 0], bc_type="natural")
-    sz = CubicSpline(tt, ctrl[:, 1], bc_type="natural")
-    sample_t = np.array([0.35, 0.65, 1.0], dtype=np.float64)
+    total_time = 60.0 * float(frame_time)
+    knot_t = tt * total_time
+    sx = CubicSpline(knot_t, ctrl[:, 0], bc_type="natural")
+    sz = CubicSpline(knot_t, ctrl[:, 1], bc_type="natural")
+    sample_t = np.array([20.0, 40.0, 60.0], dtype=np.float64) * float(frame_time)
     pos = np.column_stack([sx(sample_t), sz(sample_t)])
     vel = np.column_stack([sx(sample_t, 1), sz(sample_t, 1)])
     direction = normalize(np.column_stack([vel[:, 0], np.zeros(len(vel)), vel[:, 1]]))[:, [0, 2]]
-    dense_t = np.linspace(0.0, 1.0, 100)
+    dense_t = np.linspace(0.0, total_time, 100)
     dense = np.column_stack([sx(dense_t), sz(dense_t)])
     return pos, direction, ctrl, dense
-
-
-def _apply_variant(points: np.ndarray, dirs: np.ndarray, variant: str) -> Tuple[np.ndarray, np.ndarray]:
-    def xform(arr: np.ndarray) -> np.ndarray:
-        out = np.asarray(arr, dtype=np.float64).copy()
-        if variant == "normal":
-            return out
-        if variant == "flipx":
-            out[:, 0] *= -1.0
-        elif variant == "flipz":
-            out[:, 1] *= -1.0
-        elif variant == "swapxz":
-            out = out[:, [1, 0]]
-        elif variant == "swap_flipx":
-            out = out[:, [1, 0]]
-            out[:, 0] *= -1.0
-        elif variant == "swap_flipz":
-            out = out[:, [1, 0]]
-            out[:, 1] *= -1.0
-        else:
-            raise ValueError(f"Unknown variant: {variant}")
-        return out
-
-    return xform(points), normalize(np.column_stack([xform(dirs)[:, 0], np.zeros(len(dirs)), xform(dirs)[:, 1]]))[:, [0, 2]]
 
 
 def _feature_weights(matcher: MotionMatcher, pose_weight: float, trajectory_only: bool) -> np.ndarray:
@@ -128,116 +134,76 @@ def _cost_breakdown(matcher: MotionMatcher, frame_index: int, query: np.ndarray,
     return traj_cost + pose_cost, traj_cost, pose_cost
 
 
-def _main_prediction_frames(matcher: MotionMatcher) -> List[int]:
-    feats = [f for f in matcher.config.trajectory_features if f.feature_type == 0 and f.is_main_position_feature]
-    if feats:
-        return list(feats[0].frames_prediction)
-    return list(matcher.config.trajectory_features[0].frames_prediction)
+def _topk_matches(matcher: MotionMatcher, query_pos2: np.ndarray, query_dir2: np.ndarray, current_frame: int,
+                  pose_weight: float, trajectory_only: bool, k: int):
+    weights = _feature_weights(matcher, pose_weight=pose_weight, trajectory_only=trajectory_only)
+    query = matcher.make_query(query_pos2, query_dir2, current_frame)
+    valid_indices = np.flatnonzero(matcher.valid)
+    diffs = matcher.features[valid_indices] - query[None, :]
+    costs = np.sum(weights[None, :] * diffs * diffs, axis=1)
+    order = np.argsort(costs)[:k]
+    out = []
+    for rel in order:
+        fi = int(valid_indices[int(rel)])
+        total, traj_cost, pose_cost = _cost_breakdown(matcher, fi, query, weights)
+        mpos = _get_raw_future_positions(matcher, fi)
+        out.append((fi, total, traj_cost, pose_cost, mpos))
+    return out
 
 
-def _matched_future_world(matcher: MotionMatcher, frame_index: int) -> np.ndarray:
-    pred = _main_prediction_frames(matcher)
-    pts = []
-    for dt in pred:
-        fidx = min(frame_index + dt, matcher.all_world_positions.shape[0] - 1)
-        pts.append(matcher.all_world_positions[fidx, 0])
-    return np.asarray(pts, dtype=np.float64)
-
-
-def _matched_future_local(matcher: MotionMatcher, frame_index: int) -> np.ndarray:
-    pred = _main_prediction_frames(matcher)
-    root = matcher.all_world_positions[frame_index, 0]
-    yaw = _quat_to_yaw(matcher.all_world_rotations[frame_index, 0])
-    c = np.cos(yaw)
-    s = np.sin(yaw)
-    pts = []
-    for dt in pred:
-        fidx = min(frame_index + dt, matcher.all_world_positions.shape[0] - 1)
-        d = matcher.all_world_positions[fidx, 0] - root
-        local = np.array([c * d[0] - s * d[2], s * d[0] + c * d[2]], dtype=np.float64)
-        pts.append(local)
-    return np.asarray(pts, dtype=np.float64)
-
-
-def _query_world(result, local_query_pos: np.ndarray, local_query_dir: np.ndarray, dense_local: np.ndarray):
-    yaw = _quat_to_yaw(result.root_rotation)
-    root = result.root_position
-    q_pts = np.stack([root + _rotate_y(p, yaw) for p in local_query_pos], axis=0)
-    q_dense = np.stack([root + _rotate_y(p, yaw) for p in dense_local], axis=0)
+def _query_world(root_rotation: np.ndarray, root_position: np.ndarray, local_query_pos: np.ndarray, local_query_dir: np.ndarray, dense_local: np.ndarray):
+    yaw = _quat_to_yaw(root_rotation)
+    q_pts = np.stack([root_position + _rotate_y(p, yaw) for p in local_query_pos], axis=0)
+    q_dense = np.stack([root_position + _rotate_y(p, yaw) for p in dense_local], axis=0)
     q_dirs = _rotate_y_dirs(local_query_dir, yaw)
     return q_pts, q_dirs, q_dense
 
 
-def _find_best_match(
-    matcher: MotionMatcher,
-    query_pos2: np.ndarray,
-    query_dir2: np.ndarray,
-    current_frame: int,
-    pose_weight: float,
-    trajectory_only: bool,
-    allowed_tags: List[str] | None,
-) -> DebugMatch:
-    weights = _feature_weights(matcher, pose_weight=pose_weight, trajectory_only=trajectory_only)
-    query = matcher.make_query(query_pos2, query_dir2, current_frame)
-
-    mask = matcher.valid.copy()
-    if allowed_tags:
-        tag_mask = np.zeros_like(mask, dtype=bool)
-        for tag in allowed_tags:
-            for start, end in matcher.tags.get(tag, []):
-                tag_mask[start:end + 1] = True
-        mask &= tag_mask
-    valid_indices = np.flatnonzero(mask)
-    if valid_indices.size == 0:
-        raise ValueError("No valid frames match the supplied constraints")
-
-    diffs = matcher.features[valid_indices] - query[None, :]
-    costs = np.sum(weights[None, :] * diffs * diffs, axis=1)
-    rel = int(np.argmin(costs))
-    frame_index = int(valid_indices[rel])
-    total, traj_cost, pose_cost = _cost_breakdown(matcher, frame_index, query, weights)
-    result = matcher.get_pose_result(frame_index, total)
-    return DebugMatch(
-        variant="normal",
-        frame_index=frame_index,
-        total_cost=total,
-        traj_cost=traj_cost,
-        pose_cost=pose_cost,
-        result=result,
-        query_pos2=query_pos2,
-        query_dir2=query_dir2,
-        dense2=np.empty((0, 2), dtype=np.float64),
-    )
+def _matched_future_world(render_matcher: MotionMatcher, frame_index: int, local_future_render: np.ndarray) -> np.ndarray:
+    result = render_matcher.get_pose_result(frame_index)
+    yaw = _quat_to_yaw(result.root_rotation)
+    root = result.root_position
+    return np.stack([root + _rotate_y(p, yaw) for p in local_future_render], axis=0)
 
 
-def render_debug(matcher: MotionMatcher, debug: DebugMatch, dense2: np.ndarray, out_path: Path, azim: float = -65.0, elev: float = 20.0):
+def render_debug(render_matcher: MotionMatcher, debug: DebugMatch, matched_feature_pos: np.ndarray, out_path: Path, feature_to_render: float, azim: float = -65.0, elev: float = 20.0):
     import matplotlib.pyplot as plt
 
-    edges = _build_edges(matcher)
-    result = debug.result
-    pts = result.world_positions
-    root = result.root_position
-    matched = _matched_future_world(matcher, result.frame_index)
-    query_world, query_dirs, dense_world = _query_world(result, debug.query_pos2, debug.query_dir2, dense2)
+    edges = _build_edges(render_matcher)
+    render_result = render_matcher.get_pose_result(debug.frame_index, debug.total_cost)
+    pts = render_result.world_positions
+    root = render_result.root_position
 
-    cloud = np.concatenate([pts, matched, query_world, dense_world, root[None, :]], axis=0)
+    query_render = debug.query_pos2
+    dense_render = debug.dense2
+    matched_render = matched_feature_pos * feature_to_render
+    query_render = query_render * debug.viz_traj_scale
+    dense_render = dense_render * debug.viz_traj_scale
+    matched_render = matched_render * debug.viz_traj_scale
+
+    query_world, query_dirs, dense_world = _query_world(render_result.root_rotation, root, query_render, debug.query_dir2, dense_render)
+    matched_world = _matched_future_world(render_matcher, debug.frame_index, matched_render)
+
+    cloud = np.concatenate([pts, matched_world, query_world, dense_world, root[None, :]], axis=0)
     xyz_min = cloud.min(axis=0)
     xyz_max = cloud.max(axis=0)
-    center = 0.5 * (xyz_min + xyz_max)
-    radius = max(0.65 * np.max(xyz_max - xyz_min), 1.2)
+
+    x_min = float(xyz_min[0])
+    x_max = float(xyz_max[0])
+    z_min = float(xyz_min[2])
+    z_max = float(xyz_max[2])
+    y_min = min(-0.02, float(xyz_min[1]) - 0.05)
+    y_max = max(2.0, float(xyz_max[1]) + 0.2)
+
+    x_pad = max(0.1, 0.15 * (x_max - x_min + 1e-9))
+    z_pad = max(0.1, 0.15 * (z_max - z_min + 1e-9))
 
     fig = plt.figure(figsize=(8, 8))
     ax = fig.add_subplot(111, projection="3d")
 
-    plane_half = max(radius * 1.1, 2.0)
-    gx = np.array([
-        [center[0] - plane_half, center[0] + plane_half],
-        [center[0] - plane_half, center[0] + plane_half],
-    ])
-    gz = np.array([
-        [center[2] - plane_half, center[2] - plane_half],
-        [center[2] + plane_half, center[2] + plane_half],
-    ])
+    plane_half = max(x_pad * 2.0, 2.0)
+    gx = np.array([[x_min - x_pad, x_max + x_pad], [x_min - x_pad, x_max + x_pad]])
+    gz = np.array([[z_min - z_pad, z_min - z_pad], [z_max + z_pad, z_max + z_pad]])
     gy = np.zeros_like(gx)
     ax.plot_surface(gx, gz, gy, alpha=0.10, shade=False)
 
@@ -247,21 +213,16 @@ def render_debug(matcher: MotionMatcher, debug: DebugMatch, dense2: np.ndarray, 
 
     ax.plot(dense_world[:, 0], dense_world[:, 2], dense_world[:, 1], linestyle="--", lw=2.0, color="tab:blue", label="query spline")
     ax.scatter(query_world[:, 0], query_world[:, 2], query_world[:, 1], s=45, color="tab:blue", label="query samples")
-
-    ax.plot(matched[:, 0], matched[:, 2], matched[:, 1], linestyle="-.", lw=2.0, color="tab:orange", label="matched future")
-    ax.scatter(matched[:, 0], matched[:, 2], matched[:, 1], s=45, color="tab:orange")
+    ax.plot(matched_world[:, 0], matched_world[:, 2], matched_world[:, 1], linestyle="-.", lw=2.0, color="tab:orange", label="matched future")
+    ax.scatter(matched_world[:, 0], matched_world[:, 2], matched_world[:, 1], s=45, color="tab:orange")
     ax.scatter([root[0]], [root[2]], [root[1]], s=60, color="tab:red", label="matched root")
 
     arrow_scale = 0.22
-    ax.quiver(
-        query_world[:, 0], query_world[:, 2], query_world[:, 1],
-        query_dirs[:, 0], query_dirs[:, 2], query_dirs[:, 1],
-        length=arrow_scale, normalize=True, color="tab:blue", linewidths=1.6,
-    )
+    ax.quiver(query_world[:, 0], query_world[:, 2], query_world[:, 1], query_dirs[:, 0], query_dirs[:, 2], query_dirs[:, 1], length=arrow_scale, normalize=True, color="tab:blue", linewidths=1.6)
 
-    ax.set_xlim(center[0] - radius, center[0] + radius)
-    ax.set_ylim(center[2] - radius, center[2] + radius)
-    ax.set_zlim(-0.02, max(2.0, xyz_max[1] + 0.2))
+    ax.set_xlim(x_min - x_pad, x_max + x_pad)
+    ax.set_ylim(z_min - z_pad, z_max + z_pad)
+    ax.set_zlim(y_min, y_max)
     ax.set_xlabel("X")
     ax.set_ylabel("Z")
     ax.set_zlabel("Y")
@@ -270,10 +231,9 @@ def render_debug(matcher: MotionMatcher, debug: DebugMatch, dense2: np.ndarray, 
     except Exception:
         pass
     ax.view_init(elev=elev, azim=azim)
-    ax.set_title(f"Motion matching debug — frame {result.frame_index}, total {debug.total_cost:.3f}, traj {debug.traj_cost:.3f}, pose {debug.pose_cost:.3f}")
+    ax.set_title(f"Motion matching debug — frame {debug.frame_index}, total {debug.total_cost:.3f}, traj {debug.traj_cost:.3f}, pose {debug.pose_cost:.3f}")
     ax.legend(loc="upper right")
 
-    out_path = Path(out_path)
     fig.tight_layout()
     fig.savefig(out_path, dpi=180)
     plt.close(fig)
@@ -283,66 +243,80 @@ def main():
     parser = argparse.ArgumentParser(description="Debug a single motion-matching query against the sample database.")
     parser.add_argument("repo_root", type=Path, help="Path to the MotionMatching-main repo root")
     parser.add_argument("--output", type=Path, default=Path("mm_debug.png"))
-    parser.add_argument("--mode", choices=["forward", "left", "right", "arc", "s"], default="s")
+    parser.add_argument("--mode", choices=["forward", "left", "right", "arc", "s"], default="forward")
     parser.add_argument("--scale", type=float, default=0.6)
-    parser.add_argument("--current-frame", type=int, default=800, help="Reference frame used to keep the current pose features")
-    parser.add_argument("--pose-weight", type=float, default=1e-4, help="Scalar applied to pose features relative to trajectory features")
-    parser.add_argument("--trajectory-only", action="store_true", help="Ignore pose features entirely")
-    parser.add_argument("--variant", choices=["normal", "flipx", "flipz", "swapxz", "swap_flipx", "swap_flipz"], default="normal")
-    parser.add_argument("--try-all-variants", action="store_true")
+    parser.add_argument("--current-frame", type=int, default=800)
     parser.add_argument("--azim", type=float, default=-65.0)
     parser.add_argument("--elev", type=float, default=20.0)
+    parser.add_argument("--trajectory-only", action="store_true")
+    parser.add_argument("--pose-weight", type=float, default=1e-4)
+    parser.add_argument("--bvh-scale", type=float, default=0.01)
+    parser.add_argument("--feature-bvh-scale", type=float, default=1.0)
+    parser.add_argument("--topk", type=int, default=5)
+    parser.add_argument("--viz-traj-scale", type=float, default=1.0)
     args = parser.parse_args()
 
-    matcher = MotionMatcher.from_unity_repo(args.repo_root)
-    base_pos2, base_dir2, _, dense2 = _make_query(args.mode, scale=args.scale)
+    render_matcher = MotionMatcher.from_unity_repo(args.repo_root, bvh_scale=args.bvh_scale)
+    feature_matcher = MotionMatcher.from_unity_repo(args.repo_root, bvh_scale=args.feature_bvh_scale)
 
-    variants = [args.variant] if not args.try_all_variants else ["normal", "flipx", "flipz", "swapxz", "swap_flipx", "swap_flipz"]
-    results: Dict[str, DebugMatch] = {}
-    for variant in variants:
-        pos2, dir2 = _apply_variant(base_pos2, base_dir2, variant)
-        debug = _find_best_match(
-            matcher,
-            query_pos2=pos2,
-            query_dir2=dir2,
-            current_frame=args.current_frame,
-            pose_weight=args.pose_weight,
-            trajectory_only=args.trajectory_only,
-            allowed_tags=None,
-        )
-        debug.variant = variant
-        debug.dense2 = _apply_variant(dense2, base_dir2[: min(len(base_dir2), len(dense2))], variant)[0] if False else dense2
-        results[variant] = debug
+    query_render_pos2, query_dir2, _, dense_render2 = _make_query(args.mode, feature_matcher.animation.frame_time, scale=args.scale)
+    render_to_feature = args.feature_bvh_scale / args.bvh_scale
+    query_feature_pos2 = query_render_pos2 * render_to_feature
+    topk = _topk_matches(feature_matcher, query_feature_pos2, query_dir2, args.current_frame, args.pose_weight, args.trajectory_only, args.topk)
+    frame_index, total_cost, traj_cost, pose_cost, matched_feature_pos = topk[0]
+    debug = DebugMatch(
+        frame_index=frame_index,
+        total_cost=total_cost,
+        traj_cost=traj_cost,
+        pose_cost=pose_cost,
+        query_pos2=query_render_pos2,
+        query_dir2=query_dir2,
+        dense2=dense_render2,
+        viz_traj_scale=args.viz_traj_scale,
+    )
 
-    if args.try_all_variants:
-        print("--- variant results ---")
-        for variant in variants:
-            debug = results[variant]
-            print(f"{variant:>10}: frame {debug.frame_index:5d}  total {debug.total_cost:9.3f}  traj {debug.traj_cost:9.3f}  pose {debug.pose_cost:9.3f}")
+    feature_to_render = args.bvh_scale / args.feature_bvh_scale
+    render_debug(render_matcher, debug, matched_feature_pos, args.output, feature_to_render, azim=args.azim, elev=args.elev)
 
-    selected = min(results.values(), key=lambda d: d.total_cost)
+    valid_indices = np.flatnonzero(feature_matcher.valid)
+    valid = np.stack([_get_raw_future_positions(feature_matcher, fi) for fi in valid_indices], axis=0)
+    mins = valid.min(axis=0)
+    maxs = valid.max(axis=0)
+    means = valid.mean(axis=0)
+    stds = valid.std(axis=0)
 
-    pos2, dir2 = _apply_variant(base_pos2, base_dir2, selected.variant)
-    dense_variant, _ = _apply_variant(dense2, np.tile(np.array([[0.0, 1.0]]), (len(dense2), 1)), selected.variant)
-    selected.query_pos2 = pos2
-    selected.query_dir2 = dir2
-    selected.dense2 = dense_variant
-
-    render_debug(matcher, selected, dense_variant, args.output, azim=args.azim, elev=args.elev)
-
-    matched_local = _matched_future_local(matcher, selected.frame_index)
-    print("--- selected ---")
-    print(f"Variant:      {selected.variant}")
-    print(f"Matched frame: {selected.frame_index:5d}")
-    print(f"Total cost:   {selected.total_cost:.6f}")
-    print(f"Traj cost:    {selected.traj_cost:.6f}")
-    print(f"Pose cost:    {selected.pose_cost:.6f}")
-    print("Query local positions:")
-    print(np.array2string(pos2, precision=4, suppress_small=False))
-    print("Matched local future positions:")
-    print(np.array2string(matched_local, precision=4, suppress_small=False))
+    print(f"Render BVH scale:  {args.bvh_scale}")
+    print(f"Feature BVH scale: {args.feature_bvh_scale}")
+    print(f"Query→render scale:{feature_to_render}")
+    print(f"Viz traj scale:     {args.viz_traj_scale}")
+    print(f"Render→feature scale:{render_to_feature}")
+    print(f"Matched frame:   {frame_index}")
+    print(f"Total cost:    {total_cost:.6f}")
+    print(f"Traj cost:     {traj_cost:.6f}")
+    print(f"Pose cost:     {pose_cost:.6f}")
+    print("Query feature positions:")
+    print(np.array2string(query_feature_pos2, precision=4, suppress_small=False))
+    print("Matched feature positions:")
+    print(np.array2string(matched_feature_pos, precision=4, suppress_small=False))
+    print("Query render positions:")
+    print(np.array2string(query_render_pos2, precision=4, suppress_small=False))
+    print("Matched render positions:")
+    print(np.array2string(matched_feature_pos * feature_to_render, precision=4, suppress_small=False))
+    print("Dataset trajectory stats (feature-space local positions at 20/40/60f):")
+    print("  min:")
+    print(np.array2string(mins, precision=4, suppress_small=False))
+    print("  max:")
+    print(np.array2string(maxs, precision=4, suppress_small=False))
+    print("  mean:")
+    print(np.array2string(means, precision=4, suppress_small=False))
+    print("  std:")
+    print(np.array2string(stds, precision=4, suppress_small=False))
+    print(f"--- top {len(topk)} matches ---")
+    for i, (fi, tc, trc, pc, mpos) in enumerate(topk, start=1):
+        print(f"#{i}: frame {fi:5d} total {tc:.6f} traj {trc:.6f} pose {pc:.6f}")
+        print(np.array2string(mpos, precision=4, suppress_small=False))
     print(f"Saved debug render to {args.output}")
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
