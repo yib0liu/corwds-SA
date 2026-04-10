@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import List
 
 import numpy as np
-from scipy.spatial.transform import Rotation as R
 
 
 @dataclass
@@ -97,6 +96,58 @@ def _perm_for_order(order: str) -> list[int]:
     }[order]
 
 
+def _quat_mul(q1: np.ndarray, q2: np.ndarray) -> np.ndarray:
+    x1, y1, z1, w1 = q1
+    x2, y2, z2, w2 = q2
+    return np.array([
+        w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+        w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
+        w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2,
+        w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2,
+    ], dtype=np.float64)
+
+
+def _angle_axis_deg(angle_deg: float, axis: np.ndarray) -> np.ndarray:
+    angle = np.deg2rad(angle_deg)
+    half = 0.5 * angle
+    s = np.sin(half)
+    return np.array([axis[0] * s, axis[1] * s, axis[2] * s, np.cos(half)], dtype=np.float64)
+
+
+def _bvh_to_unity_rotation(v1: float, v2: float, v3: float, order: str) -> np.ndarray:
+    # Match the Unity importer exactly.
+    x = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+    y = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+    z = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    if order == 'XYZ':
+        q1 = _angle_axis_deg(-v1, x)
+        q2 = _angle_axis_deg(-v2, y)
+        q3 = _angle_axis_deg(v3, z)
+    elif order == 'XZY':
+        q1 = _angle_axis_deg(-v1, x)
+        q2 = _angle_axis_deg(v2, z)
+        q3 = _angle_axis_deg(-v3, y)
+    elif order == 'YXZ':
+        q1 = _angle_axis_deg(-v1, y)
+        q2 = _angle_axis_deg(-v2, x)
+        q3 = _angle_axis_deg(v3, z)
+    elif order == 'YZX':
+        q1 = _angle_axis_deg(-v1, y)
+        q2 = _angle_axis_deg(v2, z)
+        q3 = _angle_axis_deg(-v3, x)
+    elif order == 'ZXY':
+        q1 = _angle_axis_deg(v1, z)
+        q2 = _angle_axis_deg(-v2, x)
+        q3 = _angle_axis_deg(-v3, y)
+    elif order == 'ZYX':
+        q1 = _angle_axis_deg(v1, z)
+        q2 = _angle_axis_deg(-v2, y)
+        q3 = _angle_axis_deg(-v3, x)
+    else:
+        raise ValueError(f'Unsupported BVH rotation order: {order}')
+    return _quat_mul(_quat_mul(q1, q2), q3)
+
+
 def load_bvh(path: str | Path, scale: float = 1.0) -> BVHAnimation:
     raw_lines = Path(path).read_text(encoding='utf-8', errors='ignore').splitlines()
     lines = [ln.strip() for ln in raw_lines if ln.strip()]
@@ -123,11 +174,22 @@ def load_bvh(path: str | Path, scale: float = 1.0) -> BVHAnimation:
     root_motion[:, 2] *= -1.0
     root_motion *= scale
 
+    if scale != 1.0:
+        joints = [
+            Joint(
+                name=j.name,
+                index=j.index,
+                parent_index=j.parent_index,
+                local_offset=j.local_offset * scale,
+                rotation_order=j.rotation_order,
+            )
+            for j in joints
+        ]
+
     local_rotations = np.zeros((n_frames, len(joints), 4), dtype=np.float64)
     for j, joint in enumerate(joints):
         cols = motion[:, 3 + 3 * j: 3 + 3 * (j + 1)].copy()
-        cols[:, 2] *= -1.0
-        # SciPy uses lower-case axis sequences for extrinsic Euler angles.
-        local_rotations[:, j, :] = R.from_euler(joint.rotation_order.lower(), cols, degrees=True).as_quat()
+        for f in range(n_frames):
+            local_rotations[f, j, :] = _bvh_to_unity_rotation(cols[f, 0], cols[f, 1], cols[f, 2], joint.rotation_order)
 
     return BVHAnimation(joints=joints, frame_time=frame_time, root_motion=root_motion, local_rotations=local_rotations)
