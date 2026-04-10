@@ -425,7 +425,7 @@ def main() -> None:
     parser.add_argument("--fps", type=float, default=30.0)
     parser.add_argument("--mode", choices=["forward", "left", "right", "s", "idle"], default="forward")
     parser.add_argument("--scale", type=float, default=1.0, help="Multiplier for query speed/size")
-    parser.add_argument("--bvh-scale", type=float, default=0.01, help="Use 1.0 to match test.py raw BVH units")
+    parser.add_argument("--bvh-scale", type=float, default=0.01, help="Use 1.0 for raw BVH units")
     parser.add_argument("--requery-every", type=int, default=10)
     parser.add_argument("--pose-weight", type=float, default=1.0)
     parser.add_argument("--continuity-ratio", type=float, default=1.15)
