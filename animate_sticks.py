@@ -375,10 +375,26 @@ def render_matplotlib(
 
     anim = FuncAnimation(fig, update, frames=len(frames), interval=1000.0 / fps, blit=False)
     output.parent.mkdir(parents=True, exist_ok=True)
-    if output.suffix.lower() == ".gif":
+    output_suffix = output.suffix.lower()
+    if output_suffix == ".gif":
         writer = PillowWriter(fps=int(round(fps)))
+    elif output_suffix in {".mp4", ".m4v", ".mov"}:
+        if not FFMpegWriter.isAvailable():
+            raise RuntimeError("MP4 output requires ffmpeg. Install ffmpeg or use --output something.gif.")
+        writer = FFMpegWriter(
+            fps=int(round(fps)),
+            codec="libx264",
+            extra_args=[
+                "-pix_fmt", "yuv420p",
+                "-preset", "veryfast",
+                "-crf", "23",
+                "-movflags", "+faststart",
+            ],
+        )
     else:
-        writer = FFMpegWriter(fps=int(round(fps)))
+        raise ValueError(
+            f"Unsupported output extension '{output.suffix}'. Use .mp4, .m4v, .mov, or .gif."
+        )
     with progress_bar(len(frames), f"saving {output.name}", show_progress) as progress:
         saved = 0
 
@@ -399,7 +415,12 @@ def render_matplotlib(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Visualize the Python motion matching result as a stick figure.")
     parser.add_argument("repo_root", type=Path, help="Path to MotionMatching-main")
-    parser.add_argument("--output", type=Path, default=Path("mm_sticks.gif"))
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("mm_sticks.mp4"),
+        help="Output path. Use .mp4 for fast/small output, or .gif if you need a GIF.",
+    )
     parser.add_argument("--frames", type=int, default=120)
     parser.add_argument("--fps", type=float, default=30.0)
     parser.add_argument("--mode", choices=["forward", "left", "right", "s", "idle"], default="forward")
