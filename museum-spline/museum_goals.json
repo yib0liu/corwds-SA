@@ -1,0 +1,100 @@
+{
+    "clubs": [
+        {
+            "name": "The_School_of_Athens",
+            "position": [
+                25.86,
+                0.0,
+                15.12
+            ]
+        },
+        {
+            "name": "The_Starry_Night",
+            "position": [
+                20.69,
+                0.0,
+                24.21
+            ]
+        },
+        {
+            "name": "The_Great_Wave_off_Kanagawa",
+            "position": [
+                10.57,
+                0.0,
+                24.21
+            ]
+        },
+        {
+            "name": "Portrait_of_Dora_Maar ",
+            "position": [
+                16.08,
+                0.0,
+                21.76
+            ]
+        },
+        {
+            "name": "Sunrise_by_Monet",
+            "position": [
+                16.12,
+                0.0,
+                18.65
+            ]
+        },
+        {
+            "name": "The_Persistence_of_Memory",
+            "position": [
+                7.59,
+                0.0,
+                18.07
+            ]
+        },
+        {
+            "name": "Marilyn_Diptych",
+            "position": [
+                4.81,
+                0.0,
+                17.62
+            ]
+        },
+        {
+            "name": "Liberty_Leading_the_People",
+            "position": [
+                14.47,
+                0.0,
+                24.08
+            ]
+        },
+        {
+            "name": "The_Gleaners",
+            "position": [
+                22.76,
+                0.0,
+                8.97
+            ]
+        },
+        {
+            "name": "Last_Supper",
+            "position": [
+                12.67,
+                0.0,
+                6.26
+            ]
+        },
+        {
+            "name": "Monna_Lisa",
+            "position": [
+                20.32,
+                0.0,
+                6.06
+            ]
+        },
+        {
+            "name": "The_Son_of_Man",
+            "position": [
+                5.57,
+                0.0,
+                12.5
+            ]
+        }
+    ]
+}
