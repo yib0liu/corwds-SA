@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import json
+import pickle
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -10,6 +13,9 @@ from numba import njit
 from .bvh import BVHAnimation, load_bvh
 from .math3d import normalize, quat_rotate
 from .unity_assets import MMConfig, parse_animation_tags_asset, parse_mmdata_asset
+
+
+_CACHE_VERSION = 1
 
 
 @dataclass
@@ -103,11 +109,34 @@ class MotionMatcher:
         self.joint_index_by_name = {j.name: j.index for j in animation.joints}
 
     @classmethod
-    def from_unity_repo(cls, repo_root: str | Path, bvh_scale: float = 0.01) -> 'MotionMatcher':
+    def from_unity_repo(
+        cls,
+        repo_root: str | Path,
+        bvh_scale: float = 0.01,
+        use_cache: bool = False,
+        cache_dir: str | Path | None = None,
+        verbose: bool = False,
+    ) -> 'MotionMatcher':
         repo_root = Path(repo_root)
         mm_asset = repo_root / 'com.jlpm.motionmatching' / 'Samples~' / 'Examples' / 'Animations' / 'MMData' / 'JLData.asset'
         anim_asset = repo_root / 'com.jlpm.motionmatching' / 'Samples~' / 'Examples' / 'Animations' / 'AnimationData' / 'jl_motionMatching.asset'
         bvh_file = repo_root / 'com.jlpm.motionmatching' / 'Samples~' / 'Examples' / 'Animations' / 'BVH' / 'jl_motionMatching_hd.txt'
+
+        metadata = _cache_metadata(repo_root, bvh_scale, mm_asset, anim_asset, bvh_file)
+        cache_path = _cache_path(repo_root, metadata, cache_dir)
+        if use_cache and cache_path.exists():
+            try:
+                with cache_path.open('rb') as f:
+                    payload = pickle.load(f)
+                if payload.get('metadata') == metadata:
+                    matcher = payload['matcher']
+                    if verbose:
+                        print(f"loaded matcher cache: {cache_path}", flush=True)
+                    return matcher
+            except Exception as exc:
+                if verbose:
+                    print(f"ignoring unreadable matcher cache {cache_path}: {exc}", flush=True)
+
         config = parse_mmdata_asset(mm_asset)
         tags = parse_animation_tags_asset(anim_asset)
         animation = load_bvh(bvh_file, scale=float(bvh_scale))
@@ -115,7 +144,7 @@ class MotionMatcher:
         features, valid, mean, std, raw_main_future_positions = _extract_and_normalize_features(
             animation, poses, config, all_world_positions, all_world_rotations
         )
-        return cls(
+        matcher = cls(
             config,
             animation,
             poses,
@@ -128,6 +157,19 @@ class MotionMatcher:
             raw_main_future_positions,
             tags=tags,
         )
+        if use_cache:
+            try:
+                cache_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp_path = cache_path.with_suffix(cache_path.suffix + '.tmp')
+                with tmp_path.open('wb') as f:
+                    pickle.dump({'metadata': metadata, 'matcher': matcher}, f, protocol=pickle.HIGHEST_PROTOCOL)
+                tmp_path.replace(cache_path)
+                if verbose:
+                    print(f"wrote matcher cache: {cache_path}", flush=True)
+            except Exception as exc:
+                if verbose:
+                    print(f"failed to write matcher cache {cache_path}: {exc}", flush=True)
+        return matcher
 
     def reset(self, frame_index: int = 0) -> None:
         self.current_frame = int(frame_index)
@@ -290,9 +332,18 @@ class MotionMatchingController:
         advance_best_frame: bool = True,
         continuity_ratio: float = 1.15,
         ignore_surrounding_frames: int = 20,
+        use_cache: bool = False,
+        cache_dir: str | Path | None = None,
+        verbose: bool = False,
     ) -> "MotionMatchingController":
 
-        matcher = MotionMatcher.from_unity_repo(repo_root, bvh_scale=bvh_scale)
+        matcher = MotionMatcher.from_unity_repo(
+            repo_root,
+            bvh_scale=bvh_scale,
+            use_cache=use_cache,
+            cache_dir=cache_dir,
+            verbose=verbose,
+        )
 
         return cls(
             matcher,
@@ -399,6 +450,46 @@ class MotionMatchingController:
             search_cost=float(search_cost),
             result=result,
         )
+
+
+def _file_signature(path: Path) -> dict:
+    stat = path.stat()
+    return {
+        'path': str(path.resolve()),
+        'size': int(stat.st_size),
+        'mtime_ns': int(stat.st_mtime_ns),
+    }
+
+
+def _cache_metadata(repo_root: Path, bvh_scale: float, mm_asset: Path, anim_asset: Path, bvh_file: Path) -> dict:
+    package_dir = Path(__file__).resolve().parent
+    return {
+        'cache_version': _CACHE_VERSION,
+        'repo_root': str(repo_root.resolve()),
+        'bvh_scale': float(bvh_scale),
+        'inputs': {
+            'mm_asset': _file_signature(mm_asset),
+            'anim_asset': _file_signature(anim_asset),
+            'bvh_file': _file_signature(bvh_file),
+        },
+        'sources': {
+            'core': _file_signature(Path(__file__)),
+            'bvh': _file_signature(package_dir / 'bvh.py'),
+            'math3d': _file_signature(package_dir / 'math3d.py'),
+            'unity_assets': _file_signature(package_dir / 'unity_assets.py'),
+        },
+    }
+
+
+def _cache_path(repo_root: Path, metadata: dict, cache_dir: str | Path | None) -> Path:
+    if cache_dir is None:
+        cache_root = repo_root.resolve().parent / '.cache' / 'motionmatching_py'
+    else:
+        cache_root = Path(cache_dir)
+    key = json.dumps(metadata, sort_keys=True, separators=(',', ':')).encode('utf-8')
+    digest = hashlib.sha256(key).hexdigest()[:20]
+    return cache_root / f'matcher_{digest}.pkl'
+
 
 # ---------- helpers ----------
 def _apply_zero_flags(v: np.ndarray, zero_x: bool, zero_y: bool, zero_z: bool) -> np.ndarray:

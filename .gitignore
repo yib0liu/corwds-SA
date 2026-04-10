@@ -1,3 +1,4 @@
 MotionMatching-main*
 *.gif
 __pycache__
+.cache/

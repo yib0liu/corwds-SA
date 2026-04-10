@@ -166,6 +166,8 @@ def build_visual_sequence(
     ignore_surrounding_frames: int,
     blend_frames: int,
     show_progress: bool,
+    use_cache: bool,
+    cache_dir: Path | None,
 ) -> tuple[MotionMatcher, list[VisualFrame], list[tuple[int, int]]]:
     if show_progress:
         print("loading motion matching database...", flush=True)
@@ -178,6 +180,9 @@ def build_visual_sequence(
         advance_best_frame=True,
         continuity_ratio=continuity_ratio,
         ignore_surrounding_frames=ignore_surrounding_frames,
+        use_cache=use_cache,
+        cache_dir=cache_dir,
+        verbose=show_progress,
     )
     controller.reset(0)
     matcher = controller.matcher
@@ -407,6 +412,8 @@ def main() -> None:
     parser.add_argument("--blend-frames", type=int, default=4, help="Visual-only pose blend after re-query; use 0 for raw switches")
     parser.add_argument("--follow-camera", action="store_true")
     parser.add_argument("--no-progress", action="store_true", help="Disable progress output")
+    parser.add_argument("--no-cache", action="store_true", help="Disable the matcher database cache")
+    parser.add_argument("--cache-dir", type=Path, default=None, help="Directory for matcher cache files")
     args = parser.parse_args()
 
     _, frames, edges = build_visual_sequence(
@@ -422,6 +429,8 @@ def main() -> None:
         ignore_surrounding_frames=args.ignore_surrounding_frames,
         blend_frames=args.blend_frames,
         show_progress=not args.no_progress,
+        use_cache=not args.no_cache,
+        cache_dir=args.cache_dir,
     )
     render_matplotlib(
         frames,

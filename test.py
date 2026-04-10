@@ -220,7 +220,13 @@ def _validate_controller_continuity(
 
 
 def run_offline_validation(args: argparse.Namespace) -> None:
-    matcher = MotionMatcher.from_unity_repo(args.repo_root, bvh_scale=args.bvh_scale)
+    matcher = MotionMatcher.from_unity_repo(
+        args.repo_root,
+        bvh_scale=args.bvh_scale,
+        use_cache=not args.no_cache,
+        cache_dir=args.cache_dir,
+        verbose=not args.no_cache,
+    )
 
     _validate_asset_layout(matcher)
     print("[asset] ok")
@@ -269,6 +275,8 @@ def main() -> None:
     parser.add_argument("--validate", action="store_true")
     parser.add_argument("--validate-samples", type=int, default=256)
     parser.add_argument("--validate-steps", type=int, default=45)
+    parser.add_argument("--no-cache", action="store_true", help="Disable the matcher database cache")
+    parser.add_argument("--cache-dir", type=Path, default=None, help="Directory for matcher cache files")
     args = parser.parse_args()
 
     if args.validate:
@@ -284,6 +292,9 @@ def main() -> None:
         advance_best_frame=True,
         continuity_ratio=args.continuity_ratio,
         ignore_surrounding_frames=args.ignore_surrounding_frames,
+        use_cache=not args.no_cache,
+        cache_dir=args.cache_dir,
+        verbose=not args.no_cache,
     )
     controller.reset(0)
 
