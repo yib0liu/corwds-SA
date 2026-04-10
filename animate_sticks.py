@@ -25,6 +25,46 @@ class VisualFrame:
     dplay: int
 
 
+class _NullProgress:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
+    def update(self, n: int = 1) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
+class _TextProgress(_NullProgress):
+    def __init__(self, total: int, label: str):
+        self.total = max(1, int(total))
+        self.label = label
+        self.current = 0
+        self.next_report = 0
+        self.report_step = max(1, self.total // 20)
+        print(f"{self.label}: 0/{self.total}", flush=True)
+
+    def update(self, n: int = 1) -> None:
+        self.current = min(self.total, self.current + int(n))
+        if self.current >= self.next_report or self.current == self.total:
+            print(f"{self.label}: {self.current}/{self.total}", flush=True)
+            self.next_report = self.current + self.report_step
+
+
+def progress_bar(total: int, label: str, enabled: bool):
+    if not enabled:
+        return _NullProgress()
+    try:
+        from tqdm import tqdm
+        return tqdm(total=int(total), desc=label, unit="frame")
+    except Exception:
+        return _TextProgress(total, label)
+
+
 def make_query(t: float, mode: str, scale: float) -> tuple[np.ndarray, np.ndarray]:
     horizons = np.array([1.0 / 3.0, 2.0 / 3.0, 1.0], dtype=np.float64)
     t = float(t)
@@ -125,7 +165,10 @@ def build_visual_sequence(
     continuity_ratio: float,
     ignore_surrounding_frames: int,
     blend_frames: int,
+    show_progress: bool,
 ) -> tuple[MotionMatcher, list[VisualFrame], list[tuple[int, int]]]:
+    if show_progress:
+        print("loading motion matching database...", flush=True)
     controller = MotionMatchingController.from_unity_repo(
         repo_root,
         bvh_scale=bvh_scale,
@@ -156,72 +199,74 @@ def build_visual_sequence(
     visual_frames: list[VisualFrame] = []
     query_scale = scale * bvh_scale
 
-    for step_idx in range(int(frames)):
-        query_positions, query_directions = make_query(step_idx / fps, mode=mode, scale=query_scale)
-        out = controller.step(query_positions, query_directions)
-        pose = out.result
+    with progress_bar(int(frames), "matching", show_progress) as progress:
+        for step_idx in range(int(frames)):
+            query_positions, query_directions = make_query(step_idx / fps, mode=mode, scale=query_scale)
+            out = controller.step(query_positions, query_directions)
+            pose = out.result
 
-        if out.requery or step_idx == 0:
-            origin_frame = max(0, out.matched_frame - controller.db_frame_step)
-            origin_pose = matcher.get_pose_result(origin_frame)
-            origin_anim_position = origin_pose.root_position.copy()
-            origin_anim_rotation = origin_pose.root_rotation.copy()
-            origin_world_position = previous_root_position.copy()
-            origin_world_rotation = previous_root_rotation.copy()
-            if previous_world_positions is not None and blend_frames > 0:
-                blend_start_step = step_idx
-                blend_start_root = previous_root_position.copy()
-                blend_start_world = previous_world_positions.copy()
+            if out.requery or step_idx == 0:
+                origin_frame = max(0, out.matched_frame - controller.db_frame_step)
+                origin_pose = matcher.get_pose_result(origin_frame)
+                origin_anim_position = origin_pose.root_position.copy()
+                origin_anim_rotation = origin_pose.root_rotation.copy()
+                origin_world_position = previous_root_position.copy()
+                origin_world_rotation = previous_root_rotation.copy()
+                if previous_world_positions is not None and blend_frames > 0:
+                    blend_start_step = step_idx
+                    blend_start_root = previous_root_position.copy()
+                    blend_start_world = previous_world_positions.copy()
 
-        root_position, root_rotation = remap_animation_root(
-            pose.root_position,
-            pose.root_rotation,
-            origin_anim_position,
-            origin_anim_rotation,
-            origin_world_position,
-            origin_world_rotation,
-        )
-        world_positions = compose_pose_world(
-            matcher,
-            pose.joint_local_positions,
-            pose.joint_local_rotations,
-            root_position,
-            root_rotation,
-        )
-
-        query_world = local_xz_to_world(root_position, root_rotation, query_positions)
-        matched_future = matcher.raw_main_future_positions[out.playback_frame][:, [0, 2]]
-        matched_world = local_xz_to_world(root_position, root_rotation, matched_future)
-
-        if blend_start_world is not None and blend_start_root is not None:
-            blend_age = step_idx - blend_start_step
-            if blend_age < blend_frames:
-                alpha = float(blend_age + 1) / float(blend_frames + 1)
-                root_position = (1.0 - alpha) * blend_start_root + alpha * root_position
-                world_positions = (1.0 - alpha) * blend_start_world + alpha * world_positions
-                query_world = local_xz_to_world(root_position, root_rotation, query_positions)
-                matched_world = local_xz_to_world(root_position, root_rotation, matched_future)
-            else:
-                blend_start_world = None
-                blend_start_root = None
-
-        visual_frames.append(
-            VisualFrame(
-                world_positions=world_positions,
-                root_position=root_position,
-                query_future_world=query_world,
-                matched_future_world=matched_world,
-                playback_frame=out.playback_frame,
-                matched_frame=out.matched_frame,
-                requery=out.requery,
-                search_cost=out.search_cost,
-                dplay=0 if previous_playback is None else out.playback_frame - previous_playback,
+            root_position, root_rotation = remap_animation_root(
+                pose.root_position,
+                pose.root_rotation,
+                origin_anim_position,
+                origin_anim_rotation,
+                origin_world_position,
+                origin_world_rotation,
             )
-        )
-        previous_root_position = root_position
-        previous_root_rotation = root_rotation
-        previous_world_positions = world_positions.copy()
-        previous_playback = out.playback_frame
+            world_positions = compose_pose_world(
+                matcher,
+                pose.joint_local_positions,
+                pose.joint_local_rotations,
+                root_position,
+                root_rotation,
+            )
+
+            query_world = local_xz_to_world(root_position, root_rotation, query_positions)
+            matched_future = matcher.raw_main_future_positions[out.playback_frame][:, [0, 2]]
+            matched_world = local_xz_to_world(root_position, root_rotation, matched_future)
+
+            if blend_start_world is not None and blend_start_root is not None:
+                blend_age = step_idx - blend_start_step
+                if blend_age < blend_frames:
+                    alpha = float(blend_age + 1) / float(blend_frames + 1)
+                    root_position = (1.0 - alpha) * blend_start_root + alpha * root_position
+                    world_positions = (1.0 - alpha) * blend_start_world + alpha * world_positions
+                    query_world = local_xz_to_world(root_position, root_rotation, query_positions)
+                    matched_world = local_xz_to_world(root_position, root_rotation, matched_future)
+                else:
+                    blend_start_world = None
+                    blend_start_root = None
+
+            visual_frames.append(
+                VisualFrame(
+                    world_positions=world_positions,
+                    root_position=root_position,
+                    query_future_world=query_world,
+                    matched_future_world=matched_world,
+                    playback_frame=out.playback_frame,
+                    matched_frame=out.matched_frame,
+                    requery=out.requery,
+                    search_cost=out.search_cost,
+                    dplay=0 if previous_playback is None else out.playback_frame - previous_playback,
+                )
+            )
+            previous_root_position = root_position
+            previous_root_rotation = root_rotation
+            previous_world_positions = world_positions.copy()
+            previous_playback = out.playback_frame
+            progress.update()
 
     return matcher, visual_frames, edges
 
@@ -242,6 +287,7 @@ def render_matplotlib(
     output: Path,
     fps: float,
     follow_camera: bool,
+    show_progress: bool,
 ) -> None:
     os.environ.setdefault("MPLCONFIGDIR", "/tmp/motionmatching_py_mpl")
     os.environ.setdefault("XDG_CACHE_HOME", "/tmp/motionmatching_py_cache")
@@ -325,9 +371,23 @@ def render_matplotlib(
     anim = FuncAnimation(fig, update, frames=len(frames), interval=1000.0 / fps, blit=False)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.suffix.lower() == ".gif":
-        anim.save(output, writer=PillowWriter(fps=int(round(fps))))
+        writer = PillowWriter(fps=int(round(fps)))
     else:
-        anim.save(output, writer=FFMpegWriter(fps=int(round(fps))))
+        writer = FFMpegWriter(fps=int(round(fps)))
+    with progress_bar(len(frames), f"saving {output.name}", show_progress) as progress:
+        saved = 0
+
+        def on_progress(current_frame: int, total_frames: int) -> None:
+            nonlocal saved
+            now = min(int(current_frame) + 1, int(total_frames))
+            if now > saved:
+                progress.update(now - saved)
+                saved = now
+
+        try:
+            anim.save(output, writer=writer, progress_callback=on_progress)
+        except TypeError:
+            anim.save(output, writer=writer)
     plt.close(fig)
 
 
@@ -346,6 +406,7 @@ def main() -> None:
     parser.add_argument("--ignore-surrounding-frames", type=int, default=20)
     parser.add_argument("--blend-frames", type=int, default=4, help="Visual-only pose blend after re-query; use 0 for raw switches")
     parser.add_argument("--follow-camera", action="store_true")
+    parser.add_argument("--no-progress", action="store_true", help="Disable progress output")
     args = parser.parse_args()
 
     _, frames, edges = build_visual_sequence(
@@ -360,8 +421,16 @@ def main() -> None:
         continuity_ratio=args.continuity_ratio,
         ignore_surrounding_frames=args.ignore_surrounding_frames,
         blend_frames=args.blend_frames,
+        show_progress=not args.no_progress,
     )
-    render_matplotlib(frames, edges, args.output, fps=args.fps, follow_camera=args.follow_camera)
+    render_matplotlib(
+        frames,
+        edges,
+        args.output,
+        fps=args.fps,
+        follow_camera=args.follow_camera,
+        show_progress=not args.no_progress,
+    )
     print(f"Saved {args.output}")
 
 
