@@ -119,3 +119,23 @@ python animate_sticks.py MotionMatching-main --frames 300 --mode s --bvh-scale 0
 ```
 
 It writes `mm_sticks.mp4` by default. Use `--output something.gif` only if you specifically need a GIF; GIF output is much slower and larger.
+
+## Blender Export
+
+Export a motion-matched rollout to a JSON file Blender can read:
+
+```bash
+python export_blender_motion.py MotionMatching-main --output mm_blender_motion.motion.json --frames 300 --mode s --bvh-scale 0.01
+```
+
+The exporter uses `--blend-frames 4` by default, matching the stick visualizer. Use `--blend-frames 0` for raw switches or `--blend-frames 5` if you want a slightly longer transition.
+
+Then apply it inside Blender to an armature whose pose bones match the BVH/Unity skeleton names:
+
+```bash
+blender your_scene.blend --python blender_apply_motion.py -- mm_blender_motion.motion.json --armature Armature
+```
+
+The exporter writes Unity-axis data and quaternions in `[x, y, z, w]` order. `blender_apply_motion.py` converts Unity `Y`-up, `Z`-forward data into Blender `Z`-up coordinates by default. Use `--axis-mode raw` if your armature is already set up in the exported Unity coordinate system.
+
+The exported animation treats the internal simulation bone as the armature object transform. The visible pose-bone animation starts at the BVH root bone, usually `Hips`. This works best when the Blender armature comes from the same skeleton/rest pose. For a different character rig, use the exported `bone_world_positions` and `bone_world_rotations_xyzw` fields as retargeting source data rather than expecting direct bone-name application to be perfect.

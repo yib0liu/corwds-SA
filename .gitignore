@@ -3,5 +3,6 @@ MotionMatching-main*
 *.mp4
 *.m4v
 *.mov
+*.motion.json
 __pycache__
 .cache/
