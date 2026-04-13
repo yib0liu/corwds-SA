@@ -130,11 +130,47 @@ python export_blender_motion.py MotionMatching-main --output mm_blender_motion.m
 
 The exporter uses `--blend-frames 4` by default, matching the stick visualizer. Use `--blend-frames 0` for raw switches or `--blend-frames 5` if you want a slightly longer transition.
 
-Then apply it inside Blender to an armature whose pose bones match the BVH/Unity skeleton names:
+Then apply it inside Blender to one armature whose pose bones match the BVH/Unity skeleton names:
 
 ```bash
 blender your_scene.blend --python blender_apply_motion.py -- mm_blender_motion.motion.json --armature Armature
 ```
+
+Or, from Blender's Python console/Text Editor, select the armature and run:
+
+```python
+import sys
+sys.path.append("/Users/teseo/Downloads/motionmatching_py")
+import blender_apply_motion
+blender_apply_motion.apply_selected_motion("/path/to/mm_blender_motion.motion.json")
+```
+
+For the bundled `Joe.fbx` character, use the Mixamo/Joe bone-name map:
+
+```python
+import importlib
+import blender_apply_motion
+importlib.reload(blender_apply_motion)
+
+blender_apply_motion.apply_selected_motion(
+    "/path/to/mm_blender_motion.motion.json",
+    bone_map_preset="mixamo",
+    no_root_bone_rotation=True,
+)
+```
+
+For a crowd, place/load the armatures in Blender and bind each character to one motion file:
+
+```bash
+blender crowd.blend --python blender_apply_motion.py -- \
+  --bone-map mixamo \
+  --no-root-bone-rotation \
+  --bind Character_001=agent_001.motion.json \
+  --bind Character_002=agent_002.motion.json \
+  --bind Character_003=agent_003.motion.json
+```
+
+`blender_apply_motion.py` uses `--root-mode relative` by default, so frame 0 stays on each character's current Blender placement and the exported root-motion delta plays from there. Use `--root-mode absolute` if the exported JSON already contains final scene coordinates from your Python crowd simulation.
 
 The exporter writes Unity-axis data and quaternions in `[x, y, z, w]` order. `blender_apply_motion.py` converts Unity `Y`-up, `Z`-forward data into Blender `Z`-up coordinates by default. Use `--axis-mode raw` if your armature is already set up in the exported Unity coordinate system.
 
