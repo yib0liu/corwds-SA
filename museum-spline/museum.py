@@ -2,15 +2,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 from a_star import *
 from matplotlib.animation import FuncAnimation
-import re
-from queue import Queue
-import time
 import torch
 import torch.nn.functional as F
 from scipy.ndimage import distance_transform_edt
-import os # New import for path manipulation
-from torch.utils.tensorboard import SummaryWriter # New import for TensorBoard logging
-from datetime import datetime # New import for timestamping log directories
 import polysolve
 
 # io tools 
@@ -316,10 +310,6 @@ def optimize_multisegment(W_all_init, A,sdf,
     vel_losses = []
     accel_losses = []
 
-    # # Initialize TensorBoard writer with a timestamped log directory
-    # log_dir = os.path.join('runs', datetime.now().strftime('%Y%m%d-%H%M%S'))
-    # writer = SummaryWriter(log_dir)
-
     for it in range(iters):
         opt.zero_grad()
 
@@ -342,22 +332,14 @@ def optimize_multisegment(W_all_init, A,sdf,
             W_all[0] = start_point
             W_all[-1] = end_point
             
-        # Store losses
         total_losses.append(loss.item())
         hull_losses.append(current_hull_loss.item())
         vel_losses.append(current_vel_loss.item())
         accel_losses.append(current_accel_loss.item())
 
-        # # Log losses to TensorBoard
-        # writer.add_scalar('Loss/Total', loss.item(), it)
-        # writer.add_scalar('Loss/Hull_Barrier', current_hull_loss.item(), it)
-        # writer.add_scalar('Loss/Velocity_Barrier', current_vel_loss.item(), it)
-        # writer.add_scalar('Loss/Acceleration_Barrier', current_accel_loss.item(), it)
-
         if it % 20 == 0:
             print(f"Iter {it:03d} | Total Loss={loss.item():.4f} | Hull={current_hull_loss.item():.4f} | Vel={current_vel_loss.item():.4f} | Accel={current_accel_loss.item():.4f}")
 
-    # writer.close() # Close the SummaryWriter
     return W_all.detach(), {'total': total_losses, 'hull': hull_losses, 'vel': vel_losses, 'accel': accel_losses}
 
 if __name__ == "__main__":
