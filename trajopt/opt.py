@@ -89,6 +89,8 @@ def bilinear_sdf(sdf, xy):
     tx = x - x0.float(); ty = y - y0.float()
     return (1-tx)*(1-ty)*Ia + (1-tx)*ty*Ib + tx*(1-ty)*Ic + tx*ty*Id
 
+#
+
 def init_param(waypoints):
     """
     waypoints (np.ndarray): (N_waypoints, 2)) 
@@ -119,7 +121,8 @@ def init_param(waypoints):
 def clog(x, x0=0.5):
     safe_x = torch.where(x > 0, x, torch.ones_like(x) * x0)
     raw_val = -(x - x0)**2 / safe_x * torch.log(safe_x / x0)
-    res = torch.where((x > 0) & (x <= x0), raw_val, torch.zeros_like(x))
+    res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e6))
+    res = torch.where((x > x0), torch.zeros_like(x), res)
     return res.mean()
 
 def plot_clog():
@@ -138,11 +141,10 @@ def plot_clog():
     plt.tight_layout()
     plt.show()
 
-
 class BezierTrajectoryProblem(polysolve.Problem):
     def __init__(self, param_init, unpacker, bezier, sdf, d0, v0, a0):
         super().__init__()
-        self.param = torch.tensor(param_init, device='cuda', dtype=torch.float32, requires_grad=True)
+        self.param = torch.tensor(param_init, device='cpu', dtype=torch.float32, requires_grad=True)
         self.unpacker = unpacker
         self.bezier = bezier
         self.sdf = sdf
@@ -150,22 +152,23 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.loss_history = {'total': [], 'hull': [], 'vel': [], 'accel': []}
 
     def _compute_loss(self, x_np):
-        self.param.data = torch.from_numpy(x_np).to('cuda').float().view(-1, 2)
+        self.param.data = torch.from_numpy(x_np).to('cpu').float().view(-1, 2)
         if self.param.grad is not None:
             self.param.grad.zero_()
 
         c = self.unpacker.unpack(self.param)
-        x = self.bezier.evaluate(c)
-        vel = self.bezier.derivative(c)
-        acc = self.bezier.second_derivative(c)
+        x = self.bezier.evaluate(c).reshape(-1, 2)
+        vel = self.bezier.derivative(c).reshape(-1, 2)
+        acc = self.bezier.second_derivative(c).reshape(-1, 2)
+        # print(x.shape,vel.shape,acc.shape)
         
-        d = bilinear_sdf(self.sdf, x.reshape(-1, 2))
-        loss1 = clog(torch.norm(d, dim=1) - self.d0)
-        loss2 = clog(self.v0 - torch.norm(vel.reshape(-1, 2), dim=1))
-        loss3 = clog(self.a0 - torch.norm(acc.reshape(-1, 2), dim=1))
+        d = bilinear_sdf(self.sdf, x)
+        # print(d.shape)
+        loss1 = clog(d - self.d0)
+        loss2 = clog(self.v0 - torch.norm(vel, dim=1))
+        loss3 = clog(self.a0 - torch.norm(acc, dim=1))
         
-        total_loss = loss1 + loss2 + loss3
-
+        total_loss =  loss1
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['vel'].append(loss2.item())
@@ -186,101 +189,85 @@ if __name__ == "__main__":
     grid, start, end=readfile('./files/museum2_map1.txt')
     path=path2np(a_star(grid,start,end))
     waypoints=simplify_grid_waypoints(path)
+    print("Waypoints:", waypoints.shape)
     gridnp=grid2np(grid)
     sdf=build_sdf_from_map(gridnp)
 
+    # plot_clog()
+
     nseg = len(waypoints) - 1
     param = init_param(waypoints)
-    param = torch.tensor(param, device='cuda', dtype=torch.float32, requires_grad=True)
-    bezier = BezierCubic(device='cuda')
-    unpacker = BezierUnpacker(nseg, device='cuda')
+    print(param.shape)
+    bezier = BezierCubic(device='cpu')
+    unpacker = BezierUnpacker(nseg, device='cpu')
+
+    param = torch.from_numpy(param).float().view(-1, 2)
+    c = unpacker.unpack(param)
+    print(c.shape)
+    path_init = bezier.evaluate(c)
+    print(path_init.shape)
+
     problem = BezierTrajectoryProblem(
-        param, unpacker, bezier, sdf.to('cuda'), 
-        d0=1.0, v0=1.0, a0=1.0
+        param, unpacker, bezier, sdf.to('cpu'), 
+        d0=1, v0=1.0, a0=1.0
     )
 
     print("Starting polysolve optimization...")
-    result = polysolve.minimize(
+    x,result = polysolve.minimize(
         problem,
-        param.flatten(), # 初始值必须是展平的 numpy array
+        param.flatten(),
         {
             "solver": "L-BFGS", # 推荐先用 L-BFGS，因为它不需要显式的 Hessian
-            "max_iterations": 200,
-            "line_search": {"method": "Backtracking"},
+            "max_iterations": 200
         },
         {} # 线性求解器配置（对于 L-BFGS 可以为空）
     )
-    param_opt = result["x"].reshape(-1, 2)
+    # x=param.detach().cpu().numpy().copy().flatten()
+    param_opt = x.reshape(-1, 2)
 
+    # plot
+    
     with torch.no_grad():
-        p_opt_tensor = torch.from_numpy(result['x']).to('cuda').float()
-        c_init = unpacker.unpack(torch.tensor(param, device='cuda', dtype=torch.float32))
+        p_opt_tensor = torch.from_numpy(x).float()
+        c_init = unpacker.unpack(torch.tensor(param, device='cpu', dtype=torch.float32))
         c_opt = unpacker.unpack(p_opt_tensor)
         
-        path_init = bezier.evaluate(c_init).cpu().numpy() # (nseg, nsamples, 2)
+        # path_init = bezier.evaluate(c_init).cpu().numpy() # (nseg, nsamples, 2)
         path_opt = bezier.evaluate(c_opt).cpu().numpy()   # (nseg, nsamples, 2)
 
     plt.figure(figsize=(8, 8))
     plt.imshow(gridnp, cmap='gray_r', origin='lower')
     plt.imshow(sdf.cpu().numpy(), cmap='RdBu', origin='lower', alpha=0.3)
+    plt.colorbar(label='SDF Value')
 
+    plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
     for i in range(nseg):
         plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5, label='Initial' if i==0 else "")
-        plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'b-', linewidth=2, label='Optimized' if i==0 else "")
+        plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'bo-', linewidth=2, label='Optimized' if i==0 else "")
 
-    # 绘制控制点对比
     # param 包含了 [P0, P1, P2_0, P3_0, ...]
     p_init_np = param.reshape(-1, 2)
-    p_opt_np = result['x'].reshape(-1, 2)
-    plt.scatter(p_init_np[:, 0], p_init_np[:, 1], s=20, c="r", marker='x', label="Init Params")
-    plt.scatter(p_opt_np[:, 0], p_opt_np[:, 1], s=20, c="b", marker='o', label="Opt Params")
+    p_opt_np = x.reshape(-1, 2)
+    plt.scatter(p_init_np[:, 0], p_init_np[:, 1], s=20, c="r", marker='o', label="Init Params")
+    plt.scatter(p_opt_np[:, 0], p_opt_np[:, 1], s=20, c="b", marker='x', label="Opt Params")
 
     plt.legend()
     plt.title("Path Optimization (SIGGRAPH Asia Crowds Project)")
     plt.tight_layout()
     plt.show()
 
-    plt.figure(figsize=(10, 5))
-    h = problem.loss_history 
-    plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
-    plt.plot(h['hull'], label='SDF Barrier (Collision)', alpha=0.7)
-    plt.plot(h['vel'], label='Velocity Constraint', alpha=0.7)
-    plt.plot(h['accel'], label='Acceleration Smoothing', alpha=0.7)
+    # plt.figure(figsize=(10, 5))
+    # h = problem.loss_history 
+    # plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
+    # plt.plot(h['hull'], label='SDF Barrier (Collision)', alpha=0.7)
+    # plt.plot(h['vel'], label='Velocity Constraint', alpha=0.7)
+    # plt.plot(h['accel'], label='Acceleration Smoothing', alpha=0.7)
 
-    plt.yscale('log')
-    plt.xlabel('Function Evaluations')
-    plt.ylabel('Loss Value')
-    plt.title('Convergence History')
-    plt.grid(True, which="both", ls="-", alpha=0.5)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
-
-    # plt.figure(figsize=(5,5))
-    # plt.imshow(gridnp, cmap='gray_r', origin='lower')
-    # plt.imshow(sdf, cmap='RdBu', origin='lower', alpha=0.4)
-    # plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
-    # for i in range(len(params)):
-    #     c0 = bezier_cubic(torch.tensor(params[i])).detach().numpy()
-    #     c1 = bezier_cubic(torch.tensor(beziers_opt[i])).detach().numpy()
-    #     plt.plot(c0[:,0], c0[:,1], 'r--')
-    #     plt.plot(c1[:,0], c1[:,1], 'b-')
-    # plt.scatter(W_all_init [:,0],W_all_init [:,1],s=5,c="r",label="init")
-    # plt.scatter(param_opt [:,0],param_opt [:,1],s=5,c="b",label="opt")
-    # plt.legend()
-    # plt.tight_layout(); plt.show()
-
-    # # Plotting loss history
-    # plt.figure(figsize=(10, 6))
-    # plt.plot(loss_hist['total'], label='Total Loss')
-    # plt.plot(loss_hist['hull'], label='Hull Barrier Loss')
-    # plt.plot(loss_hist['vel'], label='Velocity Barrier Loss')
-    # plt.plot(loss_hist['accel'], label='Acceleration Barrier Loss')
-    # plt.title('Loss History during Optimization')
-    # plt.xlabel('Iteration')
+    # plt.yscale('log')
+    # plt.xlabel('Function Evaluations')
     # plt.ylabel('Loss Value')
-    # plt.yscale('log') # Losses often decrease exponentially, so log scale can be helpful
+    # plt.title('Convergence History')
+    # plt.grid(True, which="both", ls="-", alpha=0.5)
     # plt.legend()
-    # plt.grid(True)
     # plt.tight_layout()
     # plt.show()
