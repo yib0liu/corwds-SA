@@ -5,6 +5,7 @@ import torch
 from scipy.ndimage import distance_transform_edt
 import polysolve
 from bezier import BezierCubic, BezierUnpacker
+from sdf_utils import build_vertex_sdf, visualize_vertex_values
 
 def readfile(fp, rows=30, cols=30):
     grid = []
@@ -69,6 +70,27 @@ def simplify_grid_waypoints(waypoints: np.ndarray) -> np.ndarray:
     return waypoints[keep]
 
 # sdf tools
+
+from scipy.ndimage import distance_transform_edt
+
+def build_sdf_fast(occ_map, scale=2):
+    grid_res = occ_map.repeat(scale, axis=0).repeat(scale, axis=1)
+    
+    # 2. 计算外部距离 (到墙的距离)
+    # 此时 grid_res==0 的地方计算到 1 的距离
+    d_out = distance_transform_edt(grid_res == 0)
+    
+    # 3. 计算内部距离 (到路的距离)
+    # 此时 grid_res==1 的地方计算到 0 的距离
+    d_in = distance_transform_edt(grid_res == 1)
+    
+    # 4. 合并为 Signed Distance，并根据 scale 缩放回物理尺度
+    # 内部为负，外部为正
+    # 物理意义：值代表“距离障碍物边界还有多少个物理单位”
+    sdf = (d_out - d_in) / scale
+    
+    return torch.tensor(sdf, dtype=torch.float64)
+
 
 def build_sdf_from_map(occ_map, resolution=1.0):
     # occ_map: 0=free, 1=wall
@@ -191,7 +213,12 @@ if __name__ == "__main__":
     waypoints=simplify_grid_waypoints(path)
     print("Waypoints:", waypoints.shape)
     gridnp=grid2np(grid)
-    sdf=build_sdf_from_map(gridnp)
+    print("Grid shape:", gridnp.shape)
+    # sdf=build_sdf_from_map(gridnp)
+
+    sdf_vertex = build_vertex_sdf(gridnp)
+    print(sdf_vertex.shape)  # torch.Size([61, 61])
+    visualize_vertex_values(sdf_vertex, gridnp, 30)
 
     # plot_clog()
 
@@ -201,58 +228,49 @@ if __name__ == "__main__":
     bezier = BezierCubic(device='cpu')
     unpacker = BezierUnpacker(nseg, device='cpu')
 
-    param = torch.from_numpy(param).float().view(-1, 2)
-    c = unpacker.unpack(param)
-    print(c.shape)
-    path_init = bezier.evaluate(c)
-    print(path_init.shape)
+    # problem = BezierTrajectoryProblem(
+    #     param, unpacker, bezier, sdf.to('cpu'), 
+    #     d0=1, v0=1.0, a0=1.0
+    # )
 
-    problem = BezierTrajectoryProblem(
-        param, unpacker, bezier, sdf.to('cpu'), 
-        d0=1, v0=1.0, a0=1.0
-    )
-
-    print("Starting polysolve optimization...")
-    x,result = polysolve.minimize(
-        problem,
-        param.flatten(),
-        {
-            "solver": "L-BFGS", # 推荐先用 L-BFGS，因为它不需要显式的 Hessian
-            "max_iterations": 200
-        },
-        {} # 线性求解器配置（对于 L-BFGS 可以为空）
-    )
-    # x=param.detach().cpu().numpy().copy().flatten()
-    param_opt = x.reshape(-1, 2)
+    # print("Starting polysolve optimization...")
+    # x,result = polysolve.minimize(
+    #     problem,
+    #     param.flatten(),
+    #     {
+    #         "solver": "L-BFGS", # 推荐先用 L-BFGS，因为它不需要显式的 Hessian
+    #         "max_iterations": 200
+    #     },
+    #     {} # 线性求解器配置（对于 L-BFGS 可以为空）
+    # )
+    # # x=param.detach().cpu().numpy().copy().flatten()
+    # param_opt = x.reshape(-1, 2)
 
     # plot
-    
     with torch.no_grad():
-        p_opt_tensor = torch.from_numpy(x).float()
         c_init = unpacker.unpack(torch.tensor(param, device='cpu', dtype=torch.float32))
-        c_opt = unpacker.unpack(p_opt_tensor)
-        
-        # path_init = bezier.evaluate(c_init).cpu().numpy() # (nseg, nsamples, 2)
-        path_opt = bezier.evaluate(c_opt).cpu().numpy()   # (nseg, nsamples, 2)
+        path_init = bezier.evaluate(c_init).cpu().numpy() # (nseg, nsamples, 2)
+
+        # p_opt_tensor = torch.from_numpy(x).float()
+        # c_opt = unpacker.unpack(p_opt_tensor)
+        # path_opt = bezier.evaluate(c_opt).cpu().numpy()   # (nseg, nsamples, 2)
 
     plt.figure(figsize=(8, 8))
-    plt.imshow(gridnp, cmap='gray_r', origin='lower')
-    plt.imshow(sdf.cpu().numpy(), cmap='RdBu', origin='lower', alpha=0.3)
+    # plt.imshow(gridnp, cmap='gray_r', origin='lower')
+    plt.imshow(sdf.cpu().numpy(), cmap='RdBu', origin='lower', alpha=0.6)
     plt.colorbar(label='SDF Value')
 
     plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
     for i in range(nseg):
         plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5, label='Initial' if i==0 else "")
-        plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'bo-', linewidth=2, label='Optimized' if i==0 else "")
+        # plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'bo-', linewidth=2, label='Optimized' if i==0 else "")
 
-    # param 包含了 [P0, P1, P2_0, P3_0, ...]
-    p_init_np = param.reshape(-1, 2)
-    p_opt_np = x.reshape(-1, 2)
+    p_init_np = c_init.reshape(-1, 2)
+    # p_opt_np = x.reshape(-1, 2)
     plt.scatter(p_init_np[:, 0], p_init_np[:, 1], s=20, c="r", marker='o', label="Init Params")
-    plt.scatter(p_opt_np[:, 0], p_opt_np[:, 1], s=20, c="b", marker='x', label="Opt Params")
+    # plt.scatter(p_opt_np[:, 0], p_opt_np[:, 1], s=20, c="b", marker='x', label="Opt Params")
 
     plt.legend()
-    plt.title("Path Optimization (SIGGRAPH Asia Crowds Project)")
     plt.tight_layout()
     plt.show()
 
