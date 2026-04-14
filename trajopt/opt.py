@@ -5,7 +5,7 @@ import torch
 from scipy.ndimage import distance_transform_edt
 import polysolve
 from bezier import BezierCubic, BezierUnpacker
-from sdf_utils import build_vertex_sdf, visualize_vertex_values
+from sdf_utils import *
 
 def readfile(fp, rows=30, cols=30):
     grid = []
@@ -68,50 +68,6 @@ def simplify_grid_waypoints(waypoints: np.ndarray) -> np.ndarray:
 
     keep.append(waypoints.shape[0] - 1)
     return waypoints[keep]
-
-# sdf tools
-
-from scipy.ndimage import distance_transform_edt
-
-def build_sdf_fast(occ_map, scale=2):
-    grid_res = occ_map.repeat(scale, axis=0).repeat(scale, axis=1)
-    
-    # 2. 计算外部距离 (到墙的距离)
-    # 此时 grid_res==0 的地方计算到 1 的距离
-    d_out = distance_transform_edt(grid_res == 0)
-    
-    # 3. 计算内部距离 (到路的距离)
-    # 此时 grid_res==1 的地方计算到 0 的距离
-    d_in = distance_transform_edt(grid_res == 1)
-    
-    # 4. 合并为 Signed Distance，并根据 scale 缩放回物理尺度
-    # 内部为负，外部为正
-    # 物理意义：值代表“距离障碍物边界还有多少个物理单位”
-    sdf = (d_out - d_in) / scale
-    
-    return torch.tensor(sdf, dtype=torch.float64)
-
-
-def build_sdf_from_map(occ_map, resolution=1.0):
-    # occ_map: 0=free, 1=wall
-    d_out = distance_transform_edt(occ_map == 0)
-    d_in  = distance_transform_edt(occ_map == 1)
-    sdf = (d_out - d_in) * resolution
-    return torch.tensor(sdf, dtype=torch.float32)
-
-def bilinear_sdf(sdf, xy):
-    # sdf: (H,W) tensor, xy: (N,2) tensor
-    # return: (N,) tensor of interpolated sdf values at the given xy coordinates
-    H, W = sdf.shape
-    x = torch.clamp(xy[:, 0], 0, W-1)
-    y = torch.clamp(xy[:, 1], 0, H-1)
-    x0 = torch.floor(x).long(); y0 = torch.floor(y).long()
-    x1 = torch.clamp(x0+1, 0, W-1); y1 = torch.clamp(y0+1, 0, H-1)
-    Ia = sdf[y0, x0]; Ib = sdf[y1, x0]; Ic = sdf[y0, x1]; Id = sdf[y1, x1]
-    tx = x - x0.float(); ty = y - y0.float()
-    return (1-tx)*(1-ty)*Ia + (1-tx)*ty*Ib + tx*(1-ty)*Ic + tx*ty*Id
-
-#
 
 def init_param(waypoints):
     """
@@ -184,7 +140,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         acc = self.bezier.second_derivative(c).reshape(-1, 2)
         # print(x.shape,vel.shape,acc.shape)
         
-        d = bilinear_sdf(self.sdf, x)
+        d = sdf_interpolation_torch(self.sdf, x)
         # print(d.shape)
         loss1 = clog(d - self.d0)
         loss2 = clog(self.v0 - torch.norm(vel, dim=1))
@@ -211,14 +167,14 @@ if __name__ == "__main__":
     grid, start, end=readfile('./files/museum2_map1.txt')
     path=path2np(a_star(grid,start,end))
     waypoints=simplify_grid_waypoints(path)
-    print("Waypoints:", waypoints.shape)
+    print("Waypoints: ", waypoints.shape)
     gridnp=grid2np(grid)
-    print("Grid shape:", gridnp.shape)
-    # sdf=build_sdf_from_map(gridnp)
+    print("Grid shape: ", gridnp.shape)  # 30,30
 
     sdf_vertex = build_vertex_sdf(gridnp)
-    print(sdf_vertex.shape)  # torch.Size([61, 61])
-    visualize_vertex_values(sdf_vertex, gridnp, 30)
+    print("SDF shape: ", sdf_vertex.shape)  # 61, 61
+
+    visualize_sdf(sdf_vertex)
 
     # plot_clog()
 
@@ -257,7 +213,7 @@ if __name__ == "__main__":
 
     plt.figure(figsize=(8, 8))
     # plt.imshow(gridnp, cmap='gray_r', origin='lower')
-    plt.imshow(sdf.cpu().numpy(), cmap='RdBu', origin='lower', alpha=0.6)
+    # plt.imshow(sdf.cpu().numpy(), cmap='RdBu', origin='lower', alpha=0.6)
     plt.colorbar(label='SDF Value')
 
     plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')

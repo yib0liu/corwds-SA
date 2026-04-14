@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import torch
 
 def build_vertex_sdf(occ_map, world_size=30.0):
     H, W = occ_map.shape  # (30, 30)
@@ -68,7 +69,7 @@ def build_vertex_sdf(occ_map, world_size=30.0):
 
     return sdf
 
-def visualize_vertex_values(sdf, gridnp, world_size=30.0):
+def visualize_sdf_vertex(sdf, gridnp, world_size=30.0):
     sdf_np = sdf
     H_v, W_v = sdf_np.shape # (61, 61)
     
@@ -101,4 +102,66 @@ def visualize_vertex_values(sdf, gridnp, world_size=30.0):
     plt.grid(True, linestyle=':', alpha=0.3)
     
     plt.tight_layout()
+    plt.show()
+
+def sdf_interpolation_torch(sdf, xy, world_size=30.0):
+    # sdf is numpy, xy is torch tensor
+    H_v, W_v = sdf.shape
+    xy = xy.view(-1, 2)
+    
+    # Map to index space
+    ix = (xy[:, 0] / world_size) * (W_v - 1)
+    iy = (xy[:, 1] / world_size) * (H_v - 1)
+    
+    ix = torch.clamp(ix, 0, W_v - 1.001)
+    iy = torch.clamp(iy, 0, H_v - 1.001)
+    
+    ix0 = torch.floor(ix).long()
+    iy0 = torch.floor(iy).long()
+    ix1 = ix0 + 1
+    iy1 = iy0 + 1
+    
+    # Convert numpy SDF to torch for indexing
+    sdf_t = torch.from_numpy(sdf).to(xy.device)
+    
+    v00 = sdf_t[iy0, ix0]
+    v10 = sdf_t[iy1, ix0]
+    v01 = sdf_t[iy0, ix1]
+    v11 = sdf_t[iy1, ix1]
+    
+    tx = ix - ix0
+    ty = iy - iy0
+    
+    res = (1 - tx) * (1 - ty) * v00 + \
+          (1 - tx) * ty * v10 + \
+          tx * (1 - ty) * v01 + \
+          tx * ty * v11
+    return res
+
+def visualize_sdf(sdf_vertex, world_size=30.0, dense_res=300):
+    x_dense = np.linspace(0, world_size, dense_res)
+    y_dense = np.linspace(0, world_size, dense_res)
+    X_dense, Y_dense = np.meshgrid(x_dense, y_dense)
+    
+    xy_dense = torch.tensor(np.stack([X_dense.ravel(), Y_dense.ravel()], axis=1), dtype=torch.float32)
+    with torch.no_grad():
+        Z_dense = get_sdf_interpolation_torch(sdf_vertex, xy_dense, world_size).numpy()
+    Z_dense = Z_dense.reshape(dense_res, dense_res)
+
+    H_v, W_v = sdf_vertex.shape
+    x_v = np.linspace(0, world_size, W_v)
+    y_v = np.linspace(0, world_size, H_v)
+    X_v, Y_v = np.meshgrid(x_v, y_v)
+
+    plt.figure(figsize=(12, 10))
+
+    im = plt.pcolormesh(X_dense, Y_dense, Z_dense, cmap='RdBu',  alpha=0.5)
+    plt.colorbar(im, label='Interpolated SDF Value')
+    plt.contour(X_dense, Y_dense, Z_dense, levels=[0], colors='black', linewidths=1.5)
+    plt.scatter(X_v, Y_v, c=sdf_vertex, cmap='RdBu', s=10, edgecolors='k', linewidths=0.1)
+
+    plt.gca().set_aspect('equal')
+    plt.title(f"Dense Carpet Interpolation vs. Sparse Nodes\n(Continuous Background: {dense_res}x{dense_res})")
+    plt.xlabel("X (meters)")
+    plt.ylabel("Y (meters)")
     plt.show()
