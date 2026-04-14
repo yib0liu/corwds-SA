@@ -6,6 +6,8 @@ class BezierCubic:
         self.n_samples = n_samples
         self.device = device
         self.basis_matrix = self._get_basis_matrix(n_samples, device)
+        self.basis_deriv_matrix = self._get_deriv_basis_matrix(n_samples, device)
+        self.basis_second_deriv_matrix = self._get_second_deriv_basis_matrix(n_samples, device)
 
     def _get_basis_matrix(self, n, device):
         t = torch.linspace(0, 1, n, device=device).view(-1, 1)
@@ -111,3 +113,46 @@ class BezierUnpacker:
         # Reshape to (Segments, PointsPerSegment, Dimensions)
         return control_points.view(self.n_segments, 4, 2)
     
+
+class BezierCompact:
+    def __init__(self, n_segments, n_samples=64, device='cpu'):
+        self.n_segments = n_segments
+        self.n_samples = n_samples
+        self.device = device
+        
+        # 1. 拿到之前的两个基础矩阵
+        # B: (n_samples, 4)
+        # M: (n_segments * 4, n_vars)
+        temp_bezier = BezierCubic(n_samples, device)
+        temp_unpacker = BezierUnpacker(n_segments, device)
+        
+        B = temp_bezier.basis_matrix
+        dB = temp_bezier._get_deriv_basis_matrix(n_samples, device)
+        ddB = temp_bezier._get_second_deriv_basis_matrix(n_samples, device)
+        M = temp_unpacker.M
+
+        # 2. 构造分块对角矩阵 B_block: (n_segments * n_samples, n_segments * 4)
+        # 这一步将每一段的采样逻辑平铺开
+        self.G = self._compose(B, M)
+        self.G_vel = self._compose(dB, M)
+        self.G_acc = self._compose(ddB, M)
+
+    def _compose(self, B, M):
+        # 构造分块对角基矩阵
+        # B 是 (ns, 4)，我们需要把它复制 n_segments 次，放在对角线上
+        # 结果维度应该是 (n_segments * n_samples, n_segments * 4)
+        B_block = torch.block_diag(*([B] * self.n_segments))
+        
+        # 终极合成：G = B_block @ M
+        # 维度：(n_segments * n_samples, n_vars)
+        return B_block @ M
+
+    def get_all(self, param):
+        """
+        param: (n_vars, 2)
+        """
+        p = param.view(-1, 2)
+        x = self.G @ p          # (N_total_samples, 2)
+        vel = self.G_vel @ p    # (N_total_samples, 2)
+        acc = self.G_acc @ p    # (N_total_samples, 2)
+        return x, vel, acc
