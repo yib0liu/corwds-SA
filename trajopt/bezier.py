@@ -52,50 +52,52 @@ class BezierCubic:
         return self.basis_second_deriv_matrix @ control_points
 
 class BezierUnpacker:
-    def __init__(self, n_segments, device='cpu'):
-        self.n_segments = n_segments
-        self.device = device
-        # Precompute the constant transformation matrix M
-        self.M = self._build_transformation_matrix(n_segments, device)
+    def __init__(self, n_segments, p_start, p_end, device='cpu'):
+            """
+            p_start, p_end: 形状为 (2,) 的 Tensor 或 ndarray
+            """
+            self.n_segments = n_segments
+            self.device = device
+            self.p_start = torch.as_tensor(p_start, device=device, dtype=torch.float32)
+            self.p_end = torch.as_tensor(p_end, device=device, dtype=torch.float32)
+            self.M, self.B = self._build_C1_matrix(n_segments, self.p_start, self.p_end, device)
 
-    def _build_transformation_matrix(self, n_segments, device):
-        """
-        Constructs a large sparse-like matrix M such that:
-        ControlPoints (N_seg*4, 2) = M (N_seg*4, N_vars) @ Param (N_vars, 2)
-        
-        Param layout: [P0, P1, P2_0, P3_0, P2_1, P3_1, ..., P2_n, P3_n]
-        Total variables (points): 2 + 2 * n_segments
-        """
-        n_vars = n_segments * 2 + 2
+    def _build_C1_matrix(self, n_segments, p_start, p_end, device):
+        n_vars = n_segments * 2
         n_targets = n_segments * 4
         M = torch.zeros((n_targets, n_vars), device=device)
+        B = torch.zeros((n_targets, 2), device=device) 
 
-        M[0, 0] = 1.0  # P0_0
-        M[1, 1] = 1.0  # P1_0
-        M[2, 2] = 1.0  # P2_0
-        M[3, 3] = 1.0  # P3_0
+        # --- Segment 0 ---
+        B[0] = p_start              # P0_0 固定
+        M[1, 0] = 1.0               # P1_0 为 Param[0]
+        M[2, 1] = 1.0               # P2_0 为 Param[1]
+        M[3, 2] = 1.0               # P3_0 为 Param[2]
 
-        for i in range(1, n_segments):
-            target_row = i * 4
-            # Index of P2 and P3 for the current segment in the flattened param
-            current_p2_idx = i * 2 + 2 
-            current_p3_idx = i * 2 + 3
+        # --- Segments 1 to n-2  ---
+        for i in range(1, n_segments - 1):
+            idx = i * 4
+            p_prev_p2_col = (i-1) * 2 + 1 # 前一段 P2 的列索引
+            p_prev_p3_col = (i-1) * 2 + 2 # 前一段 P3 的列索引
             
-            # P0_curr = P3_prev (Anchor point sharing)
-            M[target_row + 0, current_p2_idx - 1] = 1.0
-            
-            # P1_curr = 2 * P3_prev - P2_prev (Linear C1 constraint)
-            # Reflection of P2_prev across P3_prev
-            M[target_row + 1, current_p2_idx - 1] = 2.0  # Coefficient for P3_prev
-            M[target_row + 1, current_p2_idx - 2] = -1.0 # Coefficient for P2_prev
-            
-            # P2_curr = Optimized coordinate from param
-            M[target_row + 2, current_p2_idx] = 1.0
-            
-            # P3_curr = Optimized coordinate from param
-            M[target_row + 3, current_p3_idx] = 1.0
-            
-        return M
+            M[idx + 0, p_prev_p3_col] = 1.0             # P0_curr = P3_prev
+            M[idx + 1, p_prev_p3_col] = 2.0             # P1_curr = 2*P3_prev
+            M[idx + 1, p_prev_p2_col] = -1.0            #           - P2_prev
+            M[idx + 2, i * 2 + 1] = 1.0                 # P2_curr
+            M[idx + 3, i * 2 + 2] = 1.0                 # P3_curr
+
+        # --- Segment n-1  ---
+        last_idx = (n_segments - 1) * 4
+        prev_p2_col = (n_segments - 2) * 2 + 1
+        prev_p3_col = (n_segments - 2) * 2 + 2
+        
+        M[last_idx + 0, prev_p3_col] = 1.0
+        M[last_idx + 1, prev_p3_col] = 2.0
+        M[last_idx + 1, prev_p2_col] = -1.0
+        M[last_idx + 2, n_vars - 1] = 1.0               # P2
+        B[last_idx + 3] = p_end                         # P3_last 
+
+        return M, B
 
     def unpack(self, param):
         """
@@ -103,13 +105,12 @@ class BezierUnpacker:
         param: (N_vars, 2) tensor containing the unique optimization variables.
         Returns: (n_segments, 4, 2) tensor of Bezier control points.
         """
-        # Ensure param is treated as a point list (N_vars, 2)
         p = param.view(-1, 2)
         
-        # Matrix multiplication handles all indexing and C1 mirroring simultaneously
-        # (N_targets, N_vars) @ (N_vars, 2) -> (N_targets, 2)
-        control_points = self.M @ p
-        
+        # self.M: (n_segments*4, N_vars) -> 负责变量的系数映射
+        # self.B: (n_segments*4, 2)      -> 负责固定起点/终点的偏置
+        control_points = torch.mm(self.M, p) + self.B        
+
         # Reshape to (Segments, PointsPerSegment, Dimensions)
         return control_points.view(self.n_segments, 4, 2)
     

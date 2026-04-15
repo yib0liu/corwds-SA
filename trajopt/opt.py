@@ -91,7 +91,7 @@ def init_param(waypoints):
     P1 = P0 + (P3 - P0) * 0.2  # free
     P2 = P3 - (P3 - P0) * 0.2  # free
 
-    param_pos.append(P0)
+    # param_pos.append(P0)
     param_pos.append(P1)
     param_pos.append(P2)
     param_pos.append(P3)
@@ -104,7 +104,7 @@ def init_param(waypoints):
 
         param_pos.append(P2)
         param_pos.append(P3)
-    return np.array(param_pos)
+    return np.array(param_pos[:-1])
 
 def clog(x, x0=0.5):
     safe_x = torch.where(x > 0, x, torch.ones_like(x) * x0)
@@ -137,7 +137,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.bezier = bezier
         self.sdf = torch.tensor(sdf, device='cpu', dtype=torch.float32)
         self.d0, self.v0, self.a0 = d0, v0, a0
-        self.loss_history = {'total': [], 'hull': [], 'vel': [], 'accel': []}
+        self.loss_history = {'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': []}
 
     def _compute_loss(self, x_np):
         self.param.data = torch.from_numpy(x_np).to('cpu').float().view(-1, 2)
@@ -145,7 +145,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
             self.param.grad.zero_()
 
         c = self.unpacker.unpack(self.param)
-        x = self.bezier.evaluate(c).reshape(-1, 2)
+        x = self.bezier.evaluate(c).reshape(-1, 2)  # nseg * nsamples, 2
         vel = self.bezier.derivative(c).reshape(-1, 2)
         acc = self.bezier.second_derivative(c).reshape(-1, 2)
         # print(x.shape,vel.shape,acc.shape)
@@ -153,14 +153,18 @@ class BezierTrajectoryProblem(polysolve.Problem):
         d = sdf_interpolation_torch(self.sdf, x)
         # print(d.shape)
         loss1 = clog(d - self.d0).mean()
-        loss2 = clog(self.v0 - torch.norm(vel, dim=1)).mean()
-        loss3 = clog(self.a0 - torch.norm(acc, dim=1)).mean()
+        # loss2 = clog(self.v0 - torch.norm(vel, dim=1)).mean()
+        # loss3 = clog(self.a0 - torch.norm(acc, dim=1)).mean()
+        loss2 = torch.norm(self.v0-vel, dim=1).mean() * 0.001
+        loss3 = torch.norm(self.a0-acc, dim=1).mean() * 0.001
+        loss4 = torch.norm(x[1:]-x[:-1],dim=1).sum() * 0.001
         
-        total_loss = loss1 + loss2 + loss3
+        total_loss = loss1 + loss2  + loss3 + loss4
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['vel'].append(loss2.item())
         self.loss_history['accel'].append(loss3.item())
+        self.loss_history['len'].append(loss4.item())
 
         return total_loss
 
@@ -191,6 +195,27 @@ class BezierTrajectoryProblem(polysolve.Problem):
                     print(f"Step rejected: Minimum distance {d.min().item():.4f} <= d0")
                     return False 
         return True
+    
+    def max_step_size(self,x0,x1):
+        p0 = torch.from_numpy(x0).float().view(-1, 2)
+        p1 = torch.from_numpy(x1).float().view(-1, 2)
+        
+        num_checks = 5 
+        last_alpha = 0
+        with torch.no_grad():
+            for i in range(1, num_checks + 1):
+                alpha = i / num_checks
+                p_mid = (1 - alpha) * p0 + alpha * p1
+                
+                c = self.unpacker.unpack(p_mid)
+                x_samples = self.bezier.evaluate(c).reshape(-1, 2)
+                
+                d = sdf_interpolation_torch(self.sdf, x_samples)
+                if torch.any(d <= self.d0 + 1e-5):
+                    return last_alpha
+                else:
+                    last_alpha = alpha
+            return 1.0
 
 if __name__ == "__main__":
     gridnp, gridnp_binary=readfile('./files/museum2_map1.txt')
@@ -210,11 +235,11 @@ if __name__ == "__main__":
     param = init_param(waypoints)
     print("param shape: ",param.shape)
     bezier = BezierCubic(n_samples=10, device='cpu')
-    unpacker = BezierUnpacker(nseg, device='cpu')
+    unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device='cpu')
 
     problem = BezierTrajectoryProblem(
         param, unpacker, bezier, sdf, 
-        d0=0.1, v0=3.0, a0=4.0
+        d0=1, v0=3.0, a0=4.0
     )
     print("Starting polysolve optimization...")
     x,result = polysolve.minimize(
@@ -222,9 +247,12 @@ if __name__ == "__main__":
         param.flatten(),
         {
             "solver": "L-BFGS", # No Hessian
-            "max_iterations": 200
+            "max_iterations": 500,
+            "grad_norm": 1e-4
         },
-        {}
+        {
+        },
+        log_level=polysolve.LogLevel.debug  # 设置为 debug 级别可以看到迭代细节
     )
     x=x.reshape(-1, 2)  # (N_vars, 2)
     print("x shape:", x.shape)
@@ -297,9 +325,10 @@ if __name__ == "__main__":
     plt.figure(figsize=(10, 5))
     h = problem.loss_history 
     plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
-    plt.plot(h['hull'], label='SDF Barrier (Collision)', alpha=0.7)
-    plt.plot(h['vel'], label='Velocity Constraint', alpha=0.7)
-    plt.plot(h['accel'], label='Acceleration Smoothing', alpha=0.7)
+    plt.plot(h['hull'], label='Collision Barrier Energy', alpha=0.7)
+    plt.plot(h['vel'], label='Velocity Barrier Energy', alpha=0.7)
+    plt.plot(h['accel'], label='Acceleration Barrier Energy', alpha=0.7)
+    plt.plot(h['len'], label='Length', alpha=0.7)
 
     plt.yscale('log')
     plt.xlabel('Function Evaluations')
