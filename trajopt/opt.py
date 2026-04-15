@@ -79,14 +79,6 @@ def simplify_grid_waypoints(waypoints: np.ndarray) -> np.ndarray:
     keep.append(waypoints.shape[0] - 1)
     return waypoints[keep]
 
-import numpy as np
-from scipy.ndimage import binary_dilation
-
-def get_inflated_grid(gridnp, radius=1):
-    structure = np.ones((1 + 2*radius, 1 + 2*radius))
-    inflated_grid = binary_dilation(gridnp, structure=structure).astype(gridnp.dtype)    
-    return inflated_grid
-
 def init_param(waypoints):
     """
     waypoints (np.ndarray): (N_waypoints, 2)) 
@@ -119,7 +111,6 @@ def clog(x, x0=0.5):
     raw_val = -(x - x0)**2 / safe_x * torch.log(safe_x / x0)
     res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))
     res = torch.where((x > x0), torch.zeros_like(x), res)
-    print(x.shape,res.shape)
     return res
 
 def plot_clog():
@@ -188,8 +179,6 @@ if __name__ == "__main__":
     sdf = build_vertex_sdf(gridnp_binary)
     print("SDF shape: ", sdf.shape)  # 61, 61
     # visualize_sdf_vertex(sdf, gridnp)
-    print(gridnp)
-    print(inflate(gridnp))
     grid, start, end=build_astar_grid(inflate(gridnp))
     path=path2np(a_star(grid,start,end))
     waypoints=simplify_grid_waypoints(path)
