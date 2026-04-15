@@ -99,9 +99,10 @@ def init_param(waypoints):
 def clog(x, x0=0.5):
     safe_x = torch.where(x > 0, x, torch.ones_like(x) * x0)
     raw_val = -(x - x0)**2 / safe_x * torch.log(safe_x / x0)
-    res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e6))
+    res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))
     res = torch.where((x > x0), torch.zeros_like(x), res)
-    return res.mean()
+    print(x.shape,res.shape)
+    return res
 
 def plot_clog():
     fig_barrier, ax_barrier = plt.subplots(figsize=(8, 6))
@@ -142,11 +143,11 @@ class BezierTrajectoryProblem(polysolve.Problem):
         
         d = sdf_interpolation_torch(self.sdf, x)
         # print(d.shape)
-        loss1 = clog(d - self.d0)
-        loss2 = clog(self.v0 - torch.norm(vel, dim=1))
-        loss3 = clog(self.a0 - torch.norm(acc, dim=1))
+        loss1 = clog(d - self.d0).mean()
+        loss2 = clog(self.v0 - torch.norm(vel, dim=1)).mean()
+        loss3 = clog(self.a0 - torch.norm(acc, dim=1)).mean()
         
-        total_loss =  loss1
+        total_loss =  loss1 # + loss2 + loss3
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['vel'].append(loss2.item())
@@ -185,7 +186,7 @@ if __name__ == "__main__":
 
     problem = BezierTrajectoryProblem(
         param, unpacker, bezier, sdf, 
-        d0=1, v0=1.0, a0=1.0
+        d0=0.1, v0=1.0, a0=1.0
     )
     print("Starting polysolve optimization...")
     x,result = polysolve.minimize(
@@ -199,7 +200,7 @@ if __name__ == "__main__":
     )
     x=x.reshape(-1, 2)  # (N_vars, 2)
     print("x shape:", x.shape)
-    
+
     ################
     # plot
     with torch.no_grad():
@@ -213,7 +214,8 @@ if __name__ == "__main__":
         path_opt = bezier.evaluate(c_opt).cpu().numpy()   # (nseg, nsamples, 2)
         print("path_opt shape:", path_opt.shape)  # (nseg, nsamples, 2)
         opt_sdf = sdf_interpolation_numpy(sdf, path_opt.reshape(-1,2), 30)
-        
+        # opt_sdf = clog(torch.tensor(opt_sdf.flatten()) - 0.1)
+
     plt.figure(figsize=(12, 10))
 
     # plot sdf
@@ -232,21 +234,26 @@ if __name__ == "__main__":
     y_v = np.linspace(0, world_size, H_v)
     X_v, Y_v = np.meshgrid(x_v, y_v)
 
-    im = plt.pcolormesh(X_dense, Y_dense, Z_dense, cmap='RdBu',  alpha=0.5)
-    plt.colorbar(im, label='SDF Value')
-    plt.contour(X_dense, Y_dense, Z_dense, levels=[0], colors='black', linewidths=1.5)
-    plt.scatter(X_v, Y_v, c=sdf, cmap='RdBu', s=10, edgecolors='k', linewidths=0.1)
-    plt.gca().set_aspect('equal')
+    dynamic_vmin = min(Z_dense.min(), opt_sdf.min())
+    dynamic_vmax = max(Z_dense.max(), opt_sdf.max())
 
-    # plot sapmle points sdf
+    im = plt.pcolormesh(X_dense, Y_dense, Z_dense, cmap='RdBu', 
+                        vmin=dynamic_vmin, vmax=dynamic_vmax, alpha=0.5, shading='auto')
+    plt.scatter(X_v, Y_v, c=sdf, cmap='RdBu', 
+                vmin=dynamic_vmin, vmax=dynamic_vmax, s=10, edgecolors='k', linewidths=0.1)
     path_np = path_opt.reshape(-1, 2)
-    plt.scatter(path_np[:, 0], path_np[:, 1], c=opt_sdf, cmap='RdBu', s=30, edgecolors='none', zorder=5)
+    plt.scatter(path_np[:, 0], path_np[:, 1], c=opt_sdf, cmap='RdBu', 
+                vmin=dynamic_vmin, vmax=dynamic_vmax, s=30, edgecolors='none', zorder=5)
+    plt.colorbar(im, label='SDF Value (Dynamic Sync)')
+
+    plt.contour(X_dense, Y_dense, Z_dense, levels=[0], colors='black', linewidths=1.5)
+    plt.gca().set_aspect('equal')
 
     # plot waypoints and trajectories
     plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
     for i in range(nseg):
         plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5, label='Initial trajectory' if i==0 else "")
-        plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'bo-', linewidth=2, label='Optimized trajectory' if i==0 else "")
+        plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'b--', linewidth=2, label='Optimized trajectory' if i==0 else "")
 
     # plot control points
     c_init = c_init.reshape(-1, 2)
@@ -258,18 +265,18 @@ if __name__ == "__main__":
     plt.tight_layout()
     plt.show()
 
-    # plt.figure(figsize=(10, 5))
-    # h = problem.loss_history 
-    # plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
-    # plt.plot(h['hull'], label='SDF Barrier (Collision)', alpha=0.7)
-    # plt.plot(h['vel'], label='Velocity Constraint', alpha=0.7)
-    # plt.plot(h['accel'], label='Acceleration Smoothing', alpha=0.7)
+    plt.figure(figsize=(10, 5))
+    h = problem.loss_history 
+    plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
+    plt.plot(h['hull'], label='SDF Barrier (Collision)', alpha=0.7)
+    plt.plot(h['vel'], label='Velocity Constraint', alpha=0.7)
+    plt.plot(h['accel'], label='Acceleration Smoothing', alpha=0.7)
 
-    # plt.yscale('log')
-    # plt.xlabel('Function Evaluations')
-    # plt.ylabel('Loss Value')
-    # plt.title('Convergence History')
-    # plt.grid(True, which="both", ls="-", alpha=0.5)
-    # plt.legend()
-    # plt.tight_layout()
-    # plt.show()
+    plt.yscale('log')
+    plt.xlabel('Function Evaluations')
+    plt.ylabel('Loss Value')
+    plt.title('Convergence History')
+    plt.grid(True, which="both", ls="-", alpha=0.5)
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
