@@ -6,45 +6,55 @@ from scipy.ndimage import distance_transform_edt
 import polysolve
 from bezier import BezierCubic, BezierUnpacker
 from sdf_utils import *
+from scipy.ndimage import binary_dilation
 
 def readfile(fp, rows=30, cols=30):
-    grid = []
-    start = None
-    end = None
+    data = []
+    with open(fp, 'r') as f:
+        lines = [line for line in f.read().splitlines() if line.strip()]
+        for i in range(min(rows, len(lines))):
+            line_data = list(map(float, lines[i].split()))
+            data.append(line_data[:cols])
+    grid_raw = np.array(data)
+    grid_binary = np.where((grid_raw == 2) | (grid_raw == 3), 0.0, grid_raw)
+    return grid_raw, grid_binary
 
-    file = open(fp, 'r')
-    lines = file.read().split('\n')
-    file.close()
+def inflate(gridnp, radius=1):
+    wall_mask = (gridnp == 1).astype(float)
+    # 2. 构造膨胀结构元素 (方形膨胀)
+    # radius=1 对应 3x3 矩阵, radius=2 对应 5x5
+    structure = np.ones((1 + 2*radius, 1 + 2*radius))
+    inflated_walls = binary_dilation(wall_mask, structure=structure)
+    res_grid = np.zeros_like(gridnp) 
+    res_grid[inflated_walls == 1] = 1.0
+    res_grid[gridnp == 2] = 2.0
+    res_grid[gridnp == 3] = 3.0
+    return res_grid
+
+def build_astar_grid(gridnp):
+    rows, cols = gridnp.shape
+    grid = []
+    start_node = None
+    end_node = None
 
     for i in range(rows):
-        row = list(map(float, lines[i].split()))
         row_nodes = []
-        for j in range(len(row)):
-            value = row[j]
+        for j in range(cols):
+            value = gridnp[i, j]
             if value == 1:
-                node = Node(j, i, w=10000,type="wall")  # these values for a*
-            elif value == 2:  # start
-                node = Node( j, i, w=1,type="road")
-                start = node
-            elif value == 3:  # end
-                node = Node( j, i, w=1,type="road")
-                end = node
-            else:  # should be 1-10. set to 1
-                node = Node( j, i, w=1,type="road")
-                
+                node = Node(j, i, w=10000, type="wall")
+            elif value == 2:
+                node = Node(j, i, w=1, type="road")
+                start_node = node
+            elif value == 3:
+                node = Node(j, i, w=1, type="road")
+                end_node = node
+            else:
+                node = Node(j, i, w=1, type="road")
             row_nodes.append(node)
         grid.append(row_nodes)
-    return grid, start, end
-
-def grid2np(grid, rows=30, cols=30):
-    gridnp = np.zeros((rows, cols), dtype=float)
-    for i in range(rows):
-        for j in range(cols):
-            if grid[i][j].type=="wall":
-                gridnp[i,j]=1
-            elif grid[i][j].type=="road":
-                gridnp[i,j]=0
-    return gridnp
+    
+    return grid, start_node, end_node
 
 def path2np(path):
     positions=[]
@@ -68,6 +78,14 @@ def simplify_grid_waypoints(waypoints: np.ndarray) -> np.ndarray:
 
     keep.append(waypoints.shape[0] - 1)
     return waypoints[keep]
+
+import numpy as np
+from scipy.ndimage import binary_dilation
+
+def get_inflated_grid(gridnp, radius=1):
+    structure = np.ones((1 + 2*radius, 1 + 2*radius))
+    inflated_grid = binary_dilation(gridnp, structure=structure).astype(gridnp.dtype)    
+    return inflated_grid
 
 def init_param(waypoints):
     """
@@ -165,16 +183,17 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return self.param.grad.cpu().numpy().flatten().astype(np.float64)
 
 if __name__ == "__main__":
-    grid, start, end=readfile('./files/museum2_map1.txt')
+    gridnp, gridnp_binary=readfile('./files/museum2_map1.txt')
+ 
+    sdf = build_vertex_sdf(gridnp_binary)
+    print("SDF shape: ", sdf.shape)  # 61, 61
+    # visualize_sdf_vertex(sdf, gridnp)
+    print(gridnp)
+    print(inflate(gridnp))
+    grid, start, end=build_astar_grid(inflate(gridnp))
     path=path2np(a_star(grid,start,end))
     waypoints=simplify_grid_waypoints(path)
     print("Waypoints: ", waypoints.shape)
-    gridnp=grid2np(grid)
-    print("Grid shape: ", gridnp.shape)  # 30,30
-
-    sdf = build_vertex_sdf(gridnp)
-    print("SDF shape: ", sdf.shape)  # 61, 61
-    # visualize_sdf_vertex(sdf, gridnp)
 
     # plot_clog()
 
@@ -239,15 +258,16 @@ if __name__ == "__main__":
 
     im = plt.pcolormesh(X_dense, Y_dense, Z_dense, cmap='RdBu', 
                         vmin=dynamic_vmin, vmax=dynamic_vmax, alpha=0.5, shading='auto')
+    plt.colorbar(im, label='SDF Value (Dynamic Sync)')
     plt.scatter(X_v, Y_v, c=sdf, cmap='RdBu', 
                 vmin=dynamic_vmin, vmax=dynamic_vmax, s=10, edgecolors='k', linewidths=0.1)
-    path_np = path_opt.reshape(-1, 2)
-    plt.scatter(path_np[:, 0], path_np[:, 1], c=opt_sdf, cmap='RdBu', 
-                vmin=dynamic_vmin, vmax=dynamic_vmax, s=30, edgecolors='none', zorder=5)
-    plt.colorbar(im, label='SDF Value (Dynamic Sync)')
-
     plt.contour(X_dense, Y_dense, Z_dense, levels=[0], colors='black', linewidths=1.5)
     plt.gca().set_aspect('equal')
+
+    # plot opt trajcetory sample points sdf
+    path_np = path_opt.reshape(-1, 2)
+    # plt.scatter(path_np[:, 0], path_np[:, 1], c=opt_sdf, cmap='RdBu', 
+    #             vmin=dynamic_vmin, vmax=dynamic_vmax, s=30, edgecolors='none', zorder=5)
 
     # plot waypoints and trajectories
     plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
