@@ -109,7 +109,7 @@ def init_param(waypoints):
 def clog(x, x0=0.5):
     safe_x = torch.where(x > 0, x, torch.ones_like(x) * x0)
     raw_val = -(x - x0)**2 / safe_x * torch.log(safe_x / x0)
-    res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))
+    res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))  # inf
     res = torch.where((x > x0), torch.zeros_like(x), res)
     return res
 
@@ -156,7 +156,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         loss2 = clog(self.v0 - torch.norm(vel, dim=1)).mean()
         loss3 = clog(self.a0 - torch.norm(acc, dim=1)).mean()
         
-        total_loss =  loss1 # + loss2 + loss3
+        total_loss = loss1 + loss2 + loss3
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['vel'].append(loss2.item())
@@ -173,6 +173,25 @@ class BezierTrajectoryProblem(polysolve.Problem):
         loss.backward()
         return self.param.grad.cpu().numpy().flatten().astype(np.float64)
 
+    def is_step_valid(self, x0, x1):
+        p0 = torch.from_numpy(x0).float().view(-1, 2)
+        p1 = torch.from_numpy(x1).float().view(-1, 2)
+        
+        num_checks = 5 
+        with torch.no_grad():
+            for i in range(1, num_checks + 1):
+                alpha = i / num_checks
+                p_mid = (1 - alpha) * p0 + alpha * p1
+                
+                c = self.unpacker.unpack(p_mid)
+                x_samples = self.bezier.evaluate(c).reshape(-1, 2)
+                
+                d = sdf_interpolation_torch(self.sdf, x_samples)
+                if torch.any(d <= self.d0 + 1e-5):
+                    print(f"Step rejected: Minimum distance {d.min().item():.4f} <= d0")
+                    return False 
+        return True
+
 if __name__ == "__main__":
     gridnp, gridnp_binary=readfile('./files/museum2_map1.txt')
  
@@ -181,6 +200,7 @@ if __name__ == "__main__":
     # visualize_sdf_vertex(sdf, gridnp)
     grid, start, end=build_astar_grid(inflate(gridnp))
     path=path2np(a_star(grid,start,end))
+    # waypoints=path
     waypoints=simplify_grid_waypoints(path)
     print("Waypoints: ", waypoints.shape)
 
@@ -189,12 +209,12 @@ if __name__ == "__main__":
     nseg = len(waypoints) - 1
     param = init_param(waypoints)
     print("param shape: ",param.shape)
-    bezier = BezierCubic(device='cpu')
+    bezier = BezierCubic(n_samples=10, device='cpu')
     unpacker = BezierUnpacker(nseg, device='cpu')
 
     problem = BezierTrajectoryProblem(
         param, unpacker, bezier, sdf, 
-        d0=0.1, v0=1.0, a0=1.0
+        d0=0.1, v0=3.0, a0=4.0
     )
     print("Starting polysolve optimization...")
     x,result = polysolve.minimize(
