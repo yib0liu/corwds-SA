@@ -122,7 +122,7 @@ def sdf_interpolation_torch(sdf, xy, world_size=30.0):
     iy1 = iy0 + 1
     
     # Convert numpy SDF to torch for indexing
-    sdf_t = torch.from_numpy(sdf).to(xy.device)
+    sdf_t = sdf  #torch.from_numpy(sdf).to(xy.device)
     
     v00 = sdf_t[iy0, ix0]
     v10 = sdf_t[iy1, ix0]
@@ -138,14 +138,58 @@ def sdf_interpolation_torch(sdf, xy, world_size=30.0):
           tx * ty * v11
     return res
 
+def sdf_interpolation_numpy(sdf, xy, world_size=30.0):
+    """
+    Pure NumPy implementation of bilinear interpolation for vertex-based SDF.
+    sdf: numpy array (H_v, W_v)
+    xy: numpy array (N, 2) or (..., 2)
+    """
+    H_v, W_v = sdf.shape
+    # Ensure xy is a numpy array and reshape to (N, 2)
+    xy = np.asarray(xy).reshape(-1, 2)
+    
+    # 1. Map physical coordinates [0, 30] to index space [0, 60]
+    ix = (xy[:, 0] / world_size) * (W_v - 1)
+    iy = (xy[:, 1] / world_size) * (H_v - 1)
+    
+    # 2. Clamp indices to stay within bounds [0, W_v - 1]
+    ix = np.clip(ix, 0, W_v - 1.001)
+    iy = np.clip(iy, 0, H_v - 1.001)
+    
+    # 3. Get integer parts (top-left vertex)
+    ix0 = np.floor(ix).astype(int)
+    iy0 = np.floor(iy).astype(int)
+    
+    # 4. Get bottom-right vertex
+    ix1 = ix0 + 1
+    iy1 = iy0 + 1
+    
+    # 5. Sample values from the 4 neighboring vertices
+    # Note: numpy uses [row, col] which is [y, x]
+    v00 = sdf[iy0, ix0]
+    v10 = sdf[iy1, ix0]
+    v01 = sdf[iy0, ix1]
+    v11 = sdf[iy1, ix1]
+    
+    # 6. Calculate local interpolation weights
+    tx = ix - ix0
+    ty = iy - iy0
+    
+    # 7. Bilinear interpolation formula
+    res = (1 - tx) * (1 - ty) * v00 + \
+          (1 - tx) * ty * v10 + \
+          tx * (1 - ty) * v01 + \
+          tx * ty * v11
+          
+    return res
+
 def visualize_sdf(sdf_vertex, world_size=30.0, dense_res=300):
     x_dense = np.linspace(0, world_size, dense_res)
     y_dense = np.linspace(0, world_size, dense_res)
     X_dense, Y_dense = np.meshgrid(x_dense, y_dense)
     
-    xy_dense = torch.tensor(np.stack([X_dense.ravel(), Y_dense.ravel()], axis=1), dtype=torch.float32)
-    with torch.no_grad():
-        Z_dense = get_sdf_interpolation_torch(sdf_vertex, xy_dense, world_size).numpy()
+    xy_dense = np.stack([X_dense.ravel(), Y_dense.ravel()], axis=1)
+    Z_dense = sdf_interpolation_numpy(sdf_vertex, xy_dense, world_size)
     Z_dense = Z_dense.reshape(dense_res, dense_res)
 
     H_v, W_v = sdf_vertex.shape
@@ -156,12 +200,9 @@ def visualize_sdf(sdf_vertex, world_size=30.0, dense_res=300):
     plt.figure(figsize=(12, 10))
 
     im = plt.pcolormesh(X_dense, Y_dense, Z_dense, cmap='RdBu',  alpha=0.5)
-    plt.colorbar(im, label='Interpolated SDF Value')
+    plt.colorbar(im, label='SDF Value')
     plt.contour(X_dense, Y_dense, Z_dense, levels=[0], colors='black', linewidths=1.5)
     plt.scatter(X_v, Y_v, c=sdf_vertex, cmap='RdBu', s=10, edgecolors='k', linewidths=0.1)
 
     plt.gca().set_aspect('equal')
-    plt.title(f"Dense Carpet Interpolation vs. Sparse Nodes\n(Continuous Background: {dense_res}x{dense_res})")
-    plt.xlabel("X (meters)")
-    plt.ylabel("Y (meters)")
     plt.show()

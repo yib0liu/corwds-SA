@@ -125,7 +125,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.param = torch.tensor(param_init, device='cpu', dtype=torch.float32, requires_grad=True)
         self.unpacker = unpacker
         self.bezier = bezier
-        self.sdf = sdf
+        self.sdf = torch.tensor(sdf, device='cpu', dtype=torch.float32)
         self.d0, self.v0, self.a0 = d0, v0, a0
         self.loss_history = {'total': [], 'hull': [], 'vel': [], 'accel': []}
 
@@ -171,60 +171,88 @@ if __name__ == "__main__":
     gridnp=grid2np(grid)
     print("Grid shape: ", gridnp.shape)  # 30,30
 
-    sdf_vertex = build_vertex_sdf(gridnp)
-    print("SDF shape: ", sdf_vertex.shape)  # 61, 61
-
-    visualize_sdf(sdf_vertex)
+    sdf = build_vertex_sdf(gridnp)
+    print("SDF shape: ", sdf.shape)  # 61, 61
+    # visualize_sdf_vertex(sdf, gridnp)
 
     # plot_clog()
 
     nseg = len(waypoints) - 1
     param = init_param(waypoints)
-    print(param.shape)
+    print("param shape: ",param.shape)
     bezier = BezierCubic(device='cpu')
     unpacker = BezierUnpacker(nseg, device='cpu')
 
-    # problem = BezierTrajectoryProblem(
-    #     param, unpacker, bezier, sdf.to('cpu'), 
-    #     d0=1, v0=1.0, a0=1.0
-    # )
-
-    # print("Starting polysolve optimization...")
-    # x,result = polysolve.minimize(
-    #     problem,
-    #     param.flatten(),
-    #     {
-    #         "solver": "L-BFGS", # 推荐先用 L-BFGS，因为它不需要显式的 Hessian
-    #         "max_iterations": 200
-    #     },
-    #     {} # 线性求解器配置（对于 L-BFGS 可以为空）
-    # )
-    # # x=param.detach().cpu().numpy().copy().flatten()
-    # param_opt = x.reshape(-1, 2)
-
+    problem = BezierTrajectoryProblem(
+        param, unpacker, bezier, sdf, 
+        d0=1, v0=1.0, a0=1.0
+    )
+    print("Starting polysolve optimization...")
+    x,result = polysolve.minimize(
+        problem,
+        param.flatten(),
+        {
+            "solver": "L-BFGS", # No Hessian
+            "max_iterations": 200
+        },
+        {}
+    )
+    x=x.reshape(-1, 2)  # (N_vars, 2)
+    print("x shape:", x.shape)
+    
+    ################
     # plot
     with torch.no_grad():
         c_init = unpacker.unpack(torch.tensor(param, device='cpu', dtype=torch.float32))
+        print("c_init shape:", c_init.shape)  # (nseg, 4, 2)
         path_init = bezier.evaluate(c_init).cpu().numpy() # (nseg, nsamples, 2)
 
-        # p_opt_tensor = torch.from_numpy(x).float()
-        # c_opt = unpacker.unpack(p_opt_tensor)
-        # path_opt = bezier.evaluate(c_opt).cpu().numpy()   # (nseg, nsamples, 2)
+        p_opt_tensor = torch.from_numpy(x).float()
+        c_opt = unpacker.unpack(p_opt_tensor)
+        print("c_opt shape:", c_opt.shape)  # (nseg, 4, 2)
+        path_opt = bezier.evaluate(c_opt).cpu().numpy()   # (nseg, nsamples, 2)
+        print("path_opt shape:", path_opt.shape)  # (nseg, nsamples, 2)
+        opt_sdf = sdf_interpolation_numpy(sdf, path_opt.reshape(-1,2), 30)
+        
+    plt.figure(figsize=(12, 10))
 
-    plt.figure(figsize=(8, 8))
-    # plt.imshow(gridnp, cmap='gray_r', origin='lower')
-    # plt.imshow(sdf.cpu().numpy(), cmap='RdBu', origin='lower', alpha=0.6)
-    plt.colorbar(label='SDF Value')
+    # plot sdf
+    world_size = 30.0
+    dense_res = 100
+    x_dense = np.linspace(0, world_size, dense_res)
+    y_dense = np.linspace(0, world_size, dense_res)
+    X_dense, Y_dense = np.meshgrid(x_dense, y_dense)
+    
+    xy_dense = np.stack([X_dense.ravel(), Y_dense.ravel()], axis=1)
+    Z_dense = sdf_interpolation_numpy(sdf, xy_dense, world_size)
+    Z_dense = Z_dense.reshape(dense_res, dense_res)
 
+    H_v, W_v = sdf.shape
+    x_v = np.linspace(0, world_size, W_v)
+    y_v = np.linspace(0, world_size, H_v)
+    X_v, Y_v = np.meshgrid(x_v, y_v)
+
+    im = plt.pcolormesh(X_dense, Y_dense, Z_dense, cmap='RdBu',  alpha=0.5)
+    plt.colorbar(im, label='SDF Value')
+    plt.contour(X_dense, Y_dense, Z_dense, levels=[0], colors='black', linewidths=1.5)
+    plt.scatter(X_v, Y_v, c=sdf, cmap='RdBu', s=10, edgecolors='k', linewidths=0.1)
+    plt.gca().set_aspect('equal')
+
+    # plot sapmle points sdf
+    path_np = path_opt.reshape(-1, 2)
+    plt.scatter(path_np[:, 0], path_np[:, 1], c=opt_sdf, cmap='RdBu', s=30, edgecolors='none', zorder=5)
+
+    # plot waypoints and trajectories
     plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
     for i in range(nseg):
-        plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5, label='Initial' if i==0 else "")
-        # plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'bo-', linewidth=2, label='Optimized' if i==0 else "")
+        plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5, label='Initial trajectory' if i==0 else "")
+        plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'bo-', linewidth=2, label='Optimized trajectory' if i==0 else "")
 
-    p_init_np = c_init.reshape(-1, 2)
-    # p_opt_np = x.reshape(-1, 2)
-    plt.scatter(p_init_np[:, 0], p_init_np[:, 1], s=20, c="r", marker='o', label="Init Params")
-    # plt.scatter(p_opt_np[:, 0], p_opt_np[:, 1], s=20, c="b", marker='x', label="Opt Params")
+    # plot control points
+    c_init = c_init.reshape(-1, 2)
+    c_opt = c_opt.reshape(-1, 2)
+    plt.scatter(c_init[:, 0], c_init[:, 1], s=20, c="r", marker='o', label="Initial control points")
+    plt.scatter(c_opt[:, 0], c_opt[:, 1], s=20, c="b", marker='x', label="Optimized control points")
 
     plt.legend()
     plt.tight_layout()
