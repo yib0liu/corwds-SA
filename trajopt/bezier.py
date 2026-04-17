@@ -1,47 +1,94 @@
 import torch
 
+class BezierFull():
+    def __init__(self, control_points,device="cpu"):
+        self.device = device
+        self.control_points = control_points
+        self.bezier = BezierCubic()
+        self.accum = None
+        self.t_table = None
+    
+    def build_LUT_hp(self):
+        t_samples = torch.linspace(0, 1, 100, device=self.device).view(-1, 1)
+        bezier_samples = self.bezier.evaluate(self.control_points, t_samples)  # (nseg, 100, 2)
+        
+        # (nseg * 100, 2)
+        all_samples = bezier_samples.reshape(-1, 2)
+        inner_diffs = torch.norm(all_samples[1:] - all_samples[:-1], dim=-1)
+        # (nseg * 100,)
+        self.accum = torch.cat([torch.zeros(1, device=self.device), torch.cumsum(inner_diffs, dim=0)])
+        
+        tot = self.accum[-1].item()
+        self.accum /= tot
+        self.t_table = torch.linspace(0, self.control_points.shape[0], self.accum.shape[0], device=self.device)
+
+    def evaluate_hp(self, frac):
+        assert(self.accum is not None)
+        indices = torch.searchsorted(self.accum, frac, side='right') - 1
+        indices = torch.clamp(indices, 0, len(self.accum) - 2)
+        
+        s0, s1 = self.accum[indices], self.accum[indices + 1]
+        t0, t1 = self.t_table[indices], self.t_table[indices + 1]
+        global_t = t0 + (frac - s0) / (s1 - s0 + 1e-8) * (t1 - t0)
+
+        seg_indices = torch.floor(global_t).long()
+        seg_indices = torch.clamp(seg_indices, 0, self.control_points.shape[0] - 1)
+        local_t = (global_t - seg_indices.float()).view(-1, 1)
+
+        basis = self.bezier.basis_matrix(local_t)  # (N, 4)
+        selected_cp = self.control_points[seg_indices]  # (N, 4, 2)
+        res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
+        return res
+        
+    def build_LUT(self):
+        # control_points: (n_segments, 4, 2)
+        t = torch.linspace(0, 1, 100, device="cpu").view(-1,1)
+        bezier_samples = self.bezier.evaluate(self.control_points, t)  # nesg, 100, 2
+        inner_diffs = torch.norm(bezier_samples[:, 1:, :] - bezier_samples[:, :-1, :], dim=-1)
+		# (nseg,)
+        segment_lengths = inner_diffs.sum(dim=1)
+		# (nseg + 1,)
+        self.accum = torch.cat([torch.zeros(1, device=self.device), torch.cumsum(segment_lengths, dim=0)])
+        total_len = self.accum[-1].item()
+        self.accum /= total_len  # normalize to [0,1]
+
+    def evaluate(self,frac):
+        # t: 0-1 on the whole curve
+        assert(self.accum is not None)
+        # print(frac, frac.shape)
+        indices = torch.searchsorted(self.accum, frac, side='right') - 1   # indices: (1,)
+        # print(indices.shape)
+        local_t = (frac - self.accum[indices]) / (self.accum[indices + 1] - self.accum[indices] + 1e-6)
+        local_t=local_t.view(-1,1)  # (1,1)
+        # print(local_t,local_t.shape)
+        basis = self.bezier.basis_matrix(local_t)  # (1,4)
+        # print(basis.shape)
+        selected_cp = self.control_points[indices]  # (1,4,2)
+        # print(selected_cp.shape)
+        res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
+        # print(res.shape)  # (1,2)
+        return res
+
 # bezier curves
 class BezierCubic:
     def __init__(self):
         pass
 
+    def basis_matrix(self, t):
+        b0 = (1 - t)**3
+        b1 = 3 * ((1 - t)**2) * t
+        b2 = 3 * (1 - t) * (t**2)
+        b3 = t**3
+        return torch.cat([b0, b1, b2, b3], dim=1)  # (n_samples, 4)
+    
     def evaluate(self, control_points, t):
         """
         control_points: (n_segments, 4, 2)
         Returns: (n_segments, n_samples, 2)
         """
-        b0 = (1 - t)**3
-        b1 = 3 * ((1 - t)**2) * t
-        b2 = 3 * (1 - t) * (t**2)
-        b3 = t**3
-        basis_matrix = torch.cat([b0, b1, b2, b3], dim=1)
+        basis_matrix = self.basis_matrix(t)
         # (n_samples, 4) @ (n_segments, 4, 2) -> (n_segments, n_samples, 2)
         return basis_matrix @ control_points
-
-    # def evaluate(self, control_points, t):
-    #     """
-    #     支持两种模式：
-    #     1. 基础模式: (n_segments, 4, 2) 和 (n_samples,) -> 返回 (n_segments, n_samples, 2)
-    #     2. 批量模式: (N_query, 4, 2) 和 (N_query,) -> 返回 (N_query, 2)
-    #     """
-    #     if t.ndim == 1:
-    #         t = t.unsqueeze(1) # 变为 (N, 1)
-            
-    #     b0 = (1 - t)**3
-    #     b1 = 3 * ((1 - t)**2) * t
-    #     b2 = 3 * (1 - t) * (t**2)
-    #     b3 = t**3
-        
-    #     # basis_matrix 形状为 (N, 4)
-    #     basis_matrix = torch.cat([b0, b1, b2, b3], dim=1)
-        
-    #     if basis_matrix.shape[0] == control_points.shape[0]:
-    #         # 批量对齐模式: (N, 1, 4) @ (N, 4, 2) -> (N, 1, 2)
-    #         res = torch.matmul(basis_matrix.unsqueeze(1), control_points)
-    #         return res.squeeze(1)
-    #     else:
-    #         # 基础广播模式: (1, n_samples, 4) @ (n_segments, 4, 2) -> (n_segments, n_samples, 2)
-    #         return basis_matrix.unsqueeze(0) @ control_points
         
     def derivative(self, control_points, t):
         """ (n_segments, n_samples, 2) """

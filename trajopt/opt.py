@@ -153,6 +153,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         x = self.traj.evaluate_batch(c, t).reshape(-1, 2)  # all_samples * 2
         # t = torch.linspace(0, 1, self.n_samples, device="cpu").view(-1,1)
         # x = self.traj.bezier.evaluate(c,t).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 2
+        
         # deriv1 = self.traj.bezier.derivative(c,t).reshape(-1, 2)
         # deriv2 = self.traj.bezier.second_derivative(c,t).reshape(-1, 2)
 
@@ -239,7 +240,7 @@ if __name__ == "__main__":
     bezier = BezierCubic()
     unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device='cpu')
 
-    status_seq = torch.tensor(np.array([1.0]*5 + [0.0]*5 + [1.0]*5),dtype=torch.float32)  # 15 frames: 5 accel, 5 constant, 5 decel
+    status_seq = torch.tensor(np.array([1.0]*15 + [1.0]*5 + [1.0]*5),dtype=torch.float32)  # 15 frames: 5 accel, 5 constant, 5 decel
     frame_dt=1
     traj = Trajectory(bezier, k=status_seq, dt=frame_dt)
 
@@ -257,12 +258,12 @@ if __name__ == "__main__":
             "grad_norm": 1e-4,
             "advanced":{
                 "gradient_fd_eps": 1e-2,
-                "apply_gradient_fd": "FullFiniteDiff"
+                # "apply_gradient_fd": "FullFiniteDiff"
             }
         },
         {
         },
-        log_level=polysolve.LogLevel.debug  # 设置为 debug 级别可以看到迭代细节
+        # log_level=polysolve.LogLevel.debug
     )
     x=x.reshape(-1, 2)  # (N_vars, 2)
     print("x shape:", x.shape)
@@ -318,21 +319,23 @@ if __name__ == "__main__":
     #             vmin=dynamic_vmin, vmax=dynamic_vmax, s=30, edgecolors='none', zorder=5)
 
     # plot waypoints and trajectories
-    plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
+    # plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
     for i in range(nseg):
         plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5, label='Initial trajectory' if i==0 else "")
         plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'b--', linewidth=2, label='Optimized trajectory' if i==0 else "")
 
     # plot control points
-    c_init = c_init.reshape(-1, 2)
+    c_init_ = c_init.reshape(-1, 2)
     c_opt_ = c_opt.reshape(-1, 2)
-    plt.scatter(c_init[:, 0], c_init[:, 1], s=20, c="r", marker='o', label="Initial control points")
+    plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, c="r", marker='o', label="Initial control points")
     plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, c="b", marker='x', label="Optimized control points")
 
-    # tttt = torch.linspace(0,15,150, device='cpu') # 15 sec, 150 samples
-    # xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2)  # all_samples * 2
-    # plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o', label="Optimized control points")
-
+    tttt = torch.linspace(0,15,15, device='cpu').view(-1,1) # 15 sec, 150 samples
+    xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2)  # all_samples * 2
+    plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o', label="Optimized control points")
+    # tttt = torch.linspace(0, 0.5, 3, device="cpu").view(-1,1)
+    xxx = traj.evaluate_batch(c_init,tttt).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 
+    plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o', label="Optimized control points")
 
     # animation
     # with torch.no_grad():
