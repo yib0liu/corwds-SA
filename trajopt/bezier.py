@@ -2,54 +2,64 @@ import torch
 
 # bezier curves
 class BezierCubic:
-    def __init__(self,  n_samples=64, device='cpu'):
-        self.n_samples = n_samples
-        self.device = device
-        self.basis_matrix = self._get_basis_matrix(n_samples, device)
-        self.basis_deriv_matrix = self._get_deriv_basis_matrix(n_samples, device)
-        self.basis_second_deriv_matrix = self._get_second_deriv_basis_matrix(n_samples, device)
+    def __init__(self):
+        pass
 
-    def _get_basis_matrix(self, n, device):
-        t = torch.linspace(0, 1, n, device=device).view(-1, 1)
-        b0 = (1 - t)**3
-        b1 = 3 * ((1 - t)**2) * t
-        b2 = 3 * (1 - t) * (t**2)
-        b3 = t**3
-        # (n, 4)
-        return torch.cat([b0, b1, b2, b3], dim=1)
-
-    def _get_deriv_basis_matrix(self, n, device):
-        t = torch.linspace(0, 1, n, device=device).view(-1, 1)
-        # 对 Bernstein 多项式求导的结果
-        d0 = -3 * (1 - t)**2
-        d1 = 3 * (1 - t)**2 - 6 * t * (1 - t)  # 简化自 3(1-t)^2 - 6t(1-t)
-        d2 = 6 * t * (1 - t) - 3 * t**2
-        d3 = 3 * t**2
-        return torch.cat([d0, d1, d2, d3], dim=1)  # (n, 4)
-
-    def _get_second_deriv_basis_matrix(self, n, device):
-        t = torch.linspace(0, 1, n, device=device).view(-1, 1)
-        dd0 = 6 * (1 - t)
-        dd1 = -6 * (1 - t) - 6 * (1 - t) + 6 * t  # 即 6*(3*t - 2)
-        dd2 = 6 * (1 - t) - 6 * t - 6 * t        # 即 6*(1 - 3*t)
-        dd3 = 6 * t
-        return torch.cat([dd0, dd1, dd2, dd3], dim=1)  # (n, 4)
-
-    def evaluate(self, control_points):
+    def evaluate(self, control_points, t):
         """
         control_points: (n_segments, 4, 2)
         Returns: (n_segments, n_samples, 2)
         """
+        b0 = (1 - t)**3
+        b1 = 3 * ((1 - t)**2) * t
+        b2 = 3 * (1 - t) * (t**2)
+        b3 = t**3
+        basis_matrix = torch.cat([b0, b1, b2, b3], dim=1)
         # (n_samples, 4) @ (n_segments, 4, 2) -> (n_segments, n_samples, 2)
-        return self.basis_matrix @ control_points
+        return basis_matrix @ control_points
 
-    def derivative(self, control_points):
+    # def evaluate(self, control_points, t):
+    #     """
+    #     支持两种模式：
+    #     1. 基础模式: (n_segments, 4, 2) 和 (n_samples,) -> 返回 (n_segments, n_samples, 2)
+    #     2. 批量模式: (N_query, 4, 2) 和 (N_query,) -> 返回 (N_query, 2)
+    #     """
+    #     if t.ndim == 1:
+    #         t = t.unsqueeze(1) # 变为 (N, 1)
+            
+    #     b0 = (1 - t)**3
+    #     b1 = 3 * ((1 - t)**2) * t
+    #     b2 = 3 * (1 - t) * (t**2)
+    #     b3 = t**3
+        
+    #     # basis_matrix 形状为 (N, 4)
+    #     basis_matrix = torch.cat([b0, b1, b2, b3], dim=1)
+        
+    #     if basis_matrix.shape[0] == control_points.shape[0]:
+    #         # 批量对齐模式: (N, 1, 4) @ (N, 4, 2) -> (N, 1, 2)
+    #         res = torch.matmul(basis_matrix.unsqueeze(1), control_points)
+    #         return res.squeeze(1)
+    #     else:
+    #         # 基础广播模式: (1, n_samples, 4) @ (n_segments, 4, 2) -> (n_segments, n_samples, 2)
+    #         return basis_matrix.unsqueeze(0) @ control_points
+        
+    def derivative(self, control_points, t):
         """ (n_segments, n_samples, 2) """
-        return self.basis_deriv_matrix @ control_points
+        d0 = -3 * (1 - t)**2
+        d1 = 3 * (1 - t)**2 - 6 * t * (1 - t)  # 简化自 3(1-t)^2 - 6t(1-t)
+        d2 = 6 * t * (1 - t) - 3 * t**2
+        d3 = 3 * t**2
+        basis_deriv_matrix = torch.cat([d0, d1, d2, d3], dim=1) 
+        return basis_deriv_matrix @ control_points
 
-    def second_derivative(self, control_points):
+    def second_derivative(self, control_points,t):
         """ (n_segments, n_samples, 2) """
-        return self.basis_second_deriv_matrix @ control_points
+        dd0 = 6 * (1 - t)
+        dd1 = -6 * (1 - t) - 6 * (1 - t) + 6 * t  # 即 6*(3*t - 2)
+        dd2 = 6 * (1 - t) - 6 * t - 6 * t        # 即 6*(1 - 3*t)
+        dd3 = 6 * t
+        basis_second_deriv_matrix = torch.cat([dd0, dd1, dd2, dd3], dim=1)
+        return basis_second_deriv_matrix @ control_points
 
 class BezierUnpacker:
     def __init__(self, n_segments, p_start, p_end, device='cpu'):

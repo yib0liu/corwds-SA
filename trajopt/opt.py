@@ -7,6 +7,9 @@ import polysolve
 from bezier import BezierCubic, BezierUnpacker
 from sdf_utils import *
 from scipy.ndimage import binary_dilation
+from trajectory import Trajectory
+from matplotlib.animation import FuncAnimation
+import time
 
 def readfile(fp, rows=30, cols=30):
     data = []
@@ -130,40 +133,40 @@ def plot_clog():
     plt.show()
 
 class BezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, param_init, unpacker, bezier, sdf, d0, v0, a0):
+    def __init__(self, param_init, unpacker, trajectory, sdf, d0, v0, a0,n_samples=100):
         super().__init__()
         self.param = torch.tensor(param_init, device='cpu', dtype=torch.float32, requires_grad=True)
         self.unpacker = unpacker
-        self.bezier = bezier
+        self.traj = trajectory
         self.sdf = torch.tensor(sdf, device='cpu', dtype=torch.float32)
         self.d0, self.v0, self.a0 = d0, v0, a0
         self.loss_history = {'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': []}
+        self.n_samples = n_samples
 
-    def _compute_loss(self, x_np):
-        self.param.data = torch.from_numpy(x_np).to('cpu').float().view(-1, 2)
+    def _compute_loss(self, param_np):
+        self.param.data = torch.from_numpy(param_np).to('cpu').float().view(-1, 2)
         if self.param.grad is not None:
             self.param.grad.zero_()
 
         c = self.unpacker.unpack(self.param)
-        x = self.bezier.evaluate(c).reshape(-1, 2)  # nseg * nsamples, 2
-        vel = self.bezier.derivative(c).reshape(-1, 2)
-        acc = self.bezier.second_derivative(c).reshape(-1, 2)
-        # print(x.shape,vel.shape,acc.shape)
-        
+        t = torch.linspace(0,15,150, device='cpu').view(-1,1) # 15 sec, 150 samples
+        x = self.traj.evaluate_batch(c, t).reshape(-1, 2)  # all_samples * 2
+        # t = torch.linspace(0, 1, self.n_samples, device="cpu").view(-1,1)
+        # x = self.traj.bezier.evaluate(c,t).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 2
+        # deriv1 = self.traj.bezier.derivative(c,t).reshape(-1, 2)
+        # deriv2 = self.traj.bezier.second_derivative(c,t).reshape(-1, 2)
+
         d = sdf_interpolation_torch(self.sdf, x)
-        # print(d.shape)
         loss1 = clog(d - self.d0).mean()
-        # loss2 = clog(self.v0 - torch.norm(vel, dim=1)).mean()
-        # loss3 = clog(self.a0 - torch.norm(acc, dim=1)).mean()
-        loss2 = torch.norm(self.v0-vel, dim=1).mean() * 0.001
-        loss3 = torch.norm(self.a0-acc, dim=1).mean() * 0.001
+        # loss2 = torch.norm(self.v0-deriv1, dim=1).mean() * 0.001
+        # loss3 = torch.norm(self.a0-deriv2, dim=1).mean() * 0.001
         loss4 = torch.norm(x[1:]-x[:-1],dim=1).sum() * 0.001
         
-        total_loss = loss1 + loss2  + loss3 + loss4
+        total_loss = loss1 + loss4
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
-        self.loss_history['vel'].append(loss2.item())
-        self.loss_history['accel'].append(loss3.item())
+        # self.loss_history['vel'].append(loss2.item())
+        # self.loss_history['accel'].append(loss3.item())
         self.loss_history['len'].append(loss4.item())
 
         return total_loss
@@ -177,45 +180,47 @@ class BezierTrajectoryProblem(polysolve.Problem):
         loss.backward()
         return self.param.grad.cpu().numpy().flatten().astype(np.float64)
 
-    def is_step_valid(self, x0, x1):
-        p0 = torch.from_numpy(x0).float().view(-1, 2)
-        p1 = torch.from_numpy(x1).float().view(-1, 2)
+    # def is_step_valid(self, x0, x1):
+    #     p0 = torch.from_numpy(x0).float().view(-1, 2)
+    #     p1 = torch.from_numpy(x1).float().view(-1, 2)
         
-        num_checks = 5 
-        with torch.no_grad():
-            for i in range(1, num_checks + 1):
-                alpha = i / num_checks
-                p_mid = (1 - alpha) * p0 + alpha * p1
+    #     num_checks = 5 
+    #     with torch.no_grad():
+    #         for i in range(1, num_checks + 1):
+    #             alpha = i / num_checks
+    #             p_mid = (1 - alpha) * p0 + alpha * p1
                 
-                c = self.unpacker.unpack(p_mid)
-                x_samples = self.bezier.evaluate(c).reshape(-1, 2)
-                
-                d = sdf_interpolation_torch(self.sdf, x_samples)
-                if torch.any(d <= self.d0 + 1e-5):
-                    print(f"Step rejected: Minimum distance {d.min().item():.4f} <= d0")
-                    return False 
-        return True
+    #             c = self.unpacker.unpack(p_mid)
+    #             t = torch.linspace(0,15,150, device='cpu').view(-1,1) # 15 sec, 150 samples
+    #             x = self.traj.evaluate_batch(c, t).reshape(-1, 2)  # all_samples * 2      
+
+    #             d = sdf_interpolation_torch(self.sdf, x)
+    #             if torch.any(d <= self.d0 + 1e-5):
+    #                 print(f"Step rejected: Minimum distance {d.min().item():.4f} <= d0")
+    #                 return False 
+    #     return True
     
-    def max_step_size(self,x0,x1):
-        p0 = torch.from_numpy(x0).float().view(-1, 2)
-        p1 = torch.from_numpy(x1).float().view(-1, 2)
+    # def max_step_size(self,x0,x1):
+    #     p0 = torch.from_numpy(x0).float().view(-1, 2)
+    #     p1 = torch.from_numpy(x1).float().view(-1, 2)
         
-        num_checks = 5 
-        last_alpha = 0
-        with torch.no_grad():
-            for i in range(1, num_checks + 1):
-                alpha = i / num_checks
-                p_mid = (1 - alpha) * p0 + alpha * p1
+    #     num_checks = 5 
+    #     last_alpha = 0
+    #     with torch.no_grad():
+    #         for i in range(1, num_checks + 1):
+    #             alpha = i / num_checks
+    #             p_mid = (1 - alpha) * p0 + alpha * p1
                 
-                c = self.unpacker.unpack(p_mid)
-                x_samples = self.bezier.evaluate(c).reshape(-1, 2)
-                
-                d = sdf_interpolation_torch(self.sdf, x_samples)
-                if torch.any(d <= self.d0 + 1e-5):
-                    return last_alpha
-                else:
-                    last_alpha = alpha
-            return 1.0
+    #             c = self.unpacker.unpack(p_mid)
+    #             t = torch.linspace(0,15,150, device='cpu').view(-1,1) # 15 sec, 150 samples
+    #             x = self.traj.evaluate_batch(c, t).reshape(-1, 2)  # all_samples * 2     
+
+    #             d = sdf_interpolation_torch(self.sdf, x)
+    #             if torch.any(d <= self.d0 + 1e-5):
+    #                 return last_alpha
+    #             else:
+    #                 last_alpha = alpha
+    #         return 1.0
 
 if __name__ == "__main__":
     gridnp, gridnp_binary=readfile('./files/museum2_map1.txt')
@@ -225,21 +230,22 @@ if __name__ == "__main__":
     # visualize_sdf_vertex(sdf, gridnp)
     grid, start, end=build_astar_grid(inflate(gridnp))
     path=path2np(a_star(grid,start,end))
-    # waypoints=path
     waypoints=simplify_grid_waypoints(path)
     print("Waypoints: ", waypoints.shape)
-
-    # plot_clog()
 
     nseg = len(waypoints) - 1
     param = init_param(waypoints)
     print("param shape: ",param.shape)
-    bezier = BezierCubic(n_samples=10, device='cpu')
+    bezier = BezierCubic()
     unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device='cpu')
 
+    status_seq = torch.tensor(np.array([1.0]*5 + [0.0]*5 + [1.0]*5),dtype=torch.float32)  # 15 frames: 5 accel, 5 constant, 5 decel
+    frame_dt=1
+    traj = Trajectory(bezier, k=status_seq, dt=frame_dt)
+
     problem = BezierTrajectoryProblem(
-        param, unpacker, bezier, sdf, 
-        d0=1, v0=3.0, a0=4.0
+        param, unpacker, traj, sdf, 
+        d0=1, v0=10.0, a0=10.0, n_samples=50
     )
     print("Starting polysolve optimization...")
     x,result = polysolve.minimize(
@@ -247,8 +253,12 @@ if __name__ == "__main__":
         param.flatten(),
         {
             "solver": "L-BFGS", # No Hessian
-            "max_iterations": 500,
-            "grad_norm": 1e-4
+            "max_iterations": 200,
+            "grad_norm": 1e-4,
+            "advanced":{
+                "gradient_fd_eps": 1e-2,
+                "apply_gradient_fd": "FullFiniteDiff"
+            }
         },
         {
         },
@@ -262,12 +272,13 @@ if __name__ == "__main__":
     with torch.no_grad():
         c_init = unpacker.unpack(torch.tensor(param, device='cpu', dtype=torch.float32))
         print("c_init shape:", c_init.shape)  # (nseg, 4, 2)
-        path_init = bezier.evaluate(c_init).cpu().numpy() # (nseg, nsamples, 2)
+        t = torch.linspace(0, 1, 50, device="cpu").view(-1, 1)
+        path_init = bezier.evaluate(c_init, t).cpu().numpy() # (nseg, nsamples, 2)
 
         p_opt_tensor = torch.from_numpy(x).float()
         c_opt = unpacker.unpack(p_opt_tensor)
         print("c_opt shape:", c_opt.shape)  # (nseg, 4, 2)
-        path_opt = bezier.evaluate(c_opt).cpu().numpy()   # (nseg, nsamples, 2)
+        path_opt = bezier.evaluate(c_opt,t).cpu().numpy()   # (nseg, nsamples, 2)
         print("path_opt shape:", path_opt.shape)  # (nseg, nsamples, 2)
         opt_sdf = sdf_interpolation_numpy(sdf, path_opt.reshape(-1,2), 30)
         # opt_sdf = clog(torch.tensor(opt_sdf.flatten()) - 0.1)
@@ -314,14 +325,34 @@ if __name__ == "__main__":
 
     # plot control points
     c_init = c_init.reshape(-1, 2)
-    c_opt = c_opt.reshape(-1, 2)
+    c_opt_ = c_opt.reshape(-1, 2)
     plt.scatter(c_init[:, 0], c_init[:, 1], s=20, c="r", marker='o', label="Initial control points")
-    plt.scatter(c_opt[:, 0], c_opt[:, 1], s=20, c="b", marker='x', label="Optimized control points")
+    plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, c="b", marker='x', label="Optimized control points")
+
+    # tttt = torch.linspace(0,15,150, device='cpu') # 15 sec, 150 samples
+    # xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2)  # all_samples * 2
+    # plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o', label="Optimized control points")
+
+
+    # animation
+    # with torch.no_grad():
+    #     t =torch.linspace(0, 15, 15, device='cpu')  # 15秒，15个采样点
+    #     anim_pts = traj.evaluate_batch(c_opt, t).reshape(-1, 2).cpu().numpy()
+
+    # dot, = plt.plot([], [], 'ro', markersize=12, zorder=10, label='Agent')
+
+    # def update(frame):
+    #     dot.set_data([anim_pts[frame, 0]], [anim_pts[frame, 1]])
+    #     return dot,
+
+    # ani = FuncAnimation(plt.gcf(), update, frames=len(anim_pts), interval=frame_dt*1000, blit=True, repeat=False)
+
 
     plt.legend()
     plt.tight_layout()
     plt.show()
 
+    # plot loss
     plt.figure(figsize=(10, 5))
     h = problem.loss_history 
     plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
