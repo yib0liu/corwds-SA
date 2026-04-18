@@ -1,16 +1,51 @@
 import torch
 
-class BezierFull():
-    def __init__(self, control_points,device="cpu"):
+class BezierCubic():
+    def __init__(self, device="cpu"):
         self.device = device
-        self.control_points = control_points
-        self.bezier = BezierCubic()
+        self.control_points = None
         self.accum = None
         self.t_table = None
+
+    def basis_matrix(self, t):
+        b0 = (1 - t)**3
+        b1 = 3 * ((1 - t)**2) * t
+        b2 = 3 * (1 - t) * (t**2)
+        b3 = t**3
+        return torch.cat([b0, b1, b2, b3], dim=1)  # (n_samples, 4)
     
-    def build_LUT_hp(self):
+
+    def evaluate(self, control_points, t):
+        """
+        control_points: (n_segments, 4, 2)
+        Returns: (n_segments, n_samples, 2)
+        """
+        basis_matrix = self.basis_matrix(t)
+        # (n_samples, 4) @ (n_segments, 4, 2) -> (n_segments, n_samples, 2)
+        return basis_matrix @ control_points
+        
+    # def derivative(self, control_points, t):
+    #     """ (n_segments, n_samples, 2) """
+    #     d0 = -3 * (1 - t)**2
+    #     d1 = 3 * (1 - t)**2 - 6 * t * (1 - t)  # 简化自 3(1-t)^2 - 6t(1-t)
+    #     d2 = 6 * t * (1 - t) - 3 * t**2
+    #     d3 = 3 * t**2
+    #     basis_deriv_matrix = torch.cat([d0, d1, d2, d3], dim=1) 
+    #     return basis_deriv_matrix @ control_points
+
+    # def second_derivative(self, control_points,t):
+    #     """ (n_segments, n_samples, 2) """
+    #     dd0 = 6 * (1 - t)
+    #     dd1 = -6 * (1 - t) - 6 * (1 - t) + 6 * t  # 即 6*(3*t - 2)
+    #     dd2 = 6 * (1 - t) - 6 * t - 6 * t        # 即 6*(1 - 3*t)
+    #     dd3 = 6 * t
+    #     basis_second_deriv_matrix = torch.cat([dd0, dd1, dd2, dd3], dim=1)
+    #     return basis_second_deriv_matrix @ control_points
+    
+    def build_LUT_hp(self,control_points):
+        self.control_points=control_points
         t_samples = torch.linspace(0, 1, 100, device=self.device).view(-1, 1)
-        bezier_samples = self.bezier.evaluate(self.control_points, t_samples)  # (nseg, 100, 2)
+        bezier_samples = self.evaluate(control_points, t_samples)  # (nseg, 100, 2)
         
         # (nseg * 100, 2)
         all_samples = bezier_samples.reshape(-1, 2)
@@ -20,9 +55,13 @@ class BezierFull():
         
         tot = self.accum[-1].item()
         self.accum /= tot
-        self.t_table = torch.linspace(0, self.control_points.shape[0], self.accum.shape[0], device=self.device)
+        self.t_table = torch.linspace(0, control_points.shape[0], self.accum.shape[0], device=self.device)
 
-    def evaluate_hp(self, frac):
+    def s2frac(self, s):
+        frac = s / self.accum[-1].item()
+        return frac
+
+    def evaluate_hp(self,frac):
         assert(self.accum is not None)
         indices = torch.searchsorted(self.accum, frac, side='right') - 1
         indices = torch.clamp(indices, 0, len(self.accum) - 2)
@@ -35,78 +74,39 @@ class BezierFull():
         seg_indices = torch.clamp(seg_indices, 0, self.control_points.shape[0] - 1)
         local_t = (global_t - seg_indices.float()).view(-1, 1)
 
-        basis = self.bezier.basis_matrix(local_t)  # (N, 4)
+        basis = self.basis_matrix(local_t)  # (N, 4)
         selected_cp = self.control_points[seg_indices]  # (N, 4, 2)
         res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
         return res
         
-    def build_LUT(self):
-        # control_points: (n_segments, 4, 2)
-        t = torch.linspace(0, 1, 100, device="cpu").view(-1,1)
-        bezier_samples = self.bezier.evaluate(self.control_points, t)  # nesg, 100, 2
-        inner_diffs = torch.norm(bezier_samples[:, 1:, :] - bezier_samples[:, :-1, :], dim=-1)
-		# (nseg,)
-        segment_lengths = inner_diffs.sum(dim=1)
-		# (nseg + 1,)
-        self.accum = torch.cat([torch.zeros(1, device=self.device), torch.cumsum(segment_lengths, dim=0)])
-        total_len = self.accum[-1].item()
-        self.accum /= total_len  # normalize to [0,1]
+    # def build_LUT_lp(self):
+    #     # control_points: (n_segments, 4, 2)
+    #     t = torch.linspace(0, 1, 100, device="cpu").view(-1,1)
+    #     bezier_samples = self.bezier.evaluate(self.control_points, t)  # nesg, 100, 2
+    #     inner_diffs = torch.norm(bezier_samples[:, 1:, :] - bezier_samples[:, :-1, :], dim=-1)
+	# 	# (nseg,)
+    #     segment_lengths = inner_diffs.sum(dim=1)
+	# 	# (nseg + 1,)
+    #     self.accum = torch.cat([torch.zeros(1, device=self.device), torch.cumsum(segment_lengths, dim=0)])
+    #     total_len = self.accum[-1].item()
+    #     self.accum /= total_len  # normalize to [0,1]
 
-    def evaluate(self,frac):
-        # t: 0-1 on the whole curve
-        assert(self.accum is not None)
-        # print(frac, frac.shape)
-        indices = torch.searchsorted(self.accum, frac, side='right') - 1   # indices: (1,)
-        # print(indices.shape)
-        local_t = (frac - self.accum[indices]) / (self.accum[indices + 1] - self.accum[indices] + 1e-6)
-        local_t=local_t.view(-1,1)  # (1,1)
-        # print(local_t,local_t.shape)
-        basis = self.bezier.basis_matrix(local_t)  # (1,4)
-        # print(basis.shape)
-        selected_cp = self.control_points[indices]  # (1,4,2)
-        # print(selected_cp.shape)
-        res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
-        # print(res.shape)  # (1,2)
-        return res
-
-# bezier curves
-class BezierCubic:
-    def __init__(self):
-        pass
-
-    def basis_matrix(self, t):
-        b0 = (1 - t)**3
-        b1 = 3 * ((1 - t)**2) * t
-        b2 = 3 * (1 - t) * (t**2)
-        b3 = t**3
-        return torch.cat([b0, b1, b2, b3], dim=1)  # (n_samples, 4)
-    
-    def evaluate(self, control_points, t):
-        """
-        control_points: (n_segments, 4, 2)
-        Returns: (n_segments, n_samples, 2)
-        """
-        basis_matrix = self.basis_matrix(t)
-        # (n_samples, 4) @ (n_segments, 4, 2) -> (n_segments, n_samples, 2)
-        return basis_matrix @ control_points
-        
-    def derivative(self, control_points, t):
-        """ (n_segments, n_samples, 2) """
-        d0 = -3 * (1 - t)**2
-        d1 = 3 * (1 - t)**2 - 6 * t * (1 - t)  # 简化自 3(1-t)^2 - 6t(1-t)
-        d2 = 6 * t * (1 - t) - 3 * t**2
-        d3 = 3 * t**2
-        basis_deriv_matrix = torch.cat([d0, d1, d2, d3], dim=1) 
-        return basis_deriv_matrix @ control_points
-
-    def second_derivative(self, control_points,t):
-        """ (n_segments, n_samples, 2) """
-        dd0 = 6 * (1 - t)
-        dd1 = -6 * (1 - t) - 6 * (1 - t) + 6 * t  # 即 6*(3*t - 2)
-        dd2 = 6 * (1 - t) - 6 * t - 6 * t        # 即 6*(1 - 3*t)
-        dd3 = 6 * t
-        basis_second_deriv_matrix = torch.cat([dd0, dd1, dd2, dd3], dim=1)
-        return basis_second_deriv_matrix @ control_points
+    # def evaluate_lp(self,frac):
+    #     # t: 0-1 on the whole curve
+    #     assert(self.accum is not None)
+    #     # print(frac, frac.shape)
+    #     indices = torch.searchsorted(self.accum, frac, side='right') - 1   # indices: (1,)
+    #     # print(indices.shape)
+    #     local_t = (frac - self.accum[indices]) / (self.accum[indices + 1] - self.accum[indices] + 1e-6)
+    #     local_t=local_t.view(-1,1)  # (1,1)
+    #     # print(local_t,local_t.shape)
+    #     basis = self.bezier.basis_matrix(local_t)  # (1,4)
+    #     # print(basis.shape)
+    #     selected_cp = self.control_points[indices]  # (1,4,2)
+    #     # print(selected_cp.shape)
+    #     res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
+    #     # print(res.shape)  # (1,2)
+    #     return res
 
 class BezierUnpacker:
     def __init__(self, n_segments, p_start, p_end, device='cpu'):

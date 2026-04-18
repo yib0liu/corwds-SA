@@ -1,5 +1,5 @@
 import torch
-from bezier import BezierCubic, BezierUnpacker, BezierFull
+from bezier import BezierCubic, BezierUnpacker
 
 import matplotlib.pyplot as plt
 
@@ -16,13 +16,12 @@ control_points= torch.tensor([
     ], dtype=torch.float32)
 
 print(control_points.shape)  # (3, 4, 2)
-bf = BezierFull(control_points,device="cpu")
-bf.build_LUT_hp()
+bf = BezierCubic(device="cpu")
+bf.build_LUT_hp(control_points)
 x=bf.evaluate_hp(torch.linspace(0, 1, 20)[:-1])
 
-bezier = BezierCubic()
 t_samples = torch.linspace(0, 1, 100).view(-1, 1)
-bezier_samples = bezier.evaluate(control_points, t_samples).reshape(-1,2)
+bezier_samples = bf.evaluate(control_points, t_samples).reshape(-1,2)
 
 plt.figure(figsize=(10, 5))
 plt.plot(bezier_samples[:, 0], bezier_samples[:, 1], 'r--', alpha=0.5)

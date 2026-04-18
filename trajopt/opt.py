@@ -149,10 +149,10 @@ class BezierTrajectoryProblem(polysolve.Problem):
             self.param.grad.zero_()
 
         c = self.unpacker.unpack(self.param)
-        t = torch.linspace(0,15,150, device='cpu').view(-1,1) # 15 sec, 150 samples
+        t = torch.linspace(0,15,150, device='cpu') # 15 sec, 150 samples
         x = self.traj.evaluate_batch(c, t).reshape(-1, 2)  # all_samples * 2
-        # t = torch.linspace(0, 1, self.n_samples, device="cpu").view(-1,1)
-        # x = self.traj.bezier.evaluate(c,t).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 2
+        t0 = torch.linspace(0, 1, self.n_samples, device="cpu").view(-1,1)
+        x0 = self.traj.bezier.evaluate(c,t0).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 2
         
         # deriv1 = self.traj.bezier.derivative(c,t).reshape(-1, 2)
         # deriv2 = self.traj.bezier.second_derivative(c,t).reshape(-1, 2)
@@ -161,7 +161,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         loss1 = clog(d - self.d0).mean()
         # loss2 = torch.norm(self.v0-deriv1, dim=1).mean() * 0.001
         # loss3 = torch.norm(self.a0-deriv2, dim=1).mean() * 0.001
-        loss4 = torch.norm(x[1:]-x[:-1],dim=1).sum() * 0.001
+        loss4 = torch.norm(x0[1:]-x0[:-1],dim=1).sum() * 0.001
         
         total_loss = loss1 + loss4
         self.loss_history['total'].append(total_loss.item())
@@ -192,8 +192,10 @@ class BezierTrajectoryProblem(polysolve.Problem):
     #             p_mid = (1 - alpha) * p0 + alpha * p1
                 
     #             c = self.unpacker.unpack(p_mid)
-    #             t = torch.linspace(0,15,150, device='cpu').view(-1,1) # 15 sec, 150 samples
+    #             t = torch.linspace(0,15,150, device='cpu') # 15 sec, 150 samples
     #             x = self.traj.evaluate_batch(c, t).reshape(-1, 2)  # all_samples * 2      
+    #             # t = torch.linspace(0, 1, 100, device="cpu").view(-1,1)
+    #             # x = self.traj.bezier.evaluate(c,t).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 2
 
     #             d = sdf_interpolation_torch(self.sdf, x)
     #             if torch.any(d <= self.d0 + 1e-5):
@@ -213,8 +215,10 @@ class BezierTrajectoryProblem(polysolve.Problem):
     #             p_mid = (1 - alpha) * p0 + alpha * p1
                 
     #             c = self.unpacker.unpack(p_mid)
-    #             t = torch.linspace(0,15,150, device='cpu').view(-1,1) # 15 sec, 150 samples
+    #             t = torch.linspace(0,15,150, device='cpu') # 15 sec, 150 samples
     #             x = self.traj.evaluate_batch(c, t).reshape(-1, 2)  # all_samples * 2     
+    #             # t = torch.linspace(0, 1, 100, device="cpu").view(-1,1)
+    #             # x = self.traj.bezier.evaluate(c,t).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 2
 
     #             d = sdf_interpolation_torch(self.sdf, x)
     #             if torch.any(d <= self.d0 + 1e-5):
@@ -237,10 +241,11 @@ if __name__ == "__main__":
     nseg = len(waypoints) - 1
     param = init_param(waypoints)
     print("param shape: ",param.shape)
-    bezier = BezierCubic()
     unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device='cpu')
+    c_init = unpacker.unpack(torch.tensor(param, device='cpu', dtype=torch.float32))
+    bezier = BezierCubic()
 
-    status_seq = torch.tensor(np.array([1.0]*15 + [1.0]*5 + [1.0]*5),dtype=torch.float32)  # 15 frames: 5 accel, 5 constant, 5 decel
+    status_seq = torch.tensor(np.array([1.0]*5 + [1.0]*5 + [1.0]*5),dtype=torch.float32)  # 15 frames: 5 accel, 5 constant, 5 decel
     frame_dt=1
     traj = Trajectory(bezier, k=status_seq, dt=frame_dt)
 
@@ -263,7 +268,7 @@ if __name__ == "__main__":
         },
         {
         },
-        # log_level=polysolve.LogLevel.debug
+        log_level=polysolve.LogLevel.debug
     )
     x=x.reshape(-1, 2)  # (N_vars, 2)
     print("x shape:", x.shape)
@@ -319,7 +324,7 @@ if __name__ == "__main__":
     #             vmin=dynamic_vmin, vmax=dynamic_vmax, s=30, edgecolors='none', zorder=5)
 
     # plot waypoints and trajectories
-    # plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
+    plt.plot(waypoints[:,0],waypoints[:,1], 'o--', color='g', markersize=1, label='waypoints')
     for i in range(nseg):
         plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5, label='Initial trajectory' if i==0 else "")
         plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'b--', linewidth=2, label='Optimized trajectory' if i==0 else "")
@@ -330,12 +335,17 @@ if __name__ == "__main__":
     plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, c="r", marker='o', label="Initial control points")
     plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, c="b", marker='x', label="Optimized control points")
 
-    tttt = torch.linspace(0,15,15, device='cpu').view(-1,1) # 15 sec, 150 samples
+    # tttt = torch.linspace(0,15,15, device='cpu').view(-1,1) # 15 sec, 150 samples
+    tttt = torch.linspace(0, 0.5, 10, device="cpu")
+    print(tttt.shape)
+    bezier.build_LUT_hp(c_opt)
+    # xxx = bezier.evaluate_hp(tttt)
     xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2)  # all_samples * 2
-    plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o', label="Optimized control points")
-    # tttt = torch.linspace(0, 0.5, 3, device="cpu").view(-1,1)
-    xxx = traj.evaluate_batch(c_init,tttt).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 
-    plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o', label="Optimized control points")
+    plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o')
+    # traj.bezier.build_LUT_hp(c_init)
+    # xxx = traj.bezier.evaluate_hp(tttt)
+    # # xxx = traj.evaluate_batch(c_init,tttt).reshape(-1, 2)  # (n_segments, n_samples, 2) -> all_samples * 
+    # plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c="g", marker='o', label="Optimized control points")
 
     # animation
     # with torch.no_grad():
@@ -355,20 +365,20 @@ if __name__ == "__main__":
     plt.tight_layout()
     plt.show()
 
-    # plot loss
-    plt.figure(figsize=(10, 5))
-    h = problem.loss_history 
-    plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
-    plt.plot(h['hull'], label='Collision Barrier Energy', alpha=0.7)
-    plt.plot(h['vel'], label='Velocity Barrier Energy', alpha=0.7)
-    plt.plot(h['accel'], label='Acceleration Barrier Energy', alpha=0.7)
-    plt.plot(h['len'], label='Length', alpha=0.7)
+    # # plot loss
+    # plt.figure(figsize=(10, 5))
+    # h = problem.loss_history 
+    # plt.plot(h['total'], label='Total Loss', color='black', linewidth=2)
+    # plt.plot(h['hull'], label='Collision Barrier Energy', alpha=0.7)
+    # plt.plot(h['vel'], label='Velocity Barrier Energy', alpha=0.7)
+    # plt.plot(h['accel'], label='Acceleration Barrier Energy', alpha=0.7)
+    # plt.plot(h['len'], label='Length', alpha=0.7)
 
-    plt.yscale('log')
-    plt.xlabel('Function Evaluations')
-    plt.ylabel('Loss Value')
-    plt.title('Convergence History')
-    plt.grid(True, which="both", ls="-", alpha=0.5)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
+    # plt.yscale('log')
+    # plt.xlabel('Function Evaluations')
+    # plt.ylabel('Loss Value')
+    # plt.title('Convergence History')
+    # plt.grid(True, which="both", ls="-", alpha=0.5)
+    # plt.legend()
+    # plt.tight_layout()
+    # plt.show()
