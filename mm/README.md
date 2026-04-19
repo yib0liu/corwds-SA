@@ -128,6 +128,26 @@ Export a motion-matched rollout to a JSON file Blender can read:
 python export_blender_motion.py MotionMatching-main --output mm_blender_motion.motion.json --frames 300 --mode s --bvh-scale 0.01
 ```
 
+## New Visualization (Blender)
+Convert the exported motion JSON to BVH:
+
+```bash
+python json_to_bvh.py --input mm_blender_motion.motion.json --output out.bvh
+```
+
+Then retarget in Blender with the Rokoko add-on:
+
+1. Install and enable the Rokoko Retargeting add-on.
+2. Import `mm/out.bvh` into Blender.
+3. Open the Rokoko retargeting panel and set the BVH armature as source.
+4. Set your Mixamo character armature (.fbx) as target.
+5. Run retargeting and preview the animation.
+
+
+
+
+
+## Old Visualization (ignored)
 The exporter uses `--blend-frames 4` by default, matching the stick visualizer. Use `--blend-frames 0` for raw switches or `--blend-frames 5` if you want a slightly longer transition.
 
 Then apply it inside Blender to one armature whose pose bones match the BVH/Unity skeleton names:
