@@ -138,7 +138,7 @@ python json_to_bvh.py --input mm_blender_motion.motion.json --output out.bvh
 Then retarget in Blender with the Rokoko add-on:
 
 1. Install and enable the Rokoko Retargeting add-on.
-2. Import `mm/out.bvh` into Blender.
+2. Import `out.bvh` into Blender.
 3. Open the Rokoko retargeting panel and set the BVH armature as source.
 4. Set your Mixamo character armature (.fbx) as target.
 5. Run retargeting and preview the animation.
