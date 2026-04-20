@@ -7,7 +7,7 @@ import polysolve
 
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 
-from utils import readfile
+from utils import readfile, clog
 from opt_single import make_single_agent_problem
 
 
@@ -31,7 +31,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.collision_weight = float(collision_weight)
 
         if t_eval is None:
-            t_eval = torch.linspace(0, 20, 200, device=device)
+            t_eval = torch.linspace(0, 20, 1000, device=device)
         self.t_eval = t_eval.to(device)
 
         # Flat-vector layout over the concatenated per-agent params.
@@ -98,7 +98,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
         mutual = self._mutual_collision(positions_tn) * self.collision_weight
 
-        total = single_total #+ mutual
+        total = mutual
         self.loss_history['total'].append(float(total.item()))
         self.loss_history['single'].append(float(single_total.item()))
         self.loss_history['mutual'].append(float(mutual.item()))
@@ -129,7 +129,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         r_pairs = self._radii[i_idx] + self._radii[j_idx]
         gap_pairs = d_pairs - r_pairs
         deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
-        return zero + (deficit ** 2).sum() / float(T)
+        return zero + clog(gap_pairs, x0=self.margin).sum() / float(T)
+        # return zero + (deficit ** 2).sum() / float(T)
 
 
 def plot_multi_agent(multi, waypoints_list, sdf, radii,
@@ -248,8 +249,10 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
         return disks
 
     ani = FuncAnimation(
-        plt.gcf(), update, frames=len(multi.t_eval),
-        interval=300, blit=False, repeat=False,
+        plt.gcf(), update, 
+        # frames=1000,
+        frames=len(multi.t_eval),
+        interval=500, blit=False, repeat=False,
     )
 
     plt.legend(loc='upper right', fontsize=8)
@@ -265,16 +268,16 @@ if __name__ == "__main__":
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
 
-    radii_list = [0.6]
     p0, wps0 = make_single_agent_problem(
         gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17), d0=1.0, n_samples=50)
     p1, wps1 = make_single_agent_problem(
         gridnp, sdf, start_xy=(24, 17), end_xy=(2, 13), d0=1.0, n_samples=50)
 
-    problems_list = [p0]
-    waypoints_list = [wps0]
+    problems_list = [p0, p1]
+    waypoints_list = [wps0, wps1]
+    radii_list = [0.5,0.5]
 
-    n_agents = 1
+    n_agents = 2
     problems_list = problems_list[:n_agents]
     radii_list = radii_list[:n_agents]
     waypoints_list = waypoints_list[:n_agents]
@@ -282,8 +285,8 @@ if __name__ == "__main__":
     multi = MultiAgentBezierTrajectoryProblem(
         problems=problems_list,
         radii=radii_list,
-        margin=0.6, 
-        collision_weight=20.0,
+        margin=0.5, 
+        collision_weight=1.0,
     )
 
     print("Total vars:", multi.total_vars)

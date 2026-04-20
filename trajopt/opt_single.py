@@ -48,7 +48,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
         x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
 
-        d = sdf_interpolation_torch(self.sdf, x)
+        d = sdf_interpolation_torch(self.sdf, x0)
         loss1 = clog(d - self.d0).mean()
         loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * 0.001
 
