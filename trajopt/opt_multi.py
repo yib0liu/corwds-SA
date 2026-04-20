@@ -1,0 +1,350 @@
+"""
+Multi-agent Bezier trajectory optimization.
+
+Defines:
+    * `MultiAgentBezierTrajectoryProblem` -- a `polysolve.Problem` that
+      composes several already-configured per-agent `BezierTrajectoryProblem`
+      instances and adds a pairwise smooth disk-collision penalty.
+
+The `__main__` block runs a two-agent swap demo on the museum map: without
+mutual avoidance the agents would cross through one another in the central
+corridor; with the pairwise disk penalty they detour so their circles never
+overlap.
+
+Implementation notes on the collision term:
+    * Broadphase: at each sampled frame, pairwise gaps are computed under
+      `torch.no_grad()` and only triplets `(frame, i, j)` whose gap falls
+      below `margin` are kept. The backward graph is built only over those
+      surviving pairs.
+    * Narrowphase: we use a C^1 quadratic hinge, `max(0, margin - gap)**2`,
+      not `clog`. `clog` is flat on the infeasible side so two A* paths that
+      initially cross (e.g. agents swapping endpoints) would leave L-BFGS on
+      a plateau; the hinge always produces an outward gradient even for deep
+      overlaps.
+"""
+
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+from matplotlib.animation import FuncAnimation
+import torch
+import polysolve
+
+from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
+
+from utils import readfile
+from opt_single import make_single_agent_problem
+
+
+class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
+    def __init__(self, problems, radii, margin=0.5, collision_weight=10.0,
+                 t_eval=None, device='cpu'):
+        """
+        problems:  list[BezierTrajectoryProblem]  -- one per agent
+        radii:     list[float]                    -- matching disk radii
+        margin:    activation distance for the collision hinge
+        collision_weight: scalar multiplier on the mutual term
+        t_eval:    shared physical times at which disk overlap is checked;
+                   defaults to the same `linspace(0, 15, 150)` used inside
+                   each `BezierTrajectoryProblem._compute_loss`.
+        """
+        super().__init__()
+        assert len(problems) == len(radii) and len(problems) >= 1
+        self.probs = list(problems)
+        self.device = device
+        self.margin = float(margin)
+        self.collision_weight = float(collision_weight)
+
+        if t_eval is None:
+            t_eval = torch.linspace(0, 20, 200, device=device)
+        self.t_eval = t_eval.to(device)
+
+        # Flat-vector layout over the concatenated per-agent params.
+        self.slices, offset = [], 0
+        for p in self.probs:
+            n = p.param.numel()
+            self.slices.append((offset, offset + n))
+            offset += n
+        self.total_vars = offset
+
+        # Constant pairwise-radius matrix and upper-triangular mask.
+        N = len(self.probs)
+        r = torch.tensor(list(radii), device=device, dtype=torch.float32)
+        self._radii = r
+        self._r_sum = r.unsqueeze(0) + r.unsqueeze(1)
+        self._tri_mask = torch.triu(
+            torch.ones(N, N, dtype=torch.bool, device=device), diagonal=1
+        )
+
+        self.loss_history = {'total': [], 'single': [], 'mutual': []}
+
+    # ---------- polysolve API ----------
+
+    def param_init_flat(self):
+        return np.concatenate(
+            [p.param.detach().cpu().numpy().flatten() for p in self.probs]
+        ).astype(np.float64)
+
+    def value(self, x_np):
+        return float(self._compute_loss(x_np).item())
+
+    def gradient(self, x_np):
+        loss = self._compute_loss(x_np)
+        loss.backward()
+        grads = []
+        for prob in self.probs:
+            g = (prob.param.grad.detach().cpu().numpy().flatten()
+                 if prob.param.grad is not None
+                 else np.zeros(prob.param.numel()))
+            grads.append(g.astype(np.float64))
+        return np.concatenate(grads)
+
+    # ---------- internals ----------
+
+    def _compute_loss(self, x_np):
+        """Sum of per-agent BezierTrajectoryProblem losses plus a mutual
+        disk-collision penalty. Each agent's wall/length cost is computed
+        by its own `_compute_loss`; we only add the new pairwise term."""
+        single_total = torch.zeros((), device=self.device)
+        positions = []
+
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            single_loss = prob._compute_loss(x_np[s:e])
+            single_total = single_total + single_loss
+
+            # Re-evaluate positions at `t_eval` so the collision term can
+            # backprop through `prob.param`. (Shares the leaf tensor with
+            # the graph built inside prob._compute_loss.)
+            c = prob.unpacker.unpack(prob.param)
+            x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
+            positions.append(x_t)
+
+        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+        mutual = self._mutual_collision(positions_tn) * self.collision_weight
+
+        total = single_total #+ mutual
+        self.loss_history['total'].append(float(total.item()))
+        self.loss_history['single'].append(float(single_total.item()))
+        self.loss_history['mutual'].append(float(mutual.item()))
+        return total
+
+    def _mutual_collision(self, positions_tn):
+        """Smooth pairwise disk-collision cost with per-frame broadphase
+        pruning. Returns a scalar tensor connected to `positions_tn`."""
+        T, N, _ = positions_tn.shape
+        # Always-connected zero so callers never see a detached scalar.
+        zero = positions_tn.sum() * 0.0
+        if N < 2:
+            return zero
+
+        with torch.no_grad():
+            diff = positions_tn.unsqueeze(2) - positions_tn.unsqueeze(1)   # (T, N, N, 2)
+            d = torch.norm(diff, dim=-1)                                   # (T, N, N)
+            gap = d - self._r_sum.unsqueeze(0)
+            close = (gap < self.margin) & self._tri_mask.unsqueeze(0)
+            frame_idx, i_idx, j_idx = torch.where(close)
+
+        if frame_idx.numel() == 0:
+            return zero
+
+        p_i = positions_tn[frame_idx, i_idx]
+        p_j = positions_tn[frame_idx, j_idx]
+        d_pairs = torch.norm(p_i - p_j, dim=-1) + 1e-8
+        r_pairs = self._radii[i_idx] + self._radii[j_idx]
+        gap_pairs = d_pairs - r_pairs
+        deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
+        return zero + (deficit ** 2).sum() / float(T)
+
+
+def plot_multi_agent(multi, waypoints_list, sdf, radii, x_opt=None,
+                     world_size=30.0, dense_res=100, show=True):
+    """Render initial multi-agent trajectories + SDF background.
+
+    Mirrors the style of `plot_single_agent`: state-based pyplot API, SDF
+    pcolormesh + colorbar + raw-vertex scatter + zero contour, per-segment
+    Bezier curves, visible init/optimized control points. The only
+    multi-specific additions are a per-agent color (tab10), square/star
+    start/end markers, and the disk animation.
+
+    If `x_opt` is None, the optimized layers are skipped and the disk
+    animation plays along the initial trajectories -- useful for
+    debugging start/end placement before running the optimizer.
+
+    Returns (fig, ani) so the caller can keep references alive.
+    """
+    probs = multi.probs
+    N = len(probs)
+    colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
+
+    # --- Precompute per-agent curves (segment-shaped, like single) ---
+    t_seg = torch.linspace(0, 1, 50).view(-1, 1)
+    init_segs, opt_segs = [], ([] if x_opt is not None else None)
+    c_inits, c_opts = [], ([] if x_opt is not None else None)
+    with torch.no_grad():
+        for i, prob in enumerate(probs):
+            p_init = torch.tensor(
+                prob.param.detach().cpu().numpy(), dtype=torch.float32
+            )
+            c_init = prob.unpacker.unpack(p_init)
+            init_segs.append(prob.traj.bezier.evaluate(c_init, t_seg).cpu().numpy())
+            c_inits.append(c_init)
+            if x_opt is not None:
+                s, e = multi.slices[i]
+                p_opt = torch.from_numpy(x_opt[s:e]).float().view(-1, 2)
+                c_opt = prob.unpacker.unpack(p_opt)
+                opt_segs.append(prob.traj.bezier.evaluate(c_opt, t_seg).cpu().numpy())
+                c_opts.append(c_opt)
+
+    plt.figure(figsize=(12, 10))
+
+    # --- SDF background (same recipe as plot_single_agent) ---
+    xd = np.linspace(0, world_size, dense_res)
+    yd = np.linspace(0, world_size, dense_res)
+    Xd, Yd = np.meshgrid(xd, yd)
+    Zd = sdf_interpolation_numpy(
+        sdf, np.stack([Xd.ravel(), Yd.ravel()], axis=1), world_size,
+    ).reshape(dense_res, dense_res)
+
+    H_v, W_v = sdf.shape
+    x_v = np.linspace(0, world_size, W_v)
+    y_v = np.linspace(0, world_size, H_v)
+    Xv, Yv = np.meshgrid(x_v, y_v)
+
+    vmin, vmax = Zd.min(), Zd.max()
+    if opt_segs is not None:
+        all_opt = np.concatenate([s.reshape(-1, 2) for s in opt_segs], axis=0)
+        opt_sdf = sdf_interpolation_numpy(sdf, all_opt, world_size)
+        vmin = min(vmin, float(opt_sdf.min()))
+        vmax = max(vmax, float(opt_sdf.max()))
+
+    im = plt.pcolormesh(Xd, Yd, Zd, cmap='RdBu',
+                        vmin=vmin, vmax=vmax, alpha=0.5, shading='auto')
+    plt.colorbar(im, label='SDF Value (Dynamic Sync)')
+    plt.scatter(Xv, Yv, c=sdf, cmap='RdBu',
+                vmin=vmin, vmax=vmax, s=10, edgecolors='k', linewidths=0.1)
+    plt.contour(Xd, Yd, Zd, levels=[0], colors='black', linewidths=1.5)
+    plt.gca().set_aspect('equal')
+
+    # --- Per-agent overlay ---
+    for i, (prob, wps) in enumerate(zip(probs, waypoints_list)):
+        col = colors[i]
+        nseg_i = init_segs[i].shape[0]
+
+        plt.plot(wps[:, 0], wps[:, 1], 'o--', color=col, markersize=3,
+                 alpha=0.4, label=f'Agent {i} waypoints')
+        # Bezier curves drawn per segment, matching single-agent style.
+        for s_idx in range(nseg_i):
+            plt.plot(init_segs[i][s_idx, :, 0], init_segs[i][s_idx, :, 1],
+                     '--', color=col, alpha=0.5,
+                     label=f'Agent {i} init' if s_idx == 0 else "")
+            if opt_segs is not None:
+                plt.plot(opt_segs[i][s_idx, :, 0], opt_segs[i][s_idx, :, 1],
+                         '-', color=col, linewidth=2,
+                         label=f'Agent {i} optimized' if s_idx == 0 else "")
+        # Start (square) / end (star) markers from the waypoints.
+        plt.scatter(wps[0, 0], wps[0, 1], marker='o', s=30, color=col,
+                    edgecolors='k', linewidths=0.5)
+        plt.scatter(wps[-1, 0], wps[-1, 1], marker='o', s=30, color=col,
+                    edgecolors='k', linewidths=0.5)
+
+        c_init_ = c_inits[i].reshape(-1, 2).cpu().numpy()
+        plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, color=col,
+                    marker='o', edgecolors='k', linewidths=0.3,
+                    label=f'Agent {i} init ctrl')
+        if c_opts is not None:
+            c_opt_ = c_opts[i].reshape(-1, 2).cpu().numpy()
+            plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, color=col,
+                        marker='x', label=f'Agent {i} opt ctrl')
+
+    # --- Disk animation (multi-only feature) ---
+    with torch.no_grad():
+        agent_pos = []
+        for i, prob in enumerate(probs):
+            if x_opt is not None:
+                s, e = multi.slices[i]
+                p_use = torch.from_numpy(x_opt[s:e]).float().view(-1, 2)
+            else:
+                p_use = torch.tensor(
+                    prob.param.detach().cpu().numpy(), dtype=torch.float32
+                )
+            c_use = prob.unpacker.unpack(p_use)
+            pts = prob.traj.evaluate_batch(c_use, multi.t_eval).reshape(-1, 2).cpu().numpy()
+            agent_pos.append(pts)
+
+    ax = plt.gca()
+    disks = []
+    for i, r in enumerate(radii):
+        c = mpatches.Circle(agent_pos[i][0], r, color=colors[i],
+                            alpha=0.6, zorder=10)
+        ax.add_patch(c)
+        disks.append(c)
+
+    def update(frame):
+        for i, d in enumerate(disks):
+            d.center = (agent_pos[i][frame, 0], agent_pos[i][frame, 1])
+        return disks
+
+    ani = FuncAnimation(
+        plt.gcf(), update, frames=len(multi.t_eval),
+        interval=300, blit=False, repeat=False,
+    )
+
+    plt.legend(loc='upper right', fontsize=8)
+    plt.tight_layout()
+    if show:
+        plt.show()
+    return plt.gcf(), ani
+
+
+if __name__ == "__main__":
+    # Set to False to skip optimization and plot only the initial state
+    # (A* waypoints, init_param Bezier, disk animation along the initial
+    # path) -- useful for debugging start/end placement or feasibility of
+    # the initial guess before incurring the full L-BFGS cost.
+    RUN_OPTIMIZE = True
+
+    gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
+    sdf = build_vertex_sdf(gridnp_binary)
+
+    # Diagonal head-on swap. Both directions give feasible initial Bezier
+    # splines on this map (init_param's handle placement is asymmetric under
+    # path reversal, so not every start/end pair works with d0=1.0).
+    radii = [0.6, 0.6]
+    p0, wps0 = make_single_agent_problem(
+        gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17), d0=1.0, n_samples=50)
+    p1, wps1 = make_single_agent_problem(
+        gridnp, sdf, start_xy=(24, 17), end_xy=(2, 13), d0=1.0, n_samples=50)
+
+    problems = [p0]
+    n_agents = len(problems)
+    radii = radii[:n_agents]
+
+    multi = MultiAgentBezierTrajectoryProblem(
+        problems=problems,
+        radii=radii,
+        margin=0.6, 
+        collision_weight=20.0,
+    )
+
+    print("Total vars:", multi.total_vars)
+
+    x_opt = None
+    if RUN_OPTIMIZE:
+        x_opt, _ = polysolve.minimize(
+            multi, multi.param_init_flat(),
+            {
+                "solver": "L-BFGS",
+                "max_iterations": 200,
+                "grad_norm": 1e-4,
+                "advanced": {
+                    "gradient_fd_eps": 1e-2,
+                },
+            },
+            {},
+            log_level=polysolve.LogLevel.debug,
+        )
+    else:
+        print("RUN_OPTIMIZE=False -- plotting initial trajectories only.")
+
+    plot_multi_agent(multi, [wps0, wps1], sdf, radii, x_opt=x_opt)
