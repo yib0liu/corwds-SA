@@ -1,28 +1,3 @@
-"""
-Multi-agent Bezier trajectory optimization.
-
-Defines:
-    * `MultiAgentBezierTrajectoryProblem` -- a `polysolve.Problem` that
-      composes several already-configured per-agent `BezierTrajectoryProblem`
-      instances and adds a pairwise smooth disk-collision penalty.
-
-The `__main__` block runs a two-agent swap demo on the museum map: without
-mutual avoidance the agents would cross through one another in the central
-corridor; with the pairwise disk penalty they detour so their circles never
-overlap.
-
-Implementation notes on the collision term:
-    * Broadphase: at each sampled frame, pairwise gaps are computed under
-      `torch.no_grad()` and only triplets `(frame, i, j)` whose gap falls
-      below `margin` are kept. The backward graph is built only over those
-      surviving pairs.
-    * Narrowphase: we use a C^1 quadratic hinge, `max(0, margin - gap)**2`,
-      not `clog`. `clog` is flat on the infeasible side so two A* paths that
-      initially cross (e.g. agents swapping endpoints) would leave L-BFGS on
-      a plateau; the hinge always produces an outward gradient even for deep
-      overlaps.
-"""
-
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
@@ -157,22 +132,9 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return zero + (deficit ** 2).sum() / float(T)
 
 
-def plot_multi_agent(multi, waypoints_list, sdf, radii, x_opt=None,
+def plot_multi_agent(multi, waypoints_list, sdf, radii,
+                     param_init_flat_np, x_opt=None,
                      world_size=30.0, dense_res=100, show=True):
-    """Render initial multi-agent trajectories + SDF background.
-
-    Mirrors the style of `plot_single_agent`: state-based pyplot API, SDF
-    pcolormesh + colorbar + raw-vertex scatter + zero contour, per-segment
-    Bezier curves, visible init/optimized control points. The only
-    multi-specific additions are a per-agent color (tab10), square/star
-    start/end markers, and the disk animation.
-
-    If `x_opt` is None, the optimized layers are skipped and the disk
-    animation plays along the initial trajectories -- useful for
-    debugging start/end placement before running the optimizer.
-
-    Returns (fig, ani) so the caller can keep references alive.
-    """
     probs = multi.probs
     N = len(probs)
     colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
@@ -183,15 +145,17 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii, x_opt=None,
     c_inits, c_opts = [], ([] if x_opt is not None else None)
     with torch.no_grad():
         for i, prob in enumerate(probs):
-            p_init = torch.tensor(
-                prob.param.detach().cpu().numpy(), dtype=torch.float32
-            )
+            s, e = multi.slices[i]
+            p_init = torch.from_numpy(
+                np.asarray(param_init_flat_np[s:e], dtype=np.float32)
+            ).view(-1, 2)
             c_init = prob.unpacker.unpack(p_init)
             init_segs.append(prob.traj.bezier.evaluate(c_init, t_seg).cpu().numpy())
             c_inits.append(c_init)
             if x_opt is not None:
-                s, e = multi.slices[i]
-                p_opt = torch.from_numpy(x_opt[s:e]).float().view(-1, 2)
+                p_opt = torch.from_numpy(
+                    np.asarray(x_opt[s:e], dtype=np.float32)
+                ).view(-1, 2)
                 c_opt = prob.unpacker.unpack(p_opt)
                 opt_segs.append(prob.traj.bezier.evaluate(c_opt, t_seg).cpu().numpy())
                 c_opts.append(c_opt)
@@ -231,12 +195,12 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii, x_opt=None,
         col = colors[i]
         nseg_i = init_segs[i].shape[0]
 
-        plt.plot(wps[:, 0], wps[:, 1], 'o--', color=col, markersize=3,
+        plt.plot(wps[:, 0], wps[:, 1], 'x--', color=col, markersize=3,
                  alpha=0.4, label=f'Agent {i} waypoints')
         # Bezier curves drawn per segment, matching single-agent style.
         for s_idx in range(nseg_i):
             plt.plot(init_segs[i][s_idx, :, 0], init_segs[i][s_idx, :, 1],
-                     '--', color=col, alpha=0.5,
+                     '-', color=col, alpha=0.5,
                      label=f'Agent {i} init' if s_idx == 0 else "")
             if opt_segs is not None:
                 plt.plot(opt_segs[i][s_idx, :, 0], opt_segs[i][s_idx, :, 1],
@@ -250,24 +214,22 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii, x_opt=None,
 
         c_init_ = c_inits[i].reshape(-1, 2).cpu().numpy()
         plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, color=col,
-                    marker='o', edgecolors='k', linewidths=0.3,
+                    marker='x', linewidths=1,
                     label=f'Agent {i} init ctrl')
         if c_opts is not None:
             c_opt_ = c_opts[i].reshape(-1, 2).cpu().numpy()
-            plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, color=col,
-                        marker='x', label=f'Agent {i} opt ctrl')
+            plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, color=col,linewidths=1,
+                        marker='o', label=f'Agent {i} opt ctrl')
 
     # --- Disk animation (multi-only feature) ---
     with torch.no_grad():
         agent_pos = []
         for i, prob in enumerate(probs):
-            if x_opt is not None:
-                s, e = multi.slices[i]
-                p_use = torch.from_numpy(x_opt[s:e]).float().view(-1, 2)
-            else:
-                p_use = torch.tensor(
-                    prob.param.detach().cpu().numpy(), dtype=torch.float32
-                )
+            s, e = multi.slices[i]
+            src = x_opt if x_opt is not None else param_init_flat_np
+            p_use = torch.from_numpy(
+                np.asarray(src[s:e], dtype=np.float32)
+            ).view(-1, 2)
             c_use = prob.unpacker.unpack(p_use)
             pts = prob.traj.evaluate_batch(c_use, multi.t_eval).reshape(-1, 2).cpu().numpy()
             agent_pos.append(pts)
@@ -298,41 +260,40 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii, x_opt=None,
 
 
 if __name__ == "__main__":
-    # Set to False to skip optimization and plot only the initial state
-    # (A* waypoints, init_param Bezier, disk animation along the initial
-    # path) -- useful for debugging start/end placement or feasibility of
-    # the initial guess before incurring the full L-BFGS cost.
     RUN_OPTIMIZE = True
 
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
 
-    # Diagonal head-on swap. Both directions give feasible initial Bezier
-    # splines on this map (init_param's handle placement is asymmetric under
-    # path reversal, so not every start/end pair works with d0=1.0).
-    radii = [0.6, 0.6]
+    radii_list = [0.6]
     p0, wps0 = make_single_agent_problem(
         gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17), d0=1.0, n_samples=50)
     p1, wps1 = make_single_agent_problem(
         gridnp, sdf, start_xy=(24, 17), end_xy=(2, 13), d0=1.0, n_samples=50)
 
-    problems = [p0]
-    n_agents = len(problems)
-    radii = radii[:n_agents]
+    problems_list = [p0]
+    waypoints_list = [wps0]
+
+    n_agents = 1
+    problems_list = problems_list[:n_agents]
+    radii_list = radii_list[:n_agents]
+    waypoints_list = waypoints_list[:n_agents]
 
     multi = MultiAgentBezierTrajectoryProblem(
-        problems=problems,
-        radii=radii,
+        problems=problems_list,
+        radii=radii_list,
         margin=0.6, 
         collision_weight=20.0,
     )
 
     print("Total vars:", multi.total_vars)
 
+    param_init_flat_np = multi.param_init_flat()
+
     x_opt = None
     if RUN_OPTIMIZE:
         x_opt, _ = polysolve.minimize(
-            multi, multi.param_init_flat(),
+            multi, param_init_flat_np,
             {
                 "solver": "L-BFGS",
                 "max_iterations": 200,
@@ -347,4 +308,5 @@ if __name__ == "__main__":
     else:
         print("RUN_OPTIMIZE=False -- plotting initial trajectories only.")
 
-    plot_multi_agent(multi, [wps0, wps1], sdf, radii, x_opt=x_opt)
+    plot_multi_agent(multi, waypoints_list, sdf, radii_list,
+                     param_init_flat_np, x_opt=x_opt)
