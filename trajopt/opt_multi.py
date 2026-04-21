@@ -98,10 +98,27 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
         mutual = self._mutual_collision(positions_tn) * self.collision_weight
 
-        total = mutual
+        total = single_total + mutual
         self.loss_history['total'].append(float(total.item()))
         self.loss_history['single'].append(float(single_total.item()))
         self.loss_history['mutual'].append(float(mutual.item()))
+
+        it = len(self.loss_history['total'])
+        parts = [f"[iter {it:04d}]"]
+        parts.append(f"total={float(total.item()):.6f}")
+        parts.append(f"single_sum={float(single_total.item()):.6f}")
+        parts.append(f"mutual={float(mutual.item()):.6f}"
+                     f" (w={self.collision_weight})")
+        for i, prob in enumerate(self.probs):
+            hist = prob.loss_history
+            hull = hist['hull'][-1] if hist['hull'] else float('nan')
+            length = hist['len'][-1] if hist['len'] else float('nan')
+            a_tot = hist['total'][-1] if hist['total'] else float('nan')
+            parts.append(
+                f"A{i}[hull={hull:.4f} len={length:.4f} tot={a_tot:.4f}]"
+            )
+        # print(" ".join(parts))
+
         return total
 
     def _mutual_collision(self, positions_tn):
@@ -129,8 +146,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         r_pairs = self._radii[i_idx] + self._radii[j_idx]
         gap_pairs = d_pairs - r_pairs
         deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
-        return zero + clog(gap_pairs, x0=self.margin).sum() / float(T)
-        # return zero + (deficit ** 2).sum() / float(T)
+        # return zero + clog(gap_pairs, x0=self.margin).sum() / float(T)
+        return zero + (deficit ** 2).sum() / float(T)
 
 
 def plot_multi_agent(multi, waypoints_list, sdf, radii,
@@ -262,6 +279,55 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
     return plt.gcf(), ani
 
 
+def plot_loss_curves(multi, show=True, log_y=True):
+    """Plot per-iteration loss history collected during optimization.
+
+    Top row  : multi-agent totals (`total`, `single_sum`, `mutual`).
+    Bottom   : per-agent components (`hull`, `len`, `total`).
+    """
+    N = len(multi.probs)
+    fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=False)
+
+    ax = axes[0]
+    h = multi.loss_history
+    if h['total']:
+        ax.plot(h['total'],  label='multi.total',  linewidth=2)
+        ax.plot(h['single'], label='multi.single_sum', linestyle='--')
+        ax.plot(h['mutual'], label='multi.mutual', linestyle=':')
+    ax.set_title('Multi-agent losses')
+    ax.set_xlabel('iteration (forward call)')
+    ax.set_ylabel('loss')
+    if log_y:
+        ax.set_yscale('symlog', linthresh=1e-3)
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+
+    ax = axes[1]
+    colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
+    for i, prob in enumerate(multi.probs):
+        ph = prob.loss_history
+        col = colors[i]
+        if ph['total']:
+            ax.plot(ph['total'], color=col, linewidth=2,
+                    label=f'A{i}.total')
+            ax.plot(ph['hull'],  color=col, linestyle='--', alpha=0.8,
+                    label=f'A{i}.hull')
+            ax.plot(ph['len'],   color=col, linestyle=':',  alpha=0.8,
+                    label=f'A{i}.len')
+    ax.set_title('Per-agent losses')
+    ax.set_xlabel('iteration (forward call)')
+    ax.set_ylabel('loss')
+    if log_y:
+        ax.set_yscale('symlog', linthresh=1e-3)
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=8, ncol=max(1, N))
+
+    plt.tight_layout()
+    if show:
+        plt.show()
+    return fig
+
+
 if __name__ == "__main__":
     RUN_OPTIMIZE = True
 
@@ -311,5 +377,6 @@ if __name__ == "__main__":
     else:
         print("RUN_OPTIMIZE=False -- plotting initial trajectories only.")
 
+    plot_loss_curves(multi, show=False)
     plot_multi_agent(multi, waypoints_list, sdf, radii_list,
                      param_init_flat_np, x_opt=x_opt)
