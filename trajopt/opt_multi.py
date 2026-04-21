@@ -328,25 +328,54 @@ def plot_loss_curves(multi, show=True, log_y=True):
     return fig
 
 
+def load_agents_from_json(json_path, sdf, gridnp, d0=1.0, n_samples=50):
+    """Load a list of (start, end) agent specs written by gen_agents.py and
+    build a `BezierTrajectoryProblem` per agent.
+
+    Returns (problems_list, waypoints_list, radii_list, payload).
+    """
+    import json as _json
+    with open(json_path, 'r') as f:
+        payload = _json.load(f)
+
+    problems, waypoints, radii = [], [], []
+    for i, a in enumerate(payload['agents']):
+        s = tuple(a['start'])
+        e = tuple(a['end'])
+        prob, wps = make_single_agent_problem(
+            gridnp, sdf, start_xy=s, end_xy=e, d0=d0, n_samples=n_samples,
+        )
+        problems.append(prob)
+        waypoints.append(wps)
+        radii.append(float(payload['radii'][i]))
+    print(f"Loaded {len(problems)} agents from {json_path}")
+    return problems, waypoints, radii, payload
+
+
 if __name__ == "__main__":
     RUN_OPTIMIZE = True
+    AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
 
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
 
-    p0, wps0 = make_single_agent_problem(
-        gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17), d0=1.0, n_samples=50)
-    p1, wps1 = make_single_agent_problem(
-        gridnp, sdf, start_xy=(24, 17), end_xy=(2, 13), d0=1.0, n_samples=50)
+    if AGENTS_JSON is not None:
+        problems_list, waypoints_list, radii_list, _ = load_agents_from_json(
+            AGENTS_JSON, sdf, gridnp, d0=1.0, n_samples=50,
+        )
+    else:
+        p0, wps0 = make_single_agent_problem(
+            gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17), d0=1.0, n_samples=50)
+        p1, wps1 = make_single_agent_problem(
+            gridnp, sdf, start_xy=(24, 17), end_xy=(2, 13), d0=1.0, n_samples=50)
+        problems_list = [p0, p1]
+        waypoints_list = [wps0, wps1]
+        radii_list = [0.5, 0.5]
 
-    problems_list = [p0, p1]
-    waypoints_list = [wps0, wps1]
-    radii_list = [0.5,0.5]
-
-    n_agents = 2
-    problems_list = problems_list[:n_agents]
-    radii_list = radii_list[:n_agents]
-    waypoints_list = waypoints_list[:n_agents]
+        n_agents = 2
+        problems_list = problems_list[:n_agents]
+        radii_list = radii_list[:n_agents]
+        waypoints_list = waypoints_list[:n_agents]
 
     multi = MultiAgentBezierTrajectoryProblem(
         problems=problems_list,
