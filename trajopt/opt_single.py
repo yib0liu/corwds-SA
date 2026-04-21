@@ -57,7 +57,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         loss3 = acc.pow(2).sum(dim=-1).mean()
         loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum()  # length penalty
 
-        total_loss = loss1 + loss4 * self.w_len + loss3 * self.w_acc
+        total_loss = loss1 + loss4 * self.w_len #+ loss3 * self.w_acc
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['len'].append(loss4.item())
@@ -72,48 +72,38 @@ class BezierTrajectoryProblem(polysolve.Problem):
         loss = self._compute_loss(x_np)
         loss.backward()
         return self.param.grad.cpu().numpy().flatten().astype(np.float64)
-
-    def is_step_valid(self, x0, x1):
-            p0 = torch.from_numpy(x0).float().view(-1, 2)
-            p1 = torch.from_numpy(x1).float().view(-1, 2)
-            
-            num_checks = 5 
-            with torch.no_grad():
-                for i in range(1, num_checks + 1):
-                    alpha = i / num_checks
-                    p_mid = (1 - alpha) * p0 + alpha * p1
-                    
-                    c = self.unpacker.unpack(p_mid)
-                    t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
-                    x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
-
-                    d = sdf_interpolation_torch(self.sdf, x0)
-                    if torch.any(d <= self.d0 + 1e-5):
-                        print(f"Step rejected: Minimum distance {d.min().item():.4f} <= d0")
-                        return False 
-            return True
         
     def max_step_size(self,x0,x1):
         p0 = torch.from_numpy(x0).float().view(-1, 2)
         p1 = torch.from_numpy(x1).float().view(-1, 2)
-        
-        num_checks = 5 
-        last_alpha = 0
-        with torch.no_grad():
-            for i in range(1, num_checks + 1):
-                alpha = i / num_checks
-                p_mid = (1 - alpha) * p0 + alpha * p1
-                
-                c = self.unpacker.unpack(p_mid)
-                t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
-                x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+    
+        t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
+        c = self.unpacker.unpack(p0)
+        x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
 
-                d = sdf_interpolation_torch(self.sdf, x0)
-                if torch.any(d <= self.d0 + 1e-5):
-                    return last_alpha
-                else:
-                    last_alpha = alpha
-            return 1.0
+        num_checks = 5 
+        num_iters = 20
+        alpha = 1
+        
+        with torch.no_grad():
+            for _ in range(num_iters):
+                end = alpha * p1 + (1 - alpha) * p0
+                    
+                c = self.unpacker.unpack(end)
+                x = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+
+                found = False
+                for t in range(1, num_checks + 1):
+                    xt = t / num_checks * x0 + (1 - t / num_checks) * x
+                    d = sdf_interpolation_torch(self.sdf, xt)
+                    if torch.any(d <= self.d0 + 1e-5):
+                        found = True
+                        alpha /= 2
+                        break
+
+                if not found:
+                    return alpha
+        return 0.0
 
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,status_seq,

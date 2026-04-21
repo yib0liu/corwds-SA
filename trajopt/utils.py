@@ -155,7 +155,7 @@ def init_param(waypoints):
     return np.array(param_pos[:-1])
 
 
-def clog(x, x0=0.5):
+def clog(x, x0=0.05):
     """Smoothed log barrier used as the wall-distance penalty. Returns
     `1e9` for infeasible inputs (`x <= 0`), a decaying bowl on `(0, x0]`,
     and exactly 0 for `x > x0`."""

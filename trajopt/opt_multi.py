@@ -64,20 +64,14 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     def gradient(self, x_np):
         loss = self._compute_loss(x_np)
         loss.backward()
-        grads = []
-        for prob in self.probs:
-            g = (prob.param.grad.detach().cpu().numpy().flatten()
-                 if prob.param.grad is not None
-                 else np.zeros(prob.param.numel()))
-            grads.append(g.astype(np.float64))
-        return np.concatenate(grads)
+        return self.param.grad.cpu().numpy().flatten().astype(np.float64)
 
-    def is_step_valid(self, x0_np, x1_np):
-        for i, prob in enumerate(self.probs):
-            s, e = self.slices[i]
-            if not prob.is_step_valid(x0_np[s:e], x1_np[s:e]):
-                return False
-        return True
+    # def is_step_valid(self, x0_np, x1_np):
+    #     for i, prob in enumerate(self.probs):
+    #         s, e = self.slices[i]
+    #         if not prob.is_step_valid(x0_np[s:e], x1_np[s:e]):
+    #             return False
+    #     return True
 
     def max_step_size(self, x0_np, x1_np):
         alpha = 1.0
@@ -350,7 +344,7 @@ if __name__ == "__main__":
 
     anim_interval = 100
 
-    weights = [100.0, 1.0, 1.0]  # collision, length, acceleration
+    weights = [0.0, 1, 0.0]  # mutual collision, length, acceleration
     d0 = 1.0
     a0 = 2.0
 
@@ -371,7 +365,7 @@ if __name__ == "__main__":
             prob, wps = make_single_agent_problem(
                 gridnp, sdf, start_xy=s, end_xy=e,
                 status_seq=status_seq,
-                d0=d0, n_samples=bezier_fixed_samples,
+                d0=d0, weights=weights, n_samples=bezier_fixed_samples,
                 frame_dt=frame_dt,
             )
             problems_list.append(prob)
@@ -406,7 +400,7 @@ if __name__ == "__main__":
         radii=radii_list,
         t_eval = t_eval,
         margin=0.5, 
-        collision_weight=100.0,
+        collision_weight=weights[0],
     )
 
     print("Total vars:", multi.total_vars)
@@ -421,11 +415,12 @@ if __name__ == "__main__":
                 multi, param_init_flat_np,
                 {
                     "solver": "L-BFGS",
-                    "max_iterations": 300,
+                    "max_iterations": 500,
                     "grad_norm": 1e-4,
                     "advanced": {
                         "gradient_fd_eps": 1e-2,
                     },
+                    "allow_out_of_iterations": True,
                 },
                 {},
                 log_level=polysolve.LogLevel.debug,
