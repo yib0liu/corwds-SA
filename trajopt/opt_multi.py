@@ -341,15 +341,18 @@ def plot_loss_curves(multi, show=True, log_y=True):
 
 
 if __name__ == "__main__":
-    RUN_OPTIMIZE = False
-    AGENTS_JSON = None #'./files/agents.json'  # set to None for the 2-agent demo
+    RUN_OPTIMIZE = True
+    AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
 
-    d0 = 1.0
     frame_dt = 1.0
     bezier_fixed_samples = 50
     per_sec_samples = 10
 
     anim_interval = 100
+
+    weights = [100.0, 1.0, 1.0]  # collision, length, acceleration
+    d0 = 1.0
+    a0 = 2.0
 
     ####
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
@@ -380,10 +383,10 @@ if __name__ == "__main__":
         status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
         p0, wps0 = make_single_agent_problem(
             gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17),
-            status_seq=status_seq, d0=d0, n_samples=bezier_fixed_samples, frame_dt=frame_dt)
+            status_seq=status_seq, d0=d0, a0=a0, weights=weights, n_samples=bezier_fixed_samples, frame_dt=frame_dt)
         p1, wps1 = make_single_agent_problem(
             gridnp, sdf, start_xy=(20, 17), end_xy=(15, 13),
-            status_seq=status_seq, d0=d0, n_samples=bezier_fixed_samples, frame_dt=frame_dt)
+            status_seq=status_seq, d0=d0, a0=a0, weights=weights,n_samples=bezier_fixed_samples, frame_dt=frame_dt)
         problems_list = [p0, p1]
         waypoints_list = [wps0, wps1]
         radii_list = [0.5, 0.5]
@@ -403,7 +406,7 @@ if __name__ == "__main__":
         radii=radii_list,
         t_eval = t_eval,
         margin=0.5, 
-        collision_weight=10.0,
+        collision_weight=100.0,
     )
 
     print("Total vars:", multi.total_vars)

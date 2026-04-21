@@ -25,23 +25,35 @@ class BezierCubic():
         # (n_samples, 4) @ (n_segments, 4, 2) -> (n_segments, n_samples, 2)
         return basis_matrix @ control_points
         
-    # def derivative(self, control_points, t):
-    #     """ (n_segments, n_samples, 2) """
-    #     d0 = -3 * (1 - t)**2
-    #     d1 = 3 * (1 - t)**2 - 6 * t * (1 - t)  # 简化自 3(1-t)^2 - 6t(1-t)
-    #     d2 = 6 * t * (1 - t) - 3 * t**2
-    #     d3 = 3 * t**2
-    #     basis_deriv_matrix = torch.cat([d0, d1, d2, d3], dim=1) 
-    #     return basis_deriv_matrix @ control_points
+    def basis_matrix_deriv(self, t):
+        d0 = -3 * (1 - t)**2
+        d1 = 3 * (1 - t) * (1 - 3 * t)
+        d2 = 3 * t * (2 - 3 * t)
+        d3 = 3 * t**2
+        return torch.cat([d0, d1, d2, d3], dim=1)  # (n_samples, 4)
 
-    # def second_derivative(self, control_points,t):
-    #     """ (n_segments, n_samples, 2) """
-    #     dd0 = 6 * (1 - t)
-    #     dd1 = -6 * (1 - t) - 6 * (1 - t) + 6 * t  # 即 6*(3*t - 2)
-    #     dd2 = 6 * (1 - t) - 6 * t - 6 * t        # 即 6*(1 - 3*t)
-    #     dd3 = 6 * t
-    #     basis_second_deriv_matrix = torch.cat([dd0, dd1, dd2, dd3], dim=1)
-    #     return basis_second_deriv_matrix @ control_points
+    def derivative(self, control_points, t):
+        """
+        control_points: (n_segments, 4, 2)
+        Returns: (n_segments, n_samples, 2)  -- dp/dt
+        """
+        basis_matrix = self.basis_matrix_deriv(t)
+        return basis_matrix @ control_points
+
+    def basis_matrix_second_deriv(self, t):
+        dd0 = 6 * (1 - t)
+        dd1 = 6 * (3 * t - 2)
+        dd2 = 6 * (1 - 3 * t)
+        dd3 = 6 * t
+        return torch.cat([dd0, dd1, dd2, dd3], dim=1)  # (n_samples, 4)
+
+    def second_derivative(self, control_points, t):
+        """
+        control_points: (n_segments, 4, 2)
+        Returns: (n_segments, n_samples, 2)  -- d^2 p / dt^2
+        """
+        basis_matrix = self.basis_matrix_second_deriv(t)
+        return basis_matrix @ control_points
     
     def build_LUT_hp(self,control_points):
         self.control_points=control_points

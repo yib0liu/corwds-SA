@@ -25,7 +25,7 @@ from utils import readfile, plan_path, init_param, clog
 
 
 class BezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, param_init, unpacker, trajectory, sdf, d0, v0, a0,
+    def __init__(self, param_init, unpacker, trajectory, sdf, d0, v0, a0, weights,
                  n_samples=100):
         super().__init__()
         self.param = torch.tensor(param_init, device='cpu',
@@ -37,6 +37,9 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.loss_history = {'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': []}
         self.n_samples = n_samples
 
+        self.w_len = weights[1]
+        self.w_acc = weights[2]
+
     def _compute_loss(self, param_np):
         self.param.data = torch.from_numpy(param_np).to('cpu').float().view(-1, 2)
         if self.param.grad is not None:
@@ -47,13 +50,14 @@ class BezierTrajectoryProblem(polysolve.Problem):
         # x = self.traj.evaluate_batch(c, t).reshape(-1, 2)
         t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
         x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+        acc = self.traj.bezier.second_derivative(c, t0).reshape(-1, 2)
 
         d = sdf_interpolation_torch(self.sdf, x0)
         loss1 = clog(d - self.d0).mean()  # wall distance penalty
-        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * 0.001  # length penalty
-        # loss3 todo acceleration penalty
+        loss3 = acc.pow(2).sum(dim=-1).mean()
+        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum()  # length penalty
 
-        total_loss = loss1 + loss4
+        total_loss = loss1 + loss4 * self.w_len + loss3 * self.w_acc
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['len'].append(loss4.item())
@@ -113,7 +117,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,status_seq,
-                              d0=1.0, v0=10.0, a0=10.0, n_samples=50,
+                              d0=1.0, v0=10.0, a0=10.0, weights=[1.0, 1.0, 1.0], n_samples=50,
                                frame_dt=1.0, device='cpu'):
     """Build a fully configured `BezierTrajectoryProblem` for one agent.
 
@@ -131,7 +135,7 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,status_seq,
     traj = Trajectory(bezier, k=status_seq, dt=frame_dt)
     problem = BezierTrajectoryProblem(
         param, unpacker, traj, sdf,
-        d0=d0, v0=v0, a0=a0, n_samples=n_samples,
+        d0=d0, v0=v0, a0=a0, weights=weights, n_samples=n_samples,
     )
     return problem, waypoints
 
