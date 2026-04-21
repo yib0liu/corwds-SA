@@ -69,6 +69,48 @@ class BezierTrajectoryProblem(polysolve.Problem):
         loss.backward()
         return self.param.grad.cpu().numpy().flatten().astype(np.float64)
 
+    def is_step_valid(self, x0, x1):
+            p0 = torch.from_numpy(x0).float().view(-1, 2)
+            p1 = torch.from_numpy(x1).float().view(-1, 2)
+            
+            num_checks = 5 
+            with torch.no_grad():
+                for i in range(1, num_checks + 1):
+                    alpha = i / num_checks
+                    p_mid = (1 - alpha) * p0 + alpha * p1
+                    
+                    c = self.unpacker.unpack(p_mid)
+                    t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
+                    x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+
+                    d = sdf_interpolation_torch(self.sdf, x0)
+                    if torch.any(d <= self.d0 + 1e-5):
+                        print(f"Step rejected: Minimum distance {d.min().item():.4f} <= d0")
+                        return False 
+            return True
+        
+    def max_step_size(self,x0,x1):
+        p0 = torch.from_numpy(x0).float().view(-1, 2)
+        p1 = torch.from_numpy(x1).float().view(-1, 2)
+        
+        num_checks = 5 
+        last_alpha = 0
+        with torch.no_grad():
+            for i in range(1, num_checks + 1):
+                alpha = i / num_checks
+                p_mid = (1 - alpha) * p0 + alpha * p1
+                
+                c = self.unpacker.unpack(p_mid)
+                t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
+                x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+
+                d = sdf_interpolation_torch(self.sdf, x0)
+                if torch.any(d <= self.d0 + 1e-5):
+                    return last_alpha
+                else:
+                    last_alpha = alpha
+            return 1.0
+
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,
                               d0=1.0, v0=10.0, a0=10.0, n_samples=50,
