@@ -4,6 +4,7 @@ import matplotlib.patches as mpatches
 from matplotlib.animation import FuncAnimation
 import torch
 import polysolve
+import json
 
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 
@@ -12,8 +13,8 @@ from opt_single import make_single_agent_problem
 
 
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, problems, radii, margin=0.5, collision_weight=10.0,
-                 t_eval=None, device='cpu'):
+    def __init__(self, problems, radii, t_eval,margin=0.5, collision_weight=10.0,
+                  device='cpu'):
         """
         problems:  list[BezierTrajectoryProblem]  -- one per agent
         radii:     list[float]                    -- matching disk radii
@@ -29,9 +30,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.device = device
         self.margin = float(margin)
         self.collision_weight = float(collision_weight)
-
-        if t_eval is None:
-            t_eval = torch.linspace(0, 20, 1000, device=device)
         self.t_eval = t_eval.to(device)
 
         # Flat-vector layout over the concatenated per-agent params.
@@ -74,6 +72,21 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             grads.append(g.astype(np.float64))
         return np.concatenate(grads)
 
+    def is_step_valid(self, x0_np, x1_np):
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            if not prob.is_step_valid(x0_np[s:e], x1_np[s:e]):
+                return False
+        return True
+
+    def max_step_size(self, x0_np, x1_np):
+        alpha = 1.0
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            alpha_i = prob.max_step_size(x0_np[s:e], x1_np[s:e])
+            alpha = min(alpha, float(alpha_i))
+        return alpha
+
     # ---------- internals ----------
 
     def _compute_loss(self, x_np):
@@ -88,9 +101,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             single_loss = prob._compute_loss(x_np[s:e])
             single_total = single_total + single_loss
 
-            # Re-evaluate positions at `t_eval` so the collision term can
-            # backprop through `prob.param`. (Shares the leaf tensor with
-            # the graph built inside prob._compute_loss.)
             c = prob.unpacker.unpack(prob.param)
             x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
             positions.append(x_t)
@@ -152,7 +162,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
 def plot_multi_agent(multi, waypoints_list, sdf, radii,
                      param_init_flat_np, x_opt=None,
-                     world_size=30.0, dense_res=100, show=True):
+                     world_size=30.0, dense_res=100, show=True, nsec=15, anim_interval=100):
     probs = multi.probs
     N = len(probs)
     colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
@@ -241,6 +251,9 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
 
     # --- Disk animation (multi-only feature) ---
     with torch.no_grad():
+        n_anim_frames = max(2, int(round(nsec * 1000.0 / anim_interval)) + 1)
+        t_anim = torch.linspace(0, nsec, n_anim_frames)
+
         agent_pos = []
         for i, prob in enumerate(probs):
             s, e = multi.slices[i]
@@ -249,7 +262,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
                 np.asarray(src[s:e], dtype=np.float32)
             ).view(-1, 2)
             c_use = prob.unpacker.unpack(p_use)
-            pts = prob.traj.evaluate_batch(c_use, multi.t_eval).reshape(-1, 2).cpu().numpy()
+            pts = prob.traj.evaluate_batch(c_use, t_anim).reshape(-1, 2).cpu().numpy()
             agent_pos.append(pts)
 
     ax = plt.gca()
@@ -267,9 +280,8 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
 
     ani = FuncAnimation(
         plt.gcf(), update, 
-        # frames=1000,
-        frames=len(multi.t_eval),
-        interval=500, blit=False, repeat=False,
+        frames=n_anim_frames,
+        interval=anim_interval, blit=False, repeat=False,
     )
 
     plt.legend(loc='upper right', fontsize=8)
@@ -328,46 +340,50 @@ def plot_loss_curves(multi, show=True, log_y=True):
     return fig
 
 
-def load_agents_from_json(json_path, sdf, gridnp, d0=1.0, n_samples=50):
-    """Load a list of (start, end) agent specs written by gen_agents.py and
-    build a `BezierTrajectoryProblem` per agent.
-
-    Returns (problems_list, waypoints_list, radii_list, payload).
-    """
-    import json as _json
-    with open(json_path, 'r') as f:
-        payload = _json.load(f)
-
-    problems, waypoints, radii = [], [], []
-    for i, a in enumerate(payload['agents']):
-        s = tuple(a['start'])
-        e = tuple(a['end'])
-        prob, wps = make_single_agent_problem(
-            gridnp, sdf, start_xy=s, end_xy=e, d0=d0, n_samples=n_samples,
-        )
-        problems.append(prob)
-        waypoints.append(wps)
-        radii.append(float(payload['radii'][i]))
-    print(f"Loaded {len(problems)} agents from {json_path}")
-    return problems, waypoints, radii, payload
-
-
 if __name__ == "__main__":
-    RUN_OPTIMIZE = True
-    AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
+    RUN_OPTIMIZE = False
+    AGENTS_JSON = None #'./files/agents.json'  # set to None for the 2-agent demo
 
+    d0 = 1.0
+    frame_dt = 1.0
+    bezier_fixed_samples = 50
+    per_sec_samples = 10
+
+    anim_interval = 100
+
+    ####
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
 
     if AGENTS_JSON is not None:
-        problems_list, waypoints_list, radii_list, _ = load_agents_from_json(
-            AGENTS_JSON, sdf, gridnp, d0=1.0, n_samples=50,
-        )
+        json_path = AGENTS_JSON
+        with open(json_path, 'r') as f:
+            payload = json.load(f)
+
+        problems_list, waypoints_list, radii_list = [], [], []
+        for i, a in enumerate(payload['agents']):
+            s = tuple(a['start'])
+            e = tuple(a['end'])
+            status_seq = torch.tensor(a['status_seq'], dtype=torch.float32)
+            prob, wps = make_single_agent_problem(
+                gridnp, sdf, start_xy=s, end_xy=e,
+                status_seq=status_seq,
+                d0=d0, n_samples=bezier_fixed_samples,
+                frame_dt=frame_dt,
+            )
+            problems_list.append(prob)
+            waypoints_list.append(wps)
+            radii_list.append(float(payload['radii'][i]))
+        print(f"Loaded {len(problems_list)} agents from {json_path}")
+
     else:
+        status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
         p0, wps0 = make_single_agent_problem(
-            gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17), d0=1.0, n_samples=50)
+            gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17),
+            status_seq=status_seq, d0=d0, n_samples=bezier_fixed_samples, frame_dt=frame_dt)
         p1, wps1 = make_single_agent_problem(
-            gridnp, sdf, start_xy=(24, 17), end_xy=(2, 13), d0=1.0, n_samples=50)
+            gridnp, sdf, start_xy=(20, 17), end_xy=(15, 13),
+            status_seq=status_seq, d0=d0, n_samples=bezier_fixed_samples, frame_dt=frame_dt)
         problems_list = [p0, p1]
         waypoints_list = [wps0, wps1]
         radii_list = [0.5, 0.5]
@@ -377,11 +393,17 @@ if __name__ == "__main__":
         radii_list = radii_list[:n_agents]
         waypoints_list = waypoints_list[:n_agents]
 
+    nsec = len(status_seq) * frame_dt
+    print("nsec:", nsec)
+    t_eval = torch.linspace(0, nsec, int((nsec+1)*per_sec_samples), device="cpu")
+    print("t_eval:", t_eval)
+
     multi = MultiAgentBezierTrajectoryProblem(
         problems=problems_list,
         radii=radii_list,
+        t_eval = t_eval,
         margin=0.5, 
-        collision_weight=1.0,
+        collision_weight=10.0,
     )
 
     print("Total vars:", multi.total_vars)
@@ -389,23 +411,35 @@ if __name__ == "__main__":
     param_init_flat_np = multi.param_init_flat()
 
     x_opt = None
+    opt_error = None
     if RUN_OPTIMIZE:
-        x_opt, _ = polysolve.minimize(
-            multi, param_init_flat_np,
-            {
-                "solver": "L-BFGS",
-                "max_iterations": 200,
-                "grad_norm": 1e-4,
-                "advanced": {
-                    "gradient_fd_eps": 1e-2,
+        try:
+            x_opt, _ = polysolve.minimize(
+                multi, param_init_flat_np,
+                {
+                    "solver": "L-BFGS",
+                    "max_iterations": 300,
+                    "grad_norm": 1e-4,
+                    "advanced": {
+                        "gradient_fd_eps": 1e-2,
+                    },
                 },
-            },
-            {},
-            log_level=polysolve.LogLevel.debug,
-        )
+                {},
+                log_level=polysolve.LogLevel.debug,
+            )
+        except (Exception, KeyboardInterrupt) as e:
+            import traceback
+            opt_error = e
+            print("\n[optimization aborted]", type(e).__name__, ":", e)
+            traceback.print_exc()
+            print(f"collected {len(multi.loss_history['total'])} forward "
+                  f"evaluations before the abort -- still plotting.")
     else:
         print("RUN_OPTIMIZE=False -- plotting initial trajectories only.")
 
     plot_loss_curves(multi, show=False)
     plot_multi_agent(multi, waypoints_list, sdf, radii_list,
-                     param_init_flat_np, x_opt=x_opt)
+                     param_init_flat_np, x_opt=x_opt, nsec=nsec, anim_interval=anim_interval)
+
+    if opt_error is not None:
+        raise opt_error

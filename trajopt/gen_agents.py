@@ -136,14 +136,20 @@ def generate(map_file: str, n_agents: int, radius: float, inflate_cells: int,
             f"{attempts} attempts; relax --min-dist / --min-sep or lower --n."
         )
 
+    # Shared default speed profile (`k` in Trajectory): 15 frames of 1.0.
+    # Kept per-agent so each entry can be edited independently later.
+    default_status_seq = [1.0] * 15
+
     payload = {
         "map_file": map_file,
         "inflate_cells": inflate_cells,
         "n_agents": n_agents,
+        "frame_dt": 1.0,
         "radii": [float(radius)] * n_agents,
         "agents": [
             {"start": [float(s[0]), float(s[1])],
-             "end":   [float(e[0]), float(e[1])]}
+             "end":   [float(e[0]), float(e[1])],
+             "status_seq": list(default_status_seq)}
             for s, e in zip(starts, ends)
         ],
     }
