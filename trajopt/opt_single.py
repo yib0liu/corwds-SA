@@ -43,8 +43,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
             self.param.grad.zero_()
 
         c = self.unpacker.unpack(self.param)
-        t = torch.linspace(0, 15, 150, device='cpu')  # 15 sec, 150 samples
-        x = self.traj.evaluate_batch(c, t).reshape(-1, 2)
+        # t = torch.linspace(0, 15, 150, device='cpu')  # 15 sec, 150 samples
+        # x = self.traj.evaluate_batch(c, t).reshape(-1, 2)
         t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
         x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
 
@@ -112,9 +112,9 @@ class BezierTrajectoryProblem(polysolve.Problem):
             return 1.0
 
 
-def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,
+def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,status_seq,
                               d0=1.0, v0=10.0, a0=10.0, n_samples=50,
-                              status_seq=None, frame_dt=1.0, device='cpu'):
+                               frame_dt=1.0, device='cpu'):
     """Build a fully configured `BezierTrajectoryProblem` for one agent.
 
     Thin wrapper over the existing pipeline (`plan_path` -> `init_param` ->
@@ -128,8 +128,6 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,
     param = init_param(waypoints)
     unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device=device)
     bezier = BezierCubic(device=device)
-    if status_seq is None:
-        status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
     traj = Trajectory(bezier, k=status_seq, dt=frame_dt)
     problem = BezierTrajectoryProblem(
         param, unpacker, traj, sdf,
@@ -209,7 +207,7 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
         plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, c='b', marker='x',
                     label="Optimized control points")
 
-        tttt = torch.linspace(0, 0.5, 10)
+        tttt = torch.linspace(0, 15, 15)
         bezier.build_LUT_hp(c_opt)
         xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2)
         plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c='g', marker='o')
@@ -224,7 +222,7 @@ if __name__ == "__main__":
     # Set to False to skip optimization and inspect only the initial state
     # (A* waypoints + init_param Bezier handles) -- useful for debugging
     # start/end placement or `init_param` feasibility.
-    RUN_OPTIMIZE = False
+    RUN_OPTIMIZE = True
 
     # Start / end in world coordinates (floats) -- per-agent, not baked
     # into the map. They are rounded to the nearest grid cell inside the
@@ -236,8 +234,10 @@ if __name__ == "__main__":
     sdf = build_vertex_sdf(gridnp_binary)
     print("SDF shape:", sdf.shape)
 
+    status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
+
     problem, waypoints = make_single_agent_problem(
-        gridnp, sdf, start_xy, end_xy,
+        gridnp, sdf, start_xy, end_xy,status_seq,
         d0=1.0, v0=10.0, a0=10.0, n_samples=50,
     )
     param_init_np = problem.param.detach().cpu().numpy().copy()

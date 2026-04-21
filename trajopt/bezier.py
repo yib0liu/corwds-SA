@@ -6,6 +6,7 @@ class BezierCubic():
         self.control_points = None
         self.accum = None
         self.t_table = None
+        self.total_length = None
 
     def basis_matrix(self, t):
         b0 = (1 - t)**3
@@ -53,12 +54,13 @@ class BezierCubic():
         # (nseg * 100,)
         self.accum = torch.cat([torch.zeros(1, device=self.device), torch.cumsum(inner_diffs, dim=0)])
         
-        tot = self.accum[-1].item()
-        self.accum /= tot
+        self.total_length = self.accum[-1].item()
+        self.accum /= self.total_length
         self.t_table = torch.linspace(0, control_points.shape[0], self.accum.shape[0], device=self.device)
 
     def s2frac(self, s):
-        frac = s / self.accum[-1].item()
+        assert(self.total_length is not None)
+        frac = s / self.total_length
         return frac
 
     def evaluate_hp(self,frac):
