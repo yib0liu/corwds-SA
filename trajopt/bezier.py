@@ -62,6 +62,8 @@ class BezierCubic():
         return frac
 
     def evaluate_hp(self,frac):
+        frac = torch.clamp(frac, 0.0, 1.0)
+
         assert(self.accum is not None)
         indices = torch.searchsorted(self.accum, frac, side='right') - 1
         indices = torch.clamp(indices, 0, len(self.accum) - 2)
@@ -124,6 +126,15 @@ class BezierUnpacker:
         n_targets = n_segments * 4
         M = torch.zeros((n_targets, n_vars), device=device)
         B = torch.zeros((n_targets, 2), device=device) 
+
+        # --- Single-segment special case (straight-line waypoint pair) ---
+        # Only P1 and P2 are free; P0 = p_start, P3 = p_end are fixed.
+        if n_segments == 1:
+            B[0] = p_start
+            M[1, 0] = 1.0           # P1 = Param[0]
+            M[2, 1] = 1.0           # P2 = Param[1]
+            B[3] = p_end
+            return M, B
 
         # --- Segment 0 ---
         B[0] = p_start              # P0_0 固定
