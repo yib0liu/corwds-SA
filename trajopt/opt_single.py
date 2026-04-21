@@ -49,8 +49,9 @@ class BezierTrajectoryProblem(polysolve.Problem):
         x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
 
         d = sdf_interpolation_torch(self.sdf, x0)
-        loss1 = clog(d - self.d0).mean()
-        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * 0.001
+        loss1 = clog(d - self.d0).mean()  # wall distance penalty
+        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * 0.001  # length penalty
+        # loss3 todo acceleration penalty
 
         total_loss = loss1 + loss4
         self.loss_history['total'].append(total_loss.item())
