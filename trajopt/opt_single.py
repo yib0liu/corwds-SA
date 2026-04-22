@@ -41,7 +41,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.w_len = weights[1]
         self.w_acc = weights[2]
 
-    def _compute_loss(self, param):
+    def _compute_loss(self, param, poststep=False):
         c = self.unpacker.unpack(param)
         # t = torch.linspace(0, 15, 150, device='cpu')  # 15 sec, 150 samples
         # x = self.traj.evaluate_batch(c, t).reshape(-1, 2)
@@ -51,15 +51,23 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
         d = sdf_interpolation_torch(self.sdf, x0)
         loss1 = clog(d - self.d0).mean()  # wall distance penalty
-        loss3 = acc.pow(2).sum(dim=-1).mean()
-        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum()  # length penalty
+        loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc
+        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * self.w_len  # length penalty
 
-        total_loss = loss1 + loss4 * self.w_len #+ loss3 * self.w_acc
+        total_loss = loss1 + loss4 #+ loss3
+
+        if not poststep:
+            return total_loss
+            
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['len'].append(loss4.item())
 
         return total_loss
+
+    def post_step(self, iter_num, solver_info, x, grad):
+        param = torch.from_numpy(x).to('cpu').float().requires_grad_(False)
+        self._compute_loss(param,True)
 
     def value(self, x_np):
         param = torch.from_numpy(x_np).to('cpu').float().view(-1, 2).requires_grad_(False)

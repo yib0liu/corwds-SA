@@ -13,7 +13,7 @@ from opt_single import make_single_agent_problem
 
 
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, problems, radii, t_eval,margin=0.5, collision_weight=10.0,
+    def __init__(self, problems, radii, t_eval,margin=0.5, weights=[0,0,0],
                   device='cpu'):
         """
         problems:  list[BezierTrajectoryProblem]  -- one per agent
@@ -29,7 +29,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.probs = list(problems)
         self.device = device
         self.margin = float(margin)
-        self.collision_weight = float(collision_weight)
+        self.w_collision = weights[0]
         self.t_eval = t_eval.to(device)
 
         # Flat-vector layout over the concatenated per-agent params.
@@ -49,7 +49,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             torch.ones(N, N, dtype=torch.bool, device=device), diagonal=1
         )
 
-        self.loss_history = {'total': [], 'single': [], 'mutual': []}
+        self.loss_history = {'total': [], 'single': [], 'mutual': [],"grad_norm": []}
 
     # ---------- polysolve API ----------
 
@@ -81,7 +81,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
     # ---------- internals ----------
 
-    def _compute_loss(self, param):
+    def _compute_loss(self, param, poststep=False):
         """Sum of per-agent BezierTrajectoryProblem losses plus a mutual
         disk-collision penalty. Each agent's wall/length cost is computed
         by its own `_compute_loss`; we only add the new pairwise term."""
@@ -90,27 +90,32 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
         for i, prob in enumerate(self.probs):
             s, e = self.slices[i]
-            single_loss = prob._compute_loss(param[s:e].view(-1, 2))
+            p = param[s:e].view(-1, 2)
+            single_loss = prob._compute_loss(p, poststep=poststep)
             single_total = single_total + single_loss
 
-            # c = prob.unpacker.unpack(prob.param)
-            # x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
-            # positions.append(x_t)
+            c = prob.unpacker.unpack(p)
+            x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
+            positions.append(x_t)
 
-        # positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
-        # mutual = self._mutual_collision(positions_tn) * self.collision_weight
+        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+        mutual = self._mutual_collision(positions_tn) * self.w_collision
 
-        total = single_total # + mutual
+        total = single_total / len(self.probs) + mutual
+
+        if not poststep:
+            return total
+
         self.loss_history['total'].append(float(total.item()))
         self.loss_history['single'].append(float(single_total.item()))
-        # self.loss_history['mutual'].append(float(mutual.item()))
+        self.loss_history['mutual'].append(float(mutual.item()))
 
         it = len(self.loss_history['total'])
         parts = [f"[iter {it:04d}]"]
         parts.append(f"total={float(total.item()):.6f}")
         parts.append(f"single_sum={float(single_total.item()):.6f}")
-        # parts.append(f"mutual={float(mutual.item()):.6f}"
-        #              f" (w={self.collision_weight})")
+        parts.append(f"mutual={float(mutual.item()):.6f}"
+                     f" (w={self.w_collision})")
         for i, prob in enumerate(self.probs):
             hist = prob.loss_history
             hull = hist['hull'][-1] if hist['hull'] else float('nan')
@@ -122,6 +127,11 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         # print(" ".join(parts))
 
         return total
+
+    def post_step(self, iter_num, solver_info, x, grad):
+        param = torch.from_numpy(x).to('cpu').float().requires_grad_(False)
+        self._compute_loss(param,True)
+        self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
     def _mutual_collision(self, positions_tn):
         """Smooth pairwise disk-collision cost with per-frame broadphase
@@ -298,6 +308,7 @@ def plot_loss_curves(multi, show=True, log_y=True):
         ax.plot(h['total'],  label='multi.total',  linewidth=2)
         ax.plot(h['single'], label='multi.single_sum', linestyle='--')
         ax.plot(h['mutual'], label='multi.mutual', linestyle=':')
+        ax.plot(h['grad_norm'], label='multi.grad_norm', linestyle='-.')
     ax.set_title('Multi-agent losses')
     ax.set_xlabel('iteration (forward call)')
     ax.set_ylabel('loss')
@@ -318,6 +329,8 @@ def plot_loss_curves(multi, show=True, log_y=True):
                     label=f'A{i}.hull')
             ax.plot(ph['len'],   color=col, linestyle=':',  alpha=0.8,
                     label=f'A{i}.len')
+            # ax.plot(ph['len'],   color=col, linestyle=':',  alpha=0.8,
+            #         label=f'A{i}.len')
     ax.set_title('Per-agent losses')
     ax.set_xlabel('iteration (forward call)')
     ax.set_ylabel('loss')
@@ -342,7 +355,7 @@ if __name__ == "__main__":
 
     anim_interval = 100
 
-    weights = [0.0, 1, 0.0]  # mutual collision, length, acceleration
+    weights = [100.0, 0.001, 0.0]  # mutual collision, length, acceleration
     d0 = 1.0
     a0 = 2.0
 
@@ -403,7 +416,7 @@ if __name__ == "__main__":
         radii=radii_list,
         t_eval = t_eval,
         margin=0.5, 
-        collision_weight=weights[0],
+        weights=weights,
     )
 
     print("Total vars:", multi.total_vars)
@@ -418,12 +431,15 @@ if __name__ == "__main__":
                 multi, param_init_flat_np,
                 {
                     "solver": "L-BFGS",
-                    "max_iterations": 500,
-                    "grad_norm": 1e-4,
-                    "advanced": {
-                        "gradient_fd_eps": 1e-2,
-                    },
+                    "max_iterations": 100,
+                    # "newton_decrement_tol": 1e-4,
+                    "grad_norm_tol": 1e-4,
+                    # "advanced": {
+                    #     "gradient_fd_eps": 1e-2,
+                    # },
                     "allow_out_of_iterations": True,
+                    "advanced":
+                    {"f_delta_tol":1e-5}
                 },
                 {},
                 log_level=polysolve.LogLevel.debug,
