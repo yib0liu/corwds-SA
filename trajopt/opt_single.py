@@ -25,11 +25,12 @@ from utils import readfile, plan_path, init_param, clog
 
 
 class BezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, param_init, unpacker, trajectory, sdf, d0, v0, a0, weights,
+    def __init__(self, param_init, unpacker, trajectory, sdf, d0, v0, a0, weights, n_vars,
                  n_samples=100):
         super().__init__()
-        self.param = torch.tensor(param_init, device='cpu',
-                                  dtype=torch.float32, requires_grad=True)
+
+        self.n_vars = n_vars
+
         self.unpacker = unpacker
         self.traj = trajectory
         self.sdf = torch.tensor(sdf, device='cpu', dtype=torch.float32)
@@ -40,12 +41,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.w_len = weights[1]
         self.w_acc = weights[2]
 
-    def _compute_loss(self, param_np):
-        self.param.data = torch.from_numpy(param_np).to('cpu').float().view(-1, 2)
-        if self.param.grad is not None:
-            self.param.grad.zero_()
-
-        c = self.unpacker.unpack(self.param)
+    def _compute_loss(self, param):
+        c = self.unpacker.unpack(param)
         # t = torch.linspace(0, 15, 150, device='cpu')  # 15 sec, 150 samples
         # x = self.traj.evaluate_batch(c, t).reshape(-1, 2)
         t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
@@ -65,13 +62,15 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return total_loss
 
     def value(self, x_np):
-        loss = self._compute_loss(x_np)
+        param = torch.from_numpy(x_np).to('cpu').float().view(-1, 2).requires_grad_(False)
+        loss = self._compute_loss(param)
         return float(loss.item())
 
     def gradient(self, x_np):
-        loss = self._compute_loss(x_np)
+        param = torch.from_numpy(x_np).to('cpu').float().view(-1, 2).requires_grad_(True)
+        loss = self._compute_loss(param)
         loss.backward()
-        return self.param.grad.cpu().numpy().flatten().astype(np.float64)
+        return param.grad.cpu().numpy().flatten().astype(np.float64)
         
     def max_step_size(self,x0,x1):
         p0 = torch.from_numpy(x0).float().view(-1, 2)
@@ -107,7 +106,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,status_seq,
-                              d0=1.0, v0=10.0, a0=10.0, weights=[1.0, 1.0, 1.0], n_samples=50,
+                              d0=1.0, v0=10.0, a0=10.0, weights=[1.0, 0.001, 1.0], n_samples=50,
                                frame_dt=1.0, device='cpu'):
     """Build a fully configured `BezierTrajectoryProblem` for one agent.
 
@@ -125,9 +124,9 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,status_seq,
     traj = Trajectory(bezier, k=status_seq, dt=frame_dt)
     problem = BezierTrajectoryProblem(
         param, unpacker, traj, sdf,
-        d0=d0, v0=v0, a0=a0, weights=weights, n_samples=n_samples,
+        d0=d0, v0=v0, a0=a0, weights=weights, n_vars=2*param.shape[0], n_samples=n_samples,
     )
-    return problem, waypoints
+    return problem, param, waypoints
 
 
 def plot_single_agent(problem, waypoints, sdf, param_init_np,
@@ -230,11 +229,11 @@ if __name__ == "__main__":
 
     status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
 
-    problem, waypoints = make_single_agent_problem(
+    problem, param, waypoints = make_single_agent_problem(
         gridnp, sdf, start_xy, end_xy,status_seq,
         d0=1.0, v0=10.0, a0=10.0, n_samples=50,
     )
-    param_init_np = problem.param.detach().cpu().numpy().copy()
+    param_init_np = param.copy()
     print("Waypoints:", waypoints.shape, " total vars:", param_init_np.size)
 
     x_opt = None
@@ -250,6 +249,7 @@ if __name__ == "__main__":
                 "advanced": {
                     "gradient_fd_eps": 1e-2,
                 },
+                "allow_out_of_iterations": True,
             },
             {},
             log_level=polysolve.LogLevel.debug,

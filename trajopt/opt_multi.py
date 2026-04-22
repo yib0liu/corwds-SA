@@ -35,7 +35,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         # Flat-vector layout over the concatenated per-agent params.
         self.slices, offset = [], 0
         for p in self.probs:
-            n = p.param.numel()
+            n = p.n_vars
             self.slices.append((offset, offset + n))
             offset += n
         self.total_vars = offset
@@ -53,18 +53,16 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
     # ---------- polysolve API ----------
 
-    def param_init_flat(self):
-        return np.concatenate(
-            [p.param.detach().cpu().numpy().flatten() for p in self.probs]
-        ).astype(np.float64)
-
     def value(self, x_np):
-        return float(self._compute_loss(x_np).item())
+        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(False)
+        loss = self._compute_loss(param)
+        return float(loss.item())
 
     def gradient(self, x_np):
-        loss = self._compute_loss(x_np)
+        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(True)
+        loss = self._compute_loss(param)
         loss.backward()
-        return self.param.grad.cpu().numpy().flatten().astype(np.float64)
+        return param.grad.cpu().numpy().flatten().astype(np.float64)
 
     # def is_step_valid(self, x0_np, x1_np):
     #     for i, prob in enumerate(self.probs):
@@ -83,7 +81,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
     # ---------- internals ----------
 
-    def _compute_loss(self, x_np):
+    def _compute_loss(self, param):
         """Sum of per-agent BezierTrajectoryProblem losses plus a mutual
         disk-collision penalty. Each agent's wall/length cost is computed
         by its own `_compute_loss`; we only add the new pairwise term."""
@@ -92,27 +90,27 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
         for i, prob in enumerate(self.probs):
             s, e = self.slices[i]
-            single_loss = prob._compute_loss(x_np[s:e])
+            single_loss = prob._compute_loss(param[s:e].view(-1, 2))
             single_total = single_total + single_loss
 
-            c = prob.unpacker.unpack(prob.param)
-            x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
-            positions.append(x_t)
+            # c = prob.unpacker.unpack(prob.param)
+            # x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
+            # positions.append(x_t)
 
-        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
-        mutual = self._mutual_collision(positions_tn) * self.collision_weight
+        # positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+        # mutual = self._mutual_collision(positions_tn) * self.collision_weight
 
-        total = single_total + mutual
+        total = single_total # + mutual
         self.loss_history['total'].append(float(total.item()))
         self.loss_history['single'].append(float(single_total.item()))
-        self.loss_history['mutual'].append(float(mutual.item()))
+        # self.loss_history['mutual'].append(float(mutual.item()))
 
         it = len(self.loss_history['total'])
         parts = [f"[iter {it:04d}]"]
         parts.append(f"total={float(total.item()):.6f}")
         parts.append(f"single_sum={float(single_total.item()):.6f}")
-        parts.append(f"mutual={float(mutual.item()):.6f}"
-                     f" (w={self.collision_weight})")
+        # parts.append(f"mutual={float(mutual.item()):.6f}"
+        #              f" (w={self.collision_weight})")
         for i, prob in enumerate(self.probs):
             hist = prob.loss_history
             hull = hist['hull'][-1] if hist['hull'] else float('nan')
@@ -352,6 +350,7 @@ if __name__ == "__main__":
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
 
+    all_params = []
     if AGENTS_JSON is not None:
         json_path = AGENTS_JSON
         with open(json_path, 'r') as f:
@@ -362,12 +361,13 @@ if __name__ == "__main__":
             s = tuple(a['start'])
             e = tuple(a['end'])
             status_seq = torch.tensor(a['status_seq'], dtype=torch.float32)
-            prob, wps = make_single_agent_problem(
+            prob, p, wps = make_single_agent_problem(
                 gridnp, sdf, start_xy=s, end_xy=e,
                 status_seq=status_seq,
                 d0=d0, weights=weights, n_samples=bezier_fixed_samples,
                 frame_dt=frame_dt,
             )
+            all_params.append(p)
             problems_list.append(prob)
             waypoints_list.append(wps)
             radii_list.append(float(payload['radii'][i]))
@@ -375,13 +375,15 @@ if __name__ == "__main__":
 
     else:
         status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
-        p0, wps0 = make_single_agent_problem(
+        p0, param0, wps0 = make_single_agent_problem(
             gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17),
             status_seq=status_seq, d0=d0, a0=a0, weights=weights, n_samples=bezier_fixed_samples, frame_dt=frame_dt)
-        p1, wps1 = make_single_agent_problem(
+        
+        p1, param1, wps1 = make_single_agent_problem(
             gridnp, sdf, start_xy=(20, 17), end_xy=(15, 13),
             status_seq=status_seq, d0=d0, a0=a0, weights=weights,n_samples=bezier_fixed_samples, frame_dt=frame_dt)
         problems_list = [p0, p1]
+        all_params = [param0, param1]
         waypoints_list = [wps0, wps1]
         radii_list = [0.5, 0.5]
 
@@ -389,6 +391,7 @@ if __name__ == "__main__":
         problems_list = problems_list[:n_agents]
         radii_list = radii_list[:n_agents]
         waypoints_list = waypoints_list[:n_agents]
+        all_params = all_params[:n_agents]
 
     nsec = len(status_seq) * frame_dt
     print("nsec:", nsec)
@@ -405,7 +408,7 @@ if __name__ == "__main__":
 
     print("Total vars:", multi.total_vars)
 
-    param_init_flat_np = multi.param_init_flat()
+    param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
 
     x_opt = None
     opt_error = None
