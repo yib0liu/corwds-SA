@@ -1,0 +1,8 @@
+{
+  "_comment": "Social attraction events. Each event = one group of agents that should stay physically close during the given time window. Groups of >2 are expanded to all C(n,2) pairs by expand_social_events(). 't' = single instant, 't_range' = sampled interval (see t_samples_per_range in opt_multi.py). Physical time in seconds.",
+  "events": [
+    {"agents": [0, 3], "t_range": [4.0, 8.0]},
+    {"agents": [1, 4], "t_range": [6.0, 10.0]},
+    {"agents": [0, 1, 2], "t": 12.0}
+  ]
+}

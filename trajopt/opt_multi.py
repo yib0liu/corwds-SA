@@ -1,3 +1,5 @@
+from itertools import combinations
+
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
@@ -12,17 +14,76 @@ from utils import readfile, clog, export_trajectory_csv
 from opt_single import make_single_agent_problem
 
 
+def expand_social_events(events, t_samples_per_range=5):
+    """IO-boundary parser: turn a list of high-level "social events" into
+    a single packed `(attract_i, attract_j, attract_t)` tuple of three
+    parallel 1D tensors that the Problem can consume without knowing
+    anything about JSON / keys / ranges / groupings.
+
+    Each event is a dict with:
+        "agents":  list[int]   -- 2 or more agent indices that should be
+                                  physically close at the specified time(s);
+                                  groups are expanded to all C(n,2) pairs.
+        timing (exactly one of):
+            "t":        float              -- a single physical time (seconds)
+            "t_range":  [float, float]     -- inclusive start/end in seconds;
+                                              sampled at `t_samples_per_range`
+                                              evenly-spaced points
+
+    Returns a 3-tuple `(attract_i, attract_j, attract_t)`:
+        attract_i (LongTensor, shape (K,)): first agent index of each sample
+        attract_j (LongTensor, shape (K,)): second agent index (order does
+                                            not matter for distance hinge)
+        attract_t (FloatTensor, shape (K,)): physical time of each sample
+        K = sum over events of (n_times * n_pairs_in_group).
+    """
+    i_list, j_list, t_list = [], [], []
+    for ev in events:
+        agents = [int(a) for a in ev['agents']]
+        if len(agents) < 2:
+            raise ValueError(f"social event needs >=2 agents, got {agents}")
+
+        if 't' in ev and 't_range' in ev:
+            raise ValueError(f"event has both 't' and 't_range': {ev}")
+        if 't' in ev:
+            times = [float(ev['t'])]
+        elif 't_range' in ev:
+            t0, t1 = ev['t_range']
+            times = list(np.linspace(float(t0), float(t1),
+                                     int(t_samples_per_range)))
+        else:
+            raise KeyError(f"social event needs 't' or 't_range': {ev}")
+
+        for t in times:
+            for a, b in combinations(agents, 2):
+                i_list.append(a)
+                j_list.append(b)
+                t_list.append(t)
+
+    return (
+        torch.tensor(i_list, dtype=torch.long),
+        torch.tensor(j_list, dtype=torch.long),
+        torch.tensor(t_list, dtype=torch.float32),
+    )
+
+
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, problems, radii, t_eval,margin=0.5, weights=[0,0,0],
-                  device='cpu'):
+    def __init__(self, problems, radii, t_eval, margin=0.5, weights=[0,0,0],
+                 attract=None, d_attract=1.5, device='cpu'):
         """
         problems:  list[BezierTrajectoryProblem]  -- one per agent
         radii:     list[float]                    -- matching disk radii
         margin:    activation distance for the collision hinge
-        collision_weight: scalar multiplier on the mutual term
-        t_eval:    shared physical times at which disk overlap is checked;
-                   defaults to the same `linspace(0, 15, 150)` used inside
-                   each `BezierTrajectoryProblem._compute_loss`.
+        t_eval:    shared physical times at which disk overlap is checked
+        weights:   [mutual_collision, length, acceleration, u-slope, attract]
+
+        Social attraction -- pure-numeric interface (no JSON / keys here):
+            attract: optional 3-tuple (attract_i, attract_j, attract_t) of
+                     parallel 1D tensors, all length K. At physical time
+                     attract_t[k] the agents attract_i[k] and attract_j[k]
+                     must be close. Already pre-expanded from any group /
+                     time-range events upstream by `expand_social_events`.
+            d_attract: target upper bound on pair distance (hinge threshold).
         """
         super().__init__()
         assert len(problems) == len(radii) and len(problems) >= 1
@@ -30,6 +91,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.device = device
         self.margin = float(margin)
         self.w_collision = weights[0]
+        self.w_attract = weights[4] if len(weights) > 4 else 0.0
         self.t_eval = t_eval.to(device)
 
         # Flat-vector layout over the concatenated per-agent params.
@@ -49,7 +111,23 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             torch.ones(N, N, dtype=torch.bool, device=device), diagonal=1
         )
 
-        self.loss_history = {'total': [], 'single': [], 'mutual': [],"grad_norm": []}
+        # Social attraction pairs+times (pre-expanded, key-free).
+        if attract is None:
+            attract = (
+                torch.empty(0, dtype=torch.long),
+                torch.empty(0, dtype=torch.long),
+                torch.empty(0, dtype=torch.float32),
+            )
+        attract_i, attract_j, attract_t = attract
+        assert attract_i.shape == attract_j.shape == attract_t.shape, \
+            "attract tuple's three tensors must have the same shape"
+        self.attract_i = attract_i.to(device=device, dtype=torch.long)
+        self.attract_j = attract_j.to(device=device, dtype=torch.long)
+        self.attract_t = attract_t.to(device=device, dtype=torch.float32)
+        self.d_attract = float(d_attract)
+
+        self.loss_history = {'total': [], 'single': [], 'mutual': [],
+                             'attract': [], 'grad_norm': []}
 
     # ---------- polysolve API ----------
 
@@ -82,11 +160,14 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     # ---------- internals ----------
 
     def _compute_loss(self, param, poststep=False):
-        """Sum of per-agent BezierTrajectoryProblem losses plus a mutual
-        disk-collision penalty. Each agent's wall/length cost is computed
-        by its own `_compute_loss`; we only add the new pairwise term."""
+        """Sum of per-agent BezierTrajectoryProblem losses plus the two
+        pairwise multi-agent terms: mutual disk-collision and social
+        attraction. Each agent's wall/length cost is computed by its own
+        `_compute_loss`; we only add the pairwise terms here."""
         single_total = torch.zeros((), device=self.device)
         positions = []
+        attract_positions = []
+        have_attract = self.attract_t.numel() > 0 and self.w_attract != 0.0
 
         for i, prob in enumerate(self.probs):
             s, e = self.slices[i]
@@ -103,10 +184,21 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
             positions.append(x_t)
 
+            if have_attract:
+                x_att = prob.traj.evaluate_batch(
+                    c, self.attract_t).reshape(-1, 2)
+                attract_positions.append(x_att)
+
         positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
         mutual = self._mutual_collision(positions_tn) * self.w_collision
 
-        total = single_total / len(self.probs) + mutual
+        if have_attract:
+            att_pos_nk = torch.stack(attract_positions, dim=0)  # (N, K, 2)
+            attract = self._social_attraction(att_pos_nk) * self.w_attract
+        else:
+            attract = positions_tn.sum() * 0.0                  # graph-connected zero
+
+        total = single_total / len(self.probs) + mutual + attract
 
         if not poststep:
             return total
@@ -114,6 +206,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.loss_history['total'].append(float(total.item()))
         self.loss_history['single'].append(float(single_total.item()))
         self.loss_history['mutual'].append(float(mutual.item()))
+        self.loss_history['attract'].append(float(attract.item()))
 
         it = len(self.loss_history['total'])
         parts = [f"[iter {it:04d}]"]
@@ -121,6 +214,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         parts.append(f"single_sum={float(single_total.item()):.6f}")
         parts.append(f"mutual={float(mutual.item()):.6f}"
                      f" (w={self.w_collision})")
+        parts.append(f"attract={float(attract.item()):.6f}"
+                     f" (w={self.w_attract})")
         for i, prob in enumerate(self.probs):
             hist = prob.loss_history
             hull = hist['hull'][-1] if hist['hull'] else float('nan')
@@ -167,6 +262,35 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
         # return zero + clog(gap_pairs, x0=self.margin).sum() / float(T)
         return zero + (deficit ** 2).sum() / float(T)
+
+    def _social_attraction(self, attract_pos_nk):
+        """Squared-hinge attraction loss between pre-specified agent pairs
+        at pre-specified physical times. No semantic knowledge of "events"
+        or "groups" here -- the upstream `expand_social_events` already
+        flattened those into the parallel 1D tensors
+        (attract_i, attract_j, attract_t).
+
+        attract_pos_nk : (N, K, 2)  -- agent `n`'s XY at time attract_t[k]
+
+        For each sample k, let d_k = || p_{i_k, k} - p_{j_k, k} ||. We want
+        d_k <= d_attract, so the hinge is
+
+            L = mean_k [ max(0, d_k - d_attract) ** 2 ]
+
+        Distances below `d_attract` contribute zero gradient (collision is
+        handled by the separate mutual-collision hinge above).
+        """
+        K = self.attract_t.shape[0]
+        zero = attract_pos_nk.sum() * 0.0
+        if K == 0:
+            return zero
+
+        idx = torch.arange(K, device=attract_pos_nk.device)
+        p_i = attract_pos_nk[self.attract_i, idx]          # (K, 2)
+        p_j = attract_pos_nk[self.attract_j, idx]          # (K, 2)
+        d = torch.norm(p_i - p_j, dim=-1) + 1e-8
+        excess = torch.clamp(d - self.d_attract, min=0.0)
+        return zero + (excess ** 2).mean()
 
 
 def plot_multi_agent(multi, waypoints_list, sdf, radii,
@@ -319,6 +443,8 @@ def plot_loss_curves(multi, show=True, log_y=True):
         ax.plot(h['total'],  label='multi.total',  linewidth=2)
         ax.plot(h['single'], label='multi.single_sum', linestyle='--')
         ax.plot(h['mutual'], label='multi.mutual', linestyle=':')
+        if h.get('attract'):
+            ax.plot(h['attract'], label='multi.attract', linestyle=':')
         ax.plot(h['grad_norm'], label='multi.grad_norm', linestyle='-.')
     ax.set_title('Multi-agent losses')
     ax.set_xlabel('iteration (forward call)')
@@ -360,6 +486,7 @@ def plot_loss_curves(multi, show=True, log_y=True):
 if __name__ == "__main__":
     RUN_OPTIMIZE = True
     AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
+    SOCIAL_JSON = './files/social.json'  # set to None to disable attraction
     EXPORT = True
 
     frame_dt = 1.0
@@ -368,10 +495,12 @@ if __name__ == "__main__":
 
     anim_interval = 100
 
-    # mutual collision, length, acceleration, u-slope (hinge)
-    weights = [100.0, 0.001, 0.0, 1.0]
+    # mutual collision, length, acceleration, u-slope (hinge), social attract
+    weights = [100.0, 0.001, 0.0, 1.0, 10.0]
     d0 = 1.0
     a0 = 2.0
+    d_attract = 1.5                   # target upper-bound pair distance (m)
+    t_samples_per_range = 5
 
     ####
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
@@ -419,12 +548,27 @@ if __name__ == "__main__":
     t_eval = torch.linspace(0, nsec, int((nsec+1)*per_sec_samples), device="cpu")
     print("t_eval:", t_eval)
 
+    # --- IO boundary: parse social events JSON into a packed numeric tuple ---
+    if SOCIAL_JSON is not None:
+        with open(SOCIAL_JSON, 'r') as f:
+            social_payload = json.load(f)
+        attract = expand_social_events(
+            social_payload['events'],
+            t_samples_per_range=t_samples_per_range,
+        )
+        print(f"Loaded {len(social_payload['events'])} social events "
+              f"-> {attract[0].numel()} pair-time samples.")
+    else:
+        attract = None
+
     multi = MultiAgentBezierTrajectoryProblem(
         problems=problems_list,
         radii=radii_list,
-        t_eval = t_eval,
-        margin=0.5, 
+        t_eval=t_eval,
+        margin=0.5,
         weights=weights,
+        attract=attract,
+        d_attract=d_attract,
     )
 
     print("Total vars:", multi.total_vars)
