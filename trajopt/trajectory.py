@@ -186,7 +186,7 @@ class Trajectory2():
 		"""
 		u_target = torch.zeros(self.n_frames + 1, device=self.device)
 		for i in range(self.n_frames):
-			u_target[i + 1] = u_target[i] + float(self.k[i]) * self.dt
+			u_target[i + 1] = u_target[i] + float(self.k[i]) * self.dt   # walking k=1 and dt=1 guarantees by walking speed is 1 by default
 
 		desired = torch.zeros(self.n_frames * 4, device=self.device)
 		for i in range(self.n_frames):
