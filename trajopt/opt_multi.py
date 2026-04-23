@@ -526,7 +526,7 @@ if __name__ == "__main__":
     anim_interval = 100
 
     # mutual collision, length, acceleration, u-slope (hinge), social attract
-    weights = [100.0, 0.001, 0.0, 1.0, 10.0]
+    weights = [100.0, 0.001, 0.0, 10.0, 1.0]
     d0 = 1.0
     a0 = 2.0
     d_attract = 1.5                   # target upper-bound pair distance (m)
@@ -622,8 +622,8 @@ if __name__ == "__main__":
                     #     "gradient_fd_eps": 1e-2,
                     # },
                     "allow_out_of_iterations": True,
-                    # "advanced":
-                    # {"f_delta_tol":1e-5}
+                    "advanced":
+                    {"f_delta_tol":1e-5}
                 },
                 {},
                 log_level=polysolve.LogLevel.debug,
