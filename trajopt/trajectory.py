@@ -1,4 +1,5 @@
 import torch
+import torch.nn.functional as F
 import math
 
 from bezier import BezierUnpacker
@@ -145,13 +146,13 @@ class Trajectory2():
 
 	# ---------- speed (soft) constraint ----------
 
-	def slope_range_loss(self, samples_per_frame=5):
-		"""Hinge loss penalizing du/dt falling outside [k_min[i], k_max[i]]
-		per frame. Returns a scalar tensor.
+	def slope_range_loss(self, samples_per_frame=5, softplus_beta=32.0):
+		"""Smooth hinge penalizing du/dt outside [k_min[i], k_max[i]] per frame.
+		Replaces hard ``relu`` with ``softplus(βx)/β``, which is C^1 (in fact
+		C^∞) and converges to ``max(0, x)`` as β → +∞.
 
-		    viol_lo = max(0, k_min - du/dt)
-		    viol_hi = max(0, du/dt - k_max)
-		    loss    = mean(viol_lo**2 + viol_hi**2)
+		``viol_lo = softplus(β(k_min - du/dt))/β``, ``viol_hi`` analogously;
+		``loss = mean(viol_lo**2 + viol_hi**2)``.
 
 		The caller multiplies by its own weight.
 		"""
@@ -167,8 +168,13 @@ class Trajectory2():
 		k_min_rep = self.k_min.repeat_interleave(samples_per_frame)
 		k_max_rep = self.k_max.repeat_interleave(samples_per_frame)
 
-		viol_lo = torch.clamp(k_min_rep - du_dt, min=0.0)
-		viol_hi = torch.clamp(du_dt - k_max_rep, min=0.0)
+		# viol_lo = torch.clamp(k_min_rep - du_dt, min=0.0)
+		# viol_hi = torch.clamp(du_dt - k_max_rep, min=0.0)
+
+		b = float(softplus_beta)
+		# Scaled softplus: converges to relu; derivative = sigmoid(βx), never discontinuous
+		viol_lo = F.softplus(b * (k_min_rep - du_dt)) / b
+		viol_hi = F.softplus(b * (du_dt - k_max_rep)) / b
 		return (viol_lo ** 2 + viol_hi ** 2).mean()
 
 	# ---------- convenience init ----------
