@@ -7,13 +7,19 @@ shows at the end of optimization -- but with NO dependency on the
 optimizer / problem objects. Everything we need is reconstructed from
 the CSV plus `agents.json` (for the map path and per-agent radii).
 
+Optional `social.json` (same format as in `opt_multi.py`): during each
+event's time window, agents in that event get a red outline ring that
+follows the disk and stays on for the full interval.
+
 Usage (from the `trajopt` folder):
     python vis_trajectory.py \
         --csv ./files/trajectory.csv \
-        --agents ./files/agents.json
+        --agents ./files/agents.json \
+        --social ./files/social.json
 """
 import argparse
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -22,7 +28,7 @@ import matplotlib.patches as mpatches
 from matplotlib.animation import FuncAnimation
 
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
-from utils import readfile
+from utils import readfile, build_social_highlight_mask
 
 
 def load_trajectory_csv(csv_path):
@@ -58,7 +64,7 @@ def load_trajectory_csv(csv_path):
 
 def plot_trajectory(csv_path, agents_json_path,
                     world_size=30.0, dense_res=100, anim_interval=100,
-                    show=True, save_path=None):
+                    show=True, save_path=None, social_json_path=None):
     """Render the saved trajectory: SDF background + per-agent path +
     animated radii disks. Styling mirrors `plot_multi_agent`.
     """
@@ -116,6 +122,28 @@ def plot_trajectory(csv_path, agents_json_path,
         ax.add_patch(c)
         disks.append(c)
 
+    social_rings = None
+    social_mask = None
+    if social_json_path and os.path.isfile(social_json_path):
+        with open(social_json_path, 'r') as f:
+            sp = json.load(f)
+        evs = sp.get('events', [])
+        social_mask = build_social_highlight_mask(evs, agent_ids, times)
+        if np.any(social_mask):
+            social_rings = []
+            for ai, r in enumerate(radii):
+                # Ring slightly outside the body disk; on for full meeting interval
+                ring_r = r + 0.18
+                ring = mpatches.Circle(
+                    positions[ai, 0], ring_r,
+                    fill=False, edgecolor='red', linewidth=2.4, zorder=11,
+                )
+                ring.set_visible(bool(social_mask[ai, 0]))
+                ax.add_patch(ring)
+                social_rings.append(ring)
+        else:
+            social_mask = None
+
     # Effective interval from the data itself, so playback matches reality
     # if the CSV's frame rate differs from the default `anim_interval`.
     if T > 1 and float(times[-1]) > 0:
@@ -128,6 +156,10 @@ def plot_trajectory(csv_path, agents_json_path,
     def update(frame):
         for ai, d in enumerate(disks):
             d.center = (positions[ai, frame, 0], positions[ai, frame, 1])
+        if social_rings is not None and social_mask is not None:
+            for ai, ring in enumerate(social_rings):
+                ring.center = (positions[ai, frame, 0], positions[ai, frame, 1])
+                ring.set_visible(bool(social_mask[ai, frame]))
         return disks
 
     ani = FuncAnimation(
@@ -162,11 +194,16 @@ def _build_argparser():
     p.add_argument('--save', default=None,
                    help='Optional output gif path (requires pillow).')
     p.add_argument('--no-show', action='store_true')
+    p.add_argument('--social', default='./files/social.json',
+                   help='Optional social events JSON; omit highlight with --no-social.')
+    p.add_argument('--no-social', action='store_true',
+                   help='Disable red social window rings even if a file exists.')
     return p
 
 
 if __name__ == '__main__':
     args = _build_argparser().parse_args()
+    social_path = None if args.no_social else args.social
     plot_trajectory(
         csv_path=args.csv,
         agents_json_path=args.agents,
@@ -175,4 +212,5 @@ if __name__ == '__main__':
         anim_interval=args.anim_interval,
         show=not args.no_show,
         save_path=args.save,
+        social_json_path=social_path,
     )

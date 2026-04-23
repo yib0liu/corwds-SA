@@ -9,6 +9,7 @@ Contents:
       `simplify_grid_waypoints`, `path2np`)
     * Bezier-parameter initialization from waypoints (`init_param`)
     * Smooth wall-barrier penalty (`clog`) and its plotting helper
+    * Social event time windows for visualization (`build_social_highlight_mask`)
 """
 
 import numpy as np
@@ -166,6 +167,20 @@ def clog(x, x0=0.05):
     res = torch.where((x > x0), torch.zeros_like(x), res)
     return res
 
+def plot_clog():
+    fig_barrier, ax_barrier = plt.subplots(figsize=(8, 6))
+    x_vals = torch.linspace(-1, 1, 300)
+    penalty_vals = torch.tensor([clog(xi).item() for xi in x_vals])
+
+    ax_barrier.plot(x_vals.numpy(), penalty_vals.numpy())
+    ax_barrier.axvline(0, color='gray', linestyle='--', label='x = 0')
+    ax_barrier.set_title('clog(x)')
+    ax_barrier.set_xlabel('x')
+    ax_barrier.grid(True)
+    ax_barrier.legend()
+    plt.tight_layout()
+    plt.show()
+
 
 def export_trajectory_csv(multi, param_flat_np, nsec, per_sec_samples,
                           csv_path, device='cpu'):
@@ -199,16 +214,57 @@ def export_trajectory_csv(multi, param_flat_np, nsec, per_sec_samples,
     return df
 
 
-def plot_clog():
-    fig_barrier, ax_barrier = plt.subplots(figsize=(8, 6))
-    x_vals = torch.linspace(-1, 1, 300)
-    penalty_vals = torch.tensor([clog(xi).item() for xi in x_vals])
+def _social_frame_mask_for_event(ev, times):
+    """Return (T,) bool: frame k is inside this event's meeting time.
 
-    ax_barrier.plot(x_vals.numpy(), penalty_vals.numpy())
-    ax_barrier.axvline(0, color='gray', linestyle='--', label='x = 0')
-    ax_barrier.set_title('clog(x)')
-    ax_barrier.set_xlabel('x')
-    ax_barrier.grid(True)
-    ax_barrier.legend()
-    plt.tight_layout()
-    plt.show()
+    * t_range: inclusive physical-time window [t0, t1], matched to ``times[k]``.
+    * t: single instant; any frame with time within half the median step of ``t``,
+      or the single nearest frame if none falls inside.
+    """
+    times = np.asarray(times, dtype=np.float64)
+    T = times.shape[0]
+    if T == 0:
+        return np.zeros(0, dtype=bool)
+    if 't' in ev and 't_range' in ev:
+        raise ValueError("social event has both 't' and 't_range'")
+    if 't_range' in ev:
+        t0, t1 = float(ev['t_range'][0]), float(ev['t_range'][1])
+        if t1 < t0:
+            t0, t1 = t1, t0
+        return (times >= t0) & (times <= t1)
+    if 't' in ev:
+        t_center = float(ev['t'])
+        if T == 1:
+            return np.abs(times - t_center) < 1e-9
+        dts = np.diff(np.sort(times))
+        dts = dts[dts > 0]
+        half = 0.5 * float(np.median(dts)) if dts.size else 0.1
+        half = max(half, 1e-6)
+        m = np.abs(times - t_center) <= half
+        if not np.any(m):
+            j = int(np.argmin(np.abs(times - t_center)))
+            out = np.zeros(T, dtype=bool)
+            out[j] = True
+            return out
+        return m
+    raise KeyError("social event needs 't' or 't_range'")
+
+
+def build_social_highlight_mask(events, agent_ids, times):
+    """Per-agent, per-frame bool: social time window (agent index order)."""
+    N = len(agent_ids)
+    T = len(times)
+    mask = np.zeros((N, T), dtype=bool)
+    if not events:
+        return mask
+    aid_to_i = {int(aid): i for i, aid in enumerate(agent_ids)}
+    for ev in events:
+        frame_ok = _social_frame_mask_for_event(ev, times)
+        for aid in ev.get('agents', []):
+            ai = aid_to_i.get(int(aid))
+            if ai is None:
+                continue
+            mask[ai, :] |= frame_ok
+    return mask
+
+

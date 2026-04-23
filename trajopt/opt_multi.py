@@ -10,7 +10,7 @@ import json
 
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 
-from utils import readfile, clog, export_trajectory_csv
+from utils import readfile, clog, export_trajectory_csv, build_social_highlight_mask
 from opt_single import make_single_agent_problem
 
 
@@ -295,7 +295,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
 def plot_multi_agent(multi, waypoints_list, sdf, radii,
                      param_init_flat_np, x_opt=None,
-                     world_size=30.0, dense_res=100, show=True, nsec=15, anim_interval=100):
+                     world_size=30.0, dense_res=100, show=True, nsec=15, anim_interval=100,
+                     social_events=None):
     probs = multi.probs
     N = len(probs)
     colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
@@ -410,6 +411,26 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
         ax.add_patch(c)
         disks.append(c)
 
+    # plot social acttract
+    times_np = t_anim.cpu().numpy()
+    agent_ids = list(range(N))
+    social_mask = None
+    social_rings = None
+    if social_events is not None and len(social_events) > 0:
+        social_mask = build_social_highlight_mask(social_events, agent_ids, times_np)
+        if np.any(social_mask):
+            social_rings = []
+            for i, r in enumerate(radii):
+                ring = mpatches.Circle(
+                    agent_pos[i][0], r + 0.18,
+                    fill=False, edgecolor='red', linewidth=2.4, zorder=11,
+                )
+                ring.set_visible(bool(social_mask[i, 0]))
+                ax.add_patch(ring)
+                social_rings.append(ring)
+        else:
+            social_mask = None
+
     # Add text for current frame and time
     time_text = ax.text(0.02, 0.98, '', transform=ax.transAxes, fontsize=12,
                         verticalalignment='top', bbox=dict(boxstyle='round,pad=0.5', fc='wheat', alpha=0.7))
@@ -417,6 +438,10 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
     def update(frame):
         for i, d in enumerate(disks):
             d.center = (agent_pos[i][frame, 0], agent_pos[i][frame, 1])
+        if social_rings is not None and social_mask is not None:
+            for i, ring in enumerate(social_rings):
+                ring.center = (agent_pos[i][frame, 0], agent_pos[i][frame, 1])
+                ring.set_visible(bool(social_mask[i, frame]))
         time_text.set_text(f"Frame: {frame}/{n_anim_frames-1}\nTime: {t_anim[frame]:.2f}s")
         return disks + [time_text]
 
@@ -554,14 +579,16 @@ if __name__ == "__main__":
     print("t_eval:", t_eval)
 
     # --- IO boundary: parse social events JSON into a packed numeric tuple ---
+    social_events = None
     if SOCIAL_JSON is not None:
         with open(SOCIAL_JSON, 'r') as f:
             social_payload = json.load(f)
+        social_events = social_payload.get('events', [])
         attract = expand_social_events(
-            social_payload['events'],
+            social_events,
             t_samples_per_range=t_samples_per_range,
         )
-        print(f"Loaded {len(social_payload['events'])} social events "
+        print(f"Loaded {len(social_events)} social events "
               f"-> {attract[0].numel()} pair-time samples.")
     else:
         attract = None
@@ -588,7 +615,7 @@ if __name__ == "__main__":
                 multi, param_init_flat_np,
                 {
                     "solver": "L-BFGS",
-                    "max_iterations": 200,
+                    "max_iterations": 300,
                     # "newton_decrement_tol": 1e-4,
                     "grad_norm_tol": 1e-4,
                     # "advanced": {
@@ -622,7 +649,8 @@ if __name__ == "__main__":
 
     plot_loss_curves(multi, show=False)
     plot_multi_agent(multi, waypoints_list, sdf, radii_list,
-                     param_init_flat_np, x_opt=x_opt, nsec=nsec, anim_interval=anim_interval)
+                     param_init_flat_np, x_opt=x_opt, nsec=nsec, anim_interval=anim_interval,
+                     social_events=social_events)
 
     if opt_error is not None:
         raise opt_error
