@@ -410,10 +410,15 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
         ax.add_patch(c)
         disks.append(c)
 
+    # Add text for current frame and time
+    time_text = ax.text(0.02, 0.98, '', transform=ax.transAxes, fontsize=12,
+                        verticalalignment='top', bbox=dict(boxstyle='round,pad=0.5', fc='wheat', alpha=0.7))
+
     def update(frame):
         for i, d in enumerate(disks):
             d.center = (agent_pos[i][frame, 0], agent_pos[i][frame, 1])
-        return disks
+        time_text.set_text(f"Frame: {frame}/{n_anim_frames-1}\nTime: {t_anim[frame]:.2f}s")
+        return disks + [time_text]
 
     ani = FuncAnimation(
         plt.gcf(), update, 
