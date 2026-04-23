@@ -15,6 +15,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import torch
 from scipy.ndimage import binary_dilation
+import pandas as pd
 
 from a_star import *
 
@@ -164,6 +165,36 @@ def clog(x, x0=0.05):
     res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))
     res = torch.where((x > x0), torch.zeros_like(x), res)
     return res
+
+
+def export_trajectory_csv(multi, param_flat_np, nsec, per_sec_samples,
+                          csv_path, device='cpu'):
+
+    n_frames = int((nsec + 1) * per_sec_samples)
+    t_eval = torch.linspace(0.0, float(nsec), n_frames, device=device)
+    t_np = t_eval.cpu().numpy()
+
+    rows = []
+    with torch.no_grad():
+        for i, prob in enumerate(multi.probs):
+            s, e = multi.slices[i]
+            p_use = torch.from_numpy(
+                np.asarray(param_flat_np[s:e], dtype=np.float32)
+            ).view(-1, 2).to(device)
+            c = prob.unpacker.unpack(p_use)
+            pts = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2).cpu().numpy()
+            for f_idx in range(n_frames):
+                rows.append((
+                    f_idx,
+                    float(t_np[f_idx]),
+                    i,
+                    float(pts[f_idx, 0]),
+                    float(pts[f_idx, 1]),
+                ))
+
+    df = pd.DataFrame(rows, columns=['frame', 'time_s', 'agent_id', 'x', 'y'])
+    df.to_csv(csv_path, index=False)
+    return df
 
 
 def plot_clog():

@@ -8,7 +8,7 @@ import json
 
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 
-from utils import readfile, clog
+from utils import readfile, clog, export_trajectory_csv
 from opt_single import make_single_agent_problem
 
 
@@ -348,6 +348,7 @@ def plot_loss_curves(multi, show=True, log_y=True):
 if __name__ == "__main__":
     RUN_OPTIMIZE = True
     AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
+    EXPORT = True
 
     frame_dt = 1.0
     bezier_fixed_samples = 50
@@ -400,12 +401,6 @@ if __name__ == "__main__":
         waypoints_list = [wps0, wps1]
         radii_list = [0.5, 0.5]
 
-        n_agents = 2
-        problems_list = problems_list[:n_agents]
-        radii_list = radii_list[:n_agents]
-        waypoints_list = waypoints_list[:n_agents]
-        all_params = all_params[:n_agents]
-
     nsec = len(status_seq) * frame_dt
     print("nsec:", nsec)
     t_eval = torch.linspace(0, nsec, int((nsec+1)*per_sec_samples), device="cpu")
@@ -453,6 +448,15 @@ if __name__ == "__main__":
                   f"evaluations before the abort -- still plotting.")
     else:
         print("RUN_OPTIMIZE=False -- plotting initial trajectories only.")
+
+    if EXPORT:
+        export_src = x_opt if x_opt is not None else param_init_flat_np
+        export_trajectory_csv(
+            multi, export_src, nsec=nsec,
+            per_sec_samples=per_sec_samples,
+            csv_path='./files/trajectory.csv',
+        )
+        print("Exported trajectory to ./files/trajectory.csv")
 
     plot_loss_curves(multi, show=False)
     plot_multi_agent(multi, waypoints_list, sdf, radii_list,
