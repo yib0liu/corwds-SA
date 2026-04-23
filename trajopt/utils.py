@@ -10,8 +10,10 @@ Contents:
     * Bezier-parameter initialization from waypoints (`init_param`)
     * Smooth wall-barrier penalty (`clog`) and its plotting helper
     * Social event time windows for visualization (`build_social_highlight_mask`)
+    * Matplotlib animation export (`save_matplotlib_animation`, mp4 + gif)
 """
 
+import os
 import numpy as np
 import matplotlib.pyplot as plt
 import torch
@@ -267,4 +269,33 @@ def build_social_highlight_mask(events, agent_ids, times):
             mask[ai, :] |= frame_ok
     return mask
 
+
+def save_matplotlib_animation(ani, path, fps=None, dpi=100):
+    """Write a :class:`matplotlib.animation.FuncAnimation` to disk.
+
+    Extension chooses the writer: ``.mp4`` → ffmpeg (needs ffmpeg in ``PATH``),
+    ``.gif`` → pillow.
+
+    *fps* defaults to 25 (mp4) or 10 (gif) if omitted. Playback in the
+    video matches real-time for ``plot_multi`` when *fps* is set to
+    ``1000.0 / anim_interval_ms`` (or the CSV data rate for ``vis_trajectory``).
+    """
+    ext = os.path.splitext(str(path))[1].lower()
+    if ext == '.mp4':
+        if fps is None:
+            fps = 25.0
+        ani.save(path, writer='ffmpeg', fps=float(fps), dpi=dpi)
+    elif ext == '.gif':
+        if fps is None:
+            fps = 10.0
+        # PillowWriter accepts fps
+        try:
+            ani.save(path, writer='pillow', fps=float(fps), dpi=dpi)
+        except TypeError:
+            ani.save(path, writer='pillow', dpi=dpi)
+    else:
+        raise ValueError(
+            f"save_matplotlib_animation: unsupported path {path!r} "
+            f"(use .mp4 or .gif, got {ext!r})"
+        )
 

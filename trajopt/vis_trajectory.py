@@ -28,7 +28,7 @@ import matplotlib.patches as mpatches
 from matplotlib.animation import FuncAnimation
 
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
-from utils import readfile, build_social_highlight_mask
+from utils import readfile, build_social_highlight_mask, save_matplotlib_animation
 
 
 def load_trajectory_csv(csv_path):
@@ -173,7 +173,8 @@ def plot_trajectory(csv_path, agents_json_path,
     plt.tight_layout()
 
     if save_path is not None:
-        ani.save(save_path, writer='pillow')
+        save_fps = 1000.0 / max(1, int(data_interval_ms))
+        save_matplotlib_animation(ani, save_path, fps=save_fps, dpi=100)
         print(f"Saved animation to {save_path}")
 
     if show:
@@ -192,7 +193,7 @@ def _build_argparser():
     p.add_argument('--anim-interval', type=int, default=100,
                    help='Fallback animation frame interval (ms).')
     p.add_argument('--save', default=None,
-                   help='Optional output gif path (requires pillow).')
+                   help='Optional output .mp4 (ffmpeg) or .gif (pillow).')
     p.add_argument('--no-show', action='store_true')
     p.add_argument('--social', default='./files/social.json',
                    help='Optional social events JSON; omit highlight with --no-social.')

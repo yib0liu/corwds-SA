@@ -10,7 +10,13 @@ import json
 
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 
-from utils import readfile, clog, export_trajectory_csv, build_social_highlight_mask
+from utils import (
+    readfile,
+    clog,
+    export_trajectory_csv,
+    build_social_highlight_mask,
+    save_matplotlib_animation,
+)
 from opt_single import make_single_agent_problem
 
 
@@ -296,7 +302,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 def plot_multi_agent(multi, waypoints_list, sdf, radii,
                      param_init_flat_np, x_opt=None,
                      world_size=30.0, dense_res=100, show=True, nsec=15, anim_interval=100,
-                     social_events=None):
+                     social_events=None, anim_save_path=None, anim_save_fps=None):
     probs = multi.probs
     N = len(probs)
     colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
@@ -453,6 +459,12 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
 
     plt.legend(loc='upper right', fontsize=8)
     plt.tight_layout()
+    if anim_save_path is not None:
+        fps = anim_save_fps
+        if fps is None:
+            fps = 1000.0 / max(1, int(anim_interval))
+        save_matplotlib_animation(ani, anim_save_path, fps=fps, dpi=100)
+        print(f"Saved multi-agent animation to {anim_save_path} (fps={fps:.2f})")
     if show:
         plt.show()
     return plt.gcf(), ani
@@ -518,6 +530,7 @@ if __name__ == "__main__":
     AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
     SOCIAL_JSON = './files/social.json'  # set to None to disable attraction
     EXPORT = True
+    ANIM_SAVE_MP4 = './files/multi_agent.mp4'
 
     frame_dt = 1.0
     bezier_fixed_samples = 50
@@ -648,9 +661,12 @@ if __name__ == "__main__":
         print("Exported trajectory to ./files/trajectory.csv")
 
     plot_loss_curves(multi, show=False)
-    plot_multi_agent(multi, waypoints_list, sdf, radii_list,
-                     param_init_flat_np, x_opt=x_opt, nsec=nsec, anim_interval=anim_interval,
-                     social_events=social_events)
+    plot_multi_agent(
+        multi, waypoints_list, sdf, radii_list,
+        param_init_flat_np, x_opt=x_opt, nsec=nsec, anim_interval=anim_interval,
+        social_events=social_events,
+        anim_save_path=ANIM_SAVE_MP4,
+    )
 
     if opt_error is not None:
         raise opt_error
