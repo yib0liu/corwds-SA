@@ -94,148 +94,158 @@ class BezierCubic():
         selected_cp = self.control_points[seg_indices]  # (N, 4, 2)
         res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
         return res
-        
-    # def build_LUT_lp(self):
-    #     # control_points: (n_segments, 4, 2)
-    #     t = torch.linspace(0, 1, 100, device="cpu").view(-1,1)
-    #     bezier_samples = self.bezier.evaluate(self.control_points, t)  # nesg, 100, 2
-    #     inner_diffs = torch.norm(bezier_samples[:, 1:, :] - bezier_samples[:, :-1, :], dim=-1)
-	# 	# (nseg,)
-    #     segment_lengths = inner_diffs.sum(dim=1)
-	# 	# (nseg + 1,)
-    #     self.accum = torch.cat([torch.zeros(1, device=self.device), torch.cumsum(segment_lengths, dim=0)])
-    #     total_len = self.accum[-1].item()
-    #     self.accum /= total_len  # normalize to [0,1]
-
-    # def evaluate_lp(self,frac):
-    #     # t: 0-1 on the whole curve
-    #     assert(self.accum is not None)
-    #     # print(frac, frac.shape)
-    #     indices = torch.searchsorted(self.accum, frac, side='right') - 1   # indices: (1,)
-    #     # print(indices.shape)
-    #     local_t = (frac - self.accum[indices]) / (self.accum[indices + 1] - self.accum[indices] + 1e-6)
-    #     local_t=local_t.view(-1,1)  # (1,1)
-    #     # print(local_t,local_t.shape)
-    #     basis = self.bezier.basis_matrix(local_t)  # (1,4)
-    #     # print(basis.shape)
-    #     selected_cp = self.control_points[indices]  # (1,4,2)
-    #     # print(selected_cp.shape)
-    #     res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
-    #     # print(res.shape)  # (1,2)
-    #     return res
 
 class BezierUnpacker:
-    def __init__(self, n_segments, p_start, p_end, device='cpu'):
-            """
-            p_start, p_end: 形状为 (2,) 的 Tensor 或 ndarray
-            """
-            self.n_segments = n_segments
-            self.device = device
-            self.p_start = torch.as_tensor(p_start, device=device, dtype=torch.float32)
-            self.p_end = torch.as_tensor(p_end, device=device, dtype=torch.float32)
-            self.M, self.B = self._build_C1_matrix(n_segments, self.p_start, self.p_end, device)
+    """Linear (M, B) mapping from a free-variable vector to the full
+    (n_segments, 4, dim) stack of C1-continuous cubic control points.
 
-    def _build_C1_matrix(self, n_segments, p_start, p_end, device):
-        n_vars = n_segments * 2
+    Supports:
+      * dim = 2 (XY curve)  or  dim = 1 (scalar curve, e.g. u(t)).
+      * free_end = False  -> P3 of the last segment is clamped to `p_end`.
+      * free_end = True   -> P3 of the last segment is a FREE variable
+                             (one extra scalar per dimension). Used for
+                             u(t) where the total arc length is not known
+                             ahead of time.
+
+    P0 of segment 0 is always fixed at `p_start`.
+    """
+
+    def __init__(self, n_segments, p_start, p_end=None, *,
+                 dim=2, free_end=False, device='cpu'):
+        assert dim in (1, 2), "dim must be 1 or 2"
+        assert n_segments >= 1
+        if not free_end:
+            assert p_end is not None, "p_end required when free_end=False"
+
+        self.n_segments = n_segments
+        self.dim = int(dim)
+        self.free_end = bool(free_end)
+        self.device = device
+
+        self.p_start = torch.as_tensor(
+            p_start, device=device, dtype=torch.float32,
+        ).view(self.dim)
+        self.p_end = None if free_end else torch.as_tensor(
+            p_end, device=device, dtype=torch.float32,
+        ).view(self.dim)
+
+        self.M, self.B = self._build_C1_matrix(
+            n_segments, self.p_start, self.p_end, self.free_end, device,
+        )
+        self.n_vars = self.M.shape[1]
+
+    def _build_C1_matrix(self, n_segments, p_start, p_end, free_end, device):
+        # Free-variable count:
+        #   fixed end -> last segment contributes P2 only (1 new var).
+        #   free  end -> last segment contributes P2 and P3    (2 new vars).
+        n_vars = n_segments * 2 + (1 if free_end else 0)
         n_targets = n_segments * 4
         M = torch.zeros((n_targets, n_vars), device=device)
-        B = torch.zeros((n_targets, 2), device=device) 
+        B = torch.zeros((n_targets, self.dim), device=device)
 
-        # --- Single-segment special case (straight-line waypoint pair) ---
-        # Only P1 and P2 are free; P0 = p_start, P3 = p_end are fixed.
+        # --- Single-segment special case ---
         if n_segments == 1:
             B[0] = p_start
             M[1, 0] = 1.0           # P1 = Param[0]
             M[2, 1] = 1.0           # P2 = Param[1]
-            B[3] = p_end
+            if free_end:
+                M[3, 2] = 1.0       # P3 = Param[2]
+            else:
+                B[3] = p_end
             return M, B
 
-        # --- Segment 0 ---
-        B[0] = p_start              # P0_0 固定
-        M[1, 0] = 1.0               # P1_0 为 Param[0]
-        M[2, 1] = 1.0               # P2_0 为 Param[1]
-        M[3, 2] = 1.0               # P3_0 为 Param[2]
+        # --- Segment 0 (P0 fixed, P1/P2/P3 free) ---
+        B[0] = p_start
+        M[1, 0] = 1.0               # P1_0 = Param[0]
+        M[2, 1] = 1.0               # P2_0 = Param[1]
+        M[3, 2] = 1.0               # P3_0 = Param[2]
 
-        # --- Segments 1 to n-2  ---
+        # --- Interior segments 1 .. n-2 ---
         for i in range(1, n_segments - 1):
             idx = i * 4
-            p_prev_p2_col = (i-1) * 2 + 1 # 前一段 P2 的列索引
-            p_prev_p3_col = (i-1) * 2 + 2 # 前一段 P3 的列索引
-            
-            M[idx + 0, p_prev_p3_col] = 1.0             # P0_curr = P3_prev
-            M[idx + 1, p_prev_p3_col] = 2.0             # P1_curr = 2*P3_prev
-            M[idx + 1, p_prev_p2_col] = -1.0            #           - P2_prev
-            M[idx + 2, i * 2 + 1] = 1.0                 # P2_curr
-            M[idx + 3, i * 2 + 2] = 1.0                 # P3_curr
+            prev_p2_col = (i - 1) * 2 + 1
+            prev_p3_col = (i - 1) * 2 + 2
 
-        # --- Segment n-1  ---
+            M[idx + 0, prev_p3_col] = 1.0           # P0_i = P3_{i-1}
+            M[idx + 1, prev_p3_col] = 2.0           # P1_i = 2*P3_{i-1} - P2_{i-1}
+            M[idx + 1, prev_p2_col] = -1.0
+            M[idx + 2, i * 2 + 1] = 1.0             # P2_i
+            M[idx + 3, i * 2 + 2] = 1.0             # P3_i
+
+        # --- Last segment n-1 ---
         last_idx = (n_segments - 1) * 4
         prev_p2_col = (n_segments - 2) * 2 + 1
         prev_p3_col = (n_segments - 2) * 2 + 2
-        
+
         M[last_idx + 0, prev_p3_col] = 1.0
         M[last_idx + 1, prev_p3_col] = 2.0
         M[last_idx + 1, prev_p2_col] = -1.0
-        M[last_idx + 2, n_vars - 1] = 1.0               # P2
-        B[last_idx + 3] = p_end                         # P3_last 
+        # P2_last is ALWAYS a new free var; its column is the last-but-one
+        # when free_end=True, or the last one when fixed.
+        p2_col = (n_vars - 2) if free_end else (n_vars - 1)
+        M[last_idx + 2, p2_col] = 1.0
+        if free_end:
+            M[last_idx + 3, n_vars - 1] = 1.0       # P3_last = free var
+        else:
+            B[last_idx + 3] = p_end                 # P3_last fixed
 
         return M, B
 
     def unpack(self, param):
-        """
-        Linearly maps the flattened parameter vector to a structured control point tensor.
-        param: (N_vars, 2) tensor containing the unique optimization variables.
-        Returns: (n_segments, 4, 2) tensor of Bezier control points.
-        """
-        p = param.view(-1, 2)
-        
-        # self.M: (n_segments*4, N_vars) -> 负责变量的系数映射
-        # self.B: (n_segments*4, 2)      -> 负责固定起点/终点的偏置
-        control_points = torch.mm(self.M, p) + self.B        
+        """Linearly map the flat param vector to the control-point stack.
 
-        # Reshape to (Segments, PointsPerSegment, Dimensions)
-        return control_points.view(self.n_segments, 4, 2)
+        param : (n_vars,) or (n_vars, dim) tensor.
+        Returns
+            dim == 2 : (n_segments, 4, 2)
+            dim == 1 : (n_segments, 4)
+        """
+        p = param.reshape(-1, self.dim)
+        control_points = self.M @ p + self.B            # (n_targets, dim)
+
+        if self.dim == 1:
+            return control_points.view(self.n_segments, 4)
+        return control_points.view(self.n_segments, 4, self.dim)
     
 
-class BezierCompact:
-    def __init__(self, n_segments, n_samples=64, device='cpu'):
-        self.n_segments = n_segments
-        self.n_samples = n_samples
-        self.device = device
+# class BezierCompact:
+#     def __init__(self, n_segments, n_samples=64, device='cpu'):
+#         self.n_segments = n_segments
+#         self.n_samples = n_samples
+#         self.device = device
         
-        # 1. 拿到之前的两个基础矩阵
-        # B: (n_samples, 4)
-        # M: (n_segments * 4, n_vars)
-        temp_bezier = BezierCubic(n_samples, device)
-        temp_unpacker = BezierUnpacker(n_segments, device)
+#         # 1. 拿到之前的两个基础矩阵
+#         # B: (n_samples, 4)
+#         # M: (n_segments * 4, n_vars)
+#         temp_bezier = BezierCubic(n_samples, device)
+#         temp_unpacker = BezierUnpacker(n_segments, device)
         
-        B = temp_bezier.basis_matrix
-        dB = temp_bezier._get_deriv_basis_matrix(n_samples, device)
-        ddB = temp_bezier._get_second_deriv_basis_matrix(n_samples, device)
-        M = temp_unpacker.M
+#         B = temp_bezier.basis_matrix
+#         dB = temp_bezier._get_deriv_basis_matrix(n_samples, device)
+#         ddB = temp_bezier._get_second_deriv_basis_matrix(n_samples, device)
+#         M = temp_unpacker.M
 
-        # 2. 构造分块对角矩阵 B_block: (n_segments * n_samples, n_segments * 4)
-        # 这一步将每一段的采样逻辑平铺开
-        self.G = self._compose(B, M)
-        self.G_vel = self._compose(dB, M)
-        self.G_acc = self._compose(ddB, M)
+#         # 2. 构造分块对角矩阵 B_block: (n_segments * n_samples, n_segments * 4)
+#         # 这一步将每一段的采样逻辑平铺开
+#         self.G = self._compose(B, M)
+#         self.G_vel = self._compose(dB, M)
+#         self.G_acc = self._compose(ddB, M)
 
-    def _compose(self, B, M):
-        # 构造分块对角基矩阵
-        # B 是 (ns, 4)，我们需要把它复制 n_segments 次，放在对角线上
-        # 结果维度应该是 (n_segments * n_samples, n_segments * 4)
-        B_block = torch.block_diag(*([B] * self.n_segments))
+#     def _compose(self, B, M):
+#         # 构造分块对角基矩阵
+#         # B 是 (ns, 4)，我们需要把它复制 n_segments 次，放在对角线上
+#         # 结果维度应该是 (n_segments * n_samples, n_segments * 4)
+#         B_block = torch.block_diag(*([B] * self.n_segments))
         
-        # 终极合成：G = B_block @ M
-        # 维度：(n_segments * n_samples, n_vars)
-        return B_block @ M
+#         # 终极合成：G = B_block @ M
+#         # 维度：(n_segments * n_samples, n_vars)
+#         return B_block @ M
 
-    def get_all(self, param):
-        """
-        param: (n_vars, 2)
-        """
-        p = param.view(-1, 2)
-        x = self.G @ p          # (N_total_samples, 2)
-        vel = self.G_vel @ p    # (N_total_samples, 2)
-        acc = self.G_acc @ p    # (N_total_samples, 2)
-        return x, vel, acc
+#     def get_all(self, param):
+#         """
+#         param: (n_vars, 2)
+#         """
+#         p = param.view(-1, 2)
+#         x = self.G @ p          # (N_total_samples, 2)
+#         vel = self.G_vel @ p    # (N_total_samples, 2)
+#         acc = self.G_acc @ p    # (N_total_samples, 2)
+#         return x, vel, acc

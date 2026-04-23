@@ -180,8 +180,10 @@ def export_trajectory_csv(multi, param_flat_np, nsec, per_sec_samples,
             s, e = multi.slices[i]
             p_use = torch.from_numpy(
                 np.asarray(param_flat_np[s:e], dtype=np.float32)
-            ).view(-1, 2).to(device)
-            c = prob.unpacker.unpack(p_use)
+            ).to(device)
+            xy_flat, u_flat = prob._split_param(p_use)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
             pts = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2).cpu().numpy()
             for f_idx in range(n_frames):
                 rows.append((

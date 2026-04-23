@@ -18,90 +18,116 @@ import torch
 import polysolve
 
 from bezier import BezierCubic, BezierUnpacker
-from trajectory import Trajectory
+from trajectory import Trajectory2
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolation_torch
 
 from utils import readfile, plan_path, init_param, clog
 
 
 class BezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, param_init, unpacker, trajectory, sdf, d0, v0, a0, weights, n_vars,
-                 n_samples=100):
-        super().__init__()
+    """Per-agent problem. Its flat parameter vector concatenates the XY
+    control-point variables (2D) with the u(t) control-point variables
+    (1D, one cubic Bezier segment per frame).
 
-        self.n_vars = n_vars
+        flat param layout = [ xy_flat (2 * n_xy_vars scalars),
+                              u_flat  (n_u_vars scalars) ]
+    """
+
+    def __init__(self, unpacker, trajectory, sdf, d0, v0, a0, weights,
+                 n_xy_vars, n_samples=100):
+        super().__init__()
 
         self.unpacker = unpacker
         self.traj = trajectory
         self.sdf = torch.tensor(sdf, device='cpu', dtype=torch.float32)
         self.d0, self.v0, self.a0 = d0, v0, a0
-        self.loss_history = {'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': []}
         self.n_samples = n_samples
+
+        self.n_xy_vars = int(n_xy_vars)                  # rows of xy param (2D)
+        self.n_u_vars = int(trajectory.n_u_vars)         # scalars of u param
+        self.n_vars = 2 * self.n_xy_vars + self.n_u_vars
 
         self.w_len = weights[1]
         self.w_acc = weights[2]
+        self.w_slope = weights[3] if len(weights) > 3 else 1.0
+
+        self.loss_history = {
+            'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': [],
+            'slope': [],
+        }
+
+    def _split_param(self, param_flat_1d):
+        """Returns (xy_flat (N_xy, 2), u_flat (N_u,))."""
+        split = 2 * self.n_xy_vars
+        xy_flat = param_flat_1d[:split].view(-1, 2)
+        u_flat = param_flat_1d[split:]
+        return xy_flat, u_flat
 
     def _compute_loss(self, param, poststep=False):
-        c = self.unpacker.unpack(param)
-        # t = torch.linspace(0, 15, 150, device='cpu')  # 15 sec, 150 samples
-        # x = self.traj.evaluate_batch(c, t).reshape(-1, 2)
+        xy_flat, u_flat = self._split_param(param)
+        c = self.unpacker.unpack(xy_flat)
+        self.traj.set_u_param(u_flat)
+
         t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
         x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
         acc = self.traj.bezier.second_derivative(c, t0).reshape(-1, 2)
 
         d = sdf_interpolation_torch(self.sdf, x0)
-        loss1 = clog(d - self.d0).mean()  # wall distance penalty
-        loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc
-        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * self.w_len  # length penalty
+        loss1 = clog(d - self.d0).mean()                                    # wall distance
+        loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc                  # accel smoothness
+        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * self.w_len      # length
+        loss_slope = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
 
-        total_loss = loss1 + loss4 #+ loss3
+        total_loss = loss1 + loss4 + loss_slope  # + loss3
 
         if not poststep:
             return total_loss
-            
+
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['len'].append(loss4.item())
+        self.loss_history['slope'].append(loss_slope.item())
 
         return total_loss
 
     def post_step(self, iter_num, solver_info, x, grad):
         param = torch.from_numpy(x).to('cpu').float().requires_grad_(False)
-        self._compute_loss(param,True)
+        self._compute_loss(param, True)
 
     def value(self, x_np):
-        param = torch.from_numpy(x_np).to('cpu').float().view(-1, 2).requires_grad_(False)
+        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(False)
         loss = self._compute_loss(param)
         return float(loss.item())
 
     def gradient(self, x_np):
-        param = torch.from_numpy(x_np).to('cpu').float().view(-1, 2).requires_grad_(True)
+        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(True)
         loss = self._compute_loss(param)
         loss.backward()
         return param.grad.cpu().numpy().flatten().astype(np.float64)
-        
-    def max_step_size(self,x0,x1):
-        p0 = torch.from_numpy(x0).float().view(-1, 2)
-        p1 = torch.from_numpy(x1).float().view(-1, 2)
-    
-        t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
-        c = self.unpacker.unpack(p0)
-        x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
 
-        num_checks = 5 
+    def max_step_size(self, x0, x1):
+        p0 = torch.from_numpy(x0).float()
+        p1 = torch.from_numpy(x1).float()
+
+        t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
+        xy0, _ = self._split_param(p0)
+        c = self.unpacker.unpack(xy0)
+        x0_curve = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+
+        num_checks = 5
         num_iters = 20
         alpha = 1
-        
+
         with torch.no_grad():
             for _ in range(num_iters):
                 end = alpha * p1 + (1 - alpha) * p0
-                    
-                c = self.unpacker.unpack(end)
+                xy_e, _ = self._split_param(end)
+                c = self.unpacker.unpack(xy_e)
                 x = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
 
                 found = False
                 for t in range(1, num_checks + 1):
-                    xt = t / num_checks * x0 + (1 - t / num_checks) * x
+                    xt = t / num_checks * x0_curve + (1 - t / num_checks) * x
                     d = sdf_interpolation_torch(self.sdf, xt)
                     if torch.any(d <= self.d0 + 1e-5):
                         found = True
@@ -113,28 +139,38 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return 0.0
 
 
-def make_single_agent_problem(gridnp, sdf, start_xy, end_xy,status_seq,
-                              d0=1.0, v0=10.0, a0=10.0, weights=[1.0, 0.001, 1.0], n_samples=50,
-                               frame_dt=1.0, device='cpu'):
+def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
+                              d0=1.0, v0=10.0, a0=10.0,
+                              weights=[1.0, 0.001, 1.0, 1.0], n_samples=50,
+                              frame_dt=1.0, device='cpu'):
     """Build a fully configured `BezierTrajectoryProblem` for one agent.
 
-    Thin wrapper over the existing pipeline (`plan_path` -> `init_param` ->
-    `BezierUnpacker` -> `Trajectory` -> `BezierTrajectoryProblem`). Start
-    and end are per-agent float world coordinates; the map is shared.
-
-    Returns (problem, waypoints).
+    Returns (problem, param_flat_np, waypoints) where `param_flat_np` is
+    the full 1D initial parameter vector: XY control-point flat rows
+    followed by the u(t) control-point scalars.
     """
     waypoints = plan_path(gridnp, start_xy, end_xy)
     nseg = len(waypoints) - 1
-    param = init_param(waypoints)
+    xy_param = init_param(waypoints)                    # (n_xy_vars, 2) ndarray
+    n_xy_vars = int(xy_param.shape[0])
+
     unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device=device)
     bezier = BezierCubic(device=device)
-    traj = Trajectory(bezier, k=status_seq, dt=frame_dt)
+    traj = Trajectory2(bezier, k=status_seq, dt=frame_dt, device=device)
+
+    u_param = traj.init_u_param().detach().cpu().numpy().astype(xy_param.dtype)
+
+    # Flat combined initial parameter: [xy_flat | u_flat]
+    param_flat = np.concatenate(
+        [xy_param.reshape(-1), u_param.reshape(-1)],
+    ).astype(xy_param.dtype)
+
     problem = BezierTrajectoryProblem(
-        param, unpacker, traj, sdf,
-        d0=d0, v0=v0, a0=a0, weights=weights, n_vars=2*param.shape[0], n_samples=n_samples,
+        unpacker, traj, sdf,
+        d0=d0, v0=v0, a0=a0, weights=weights,
+        n_xy_vars=n_xy_vars, n_samples=n_samples,
     )
-    return problem, param, waypoints
+    return problem, param_flat, waypoints
 
 
 def plot_single_agent(problem, waypoints, sdf, param_init_np,
@@ -151,7 +187,9 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
     nseg = len(waypoints) - 1
 
     with torch.no_grad():
-        c_init = unpacker.unpack(torch.tensor(param_init_np, dtype=torch.float32))
+        init_flat = torch.from_numpy(np.asarray(param_init_np, dtype=np.float32))
+        xy_init, _ = problem._split_param(init_flat)
+        c_init = unpacker.unpack(xy_init)
         t = torch.linspace(0, 1, 50).view(-1, 1)
         path_init = bezier.evaluate(c_init, t).cpu().numpy()  # (nseg, 50, 2)
 
@@ -159,7 +197,10 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
         path_opt = None
         opt_sdf = None
         if x_opt is not None:
-            c_opt = unpacker.unpack(torch.from_numpy(x_opt).float().view(-1, 2))
+            opt_flat = torch.from_numpy(np.asarray(x_opt, dtype=np.float32))
+            xy_opt, u_opt = problem._split_param(opt_flat)
+            c_opt = unpacker.unpack(xy_opt)
+            traj.set_u_param(u_opt)
             path_opt = bezier.evaluate(c_opt, t).cpu().numpy()
             opt_sdf = sdf_interpolation_numpy(sdf, path_opt.reshape(-1, 2), world_size)
 
@@ -209,7 +250,6 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
                     label="Optimized control points")
 
         tttt = torch.linspace(0, 15, 15)
-        bezier.build_LUT_hp(c_opt)
         xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2)
         plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c='g', marker='o')
 
@@ -253,7 +293,7 @@ if __name__ == "__main__":
             {
                 "solver": "L-BFGS",
                 "max_iterations": 200,
-                "grad_norm": 1e-4,
+                "grad_norm_tol": 1e-4,
                 "advanced": {
                     "gradient_fd_eps": 1e-2,
                 },

@@ -90,11 +90,16 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
         for i, prob in enumerate(self.probs):
             s, e = self.slices[i]
-            p = param[s:e].view(-1, 2)
-            single_loss = prob._compute_loss(p, poststep=poststep)
+            p_flat = param[s:e]                             # 1D per-agent slice
+            single_loss = prob._compute_loss(p_flat, poststep=poststep)
             single_total = single_total + single_loss
 
-            c = prob.unpacker.unpack(p)
+            # `prob._compute_loss` has already called `set_u_param` and
+            # unpacked its XY, so here we just reuse the flat split to get
+            # positions for the mutual-collision term.
+            xy_flat, u_flat = prob._split_param(p_flat)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
             x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
             positions.append(x_t)
 
@@ -120,9 +125,11 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             hist = prob.loss_history
             hull = hist['hull'][-1] if hist['hull'] else float('nan')
             length = hist['len'][-1] if hist['len'] else float('nan')
+            slope = hist['slope'][-1] if hist['slope'] else float('nan')
             a_tot = hist['total'][-1] if hist['total'] else float('nan')
             parts.append(
-                f"A{i}[hull={hull:.4f} len={length:.4f} tot={a_tot:.4f}]"
+                f"A{i}[hull={hull:.4f} len={length:.4f} "
+                f"slope={slope:.4f} tot={a_tot:.4f}]"
             )
         # print(" ".join(parts))
 
@@ -178,15 +185,17 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             s, e = multi.slices[i]
             p_init = torch.from_numpy(
                 np.asarray(param_init_flat_np[s:e], dtype=np.float32)
-            ).view(-1, 2)
-            c_init = prob.unpacker.unpack(p_init)
+            )
+            xy_init, _ = prob._split_param(p_init)
+            c_init = prob.unpacker.unpack(xy_init)
             init_segs.append(prob.traj.bezier.evaluate(c_init, t_seg).cpu().numpy())
             c_inits.append(c_init)
             if x_opt is not None:
                 p_opt = torch.from_numpy(
                     np.asarray(x_opt[s:e], dtype=np.float32)
-                ).view(-1, 2)
-                c_opt = prob.unpacker.unpack(p_opt)
+                )
+                xy_opt, _ = prob._split_param(p_opt)
+                c_opt = prob.unpacker.unpack(xy_opt)
                 opt_segs.append(prob.traj.bezier.evaluate(c_opt, t_seg).cpu().numpy())
                 c_opts.append(c_opt)
 
@@ -225,12 +234,12 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
         col = colors[i]
         nseg_i = init_segs[i].shape[0]
 
-        plt.plot(wps[:, 0], wps[:, 1], 'x--', color=col, markersize=3,
-                 alpha=0.4, label=f'Agent {i} waypoints')
+        # plt.plot(wps[:, 0], wps[:, 1], 'x--', color=col, markersize=3,
+        #          alpha=0.4, label=f'Agent {i} waypoints')
         # Bezier curves drawn per segment, matching single-agent style.
         for s_idx in range(nseg_i):
             plt.plot(init_segs[i][s_idx, :, 0], init_segs[i][s_idx, :, 1],
-                     '-', color=col, alpha=0.5,
+                     '--', color=col, alpha=0.5,
                      label=f'Agent {i} init' if s_idx == 0 else "")
             if opt_segs is not None:
                 plt.plot(opt_segs[i][s_idx, :, 0], opt_segs[i][s_idx, :, 1],
@@ -262,8 +271,10 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             src = x_opt if x_opt is not None else param_init_flat_np
             p_use = torch.from_numpy(
                 np.asarray(src[s:e], dtype=np.float32)
-            ).view(-1, 2)
-            c_use = prob.unpacker.unpack(p_use)
+            )
+            xy_use, u_use = prob._split_param(p_use)
+            c_use = prob.unpacker.unpack(xy_use)
+            prob.traj.set_u_param(u_use)
             pts = prob.traj.evaluate_batch(c_use, t_anim).reshape(-1, 2).cpu().numpy()
             agent_pos.append(pts)
 
@@ -329,8 +340,9 @@ def plot_loss_curves(multi, show=True, log_y=True):
                     label=f'A{i}.hull')
             ax.plot(ph['len'],   color=col, linestyle=':',  alpha=0.8,
                     label=f'A{i}.len')
-            # ax.plot(ph['len'],   color=col, linestyle=':',  alpha=0.8,
-            #         label=f'A{i}.len')
+            if ph.get('slope'):
+                ax.plot(ph['slope'], color=col, linestyle='-.', alpha=0.8,
+                        label=f'A{i}.slope')
     ax.set_title('Per-agent losses')
     ax.set_xlabel('iteration (forward call)')
     ax.set_ylabel('loss')
@@ -356,7 +368,8 @@ if __name__ == "__main__":
 
     anim_interval = 100
 
-    weights = [100.0, 0.001, 0.0]  # mutual collision, length, acceleration
+    # mutual collision, length, acceleration, u-slope (hinge)
+    weights = [100.0, 0.001, 0.0, 1.0]
     d0 = 1.0
     a0 = 2.0
 
@@ -426,15 +439,15 @@ if __name__ == "__main__":
                 multi, param_init_flat_np,
                 {
                     "solver": "L-BFGS",
-                    "max_iterations": 100,
+                    "max_iterations": 200,
                     # "newton_decrement_tol": 1e-4,
                     "grad_norm_tol": 1e-4,
                     # "advanced": {
                     #     "gradient_fd_eps": 1e-2,
                     # },
                     "allow_out_of_iterations": True,
-                    "advanced":
-                    {"f_delta_tol":1e-5}
+                    # "advanced":
+                    # {"f_delta_tol":1e-5}
                 },
                 {},
                 log_level=polysolve.LogLevel.debug,
