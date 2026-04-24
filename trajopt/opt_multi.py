@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.animation import FuncAnimation
 import torch
+import torch.nn.functional as F
 import polysolve
 import json
 import time
@@ -267,7 +268,10 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         d_pairs = torch.norm(p_i - p_j, dim=-1) + 1e-8
         r_pairs = self._radii[i_idx] + self._radii[j_idx]
         gap_pairs = d_pairs - r_pairs
-        deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
+
+        b=32.0
+        deficit = F.softplus(b * (self.margin - gap_pairs)) / b
+        # deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
         # return zero + clog(gap_pairs, x0=self.margin).sum() / float(T)
         return zero + (deficit ** 2).sum() / float(T)
 
@@ -297,7 +301,10 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         p_i = attract_pos_nk[self.attract_i, idx]          # (K, 2)
         p_j = attract_pos_nk[self.attract_j, idx]          # (K, 2)
         d = torch.norm(p_i - p_j, dim=-1) + 1e-8
-        excess = torch.clamp(d - self.d_attract, min=0.0)
+        
+        b=32.0
+        excess = F.softplus(b * (d - self.d_attract)) / b
+        # excess = torch.clamp(d - self.d_attract, min=0.0)
         return zero + (excess ** 2).mean()
 
 
