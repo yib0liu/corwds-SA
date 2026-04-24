@@ -105,7 +105,7 @@ def visualize_sdf_vertex(sdf, gridnp, world_size=30.0):
     plt.show()
 
 def sdf_interpolation_torch(sdf, xy, world_size=30.0):
-    # sdf is numpy, xy is torch tensor
+    # sdf may be numpy or torch; xy is torch tensor
     H_v, W_v = sdf.shape
     xy = xy.view(-1, 2)
     
@@ -121,8 +121,11 @@ def sdf_interpolation_torch(sdf, xy, world_size=30.0):
     ix1 = ix0 + 1
     iy1 = iy0 + 1
     
-    # Convert numpy SDF to torch for indexing
-    sdf_t = sdf  #torch.from_numpy(sdf).to(xy.device)
+    # Keep the SDF on the same device as the query points.
+    if torch.is_tensor(sdf):
+        sdf_t = sdf.to(device=xy.device, dtype=xy.dtype)
+    else:
+        sdf_t = torch.as_tensor(sdf, device=xy.device, dtype=xy.dtype)
     
     v00 = sdf_t[iy0, ix0]
     v10 = sdf_t[iy1, ix0]

@@ -39,7 +39,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
         self.unpacker = unpacker
         self.traj = trajectory
-        self.sdf = torch.tensor(sdf, device='cpu', dtype=torch.float32)
+        self.device = torch.device(trajectory.device)
+        self.sdf = torch.as_tensor(sdf, device=self.device, dtype=torch.float32)
         self.d0, self.v0, self.a0 = d0, v0, a0
         self.n_samples = n_samples
 
@@ -68,7 +69,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         c = self.unpacker.unpack(xy_flat)
         self.traj.set_u_param(u_flat)
 
-        t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
+        t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
         x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
         acc = self.traj.bezier.second_derivative(c, t0).reshape(-1, 2)
 
@@ -91,25 +92,25 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return total_loss
 
     def post_step(self, iter_num, solver_info, x, grad):
-        param = torch.from_numpy(x).to('cpu').float().requires_grad_(False)
+        param = torch.from_numpy(x).to(self.device).float().requires_grad_(False)
         self._compute_loss(param, True)
 
     def value(self, x_np):
-        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(False)
+        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(False)
         loss = self._compute_loss(param)
         return float(loss.item())
 
     def gradient(self, x_np):
-        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(True)
+        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(True)
         loss = self._compute_loss(param)
         loss.backward()
         return param.grad.cpu().numpy().flatten().astype(np.float64)
 
     def max_step_size(self, x0, x1):
-        p0 = torch.from_numpy(x0).float()
-        p1 = torch.from_numpy(x1).float()
+        p0 = torch.from_numpy(x0).to(self.device).float()
+        p1 = torch.from_numpy(x1).to(self.device).float()
 
-        t0 = torch.linspace(0, 1, self.n_samples, device='cpu').view(-1, 1)
+        t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
         xy0, _ = self._split_param(p0)
         c = self.unpacker.unpack(xy0)
         x0_curve = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
@@ -149,6 +150,8 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
     the full 1D initial parameter vector: XY control-point flat rows
     followed by the u(t) control-point scalars.
     """
+    device = torch.device(device)
+    status_seq = torch.as_tensor(status_seq, dtype=torch.float32, device=device)
     waypoints = plan_path(gridnp, start_xy, end_xy)
     nseg = len(waypoints) - 1
     xy_param = init_param(waypoints)                    # (n_xy_vars, 2) ndarray
@@ -187,17 +190,21 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
     nseg = len(waypoints) - 1
 
     with torch.no_grad():
-        init_flat = torch.from_numpy(np.asarray(param_init_np, dtype=np.float32))
+        init_flat = torch.from_numpy(
+            np.asarray(param_init_np, dtype=np.float32)
+        ).to(problem.device)
         xy_init, _ = problem._split_param(init_flat)
         c_init = unpacker.unpack(xy_init)
-        t = torch.linspace(0, 1, 50).view(-1, 1)
+        t = torch.linspace(0, 1, 50, device=problem.device).view(-1, 1)
         path_init = bezier.evaluate(c_init, t).cpu().numpy()  # (nseg, 50, 2)
 
         c_opt = None
         path_opt = None
         opt_sdf = None
         if x_opt is not None:
-            opt_flat = torch.from_numpy(np.asarray(x_opt, dtype=np.float32))
+            opt_flat = torch.from_numpy(
+                np.asarray(x_opt, dtype=np.float32)
+            ).to(problem.device)
             xy_opt, u_opt = problem._split_param(opt_flat)
             c_opt = unpacker.unpack(xy_opt)
             traj.set_u_param(u_opt)
@@ -241,16 +248,16 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
             plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'b--', linewidth=2,
                      label='Optimized trajectory' if i == 0 else "")
 
-    c_init_ = c_init.reshape(-1, 2)
+    c_init_ = c_init.reshape(-1, 2).cpu().numpy()
     plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, c='r', marker='o',
                 label="Initial control points")
     if c_opt is not None:
-        c_opt_ = c_opt.reshape(-1, 2)
+        c_opt_ = c_opt.reshape(-1, 2).cpu().numpy()
         plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, c='b', marker='x',
                     label="Optimized control points")
 
-        tttt = torch.linspace(0, 15, 15)
-        xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2)
+        tttt = torch.linspace(0, 15, 15, device=problem.device)
+        xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2).cpu().numpy()
         plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c='g', marker='o')
 
     plt.legend()
@@ -260,6 +267,9 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
 
 
 if __name__ == "__main__":
+    DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print("Using device:", DEVICE)
+
     # Set to False to skip optimization and inspect only the initial state
     # (A* waypoints + init_param Bezier handles) -- useful for debugging
     # start/end placement or `init_param` feasibility.
@@ -275,11 +285,12 @@ if __name__ == "__main__":
     sdf = build_vertex_sdf(gridnp_binary)
     print("SDF shape:", sdf.shape)
 
-    status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
+    status_seq = torch.tensor([1.0] * 15, dtype=torch.float32, device=DEVICE)
 
     problem, param, waypoints = make_single_agent_problem(
         gridnp, sdf, start_xy, end_xy,status_seq,
         d0=1.0, v0=10.0, a0=10.0, n_samples=50,
+        device=DEVICE,
     )
     param_init_np = param.copy()
     print("Waypoints:", waypoints.shape, " total vars:", param_init_np.size)

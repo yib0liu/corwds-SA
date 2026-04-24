@@ -94,11 +94,11 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         super().__init__()
         assert len(problems) == len(radii) and len(problems) >= 1
         self.probs = list(problems)
-        self.device = device
+        self.device = torch.device(device)
         self.margin = float(margin)
         self.w_collision = weights[0]
         self.w_attract = weights[4] if len(weights) > 4 else 0.0
-        self.t_eval = t_eval.to(device)
+        self.t_eval = t_eval.to(self.device)
 
         # Flat-vector layout over the concatenated per-agent params.
         self.slices, offset = [], 0
@@ -110,11 +110,11 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
         # Constant pairwise-radius matrix and upper-triangular mask.
         N = len(self.probs)
-        r = torch.tensor(list(radii), device=device, dtype=torch.float32)
+        r = torch.tensor(list(radii), device=self.device, dtype=torch.float32)
         self._radii = r
         self._r_sum = r.unsqueeze(0) + r.unsqueeze(1)
         self._tri_mask = torch.triu(
-            torch.ones(N, N, dtype=torch.bool, device=device), diagonal=1
+            torch.ones(N, N, dtype=torch.bool, device=self.device), diagonal=1
         )
 
         # Social attraction pairs+times (pre-expanded, key-free).
@@ -127,9 +127,9 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         attract_i, attract_j, attract_t = attract
         assert attract_i.shape == attract_j.shape == attract_t.shape, \
             "attract tuple's three tensors must have the same shape"
-        self.attract_i = attract_i.to(device=device, dtype=torch.long)
-        self.attract_j = attract_j.to(device=device, dtype=torch.long)
-        self.attract_t = attract_t.to(device=device, dtype=torch.float32)
+        self.attract_i = attract_i.to(device=self.device, dtype=torch.long)
+        self.attract_j = attract_j.to(device=self.device, dtype=torch.long)
+        self.attract_t = attract_t.to(device=self.device, dtype=torch.float32)
         self.d_attract = float(d_attract)
 
         self.loss_history = {'total': [], 'single': [], 'mutual': [],
@@ -138,12 +138,12 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     # ---------- polysolve API ----------
 
     def value(self, x_np):
-        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(False)
+        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(False)
         loss = self._compute_loss(param)
         return float(loss.item())
 
     def gradient(self, x_np):
-        param = torch.from_numpy(x_np).to('cpu').float().requires_grad_(True)
+        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(True)
         loss = self._compute_loss(param)
         loss.backward()
         return param.grad.cpu().numpy().flatten().astype(np.float64)
@@ -237,7 +237,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return total
 
     def post_step(self, iter_num, solver_info, x, grad):
-        param = torch.from_numpy(x).to('cpu').float().requires_grad_(False)
+        param = torch.from_numpy(x).to(self.device).float().requires_grad_(False)
         self._compute_loss(param,True)
         self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
@@ -304,11 +304,12 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
                      world_size=30.0, dense_res=100, show=True, nsec=15, anim_interval=100,
                      social_events=None, anim_save_path=None, anim_save_fps=None):
     probs = multi.probs
+    device = multi.device
     N = len(probs)
     colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
 
     # --- Precompute per-agent curves (segment-shaped, like single) ---
-    t_seg = torch.linspace(0, 1, 50).view(-1, 1)
+    t_seg = torch.linspace(0, 1, 50, device=device).view(-1, 1)
     init_segs, opt_segs = [], ([] if x_opt is not None else None)
     c_inits, c_opts = [], ([] if x_opt is not None else None)
     with torch.no_grad():
@@ -316,7 +317,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             s, e = multi.slices[i]
             p_init = torch.from_numpy(
                 np.asarray(param_init_flat_np[s:e], dtype=np.float32)
-            )
+            ).to(device)
             xy_init, _ = prob._split_param(p_init)
             c_init = prob.unpacker.unpack(xy_init)
             init_segs.append(prob.traj.bezier.evaluate(c_init, t_seg).cpu().numpy())
@@ -324,7 +325,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             if x_opt is not None:
                 p_opt = torch.from_numpy(
                     np.asarray(x_opt[s:e], dtype=np.float32)
-                )
+                ).to(device)
                 xy_opt, _ = prob._split_param(p_opt)
                 c_opt = prob.unpacker.unpack(xy_opt)
                 opt_segs.append(prob.traj.bezier.evaluate(c_opt, t_seg).cpu().numpy())
@@ -394,7 +395,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
     # --- Disk animation (multi-only feature) ---
     with torch.no_grad():
         n_anim_frames = max(2, int(round(nsec * 1000.0 / anim_interval)) + 1)
-        t_anim = torch.linspace(0, nsec, n_anim_frames)
+        t_anim = torch.linspace(0, nsec, n_anim_frames, device=device)
 
         agent_pos = []
         for i, prob in enumerate(probs):
@@ -402,7 +403,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             src = x_opt if x_opt is not None else param_init_flat_np
             p_use = torch.from_numpy(
                 np.asarray(src[s:e], dtype=np.float32)
-            )
+            ).to(device)
             xy_use, u_use = prob._split_param(p_use)
             c_use = prob.unpacker.unpack(xy_use)
             prob.traj.set_u_param(u_use)
@@ -531,6 +532,8 @@ if __name__ == "__main__":
     SOCIAL_JSON = './files/social.json'  # set to None to disable attraction
     EXPORT = True
     ANIM_SAVE_MP4 = './files/multi_agent.mp4'
+    DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print("Using device:", DEVICE)
 
     frame_dt = 1.0
     bezier_fixed_samples = 50
@@ -559,12 +562,13 @@ if __name__ == "__main__":
         for i, a in enumerate(payload['agents']):
             s = tuple(a['start'])
             e = tuple(a['end'])
-            status_seq = torch.tensor(a['status_seq'], dtype=torch.float32)
+            status_seq = torch.tensor(a['status_seq'], dtype=torch.float32, device=DEVICE)
             prob, p, wps = make_single_agent_problem(
                 gridnp, sdf, start_xy=s, end_xy=e,
                 status_seq=status_seq,
                 d0=d0, weights=weights, n_samples=bezier_fixed_samples,
                 frame_dt=frame_dt,
+                device=DEVICE,
             )
             all_params.append(p)
             problems_list.append(prob)
@@ -573,14 +577,16 @@ if __name__ == "__main__":
         print(f"Loaded {len(problems_list)} agents from {json_path}")
 
     else:
-        status_seq = torch.tensor([1.0] * 15, dtype=torch.float32)
+        status_seq = torch.tensor([1.0] * 15, dtype=torch.float32, device=DEVICE)
         p0, param0, wps0 = make_single_agent_problem(
             gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17),
-            status_seq=status_seq, d0=d0, a0=a0, weights=weights, n_samples=bezier_fixed_samples, frame_dt=frame_dt)
+            status_seq=status_seq, d0=d0, a0=a0, weights=weights, n_samples=bezier_fixed_samples, frame_dt=frame_dt,
+            device=DEVICE)
         
         p1, param1, wps1 = make_single_agent_problem(
             gridnp, sdf, start_xy=(20, 17), end_xy=(15, 13),
-            status_seq=status_seq, d0=d0, a0=a0, weights=weights,n_samples=bezier_fixed_samples, frame_dt=frame_dt)
+            status_seq=status_seq, d0=d0, a0=a0, weights=weights,n_samples=bezier_fixed_samples, frame_dt=frame_dt,
+            device=DEVICE)
         problems_list = [p0, p1]
         all_params = [param0, param1]
         waypoints_list = [wps0, wps1]
@@ -588,7 +594,7 @@ if __name__ == "__main__":
 
     nsec = len(status_seq) * frame_dt
     print("nsec:", nsec)
-    t_eval = torch.linspace(0, nsec, int((nsec+1)*per_sec_samples), device="cpu")
+    t_eval = torch.linspace(0, nsec, int((nsec+1)*per_sec_samples), device=DEVICE)
     print("t_eval:", t_eval)
 
     # --- IO boundary: parse social events JSON into a packed numeric tuple ---
@@ -614,6 +620,7 @@ if __name__ == "__main__":
         weights=weights,
         attract=attract,
         d_attract=d_attract,
+        device=DEVICE,
     )
 
     print("Total vars:", multi.total_vars)
@@ -657,6 +664,7 @@ if __name__ == "__main__":
             multi, export_src, nsec=nsec,
             per_sec_samples=per_sec_samples,
             csv_path='./files/trajectory.csv',
+            device=DEVICE,
         )
         print("Exported trajectory to ./files/trajectory.csv")
 
