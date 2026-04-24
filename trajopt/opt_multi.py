@@ -274,7 +274,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (self.margin - gap_pairs)) / b
         # deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
-        # return zero + clog(gap_pairs, x0=self.margin).sum() / float(T)
         return zero + (deficit ** 2).sum() / float(T)
 
     def _social_attraction(self, attract_pos_nk):
@@ -548,6 +547,7 @@ if __name__ == "__main__":
     # Time / sampling hyperparameters
     frame_dt = 1.0
     bezier_eval_samples = 50
+    export_fps = 60
     per_sec_samples = 10
     t_samples_per_range = 5
     bezier_lut_samples = 100
@@ -559,11 +559,12 @@ if __name__ == "__main__":
     margin = 0.5
     d_attract = 1.5
     wall_barrier_x0 = 0.05
+
     slope_loss_softplus_beta = 32.0
     smooth_hinge_beta = 32.0
 
     # Weights: mutual collision, length, acceleration, u-slope, social attract
-    weights = [100.0, 1, 0.0, 10.0, 1.0]
+    weights = [100.0, 0.9, 0.0, 10.0, 1.0]
 
     # Step validity / line search hyperparameters
     max_step_num_checks = 5
@@ -680,7 +681,7 @@ if __name__ == "__main__":
         export_src = x_opt if x_opt is not None else param_init_flat_np
         export_trajectory_csv(
             multi, export_src, nsec=nsec,
-            per_sec_samples=per_sec_samples,
+            per_sec_samples=export_fps,
             csv_path='./files/trajectory.csv',
             device=DEVICE,
         )
