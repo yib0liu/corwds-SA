@@ -6,3 +6,6 @@ MotionMatching-main*
 *.motion.json
 __pycache__
 .cache/
+mm/MotionMatching-main/
+mm/bvh_out/
+.venv-wsl/
