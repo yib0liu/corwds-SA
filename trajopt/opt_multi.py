@@ -533,7 +533,7 @@ if __name__ == "__main__":
     SOCIAL_JSON = './files/social.json'  # set to None to disable attraction
     EXPORT = True
     ANIM_SAVE_MP4 = './files/multi_agent.mp4'
-    DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    DEVICE = "cpu" # torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Using device:", DEVICE)
 
     frame_dt = 1.0
