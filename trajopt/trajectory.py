@@ -97,8 +97,8 @@ class Trajectory2():
 			lo, hi = _lookup_slope_range(ki)
 			k_min_list.append(lo)
 			k_max_list.append(hi)
-		self.k_min = torch.tensor(k_min_list, dtype=torch.float32, device=device)
-		self.k_max = torch.tensor(k_max_list, dtype=torch.float32, device=device)
+		self.k_min = torch.tensor(k_min_list, dtype=torch.float64, device=device)
+		self.k_max = torch.tensor(k_max_list, dtype=torch.float64, device=device)
 
 	# ---------- stateful param entry ----------
 

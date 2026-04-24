@@ -20,6 +20,7 @@ from utils import (
 )
 from opt_single import make_single_agent_problem
 
+torch.set_default_dtype(torch.float64)
 
 def expand_social_events(events, t_samples_per_range=5):
     """IO-boundary parser: turn a list of high-level "social events" into
@@ -70,7 +71,7 @@ def expand_social_events(events, t_samples_per_range=5):
     return (
         torch.tensor(i_list, dtype=torch.long),
         torch.tensor(j_list, dtype=torch.long),
-        torch.tensor(t_list, dtype=torch.float32),
+        torch.tensor(t_list, dtype=torch.float64),
     )
 
 
@@ -111,7 +112,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
         # Constant pairwise-radius matrix and upper-triangular mask.
         N = len(self.probs)
-        r = torch.tensor(list(radii), device=self.device, dtype=torch.float32)
+        r = torch.tensor(list(radii), device=self.device, dtype=torch.float64)
         self._radii = r
         self._r_sum = r.unsqueeze(0) + r.unsqueeze(1)
         self._tri_mask = torch.triu(
@@ -123,14 +124,14 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             attract = (
                 torch.empty(0, dtype=torch.long),
                 torch.empty(0, dtype=torch.long),
-                torch.empty(0, dtype=torch.float32),
+                torch.empty(0, dtype=torch.float64),
             )
         attract_i, attract_j, attract_t = attract
         assert attract_i.shape == attract_j.shape == attract_t.shape, \
             "attract tuple's three tensors must have the same shape"
         self.attract_i = attract_i.to(device=self.device, dtype=torch.long)
         self.attract_j = attract_j.to(device=self.device, dtype=torch.long)
-        self.attract_t = attract_t.to(device=self.device, dtype=torch.float32)
+        self.attract_t = attract_t.to(device=self.device, dtype=torch.float64)
         self.d_attract = float(d_attract)
 
         self.loss_history = {'total': [], 'single': [], 'mutual': [],
@@ -139,12 +140,12 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     # ---------- polysolve API ----------
 
     def value(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(False)
+        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(False)
         loss = self._compute_loss(param)
         return float(loss.item())
 
     def gradient(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(True)
+        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(True)
         loss = self._compute_loss(param)
         loss.backward()
         return param.grad.cpu().numpy().flatten().astype(np.float64)
@@ -238,7 +239,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return total
 
     def post_step(self, iter_num, solver_info, x, grad):
-        param = torch.from_numpy(x).to(self.device).float().requires_grad_(False)
+        param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
         self._compute_loss(param,True)
         self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
@@ -317,7 +318,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
         for i, prob in enumerate(probs):
             s, e = multi.slices[i]
             p_init = torch.from_numpy(
-                np.asarray(param_init_flat_np[s:e], dtype=np.float32)
+                np.asarray(param_init_flat_np[s:e], dtype=np.float64)
             ).to(device)
             xy_init, _ = prob._split_param(p_init)
             c_init = prob.unpacker.unpack(xy_init)
@@ -325,7 +326,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             c_inits.append(c_init)
             if x_opt is not None:
                 p_opt = torch.from_numpy(
-                    np.asarray(x_opt[s:e], dtype=np.float32)
+                    np.asarray(x_opt[s:e], dtype=np.float64)
                 ).to(device)
                 xy_opt, _ = prob._split_param(p_opt)
                 c_opt = prob.unpacker.unpack(xy_opt)
@@ -403,7 +404,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             s, e = multi.slices[i]
             src = x_opt if x_opt is not None else param_init_flat_np
             p_use = torch.from_numpy(
-                np.asarray(src[s:e], dtype=np.float32)
+                np.asarray(src[s:e], dtype=np.float64)
             ).to(device)
             xy_use, u_use = prob._split_param(p_use)
             c_use = prob.unpacker.unpack(xy_use)
@@ -563,7 +564,7 @@ if __name__ == "__main__":
         for i, a in enumerate(payload['agents']):
             s = tuple(a['start'])
             e = tuple(a['end'])
-            status_seq = torch.tensor(a['status_seq'], dtype=torch.float32, device=DEVICE)
+            status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
             prob, p, wps = make_single_agent_problem(
                 gridnp, sdf, start_xy=s, end_xy=e,
                 status_seq=status_seq,
@@ -578,7 +579,7 @@ if __name__ == "__main__":
         print(f"Loaded {len(problems_list)} agents from {json_path}")
 
     else:
-        status_seq = torch.tensor([1.0] * 15, dtype=torch.float32, device=DEVICE)
+        status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
         p0, param0, wps0 = make_single_agent_problem(
             gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17),
             status_seq=status_seq, d0=d0, a0=a0, weights=weights, n_samples=bezier_fixed_samples, frame_dt=frame_dt,

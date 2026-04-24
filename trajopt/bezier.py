@@ -88,7 +88,7 @@ class BezierCubic():
 
         seg_indices = torch.floor(global_t).long()
         seg_indices = torch.clamp(seg_indices, 0, self.control_points.shape[0] - 1)
-        local_t = (global_t - seg_indices.float()).view(-1, 1)
+        local_t = (global_t - seg_indices.to(dtype=torch.float64)).view(-1, 1)
 
         basis = self.basis_matrix(local_t)  # (N, 4)
         selected_cp = self.control_points[seg_indices]  # (N, 4, 2)
@@ -123,10 +123,10 @@ class BezierUnpacker:
         self.device = device
 
         self.p_start = torch.as_tensor(
-            p_start, device=device, dtype=torch.float32,
+            p_start, device=device, dtype=torch.float64,
         ).view(self.dim)
         self.p_end = None if free_end else torch.as_tensor(
-            p_end, device=device, dtype=torch.float32,
+            p_end, device=device, dtype=torch.float64,
         ).view(self.dim)
 
         self.M, self.B = self._build_C1_matrix(
@@ -140,8 +140,8 @@ class BezierUnpacker:
         #   free  end -> last segment contributes P2 and P3    (2 new vars).
         n_vars = n_segments * 2 + (1 if free_end else 0)
         n_targets = n_segments * 4
-        M = torch.zeros((n_targets, n_vars), device=device)
-        B = torch.zeros((n_targets, self.dim), device=device)
+        M = torch.zeros((n_targets, n_vars), device=device, dtype=torch.float64)
+        B = torch.zeros((n_targets, self.dim), device=device, dtype=torch.float64)
 
         # --- Single-segment special case ---
         if n_segments == 1:
@@ -199,7 +199,7 @@ class BezierUnpacker:
             dim == 2 : (n_segments, 4, 2)
             dim == 1 : (n_segments, 4)
         """
-        p = param.reshape(-1, self.dim)
+        p = param.reshape(-1, self.dim).to(dtype=self.M.dtype, device=self.M.device)
         control_points = self.M @ p + self.B            # (n_targets, dim)
 
         if self.dim == 1:

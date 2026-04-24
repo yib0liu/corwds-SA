@@ -188,7 +188,7 @@ def export_trajectory_csv(multi, param_flat_np, nsec, per_sec_samples,
                           csv_path, device='cpu'):
 
     n_frames = int((nsec + 1) * per_sec_samples)
-    t_eval = torch.linspace(0.0, float(nsec), n_frames, device=device)
+    t_eval = torch.linspace(0.0, float(nsec), n_frames, device=device,dtype=torch.float64)
     t_np = t_eval.cpu().numpy()
 
     rows = []
@@ -196,7 +196,7 @@ def export_trajectory_csv(multi, param_flat_np, nsec, per_sec_samples,
         for i, prob in enumerate(multi.probs):
             s, e = multi.slices[i]
             p_use = torch.from_numpy(
-                np.asarray(param_flat_np[s:e], dtype=np.float32)
+                np.asarray(param_flat_np[s:e], dtype=np.float64)
             ).to(device)
             xy_flat, u_flat = prob._split_param(p_use)
             c = prob.unpacker.unpack(xy_flat)

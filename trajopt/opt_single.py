@@ -23,6 +23,8 @@ from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolati
 
 from utils import readfile, plan_path, init_param, clog
 
+torch.set_default_dtype(torch.float64)
+
 
 class BezierTrajectoryProblem(polysolve.Problem):
     """Per-agent problem. Its flat parameter vector concatenates the XY
@@ -40,7 +42,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.unpacker = unpacker
         self.traj = trajectory
         self.device = torch.device(trajectory.device)
-        self.sdf = torch.as_tensor(sdf, device=self.device, dtype=torch.float32)
+        self.sdf = torch.as_tensor(sdf, device=self.device, dtype=torch.float64)
         self.d0, self.v0, self.a0 = d0, v0, a0
         self.n_samples = n_samples
 
@@ -151,7 +153,7 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
     followed by the u(t) control-point scalars.
     """
     device = torch.device(device)
-    status_seq = torch.as_tensor(status_seq, dtype=torch.float32, device=device)
+    status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
     waypoints = plan_path(gridnp, start_xy, end_xy)
     nseg = len(waypoints) - 1
     xy_param = init_param(waypoints)                    # (n_xy_vars, 2) ndarray
@@ -191,7 +193,7 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
 
     with torch.no_grad():
         init_flat = torch.from_numpy(
-            np.asarray(param_init_np, dtype=np.float32)
+            np.asarray(param_init_np, dtype=np.float64)
         ).to(problem.device)
         xy_init, _ = problem._split_param(init_flat)
         c_init = unpacker.unpack(xy_init)
@@ -203,7 +205,7 @@ def plot_single_agent(problem, waypoints, sdf, param_init_np,
         opt_sdf = None
         if x_opt is not None:
             opt_flat = torch.from_numpy(
-                np.asarray(x_opt, dtype=np.float32)
+                np.asarray(x_opt, dtype=np.float64)
             ).to(problem.device)
             xy_opt, u_opt = problem._split_param(opt_flat)
             c_opt = unpacker.unpack(xy_opt)
@@ -285,7 +287,7 @@ if __name__ == "__main__":
     sdf = build_vertex_sdf(gridnp_binary)
     print("SDF shape:", sdf.shape)
 
-    status_seq = torch.tensor([1.0] * 15, dtype=torch.float32, device=DEVICE)
+    status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
 
     problem, param, waypoints = make_single_agent_problem(
         gridnp, sdf, start_xy, end_xy,status_seq,
