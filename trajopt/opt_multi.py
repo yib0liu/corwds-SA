@@ -1,4 +1,5 @@
 from itertools import combinations
+from turtle import end_fill
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -7,7 +8,7 @@ from matplotlib.animation import FuncAnimation
 import torch
 import polysolve
 import json
-
+import time
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 
 from utils import (
@@ -594,8 +595,7 @@ if __name__ == "__main__":
 
     nsec = len(status_seq) * frame_dt
     print("nsec:", nsec)
-    t_eval = torch.linspace(0, nsec, int((nsec+1)*per_sec_samples), device=DEVICE)
-    print("t_eval:", t_eval)
+    t_eval = torch.linspace(0, nsec, int(nsec*per_sec_samples+1), device=DEVICE)
 
     # --- IO boundary: parse social events JSON into a packed numeric tuple ---
     social_events = None
@@ -627,6 +627,8 @@ if __name__ == "__main__":
 
     param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
 
+    start_time = time.time()
+
     x_opt = None
     opt_error = None
     if RUN_OPTIMIZE:
@@ -657,6 +659,9 @@ if __name__ == "__main__":
                   f"evaluations before the abort -- still plotting.")
     else:
         print("RUN_OPTIMIZE=False -- plotting initial trajectories only.")
+
+    end_time = time.time()
+    print(end_time - start_time, "seconds")
 
     if EXPORT:
         export_src = x_opt if x_opt is not None else param_init_flat_np
