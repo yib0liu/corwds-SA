@@ -54,24 +54,28 @@ def load_agent_trajectory_csv(csv_path: Path, agent_id: int) -> tuple[np.ndarray
     return t[order], p[order]
 
 
-def resample_ground_trajectory(
+def infer_trajectory_fps(times: np.ndarray) -> float:
+    times = np.asarray(times, dtype=np.float64)
+    if len(times) < 2:
+        return 10.0
+    dt = np.diff(times)
+    dt = dt[dt > 1e-9]
+    if len(dt) == 0:
+        return 10.0
+    return float(1.0 / np.median(dt))
+
+
+def prepare_ground_trajectory(
     times: np.ndarray,
     points_xz: np.ndarray,
-    fps: float,
     scale: float,
+    shift_to_origin: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    fps = float(fps)
-    if fps <= 0.0:
-        raise ValueError(f"fps must be > 0, got {fps}")
-    duration = float(times[-1] - times[0])
-    n_frames = max(2, int(round(duration * fps)) + 1)
-    sample_times = np.linspace(float(times[0]), float(times[-1]), n_frames, dtype=np.float64)
-    x = np.interp(sample_times, times, points_xz[:, 0])
-    z = np.interp(sample_times, times, points_xz[:, 1])
-    sampled = np.column_stack([x, z]).astype(np.float64)
-    sampled -= sampled[0]
-    sampled *= float(scale)
-    return sample_times, sampled
+    points_xz = np.asarray(points_xz, dtype=np.float64).copy()
+    if shift_to_origin:
+        points_xz -= points_xz[0]
+    points_xz *= float(scale)
+    return np.asarray(times, dtype=np.float64).copy(), points_xz
 
 
 def _normalize_rows(v: np.ndarray) -> np.ndarray:
@@ -83,9 +87,69 @@ def _normalize_rows(v: np.ndarray) -> np.ndarray:
     return out
 
 
+def plot_trajectory_2d(
+    raw_points_xz: np.ndarray,
+    prepared_xz: np.ndarray,
+    *,
+    agent_id: int,
+    csv_path: Path,
+    fps: float,
+    scale: float,
+    output: Path | None,
+    show: bool,
+) -> None:
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(8, 8))
+    raw_points_xz = np.asarray(raw_points_xz, dtype=np.float64)
+    prepared_xz = np.asarray(prepared_xz, dtype=np.float64)
+
+    ax.plot(
+        raw_points_xz[:, 0],
+        raw_points_xz[:, 1],
+        color="#1f77b4",
+        linewidth=2.0,
+        alpha=0.9,
+        label="raw csv",
+    )
+    ax.plot(
+        prepared_xz[:, 0],
+        prepared_xz[:, 1],
+        color="#d62728",
+        linewidth=1.5,
+        alpha=0.9,
+        label=f"mm input fps={fps:g}, scale={scale:g}",
+    )
+    ax.scatter(raw_points_xz[0, 0], raw_points_xz[0, 1], color="green", s=55, label="raw start", zorder=3)
+    ax.scatter(raw_points_xz[-1, 0], raw_points_xz[-1, 1], color="black", s=55, label="raw end", zorder=3)
+    ax.scatter(prepared_xz[0, 0], prepared_xz[0, 1], color="limegreen", s=35, marker="x", zorder=3)
+    ax.scatter(prepared_xz[-1, 0], prepared_xz[-1, 1], color="red", s=35, marker="x", zorder=3)
+    all_pts = np.vstack([raw_points_xz, prepared_xz])
+    center = 0.5 * (all_pts.min(axis=0) + all_pts.max(axis=0))
+    radius = 0.55 * float(np.max(all_pts.max(axis=0) - all_pts.min(axis=0)))
+    radius = max(radius, 1e-6)
+    ax.set_xlim(center[0] - radius, center[0] + radius)
+    ax.set_ylim(center[1] - radius, center[1] + radius)
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title(f"Agent {agent_id} trajectory from {csv_path.name}")
+    ax.legend(loc="best")
+    fig.tight_layout()
+
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(output, dpi=150)
+        print(f"Saved 2D trajectory plot to {output}")
+    if show:
+        plt.show()
+    plt.close(fig)
+
+
 def future_query_from_world_traj(
     sample_times: np.ndarray,
-    sampled_xz: np.ndarray,
+    prepared_xz: np.ndarray,
     step_idx: int,
     root_position: np.ndarray,
     root_rotation: np.ndarray,
@@ -93,8 +157,8 @@ def future_query_from_world_traj(
 ) -> tuple[np.ndarray, np.ndarray]:
     t_now = float(sample_times[int(step_idx)])
     t_future = np.clip(t_now + horizons_s, float(sample_times[0]), float(sample_times[-1]))
-    future_x = np.interp(t_future, sample_times, sampled_xz[:, 0])
-    future_z = np.interp(t_future, sample_times, sampled_xz[:, 1])
+    future_x = np.interp(t_future, sample_times, prepared_xz[:, 0])
+    future_z = np.interp(t_future, sample_times, prepared_xz[:, 1])
     future_world = np.column_stack([future_x, np.zeros_like(future_x), future_z]).astype(np.float64)
 
     rel_world = future_world - np.asarray(root_position, dtype=np.float64)[None, :]
@@ -117,6 +181,7 @@ def build_visual_sequence_from_csv(
     fps: float,
     horizons_s: np.ndarray,
     trajectory_scale: float,
+    shift_to_origin: bool,
     bvh_scale: float,
     requery_every: int,
     pose_weight: float,
@@ -156,8 +221,8 @@ def build_visual_sequence_from_csv(
         )
 
     csv_times, csv_points_xz = load_agent_trajectory_csv(csv_path, agent_id)
-    sample_times, sampled_xz = resample_ground_trajectory(
-        csv_times, csv_points_xz, fps=fps, scale=trajectory_scale
+    sample_times, prepared_xz = prepare_ground_trajectory(
+        csv_times, csv_points_xz, scale=trajectory_scale, shift_to_origin=shift_to_origin
     )
 
     edges = skeleton_edges(matcher)
@@ -179,7 +244,7 @@ def build_visual_sequence_from_csv(
         for step_idx in range(len(sample_times)):
             query_positions, query_directions = future_query_from_world_traj(
                 sample_times,
-                sampled_xz,
+                prepared_xz,
                 step_idx,
                 previous_root_position,
                 previous_root_rotation,
@@ -258,7 +323,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Drive motion matching from trajopt trajectory.csv agent positions."
     )
-    parser.add_argument("repo_root", type=Path, help="Path to MotionMatching-main")
+    parser.add_argument("repo_root", type=Path, nargs="?", default=None, help="Path to MotionMatching-main")
     parser.add_argument(
         "--csv",
         type=Path,
@@ -272,7 +337,12 @@ def main() -> None:
         default=Path("mm_traj_agent0.mp4"),
         help="Output path. Use .mp4 for video or .gif for GIF.",
     )
-    parser.add_argument("--fps", type=float, default=30.0, help="Resample the input trajectory and render at this fps")
+    parser.add_argument(
+        "--fps",
+        type=float,
+        default=None,
+        help="Controller/output fps. Default: infer from CSV timestamps (your traj is about 10fps).",
+    )
     parser.add_argument(
         "--horizons",
         type=str,
@@ -292,18 +362,60 @@ def main() -> None:
     parser.add_argument("--ignore-surrounding-frames", type=int, default=20)
     parser.add_argument("--blend-frames", type=int, default=4, help="Visual-only pose blend after re-query")
     parser.add_argument("--follow-camera", action="store_true")
+    parser.add_argument("--plot-2d", action="store_true", help="Plot the CSV agent trajectory in 2D before MM")
+    parser.add_argument("--plot-only", action="store_true", help="Only plot the 2D trajectory; do not run MM")
+    parser.add_argument("--plot-output", type=Path, default=None, help="Optional output image path for the 2D plot")
+    parser.add_argument(
+        "--shift-to-origin",
+        dest="shift_to_origin",
+        action="store_true",
+        default=True,
+        help="Shift the MM input trajectory so its first point is at the origin (default: on)",
+    )
+    parser.add_argument(
+        "--no-shift-to-origin",
+        dest="shift_to_origin",
+        action="store_false",
+        help="Keep the MM input trajectory in absolute coordinates",
+    )
     parser.add_argument("--no-progress", action="store_true", help="Disable progress output")
     parser.add_argument("--no-cache", action="store_true", help="Disable the matcher database cache")
     parser.add_argument("--cache-dir", type=Path, default=None, help="Directory for matcher cache files")
     args = parser.parse_args()
 
+    csv_times, csv_points_xz = load_agent_trajectory_csv(args.csv, args.agent_id)
+    fps = float(args.fps) if args.fps is not None else infer_trajectory_fps(csv_times)
+    _, prepared_xz = prepare_ground_trajectory(
+        csv_times,
+        csv_points_xz,
+        scale=args.trajectory_scale,
+        shift_to_origin=args.shift_to_origin,
+    )
+
+    if args.plot_2d or args.plot_only:
+        plot_trajectory_2d(
+            csv_points_xz,
+            prepared_xz,
+            agent_id=args.agent_id,
+            csv_path=args.csv,
+            fps=fps,
+            scale=args.trajectory_scale,
+            output=args.plot_output,
+            show=args.plot_output is None or not args.plot_only,
+        )
+    if args.plot_only:
+        return
+    if args.repo_root is None:
+        raise ValueError("repo_root is required unless --plot-only is used")
+
     frames, edges = build_visual_sequence_from_csv(
         repo_root=args.repo_root,
         csv_path=args.csv,
         agent_id=args.agent_id,
-        fps=args.fps,
+        fps=fps,
         horizons_s=parse_horizons(args.horizons),
         trajectory_scale=args.trajectory_scale,
+        shift_to_origin=args.shift_to_origin,
         bvh_scale=args.bvh_scale,
         requery_every=args.requery_every,
         pose_weight=args.pose_weight,
@@ -318,7 +430,7 @@ def main() -> None:
         frames,
         edges,
         args.output,
-        fps=args.fps,
+        fps=fps,
         follow_camera=args.follow_camera,
         show_progress=not args.no_progress,
     )

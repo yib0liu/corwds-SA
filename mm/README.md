@@ -195,3 +195,13 @@ blender crowd.blend --python blender_apply_motion.py -- \
 The exporter writes Unity-axis data and quaternions in `[x, y, z, w]` order. `blender_apply_motion.py` converts Unity `Y`-up, `Z`-forward data into Blender `Z`-up coordinates by default. Use `--axis-mode raw` if your armature is already set up in the exported Unity coordinate system.
 
 The exported animation treats the internal simulation bone as the armature object transform. The visible pose-bone animation starts at the BVH root bone, usually `Hips`. This works best when the Blender armature comes from the same skeleton/rest pose. For a different character rig, use the exported `bone_world_positions` and `bone_world_rotations_xyzw` fields as retargeting source data rather than expecting direct bone-name application to be perfect.
+
+# MM with trajectory input
+```
+python animate_csv_trajectory.py MotionMatching-main   --csv ../trajopt/files/trajectory.csv   --agent-id 1   --output mm_traj_agent1.mp4
+```
+
+2D plot trajectory:
+```
+python animate_csv_trajectory.py   --plot-only   --csv ../trajopt/files/trajectory.csv   --agent-id 0
+```
