@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +13,6 @@ from animate_sticks import (
     local_xz_to_world,
     progress_bar,
     remap_animation_root,
-    render_matplotlib,
     skeleton_edges,
 )
 from motionmatching_py.core import MotionMatchingController
@@ -191,7 +191,7 @@ def build_visual_sequence_from_csv(
     show_progress: bool,
     use_cache: bool,
     cache_dir: Path | None,
-) -> tuple[list[VisualFrame], list[tuple[int, int]]]:
+) -> tuple[list[VisualFrame], list[tuple[int, int]], np.ndarray, np.ndarray]:
     if show_progress:
         print("loading motion matching database...", flush=True)
     controller = MotionMatchingController.from_unity_repo(
@@ -316,7 +316,161 @@ def build_visual_sequence_from_csv(
             previous_playback = out.playback_frame
             progress.update()
 
-    return visual_frames, edges
+    return visual_frames, edges, csv_points_xz, prepared_xz
+
+
+def render_matplotlib_with_trajectory(
+    frames: list[VisualFrame],
+    edges: list[tuple[int, int]],
+    output: Path,
+    fps: float,
+    follow_camera: bool,
+    top_camera: bool,
+    show_progress: bool,
+    raw_points_xz: np.ndarray,
+    prepared_xz: np.ndarray,
+) -> None:
+    os.environ.setdefault("MPLCONFIGDIR", "/tmp/motionmatching_py_mpl")
+    os.environ.setdefault("XDG_CACHE_HOME", "/tmp/motionmatching_py_cache")
+    Path(os.environ["MPLCONFIGDIR"]).mkdir(parents=True, exist_ok=True)
+    Path(os.environ["XDG_CACHE_HOME"]).mkdir(parents=True, exist_ok=True)
+
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter
+    from mpl_toolkits.mplot3d.art3d import Line3DCollection
+
+    def all_points(frames_: list[VisualFrame]) -> np.ndarray:
+        chunks = []
+        for frame in frames_:
+            chunks.append(frame.world_positions)
+            chunks.append(frame.root_position[None, :])
+            chunks.append(frame.query_future_world)
+            chunks.append(frame.matched_future_world)
+        return np.vstack(chunks)
+
+    raw_points_xz = np.asarray(raw_points_xz, dtype=np.float64)
+    prepared_xz = np.asarray(prepared_xz, dtype=np.float64)
+    raw_ground = np.column_stack([raw_points_xz[:, 0], np.zeros(len(raw_points_xz)), raw_points_xz[:, 1]])
+    prepared_ground = np.column_stack([prepared_xz[:, 0], np.zeros(len(prepared_xz)), prepared_xz[:, 1]])
+
+    pts = np.vstack([all_points(frames), prepared_ground])
+    mins = pts.min(axis=0)
+    maxs = pts.max(axis=0)
+    center = 0.5 * (mins + maxs)
+    global_radius = max(float(np.max(maxs - mins)) * 0.55, 1.0)
+    frame_radius = 1.0
+    for frame in frames:
+        frame_points = np.vstack([
+            frame.world_positions,
+            frame.root_position[None, :],
+            frame.query_future_world,
+            frame.matched_future_world,
+        ])
+        frame_radius = max(
+            frame_radius,
+            float(np.max(frame_points.max(axis=0) - frame_points.min(axis=0))) * 0.8,
+        )
+    height = max(float(maxs[1] - mins[1]) * 1.2, 2.0 * frame_radius * 0.55)
+
+    fig = plt.figure(figsize=(9, 7))
+    ax3d = fig.add_subplot(111, projection="3d")
+
+    skeleton = Line3DCollection([np.zeros((2, 3), dtype=np.float64)], linewidths=2.5, colors="#111111")
+    ax3d.add_collection3d(skeleton)
+    raw_traj_line, = ax3d.plot(raw_ground[:, 0], raw_ground[:, 2], raw_ground[:, 1], color="#1f77b4", lw=2.0, alpha=0.75, label="raw csv traj")
+    mm_input_line, = ax3d.plot(prepared_ground[:, 0], prepared_ground[:, 2], prepared_ground[:, 1], color="#d62728", lw=1.6, alpha=0.85, label="mm input traj")
+    query_line, = ax3d.plot([], [], [], color="#d95f02", lw=2.0, marker="o", label="query future")
+    match_line, = ax3d.plot([], [], [], color="#1b9e77", lw=2.0, marker="o", label="matched future")
+    root_trace, = ax3d.plot([], [], [], color="#4d4d4d", lw=1.7, label="display root")
+    text = ax3d.text2D(0.02, 0.96, "", transform=ax3d.transAxes)
+    ax3d.legend(loc="upper right")
+    ax3d.set_xlabel("X")
+    ax3d.set_ylabel("Z")
+    ax3d.set_zlabel("Y")
+
+    roots = np.stack([frame.root_position for frame in frames])
+
+    def display_points(points: np.ndarray) -> np.ndarray:
+        points = np.asarray(points, dtype=np.float64)
+        return np.column_stack([points[:, 0], points[:, 2], points[:, 1]])
+
+    def set_axes(frame_index: int) -> None:
+        if follow_camera:
+            c = roots[frame_index]
+            radius = frame_radius
+        else:
+            c = center
+            radius = global_radius
+        ax3d.set_xlim(c[0] - radius, c[0] + radius)
+        ax3d.set_ylim(c[2] - radius, c[2] + radius)
+        ax3d.set_zlim(max(0.0, mins[1] - 0.05 * height), maxs[1] + 0.1 * height)
+        try:
+            ax3d.set_box_aspect((1, 1, 0.75))
+        except Exception:
+            pass
+        if top_camera:
+            ax3d.view_init(elev=90, azim=-90)
+        else:
+            ax3d.view_init(elev=20, azim=-58)
+
+    def line_xyz(line, points: np.ndarray) -> None:
+        line.set_data(points[:, 0], points[:, 2])
+        line.set_3d_properties(points[:, 1])
+
+    def update(frame_index: int):
+        frame = frames[frame_index]
+        segments = [display_points(frame.world_positions[[i, j]]) for i, j in edges]
+        skeleton.set_segments(segments)
+        line_xyz(query_line, np.vstack([frame.root_position[None, :], frame.query_future_world]))
+        line_xyz(match_line, np.vstack([frame.root_position[None, :], frame.matched_future_world]))
+        line_xyz(root_trace, roots[: frame_index + 1])
+        set_axes(frame_index)
+        text.set_text(
+            f"step {frame_index:03d}  playback {frame.playback_frame}  "
+            f"matched {frame.matched_frame}  dplay {frame.dplay:+d}\n"
+            f"requery {frame.requery}  cost {frame.search_cost:.4f}"
+        )
+        return (
+            skeleton, raw_traj_line, mm_input_line, query_line, match_line, root_trace, text,
+        )
+
+    anim = FuncAnimation(fig, update, frames=len(frames), interval=1000.0 / fps, blit=False)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output_suffix = output.suffix.lower()
+    if output_suffix == ".gif":
+        writer = PillowWriter(fps=int(round(fps)))
+    elif output_suffix in {".mp4", ".m4v", ".mov"}:
+        if not FFMpegWriter.isAvailable():
+            raise RuntimeError("MP4 output requires ffmpeg. Install ffmpeg or use --output something.gif.")
+        writer = FFMpegWriter(
+            fps=int(round(fps)),
+            codec="libx264",
+            extra_args=[
+                "-pix_fmt", "yuv420p",
+                "-preset", "veryfast",
+                "-crf", "23",
+                "-movflags", "+faststart",
+            ],
+        )
+    else:
+        raise ValueError(
+            f"Unsupported output extension '{output.suffix}'. Use .mp4, .m4v, .mov, or .gif."
+        )
+    with progress_bar(len(frames), f"saving {output.name}", show_progress) as progress:
+        saved = 0
+
+        def on_progress(current_frame: int, total_frames: int) -> None:
+            nonlocal saved
+            now = min(int(current_frame) + 1, int(total_frames))
+            if now > saved:
+                progress.update(now - saved)
+                saved = now
+
+        try:
+            anim.save(output, writer=writer, progress_callback=on_progress)
+        except TypeError:
+            anim.save(output, writer=writer)
+    plt.close(fig)
 
 
 def main() -> None:
@@ -362,6 +516,7 @@ def main() -> None:
     parser.add_argument("--ignore-surrounding-frames", type=int, default=20)
     parser.add_argument("--blend-frames", type=int, default=4, help="Visual-only pose blend after re-query")
     parser.add_argument("--follow-camera", action="store_true")
+    parser.add_argument("--top-camera", action="store_true", help="Use a top-down render camera")
     parser.add_argument("--plot-2d", action="store_true", help="Plot the CSV agent trajectory in 2D before MM")
     parser.add_argument("--plot-only", action="store_true", help="Only plot the 2D trajectory; do not run MM")
     parser.add_argument("--plot-output", type=Path, default=None, help="Optional output image path for the 2D plot")
@@ -408,7 +563,7 @@ def main() -> None:
     if args.repo_root is None:
         raise ValueError("repo_root is required unless --plot-only is used")
 
-    frames, edges = build_visual_sequence_from_csv(
+    frames, edges, raw_points_xz, prepared_xz = build_visual_sequence_from_csv(
         repo_root=args.repo_root,
         csv_path=args.csv,
         agent_id=args.agent_id,
@@ -426,13 +581,16 @@ def main() -> None:
         use_cache=not args.no_cache,
         cache_dir=args.cache_dir,
     )
-    render_matplotlib(
+    render_matplotlib_with_trajectory(
         frames,
         edges,
         args.output,
         fps=fps,
         follow_camera=args.follow_camera,
+        top_camera=args.top_camera,
         show_progress=not args.no_progress,
+        raw_points_xz=raw_points_xz,
+        prepared_xz=prepared_xz,
     )
     print(f"Saved {args.output}")
 

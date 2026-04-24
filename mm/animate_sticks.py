@@ -207,6 +207,8 @@ def build_visual_sequence(
     with progress_bar(int(frames), "matching", show_progress) as progress:
         for step_idx in range(int(frames)):
             query_positions, query_directions = make_query(step_idx / fps, mode=mode, scale=query_scale)
+            print(query_positions)
+            print("--------------")
             out = controller.step(query_positions, query_directions)
             pose = out.result
 
