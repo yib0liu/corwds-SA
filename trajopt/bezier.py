@@ -1,8 +1,9 @@
 import torch
 
 class BezierCubic():
-    def __init__(self, device="cpu"):
+    def __init__(self, device="cpu", lut_samples=100):
         self.device = device
+        self.lut_samples = int(lut_samples)
         self.control_points = None
         self.accum = None
         self.t_table = None
@@ -57,10 +58,10 @@ class BezierCubic():
     
     def build_LUT_hp(self,control_points):
         self.control_points=control_points
-        t_samples = torch.linspace(0, 1, 100, device=self.device).view(-1, 1)
-        bezier_samples = self.evaluate(control_points, t_samples)  # (nseg, 100, 2)
+        t_samples = torch.linspace(0, 1, self.lut_samples, device=self.device).view(-1, 1)
+        bezier_samples = self.evaluate(control_points, t_samples)  # (nseg, lut_samples, 2)
         
-        # (nseg * 100, 2)
+        # (nseg * lut_samples, 2)
         all_samples = bezier_samples.reshape(-1, 2)
         inner_diffs = torch.norm(all_samples[1:] - all_samples[:-1], dim=-1)
         # (nseg * 100,)

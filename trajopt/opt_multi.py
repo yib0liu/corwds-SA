@@ -78,7 +78,8 @@ def expand_social_events(events, t_samples_per_range=5):
 
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     def __init__(self, problems, radii, t_eval, margin=0.5, weights=[0,0,0],
-                 attract=None, d_attract=1.5, device='cpu'):
+                 attract=None, d_attract=1.5, smooth_hinge_beta=32.0,
+                 device='cpu'):
         """
         problems:  list[BezierTrajectoryProblem]  -- one per agent
         radii:     list[float]                    -- matching disk radii
@@ -134,6 +135,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.attract_j = attract_j.to(device=self.device, dtype=torch.long)
         self.attract_t = attract_t.to(device=self.device, dtype=torch.float64)
         self.d_attract = float(d_attract)
+        self.smooth_hinge_beta = float(smooth_hinge_beta)
 
         self.loss_history = {'total': [], 'single': [], 'mutual': [],
                              'attract': [], 'grad_norm': []}
@@ -269,7 +271,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         r_pairs = self._radii[i_idx] + self._radii[j_idx]
         gap_pairs = d_pairs - r_pairs
 
-        b=32.0
+        b = self.smooth_hinge_beta
         deficit = F.softplus(b * (self.margin - gap_pairs)) / b
         # deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
         # return zero + clog(gap_pairs, x0=self.margin).sum() / float(T)
@@ -302,7 +304,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         p_j = attract_pos_nk[self.attract_j, idx]          # (K, 2)
         d = torch.norm(p_i - p_j, dim=-1) + 1e-8
         
-        b=32.0
+        b = self.smooth_hinge_beta
         excess = F.softplus(b * (d - self.d_attract)) / b
         # excess = torch.clamp(d - self.d_attract, min=0.0)
         return zero + (excess ** 2).mean()
@@ -539,67 +541,69 @@ if __name__ == "__main__":
     RUN_OPTIMIZE = True
     AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
     SOCIAL_JSON = './files/social.json'  # set to None to disable attraction
-    EXPORT = True
+    EXPORT = False
     ANIM_SAVE_MP4 = './files/multi_agent.mp4'
     DEVICE = "cpu" # torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print("Using device:", DEVICE)
 
+    # Time / sampling hyperparameters
     frame_dt = 1.0
-    bezier_fixed_samples = 50
+    bezier_eval_samples = 50
     per_sec_samples = 10
+    t_samples_per_range = 5
+    bezier_lut_samples = 100
+    slope_loss_samples_per_frame = 5
 
-    anim_interval = 100
-
-    # mutual collision, length, acceleration, u-slope (hinge), social attract
-    weights = [100.0, 1, 0.0, 10.0, 1.0]
+    # Loss / constraint hyperparameters
     d0 = 1.0
     a0 = 2.0
-    d_attract = 1.5                   # target upper-bound pair distance (m)
-    t_samples_per_range = 5
+    margin = 0.5
+    d_attract = 1.5
+    wall_barrier_x0 = 0.05
+    slope_loss_softplus_beta = 32.0
+    smooth_hinge_beta = 32.0
+
+    # Weights: mutual collision, length, acceleration, u-slope, social attract
+    weights = [100.0, 1, 0.0, 10.0, 1.0]
+
+    # Step validity / line search hyperparameters
+    max_step_num_checks = 5
+    max_step_num_iters = 20
+
+    # Visualization / export hyperparameters
+    anim_interval = 100
 
     ####
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
 
     all_params = []
-    if AGENTS_JSON is not None:
-        json_path = AGENTS_JSON
-        with open(json_path, 'r') as f:
-            payload = json.load(f)
+    json_path = AGENTS_JSON
+    with open(json_path, 'r') as f:
+        payload = json.load(f)
 
-        problems_list, waypoints_list, radii_list = [], [], []
-        for i, a in enumerate(payload['agents']):
-            s = tuple(a['start'])
-            e = tuple(a['end'])
-            status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
-            prob, p, wps = make_single_agent_problem(
-                gridnp, sdf, start_xy=s, end_xy=e,
-                status_seq=status_seq,
-                d0=d0, weights=weights, n_samples=bezier_fixed_samples,
-                frame_dt=frame_dt,
-                device=DEVICE,
-            )
-            all_params.append(p)
-            problems_list.append(prob)
-            waypoints_list.append(wps)
-            radii_list.append(float(payload['radii'][i]))
-        print(f"Loaded {len(problems_list)} agents from {json_path}")
-
-    else:
-        status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
-        p0, param0, wps0 = make_single_agent_problem(
-            gridnp, sdf, start_xy=(2, 13), end_xy=(24, 17),
-            status_seq=status_seq, d0=d0, a0=a0, weights=weights, n_samples=bezier_fixed_samples, frame_dt=frame_dt,
-            device=DEVICE)
-        
-        p1, param1, wps1 = make_single_agent_problem(
-            gridnp, sdf, start_xy=(20, 17), end_xy=(15, 13),
-            status_seq=status_seq, d0=d0, a0=a0, weights=weights,n_samples=bezier_fixed_samples, frame_dt=frame_dt,
-            device=DEVICE)
-        problems_list = [p0, p1]
-        all_params = [param0, param1]
-        waypoints_list = [wps0, wps1]
-        radii_list = [0.5, 0.5]
+    problems_list, waypoints_list, radii_list = [], [], []
+    for i, a in enumerate(payload['agents']):
+        s = tuple(a['start'])
+        e = tuple(a['end'])
+        status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
+        prob, p, wps = make_single_agent_problem(
+            gridnp, sdf, start_xy=s, end_xy=e,
+            status_seq=status_seq,
+            d0=d0, a0=a0, weights=weights, n_samples=bezier_eval_samples,
+            frame_dt=frame_dt,
+            device=DEVICE,
+            bezier_lut_samples=bezier_lut_samples,
+            slope_loss_samples_per_frame=slope_loss_samples_per_frame,
+            slope_loss_softplus_beta=slope_loss_softplus_beta,
+            wall_barrier_x0=wall_barrier_x0,
+            max_step_num_checks=max_step_num_checks,
+            max_step_num_iters=max_step_num_iters,
+        )
+        all_params.append(p)
+        problems_list.append(prob)
+        waypoints_list.append(wps)
+        radii_list.append(float(payload['radii'][i]))
+    print(f"Loaded {len(problems_list)} agents from {json_path}")
 
     nsec = len(status_seq) * frame_dt
     print("nsec:", nsec)
@@ -624,10 +628,11 @@ if __name__ == "__main__":
         problems=problems_list,
         radii=radii_list,
         t_eval=t_eval,
-        margin=0.5,
+        margin=margin,
         weights=weights,
         attract=attract,
         d_attract=d_attract,
+        smooth_hinge_beta=smooth_hinge_beta,
         device=DEVICE,
     )
 

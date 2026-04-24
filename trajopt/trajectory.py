@@ -70,13 +70,17 @@ class Trajectory2():
 	    `STATUS_SLOPE_RANGE`; see `slope_range_loss`.
 	"""
 
-	def __init__(self, bezier, k, dt, device='cpu'):
+	def __init__(self, bezier, k, dt, device='cpu',
+	             slope_loss_samples_per_frame=5,
+	             slope_loss_softplus_beta=32.0):
 		self.bezier = bezier                      # shared XY cubic
 		self.k = k                                # (n_frames,) status seq
 		self.dt = float(dt)
 		self.n_frames = int(k.shape[0])
 		self.T_total = self.n_frames * self.dt
 		self.device = device
+		self.slope_loss_samples_per_frame = int(slope_loss_samples_per_frame)
+		self.slope_loss_softplus_beta = float(slope_loss_softplus_beta)
 
 		# 1D C1-cubic bezier for u(t). One segment per frame; P0 = 0 fixed,
 		# P3 of the last segment is a free variable (free_end=True).
@@ -146,7 +150,7 @@ class Trajectory2():
 
 	# ---------- speed (soft) constraint ----------
 
-	def slope_range_loss(self, samples_per_frame=5, softplus_beta=32.0):
+	def slope_range_loss(self, samples_per_frame=None, softplus_beta=None):
 		"""Smooth hinge penalizing du/dt outside [k_min[i], k_max[i]] per frame.
 		Replaces hard ``relu`` with ``softplus(βx)/β``, which is C^1 (in fact
 		C^∞) and converges to ``max(0, x)`` as β → +∞.
@@ -156,6 +160,8 @@ class Trajectory2():
 
 		The caller multiplies by its own weight.
 		"""
+		samples_per_frame = self.slope_loss_samples_per_frame if samples_per_frame is None else int(samples_per_frame)
+		softplus_beta = self.slope_loss_softplus_beta if softplus_beta is None else float(softplus_beta)
 		u_cps = self._current_u_cps()
 		taus = torch.linspace(
 			0.0, 1.0 - 1.0 / samples_per_frame, samples_per_frame,
