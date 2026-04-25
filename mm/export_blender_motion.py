@@ -98,7 +98,7 @@ def _fix_quaternion_continuity(quats: np.ndarray) -> np.ndarray:
     raise ValueError(f"Expected quaternion array with 2 or 3 dimensions, got {out.shape}")
 
 
-def _quat_nlerp(start: np.ndarray, end: np.ndarray, alpha: float) -> np.ndarray:
+def quat_nlerp(start: np.ndarray, end: np.ndarray, alpha: float) -> np.ndarray:
     start = np.asarray(start, dtype=np.float64)
     end = np.asarray(end, dtype=np.float64)
     dots = np.sum(start * end, axis=-1, keepdims=True)
@@ -106,6 +106,58 @@ def _quat_nlerp(start: np.ndarray, end: np.ndarray, alpha: float) -> np.ndarray:
     out = (1.0 - float(alpha)) * start + float(alpha) * end
     norms = np.maximum(np.linalg.norm(out, axis=-1, keepdims=True), 1e-12)
     return out / norms
+
+
+def build_motion_json_dict(
+    matcher: MotionMatcher,
+    *,
+    fps: float,
+    frame_count: int,
+    mode: str,
+    bvh_scale: float,
+    blend_frames: int,
+    root_positions: list[np.ndarray] | np.ndarray,
+    root_rotations: list[np.ndarray] | np.ndarray,
+    bone_local_positions: list[np.ndarray] | np.ndarray,
+    bone_local_rotations: list[np.ndarray] | np.ndarray,
+    bone_world_positions: list[np.ndarray] | np.ndarray,
+    bone_world_rotations: list[np.ndarray] | np.ndarray,
+    playback_frames: list[int],
+    matched_frames: list[int],
+    requery_flags: list[bool],
+    search_costs: list[float],
+) -> dict:
+    root_rotations_arr = _fix_quaternion_continuity(np.asarray(root_rotations, dtype=np.float64))
+    bone_local_rotations_arr = _fix_quaternion_continuity(np.asarray(bone_local_rotations, dtype=np.float64))
+    bone_world_rotations_arr = _fix_quaternion_continuity(np.asarray(bone_world_rotations, dtype=np.float64))
+    return {
+        "format": "motionmatching_py.blender_motion",
+        "version": 1,
+        "fps": float(fps),
+        "frame_count": int(frame_count),
+        "mode": mode,
+        "bvh_scale": float(bvh_scale),
+        "blend_frames": int(blend_frames),
+        "coordinate_system": "unity_y_up_z_forward",
+        "quaternion_order": "xyzw",
+        "root_transform_note": (
+            "root_positions/root_rotations are the continuous simulation-root transform. "
+            "bone arrays omit the simulation bone and start at the BVH root bone."
+        ),
+        "bone_names": [joint.name for joint in matcher.animation.joints],
+        "parent_indices": [-1 if joint.index == 0 else int(joint.parent_index) for joint in matcher.animation.joints],
+        "rest_offsets": [joint.local_offset.tolist() for joint in matcher.animation.joints],
+        "root_positions": np.asarray(root_positions, dtype=np.float64).tolist(),
+        "root_rotations_xyzw": root_rotations_arr.tolist(),
+        "bone_local_positions": np.asarray(bone_local_positions, dtype=np.float64).tolist(),
+        "bone_local_rotations_xyzw": bone_local_rotations_arr.tolist(),
+        "bone_world_positions": np.asarray(bone_world_positions, dtype=np.float64).tolist(),
+        "bone_world_rotations_xyzw": bone_world_rotations_arr.tolist(),
+        "playback_frames": [int(v) for v in playback_frames],
+        "matched_frames": [int(v) for v in matched_frames],
+        "requery_flags": [bool(v) for v in requery_flags],
+        "search_costs": [float(v) for v in search_costs],
+    }
 
 
 def build_motion_export(args: argparse.Namespace) -> dict:
@@ -202,9 +254,9 @@ def build_motion_export(args: argparse.Namespace) -> dict:
             if blend_age < args.blend_frames:
                 alpha = float(blend_age + 1) / float(args.blend_frames + 1)
                 root_position = (1.0 - alpha) * blend_start_root_position + alpha * root_position
-                root_rotation = _quat_nlerp(blend_start_root_rotation, root_rotation, alpha)
+                root_rotation = quat_nlerp(blend_start_root_rotation, root_rotation, alpha)
                 bone_positions = (1.0 - alpha) * blend_start_bone_local_positions + alpha * bone_positions
-                bone_rotations = _quat_nlerp(blend_start_bone_local_rotations, bone_rotations, alpha)
+                bone_rotations = quat_nlerp(blend_start_bone_local_rotations, bone_rotations, alpha)
             else:
                 blend_start_root_position = None
                 blend_start_root_rotation = None
@@ -242,38 +294,24 @@ def build_motion_export(args: argparse.Namespace) -> dict:
     if not args.no_progress:
         print(f"exporting {args.frames}/{args.frames}", flush=True)
 
-    root_rotations = _fix_quaternion_continuity(np.asarray(root_rotations, dtype=np.float64))
-    bone_local_rotations = _fix_quaternion_continuity(np.asarray(bone_local_rotations, dtype=np.float64))
-    bone_world_rotations = _fix_quaternion_continuity(np.asarray(bone_world_rotations, dtype=np.float64))
-
-    return {
-        "format": "motionmatching_py.blender_motion",
-        "version": 1,
-        "fps": float(args.fps),
-        "frame_count": int(args.frames),
-        "mode": args.mode,
-        "bvh_scale": float(args.bvh_scale),
-        "blend_frames": int(args.blend_frames),
-        "coordinate_system": "unity_y_up_z_forward",
-        "quaternion_order": "xyzw",
-        "root_transform_note": (
-            "root_positions/root_rotations are the continuous simulation-root transform. "
-            "bone arrays omit the simulation bone and start at the BVH root bone."
-        ),
-        "bone_names": [joint.name for joint in matcher.animation.joints],
-        "parent_indices": [-1 if joint.index == 0 else int(joint.parent_index) for joint in matcher.animation.joints],
-        "rest_offsets": [joint.local_offset.tolist() for joint in matcher.animation.joints],
-        "root_positions": np.asarray(root_positions, dtype=np.float64).tolist(),
-        "root_rotations_xyzw": root_rotations.tolist(),
-        "bone_local_positions": np.asarray(bone_local_positions, dtype=np.float64).tolist(),
-        "bone_local_rotations_xyzw": bone_local_rotations.tolist(),
-        "bone_world_positions": np.asarray(bone_world_positions, dtype=np.float64).tolist(),
-        "bone_world_rotations_xyzw": bone_world_rotations.tolist(),
-        "playback_frames": playback_frames,
-        "matched_frames": matched_frames,
-        "requery_flags": requery_flags,
-        "search_costs": search_costs,
-    }
+    return build_motion_json_dict(
+        matcher,
+        fps=args.fps,
+        frame_count=int(args.frames),
+        mode=args.mode,
+        bvh_scale=args.bvh_scale,
+        blend_frames=args.blend_frames,
+        root_positions=root_positions,
+        root_rotations=root_rotations,
+        bone_local_positions=bone_local_positions,
+        bone_local_rotations=bone_local_rotations,
+        bone_world_positions=bone_world_positions,
+        bone_world_rotations=bone_world_rotations,
+        playback_frames=playback_frames,
+        matched_frames=matched_frames,
+        requery_flags=requery_flags,
+        search_costs=search_costs,
+    )
 
 
 def main() -> None:

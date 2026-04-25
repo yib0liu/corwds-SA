@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 from pathlib import Path
 
@@ -9,11 +10,15 @@ import numpy as np
 
 from animate_sticks import (
     VisualFrame,
-    compose_pose_world,
     local_xz_to_world,
     progress_bar,
-    remap_animation_root,
     skeleton_edges,
+)
+from export_blender_motion import (
+    build_motion_json_dict,
+    compose_pose_world,
+    quat_nlerp,
+    remap_animation_root,
 )
 from motionmatching_py.core import MotionMatchingController
 from motionmatching_py.math3d import quat_inverse, quat_rotate
@@ -191,7 +196,7 @@ def build_visual_sequence_from_csv(
     show_progress: bool,
     use_cache: bool,
     cache_dir: Path | None,
-) -> tuple[list[VisualFrame], list[tuple[int, int]], np.ndarray, np.ndarray]:
+) -> tuple[list[VisualFrame], list[tuple[int, int]], np.ndarray, np.ndarray, dict]:
     if show_progress:
         print("loading motion matching database...", flush=True)
     controller = MotionMatchingController.from_unity_repo(
@@ -233,13 +238,26 @@ def build_visual_sequence_from_csv(
     origin_world_rotation = identity_rot.copy()
     previous_root_position = np.zeros(3, dtype=np.float64)
     previous_root_rotation = identity_rot.copy()
+    previous_bone_local_positions: np.ndarray | None = None
+    previous_bone_local_rotations: np.ndarray | None = None
     previous_playback: int | None = None
-    previous_world_positions: np.ndarray | None = None
     blend_start_step = -1
     blend_start_root: np.ndarray | None = None
-    blend_start_world: np.ndarray | None = None
+    blend_start_root_rotation: np.ndarray | None = None
+    blend_start_bone_local_positions: np.ndarray | None = None
+    blend_start_bone_local_rotations: np.ndarray | None = None
 
     visual_frames: list[VisualFrame] = []
+    root_positions: list[np.ndarray] = []
+    root_rotations: list[np.ndarray] = []
+    bone_local_positions: list[np.ndarray] = []
+    bone_local_rotations: list[np.ndarray] = []
+    bone_world_positions: list[np.ndarray] = []
+    bone_world_rotations: list[np.ndarray] = []
+    playback_frames: list[int] = []
+    matched_frames: list[int] = []
+    requery_flags: list[bool] = []
+    search_costs: list[float] = []
     with progress_bar(len(sample_times), "matching", show_progress) as progress:
         for step_idx in range(len(sample_times)):
             query_positions, query_directions = future_query_from_world_traj(
@@ -260,10 +278,12 @@ def build_visual_sequence_from_csv(
                 origin_anim_rotation = origin_pose.root_rotation.copy()
                 origin_world_position = previous_root_position.copy()
                 origin_world_rotation = previous_root_rotation.copy()
-                if previous_world_positions is not None and blend_frames > 0:
+                if previous_bone_local_positions is not None and blend_frames > 0:
                     blend_start_step = step_idx
                     blend_start_root = previous_root_position.copy()
-                    blend_start_world = previous_world_positions.copy()
+                    blend_start_root_rotation = previous_root_rotation.copy()
+                    blend_start_bone_local_positions = previous_bone_local_positions.copy()
+                    blend_start_bone_local_rotations = previous_bone_local_rotations.copy()
 
             root_position, root_rotation = remap_animation_root(
                 pose.root_position,
@@ -273,29 +293,45 @@ def build_visual_sequence_from_csv(
                 origin_world_position,
                 origin_world_rotation,
             )
-            world_positions = compose_pose_world(
-                matcher,
-                pose.joint_local_positions,
-                pose.joint_local_rotations,
-                root_position,
-                root_rotation,
-            )
+            bone_positions = pose.joint_local_positions[1:].copy()
+            bone_rotations = pose.joint_local_rotations[1:].copy()
 
             query_world = local_xz_to_world(root_position, root_rotation, query_positions)
             matched_future = matcher.raw_main_future_positions[out.playback_frame][:, [0, 2]]
             matched_world = local_xz_to_world(root_position, root_rotation, matched_future)
 
-            if blend_start_world is not None and blend_start_root is not None:
+            if (
+                blend_start_root is not None
+                and blend_start_root_rotation is not None
+                and blend_start_bone_local_positions is not None
+                and blend_start_bone_local_rotations is not None
+            ):
                 blend_age = step_idx - blend_start_step
                 if blend_age < blend_frames:
                     alpha = float(blend_age + 1) / float(blend_frames + 1)
                     root_position = (1.0 - alpha) * blend_start_root + alpha * root_position
-                    world_positions = (1.0 - alpha) * blend_start_world + alpha * world_positions
+                    root_rotation = quat_nlerp(blend_start_root_rotation, root_rotation, alpha)
+                    bone_positions = (1.0 - alpha) * blend_start_bone_local_positions + alpha * bone_positions
+                    bone_rotations = quat_nlerp(blend_start_bone_local_rotations, bone_rotations, alpha)
                     query_world = local_xz_to_world(root_position, root_rotation, query_positions)
                     matched_world = local_xz_to_world(root_position, root_rotation, matched_future)
                 else:
-                    blend_start_world = None
                     blend_start_root = None
+                    blend_start_root_rotation = None
+                    blend_start_bone_local_positions = None
+                    blend_start_bone_local_rotations = None
+
+            local_positions = pose.joint_local_positions.copy()
+            local_rotations = pose.joint_local_rotations.copy()
+            local_positions[1:] = bone_positions
+            local_rotations[1:] = bone_rotations
+            world_positions, world_rotations = compose_pose_world(
+                matcher,
+                local_positions,
+                local_rotations,
+                root_position,
+                root_rotation,
+            )
 
             visual_frames.append(
                 VisualFrame(
@@ -310,14 +346,65 @@ def build_visual_sequence_from_csv(
                     dplay=0 if previous_playback is None else out.playback_frame - previous_playback,
                 )
             )
+            root_positions.append(root_position.copy())
+            root_rotations.append(root_rotation.copy())
+            bone_local_positions.append(bone_positions.copy())
+            bone_local_rotations.append(bone_rotations.copy())
+            bone_world_positions.append(world_positions[1:].copy())
+            bone_world_rotations.append(world_rotations[1:].copy())
+            playback_frames.append(int(out.playback_frame))
+            matched_frames.append(int(out.matched_frame))
+            requery_flags.append(bool(out.requery))
+            search_costs.append(float(out.search_cost))
             previous_root_position = root_position
             previous_root_rotation = root_rotation
-            previous_world_positions = world_positions.copy()
+            previous_bone_local_positions = bone_positions.copy()
+            previous_bone_local_rotations = bone_rotations.copy()
             previous_playback = out.playback_frame
             progress.update()
 
-    return visual_frames, edges, csv_points_xz, prepared_xz
+    motion_json_dict = build_motion_json_dict(
+        matcher,
+        fps=fps,
+        frame_count=len(sample_times),
+        mode="trajopt_csv",
+        bvh_scale=bvh_scale,
+        blend_frames=blend_frames,
+        root_positions=root_positions,
+        root_rotations=root_rotations,
+        bone_local_positions=bone_local_positions,
+        bone_local_rotations=bone_local_rotations,
+        bone_world_positions=bone_world_positions,
+        bone_world_rotations=bone_world_rotations,
+        playback_frames=playback_frames,
+        matched_frames=matched_frames,
+        requery_flags=requery_flags,
+        search_costs=search_costs,
+    )
+    return visual_frames, edges, csv_points_xz, prepared_xz, motion_json_dict
 
+def set_axes_equal(ax):
+   """
+   Make axes of 3D plot have equal scale so that spheres appear as spheres,
+   cubes as cubes, etc.
+   Input
+     ax: a matplotlib axis, e.g., as output from plt.gca().
+   """
+   x_limits = ax.get_xlim3d()
+   y_limits = ax.get_ylim3d()
+   z_limits = ax.get_zlim3d()
+   x_range = abs(x_limits[1] - x_limits[0])
+   x_middle = np.mean(x_limits)
+   y_range = abs(y_limits[1] - y_limits[0])
+   y_middle = np.mean(y_limits)
+   z_range = abs(z_limits[1] - z_limits[0])
+   z_middle = np.mean(z_limits)
+   # The plot bounding box is a sphere in the sense of the infinity
+   # norm, hence I call half the max range the plot radius.
+   plot_radius = 0.5*max([x_range, y_range, z_range])
+   ax.set_xlim3d([x_middle - plot_radius, x_middle + plot_radius])
+   ax.set_ylim3d([y_middle - plot_radius, y_middle + plot_radius])
+   ax.set_zlim3d([z_middle - plot_radius, z_middle + plot_radius])
 
 def render_matplotlib_with_trajectory(
     frames: list[VisualFrame],
@@ -387,6 +474,7 @@ def render_matplotlib_with_trajectory(
     ax3d.set_xlabel("X")
     ax3d.set_ylabel("Z")
     ax3d.set_zlabel("Y")
+    set_axes_equal(ax3d)
 
     roots = np.stack([frame.root_position for frame in frames])
 
@@ -494,7 +582,7 @@ def main() -> None:
     parser.add_argument(
         "--fps",
         type=float,
-        default=None,
+        default=60,
         help="Controller/output fps. Default: infer from CSV timestamps (your traj is about 10fps).",
     )
     parser.add_argument(
@@ -520,6 +608,9 @@ def main() -> None:
     parser.add_argument("--plot-2d", action="store_true", help="Plot the CSV agent trajectory in 2D before MM")
     parser.add_argument("--plot-only", action="store_true", help="Only plot the 2D trajectory; do not run MM")
     parser.add_argument("--plot-output", type=Path, default=None, help="Optional output image path for the 2D plot")
+    parser.add_argument("--motion-json-out", type=Path, default=None, help="Optional motion JSON output path")
+    parser.add_argument("--pretty-motion-json", action="store_true", help="Write indented motion JSON")
+    parser.add_argument("--skip-render", action="store_true", help="Only export motion JSON, skip mp4/gif render")
     parser.add_argument(
         "--shift-to-origin",
         dest="shift_to_origin",
@@ -563,7 +654,7 @@ def main() -> None:
     if args.repo_root is None:
         raise ValueError("repo_root is required unless --plot-only is used")
 
-    frames, edges, raw_points_xz, prepared_xz = build_visual_sequence_from_csv(
+    frames, edges, raw_points_xz, prepared_xz, motion_json_dict = build_visual_sequence_from_csv(
         repo_root=args.repo_root,
         csv_path=args.csv,
         agent_id=args.agent_id,
@@ -581,18 +672,27 @@ def main() -> None:
         use_cache=not args.no_cache,
         cache_dir=args.cache_dir,
     )
-    render_matplotlib_with_trajectory(
-        frames,
-        edges,
-        args.output,
-        fps=fps,
-        follow_camera=args.follow_camera,
-        top_camera=args.top_camera,
-        show_progress=not args.no_progress,
-        raw_points_xz=raw_points_xz,
-        prepared_xz=prepared_xz,
-    )
-    print(f"Saved {args.output}")
+    if args.motion_json_out is not None:
+        args.motion_json_out.parent.mkdir(parents=True, exist_ok=True)
+        with args.motion_json_out.open("w", encoding="utf-8") as f:
+            if args.pretty_motion_json:
+                json.dump(motion_json_dict, f, indent=2)
+            else:
+                json.dump(motion_json_dict, f, separators=(",", ":"))
+        print(f"Saved {args.motion_json_out}")
+    if not args.skip_render:
+        render_matplotlib_with_trajectory(
+            frames,
+            edges,
+            args.output,
+            fps=fps,
+            follow_camera=args.follow_camera,
+            top_camera=args.top_camera,
+            show_progress=not args.no_progress,
+            raw_points_xz=raw_points_xz,
+            prepared_xz=prepared_xz,
+        )
+        print(f"Saved {args.output}")
 
 
 if __name__ == "__main__":
