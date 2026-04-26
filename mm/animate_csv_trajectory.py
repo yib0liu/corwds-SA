@@ -457,8 +457,6 @@ def render_matplotlib_with_trajectory(
             frame_radius,
             float(np.max(frame_points.max(axis=0) - frame_points.min(axis=0))) * 0.8,
         )
-    height = max(float(maxs[1] - mins[1]) * 1.2, 2.0 * frame_radius * 0.55)
-
     fig = plt.figure(figsize=(9, 7))
     ax3d = fig.add_subplot(111, projection="3d")
 
@@ -474,26 +472,28 @@ def render_matplotlib_with_trajectory(
     ax3d.set_xlabel("X")
     ax3d.set_ylabel("Z")
     ax3d.set_zlabel("Y")
-    set_axes_equal(ax3d)
-
-    roots = np.stack([frame.root_position for frame in frames])
 
     def display_points(points: np.ndarray) -> np.ndarray:
         points = np.asarray(points, dtype=np.float64)
         return np.column_stack([points[:, 0], points[:, 2], points[:, 1]])
 
+    roots = np.stack([frame.root_position for frame in frames])
+    roots_display = display_points(roots)
+
     def set_axes(frame_index: int) -> None:
         if follow_camera:
-            c = roots[frame_index]
+            c = roots_display[frame_index]
             radius = frame_radius
         else:
-            c = center
+            c = np.array([center[0], center[2], center[1]], dtype=np.float64)
             radius = global_radius
-        ax3d.set_xlim(c[0] - radius, c[0] + radius)
-        ax3d.set_ylim(c[2] - radius, c[2] + radius)
-        ax3d.set_zlim(max(0.0, mins[1] - 0.05 * height), maxs[1] + 0.1 * height)
+        # Note: matplotlib's z-axis here is the world Y (up) axis.
+        ax3d.set_xlim3d(c[0] - radius, c[0] + radius)
+        ax3d.set_ylim3d(c[1] - radius, c[1] + radius)
+        y_max = min(2.0 * radius, 3.0)
+        ax3d.set_zlim3d(0.0, y_max)
         try:
-            ax3d.set_box_aspect((1, 1, 0.75))
+            ax3d.set_box_aspect((2.0 * radius, 2.0 * radius, y_max))
         except Exception:
             pass
         if top_camera:
@@ -523,6 +523,7 @@ def render_matplotlib_with_trajectory(
         )
 
     anim = FuncAnimation(fig, update, frames=len(frames), interval=1000.0 / fps, blit=False)
+    ax3d.set_autoscale_on(False)
     output.parent.mkdir(parents=True, exist_ok=True)
     output_suffix = output.suffix.lower()
     if output_suffix == ".gif":
