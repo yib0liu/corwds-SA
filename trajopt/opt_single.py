@@ -56,7 +56,6 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
         # Cached for hot-path access (avoid attribute walks per loss call).
         self.d0 = float(cfg.d_wall)
-        self.v0 = float(cfg.v_max)
         self.a0 = float(cfg.a_max)
         self.n_samples = int(cfg.bezier_eval_samples)
         self.wall_barrier_x0 = float(cfg.wall_barrier_x0)

@@ -2,24 +2,14 @@ from itertools import combinations
 from turtle import end_fill
 
 import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-from matplotlib.animation import FuncAnimation
 import torch
 import torch.nn.functional as F
 import polysolve
 import json
 import time
-from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
-
+from sdf_utils import build_vertex_sdf
 from config import TrajOptConfig
-from utils import (
-    readfile,
-    clog,
-    export_trajectory_csv,
-    build_social_highlight_mask,
-    save_matplotlib_animation,
-)
+import utils
 from opt_single import make_single_agent_problem
 
 torch.set_default_dtype(torch.float64)
@@ -308,233 +298,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return zero + (excess ** 2).mean()
 
 
-def plot_multi_agent(multi, waypoints_list, sdf, radii,
-                     param_init_flat_np, x_opt=None,
-                     world_size=30.0, dense_res=100, show=True, nsec=15, anim_interval=100,
-                     social_events=None, anim_save_path=None, anim_save_fps=None):
-    probs = multi.probs
-    device = multi.device
-    N = len(probs)
-    colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
-
-    # --- Precompute per-agent curves (segment-shaped, like single) ---
-    t_seg = torch.linspace(0, 1, 50, device=device).view(-1, 1)
-    init_segs, opt_segs = [], ([] if x_opt is not None else None)
-    c_inits, c_opts = [], ([] if x_opt is not None else None)
-    with torch.no_grad():
-        for i, prob in enumerate(probs):
-            s, e = multi.slices[i]
-            p_init = torch.from_numpy(
-                np.asarray(param_init_flat_np[s:e], dtype=np.float64)
-            ).to(device)
-            xy_init, _ = prob._split_param(p_init)
-            c_init = prob.unpacker.unpack(xy_init)
-            init_segs.append(prob.traj.bezier.evaluate(c_init, t_seg).cpu().numpy())
-            c_inits.append(c_init)
-            if x_opt is not None:
-                p_opt = torch.from_numpy(
-                    np.asarray(x_opt[s:e], dtype=np.float64)
-                ).to(device)
-                xy_opt, _ = prob._split_param(p_opt)
-                c_opt = prob.unpacker.unpack(xy_opt)
-                opt_segs.append(prob.traj.bezier.evaluate(c_opt, t_seg).cpu().numpy())
-                c_opts.append(c_opt)
-
-    plt.figure(figsize=(12, 10))
-
-    # --- SDF background (same recipe as plot_single_agent) ---
-    xd = np.linspace(0, world_size, dense_res)
-    yd = np.linspace(0, world_size, dense_res)
-    Xd, Yd = np.meshgrid(xd, yd)
-    Zd = sdf_interpolation_numpy(
-        sdf, np.stack([Xd.ravel(), Yd.ravel()], axis=1), world_size,
-    ).reshape(dense_res, dense_res)
-
-    H_v, W_v = sdf.shape
-    x_v = np.linspace(0, world_size, W_v)
-    y_v = np.linspace(0, world_size, H_v)
-    Xv, Yv = np.meshgrid(x_v, y_v)
-
-    vmin, vmax = Zd.min(), Zd.max()
-    if opt_segs is not None:
-        all_opt = np.concatenate([s.reshape(-1, 2) for s in opt_segs], axis=0)
-        opt_sdf = sdf_interpolation_numpy(sdf, all_opt, world_size)
-        vmin = min(vmin, float(opt_sdf.min()))
-        vmax = max(vmax, float(opt_sdf.max()))
-
-    im = plt.pcolormesh(Xd, Yd, Zd, cmap='RdBu',
-                        vmin=vmin, vmax=vmax, alpha=0.5, shading='auto')
-    plt.colorbar(im, label='SDF Value (Dynamic Sync)')
-    plt.scatter(Xv, Yv, c=sdf, cmap='RdBu',
-                vmin=vmin, vmax=vmax, s=10, edgecolors='k', linewidths=0.1)
-    plt.contour(Xd, Yd, Zd, levels=[0], colors='black', linewidths=1.5)
-    plt.gca().set_aspect('equal')
-
-    # --- Per-agent overlay ---
-    for i, (prob, wps) in enumerate(zip(probs, waypoints_list)):
-        col = colors[i]
-        nseg_i = init_segs[i].shape[0]
-
-        # plt.plot(wps[:, 0], wps[:, 1], 'x--', color=col, markersize=3,
-        #          alpha=0.4, label=f'Agent {i} waypoints')
-        # Bezier curves drawn per segment, matching single-agent style.
-        for s_idx in range(nseg_i):
-            plt.plot(init_segs[i][s_idx, :, 0], init_segs[i][s_idx, :, 1],
-                     '--', color=col, alpha=0.5,
-                     label=f'Agent {i} init' if s_idx == 0 else "")
-            if opt_segs is not None:
-                plt.plot(opt_segs[i][s_idx, :, 0], opt_segs[i][s_idx, :, 1],
-                         '-', color=col, linewidth=2,
-                         label=f'Agent {i} optimized' if s_idx == 0 else "")
-        # Start (square) / end (star) markers from the waypoints.
-        plt.scatter(wps[0, 0], wps[0, 1], marker='o', s=30, color=col,
-                    edgecolors='k', linewidths=0.5)
-        plt.scatter(wps[-1, 0], wps[-1, 1], marker='o', s=30, color=col,
-                    edgecolors='k', linewidths=0.5)
-
-        c_init_ = c_inits[i].reshape(-1, 2).cpu().numpy()
-        plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, color=col,
-                    marker='x', linewidths=1,
-                    label=f'Agent {i} init ctrl')
-        if c_opts is not None:
-            c_opt_ = c_opts[i].reshape(-1, 2).cpu().numpy()
-            plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, color=col,linewidths=1,
-                        marker='o', label=f'Agent {i} opt ctrl')
-
-    # --- Disk animation (multi-only feature) ---
-    with torch.no_grad():
-        n_anim_frames = max(2, int(round(nsec * 1000.0 / anim_interval)) + 1)
-        t_anim = torch.linspace(0, nsec, n_anim_frames, device=device)
-
-        agent_pos = []
-        for i, prob in enumerate(probs):
-            s, e = multi.slices[i]
-            src = x_opt if x_opt is not None else param_init_flat_np
-            p_use = torch.from_numpy(
-                np.asarray(src[s:e], dtype=np.float64)
-            ).to(device)
-            xy_use, u_use = prob._split_param(p_use)
-            c_use = prob.unpacker.unpack(xy_use)
-            prob.traj.set_u_param(u_use)
-            pts = prob.traj.evaluate_batch(c_use, t_anim).reshape(-1, 2).cpu().numpy()
-            agent_pos.append(pts)
-
-    ax = plt.gca()
-    disks = []
-    for i, r in enumerate(radii):
-        c = mpatches.Circle(agent_pos[i][0], r, color=colors[i],
-                            alpha=0.6, zorder=10)
-        ax.add_patch(c)
-        disks.append(c)
-
-    # plot social acttract
-    times_np = t_anim.cpu().numpy()
-    agent_ids = list(range(N))
-    social_mask = None
-    social_rings = None
-    if social_events is not None and len(social_events) > 0:
-        social_mask = build_social_highlight_mask(social_events, agent_ids, times_np)
-        if np.any(social_mask):
-            social_rings = []
-            for i, r in enumerate(radii):
-                ring = mpatches.Circle(
-                    agent_pos[i][0], r + 0.18,
-                    fill=False, edgecolor='red', linewidth=2.4, zorder=11,
-                )
-                ring.set_visible(bool(social_mask[i, 0]))
-                ax.add_patch(ring)
-                social_rings.append(ring)
-        else:
-            social_mask = None
-
-    # Add text for current frame and time
-    time_text = ax.text(0.02, 0.98, '', transform=ax.transAxes, fontsize=12,
-                        verticalalignment='top', bbox=dict(boxstyle='round,pad=0.5', fc='wheat', alpha=0.7))
-
-    def update(frame):
-        for i, d in enumerate(disks):
-            d.center = (agent_pos[i][frame, 0], agent_pos[i][frame, 1])
-        if social_rings is not None and social_mask is not None:
-            for i, ring in enumerate(social_rings):
-                ring.center = (agent_pos[i][frame, 0], agent_pos[i][frame, 1])
-                ring.set_visible(bool(social_mask[i, frame]))
-        time_text.set_text(f"Frame: {frame}/{n_anim_frames-1}\nTime: {t_anim[frame]:.2f}s")
-        return disks + [time_text]
-
-    ani = FuncAnimation(
-        plt.gcf(), update, 
-        frames=n_anim_frames,
-        interval=anim_interval, blit=False, repeat=False,
-    )
-
-    plt.legend(loc='upper right', fontsize=8)
-    plt.tight_layout()
-    if anim_save_path is not None:
-        fps = anim_save_fps
-        if fps is None:
-            fps = 1000.0 / max(1, int(anim_interval))
-        save_matplotlib_animation(ani, anim_save_path, fps=fps, dpi=100)
-        print(f"Saved multi-agent animation to {anim_save_path} (fps={fps:.2f})")
-    if show:
-        plt.show()
-    return plt.gcf(), ani
-
-
-def plot_loss_curves(multi, show=True, log_y=True):
-    """Plot per-iteration loss history collected during optimization.
-
-    Top row  : multi-agent totals (`total`, `single_sum`, `mutual`).
-    Bottom   : per-agent components (`hull`, `len`, `total`).
-    """
-    N = len(multi.probs)
-    fig, axes = plt.subplots(2, 1, figsize=(10, 8), sharex=False)
-
-    ax = axes[0]
-    h = multi.loss_history
-    if h['total']:
-        ax.plot(h['total'],  label='multi.total',  linewidth=2)
-        ax.plot(h['single'], label='multi.single_sum', linestyle='--')
-        ax.plot(h['mutual'], label='multi.mutual', linestyle=':')
-        if h.get('attract'):
-            ax.plot(h['attract'], label='multi.attract', linestyle=':')
-        ax.plot(h['grad_norm'], label='multi.grad_norm', linestyle='-.')
-    ax.set_title('Multi-agent losses')
-    ax.set_xlabel('iteration (forward call)')
-    ax.set_ylabel('loss')
-    if log_y:
-        ax.set_yscale('symlog', linthresh=1e-3)
-    ax.grid(True, alpha=0.3)
-    ax.legend()
-
-    ax = axes[1]
-    colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
-    for i, prob in enumerate(multi.probs):
-        ph = prob.loss_history
-        col = colors[i]
-        if ph['total']:
-            ax.plot(ph['total'], color=col, linewidth=2,
-                    label=f'A{i}.total')
-            ax.plot(ph['hull'],  color=col, linestyle='--', alpha=0.8,
-                    label=f'A{i}.hull')
-            ax.plot(ph['len'],   color=col, linestyle=':',  alpha=0.8,
-                    label=f'A{i}.len')
-            if ph.get('slope'):
-                ax.plot(ph['slope'], color=col, linestyle='-.', alpha=0.8,
-                        label=f'A{i}.slope')
-    ax.set_title('Per-agent losses')
-    ax.set_xlabel('iteration (forward call)')
-    ax.set_ylabel('loss')
-    if log_y:
-        ax.set_yscale('symlog', linthresh=1e-3)
-    ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8, ncol=max(1, N))
-
-    plt.tight_layout()
-    if show:
-        plt.show()
-    return fig
-
-
 if __name__ == "__main__":
     RUN_OPTIMIZE = True
     AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
@@ -551,7 +314,7 @@ if __name__ == "__main__":
     )
 
     ####
-    gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
+    gridnp, gridnp_binary = utils.readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
 
     all_params = []
@@ -646,7 +409,7 @@ if __name__ == "__main__":
 
     if EXPORT:
         export_src = x_opt if x_opt is not None else param_init_flat_np
-        export_trajectory_csv(
+        utils.export_trajectory_csv(
             multi, export_src, nsec=nsec,
             per_sec_samples=cfg.export_fps,
             csv_path='./files/trajectory.csv',
@@ -654,8 +417,8 @@ if __name__ == "__main__":
         )
         print("Exported trajectory to ./files/trajectory.csv")
 
-    plot_loss_curves(multi, show=False)
-    plot_multi_agent(
+    utils.plot_loss_curves(multi, show=False)
+    utils.plot_multi_agent(
         multi, waypoints_list, sdf, radii_list,
         param_init_flat_np, x_opt=x_opt, nsec=nsec,
         anim_interval=cfg.anim_interval_ms,
