@@ -198,7 +198,7 @@ The exported animation treats the internal simulation bone as the armature objec
 
 # MM with trajectory input
 ```
-python animate_csv_trajectory.py MotionMatching-main   --csv ../trajopt/files/trajectory.csv   --agent-id 1   --output mm_traj_agent1.mp4
+python animate_csv_trajectory.py MotionMatching-main   --csv ../trajopt/files/trajectory.csv   --agent-id 0   --output mm_traj_agent0.mp4 --fps 60  --top-camera
 ```
 
 2D plot trajectory:
