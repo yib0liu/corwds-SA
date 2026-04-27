@@ -12,6 +12,7 @@ import json
 import time
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 
+from config import TrajOptConfig
 from utils import (
     readfile,
     clog,
@@ -77,29 +78,27 @@ def expand_social_events(events, t_samples_per_range=5):
 
 
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, problems, radii, t_eval, margin=0.5, weights=[0,0,0],
-                 attract=None, d_attract=1.5, smooth_hinge_beta=32.0,
-                 device='cpu'):
-        """
-        problems:  list[BezierTrajectoryProblem]  -- one per agent
-        radii:     list[float]                    -- matching disk radii
-        margin:    activation distance for the collision hinge
-        t_eval:    shared physical times at which disk overlap is checked
-        weights:   [mutual_collision, length, acceleration, u-slope, attract]
-
-        Social attraction -- pure-numeric interface (no JSON / keys here):
-            attract: optional 3-tuple (attract_i, attract_j, attract_t) of
-                     parallel 1D tensors, all length K. At physical time
-                     attract_t[k] the agents attract_i[k] and attract_j[k]
-                     must be close. Already pre-expanded from any group /
-                     time-range events upstream by `expand_social_events`.
-            d_attract: target upper bound on pair distance (hinge threshold).
+    def __init__(self, problems, radii, t_eval, cfg,
+                 attract=None, device='cpu'):
+        """Args:
+            problems: list[BezierTrajectoryProblem] -- one per agent.
+            radii:    list[float] -- per-agent matching disk radii.
+            t_eval:   shared physical times at which disk overlap is checked.
+            cfg:      `TrajOptConfig` -- reads `d_mutual` (margin),
+                `d_attract`, `smooth_hinge_beta`, `weights`.
+            attract:  optional 3-tuple `(attract_i, attract_j, attract_t)`
+                of parallel 1D tensors, length K. At physical time
+                `attract_t[k]` agents `attract_i[k]` and `attract_j[k]`
+                must be close. Pre-expanded by `expand_social_events`.
+            device:   torch device.
         """
         super().__init__()
         assert len(problems) == len(radii) and len(problems) >= 1
         self.probs = list(problems)
+        self.cfg = cfg
         self.device = torch.device(device)
-        self.margin = float(margin)
+        self.margin = float(cfg.d_mutual)
+        weights = cfg.weights
         self.w_collision = weights[0]
         self.w_attract = weights[4] if len(weights) > 4 else 0.0
         self.t_eval = t_eval.to(self.device)
@@ -134,8 +133,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.attract_i = attract_i.to(device=self.device, dtype=torch.long)
         self.attract_j = attract_j.to(device=self.device, dtype=torch.long)
         self.attract_t = attract_t.to(device=self.device, dtype=torch.float64)
-        self.d_attract = float(d_attract)
-        self.smooth_hinge_beta = float(smooth_hinge_beta)
+        self.d_attract = float(cfg.d_attract)
+        self.smooth_hinge_beta = float(cfg.smooth_hinge_beta)
 
         self.loss_history = {'total': [], 'single': [], 'mutual': [],
                              'attract': [], 'grad_norm': []}
@@ -541,37 +540,15 @@ if __name__ == "__main__":
     AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
     SOCIAL_JSON = './files/social.json'  # set to None to disable attraction
     EXPORT = False
-    ANIM_SAVE_MP4 = './files/multi_agent.mp4'
+    ANIM_SAVE_MP4 = None #'./files/multi_agent.mp4'
     DEVICE = "cpu" # torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    # Time / sampling hyperparameters
-    frame_dt = 1.0
-    bezier_eval_samples = 50
-    export_fps = 60
-    per_sec_samples = 10
-    t_samples_per_range = 5
-    bezier_lut_samples = 100
-    slope_loss_samples_per_frame = 5
-
-    # Loss / constraint hyperparameters
-    d0 = 1.0
-    a0 = 2.0
-    margin = 0.5
-    d_attract = 1.5
-    wall_barrier_x0 = 0.05
-
-    slope_loss_softplus_beta = 32.0
-    smooth_hinge_beta = 32.0
-
-    # Weights: mutual collision, length, acceleration, u-slope, social attract
-    weights = [100.0, 0.9, 0.0, 10.0, 1.0]
-
-    # Step validity / line search hyperparameters
-    max_step_num_checks = 5
-    max_step_num_iters = 20
-
-    # Visualization / export hyperparameters
-    anim_interval = 100
+    # Single source of truth for every algorithmic hyperparameter.
+    # Override any field by passing it explicitly here.
+    cfg = TrajOptConfig(
+        # weights: [mutual_collision, length, acceleration, u_slope, social_attract]
+        weights=[100.0, 0.9, 0.0, 10.0, 1.0],
+    )
 
     ####
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
@@ -589,16 +566,7 @@ if __name__ == "__main__":
         status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
         prob, p, wps = make_single_agent_problem(
             gridnp, sdf, start_xy=s, end_xy=e,
-            status_seq=status_seq,
-            d0=d0, a0=a0, weights=weights, n_samples=bezier_eval_samples,
-            frame_dt=frame_dt,
-            device=DEVICE,
-            bezier_lut_samples=bezier_lut_samples,
-            slope_loss_samples_per_frame=slope_loss_samples_per_frame,
-            slope_loss_softplus_beta=slope_loss_softplus_beta,
-            wall_barrier_x0=wall_barrier_x0,
-            max_step_num_checks=max_step_num_checks,
-            max_step_num_iters=max_step_num_iters,
+            status_seq=status_seq, cfg=cfg, device=DEVICE,
         )
         all_params.append(p)
         problems_list.append(prob)
@@ -606,9 +574,11 @@ if __name__ == "__main__":
         radii_list.append(float(payload['radii'][i]))
     print(f"Loaded {len(problems_list)} agents from {json_path}")
 
-    nsec = len(status_seq) * frame_dt
+    nsec = len(status_seq) * cfg.frame_dt
     print("nsec:", nsec)
-    t_eval = torch.linspace(0, nsec, int(nsec*per_sec_samples+1), device=DEVICE)
+    t_eval = torch.linspace(
+        0, nsec, int(nsec * cfg.per_sec_samples + 1), device=DEVICE,
+    )
 
     # --- IO boundary: parse social events JSON into a packed numeric tuple ---
     social_events = None
@@ -618,7 +588,7 @@ if __name__ == "__main__":
         social_events = social_payload.get('events', [])
         attract = expand_social_events(
             social_events,
-            t_samples_per_range=t_samples_per_range,
+            t_samples_per_range=cfg.t_samples_per_range,
         )
         print(f"Loaded {len(social_events)} social events "
               f"-> {attract[0].numel()} pair-time samples.")
@@ -629,11 +599,8 @@ if __name__ == "__main__":
         problems=problems_list,
         radii=radii_list,
         t_eval=t_eval,
-        margin=margin,
-        weights=weights,
+        cfg=cfg,
         attract=attract,
-        d_attract=d_attract,
-        smooth_hinge_beta=smooth_hinge_beta,
         device=DEVICE,
     )
 
@@ -681,7 +648,7 @@ if __name__ == "__main__":
         export_src = x_opt if x_opt is not None else param_init_flat_np
         export_trajectory_csv(
             multi, export_src, nsec=nsec,
-            per_sec_samples=export_fps,
+            per_sec_samples=cfg.export_fps,
             csv_path='./files/trajectory.csv',
             device=DEVICE,
         )
@@ -690,7 +657,8 @@ if __name__ == "__main__":
     plot_loss_curves(multi, show=False)
     plot_multi_agent(
         multi, waypoints_list, sdf, radii_list,
-        param_init_flat_np, x_opt=x_opt, nsec=nsec, anim_interval=anim_interval,
+        param_init_flat_np, x_opt=x_opt, nsec=nsec,
+        anim_interval=cfg.anim_interval_ms,
         social_events=social_events,
         anim_save_path=ANIM_SAVE_MP4,
     )

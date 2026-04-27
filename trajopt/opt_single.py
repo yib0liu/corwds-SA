@@ -18,6 +18,7 @@ import torch
 import polysolve
 
 from bezier import BezierCubic, BezierUnpacker
+from config import TrajOptConfig
 from trajectory import Trajectory2
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolation_torch
 
@@ -35,27 +36,38 @@ class BezierTrajectoryProblem(polysolve.Problem):
                               u_flat  (n_u_vars scalars) ]
     """
 
-    def __init__(self, unpacker, trajectory, sdf, d0, v0, a0, weights,
-                 n_xy_vars, n_samples=100,
-                 wall_barrier_x0=0.05,
-                 max_step_num_checks=5,
-                 max_step_num_iters=20):
+    def __init__(self, unpacker, trajectory, sdf, n_xy_vars, cfg):
+        """Args:
+            unpacker: `BezierUnpacker` for the XY curve.
+            trajectory: `Trajectory2` driving the u(t) reparam.
+            sdf: vertex SDF tensor / array of the map.
+            n_xy_vars: number of XY free-variable rows.
+            cfg: `TrajOptConfig` -- reads `d_wall`, `v_max`, `a_max`,
+                `weights`, `bezier_eval_samples`, `wall_barrier_x0`,
+                `max_step_num_checks`, `max_step_num_iters`.
+        """
         super().__init__()
 
+        self.cfg = cfg
         self.unpacker = unpacker
         self.traj = trajectory
         self.device = torch.device(trajectory.device)
         self.sdf = torch.as_tensor(sdf, device=self.device, dtype=torch.float64)
-        self.d0, self.v0, self.a0 = d0, v0, a0
-        self.n_samples = n_samples
-        self.wall_barrier_x0 = float(wall_barrier_x0)
-        self.max_step_num_checks = int(max_step_num_checks)
-        self.max_step_num_iters = int(max_step_num_iters)
+
+        # Cached for hot-path access (avoid attribute walks per loss call).
+        self.d0 = float(cfg.d_wall)
+        self.v0 = float(cfg.v_max)
+        self.a0 = float(cfg.a_max)
+        self.n_samples = int(cfg.bezier_eval_samples)
+        self.wall_barrier_x0 = float(cfg.wall_barrier_x0)
+        self.max_step_num_checks = int(cfg.max_step_num_checks)
+        self.max_step_num_iters = int(cfg.max_step_num_iters)
 
         self.n_xy_vars = int(n_xy_vars)                  # rows of xy param (2D)
         self.n_u_vars = int(trajectory.n_u_vars)         # scalars of u param
         self.n_vars = 2 * self.n_xy_vars + self.n_u_vars
 
+        weights = cfg.weights
         self.w_len = weights[1]
         self.w_acc = weights[2]
         self.w_slope = weights[3] if len(weights) > 3 else 1.0
@@ -149,16 +161,11 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
-                              d0=1.0, v0=10.0, a0=10.0,
-                              weights=[1.0, 0.001, 1.0, 1.0], n_samples=50,
-                              frame_dt=1.0, device='cpu',
-                              bezier_lut_samples=100,
-                              slope_loss_samples_per_frame=5,
-                              slope_loss_softplus_beta=32.0,
-                              wall_barrier_x0=0.05,
-                              max_step_num_checks=5,
-                              max_step_num_iters=20):
+                              cfg, device='cpu'):
     """Build a fully configured `BezierTrajectoryProblem` for one agent.
+
+    Per-agent inputs (start, end, status_seq, sdf, gridnp) are explicit;
+    all algorithmic hyperparameters come from `cfg` (`TrajOptConfig`).
 
     Returns (problem, param_flat_np, waypoints) where `param_flat_np` is
     the full 1D initial parameter vector: XY control-point flat rows
@@ -172,12 +179,8 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
     n_xy_vars = int(xy_param.shape[0])
 
     unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device=device)
-    bezier = BezierCubic(device=device, lut_samples=bezier_lut_samples)
-    traj = Trajectory2(
-        bezier, k=status_seq, dt=frame_dt, device=device,
-        slope_loss_samples_per_frame=slope_loss_samples_per_frame,
-        slope_loss_softplus_beta=slope_loss_softplus_beta,
-    )
+    bezier = BezierCubic(device=device, lut_samples=cfg.bezier_lut_samples)
+    traj = Trajectory2(bezier, k=status_seq, cfg=cfg, device=device)
 
     u_param = traj.init_u_param().detach().cpu().numpy().astype(xy_param.dtype)
 
@@ -187,12 +190,7 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
     ).astype(xy_param.dtype)
 
     problem = BezierTrajectoryProblem(
-        unpacker, traj, sdf,
-        d0=d0, v0=v0, a0=a0, weights=weights,
-        n_xy_vars=n_xy_vars, n_samples=n_samples,
-        wall_barrier_x0=wall_barrier_x0,
-        max_step_num_checks=max_step_num_checks,
-        max_step_num_iters=max_step_num_iters,
+        unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=cfg,
     )
     return problem, param_flat, waypoints
 
@@ -298,43 +296,23 @@ if __name__ == "__main__":
     PLOT_WORLD_SIZE = 30.0
     PLOT_DENSE_RES = 100
 
-    # Start / end in world coordinates (floats) -- per-agent, not baked
-    # into the map. They are rounded to the nearest grid cell inside the
-    # planner.
+    # Per-agent inputs (rounded to nearest grid cell inside the planner).
     start_xy = (2.0, 13.0)
     end_xy = (24.0, 17.0)
-    frame_dt = 1.0
-    bezier_eval_samples = 50
+    status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
 
-    # Optimization hyperparameters
-    d0 = 1.0
-    v0 = 10.0
-    a0 = 10.0
-    weights = [1.0, 0.001, 1.0, 1.0]
-    wall_barrier_x0 = 0.05
-    bezier_lut_samples = 100
-    slope_loss_samples_per_frame = 5
-    slope_loss_softplus_beta = 32.0
-    max_step_num_checks = 5
-    max_step_num_iters = 20
+    # Single source of truth for every algorithmic hyperparameter.
+    cfg = TrajOptConfig(
+        weights=[1.0, 0.001, 1.0, 1.0, 0.0],   # single-agent ignores idx 0 / 4
+    )
 
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)
     print("SDF shape:", sdf.shape)
 
-    status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
-
     problem, param, waypoints = make_single_agent_problem(
-        gridnp, sdf, start_xy, end_xy,status_seq,
-        d0=d0, v0=v0, a0=a0, weights=weights, n_samples=bezier_eval_samples,
-        frame_dt=frame_dt,
-        device=DEVICE,
-        bezier_lut_samples=bezier_lut_samples,
-        slope_loss_samples_per_frame=slope_loss_samples_per_frame,
-        slope_loss_softplus_beta=slope_loss_softplus_beta,
-        wall_barrier_x0=wall_barrier_x0,
-        max_step_num_checks=max_step_num_checks,
-        max_step_num_iters=max_step_num_iters,
+        gridnp, sdf, start_xy, end_xy, status_seq,
+        cfg=cfg, device=DEVICE,
     )
     param_init_np = param.copy()
     print("Waypoints:", waypoints.shape, " total vars:", param_init_np.size)

@@ -5,23 +5,13 @@ import math
 from bezier import BezierUnpacker
 
 
-# Per-status slope ranges for the u(t) curve.
-#   key   = status value in the per-frame `k` sequence
-#   value = (du/dt_min, du/dt_max) in world-units per second (= |dP/dt|
-#           on the XY curve, since u is arc-length).
-STATUS_SLOPE_RANGE = {
-	1.0: (0.1, 2.0),   # walk
-	0.0: (0.01, 0.1),   # stop / idle
-}
-
-
-def _lookup_slope_range(status_value, tol=1e-6):
-	for key, rng in STATUS_SLOPE_RANGE.items():
+def _lookup_slope_range(status_value, slope_ranges_by_status, tol=1e-6):
+	for key, rng in slope_ranges_by_status.items():
 		if abs(float(status_value) - float(key)) < tol:
 			return rng
 	raise KeyError(
-		f"status value {status_value!r} not in STATUS_SLOPE_RANGE; "
-		f"known keys: {list(STATUS_SLOPE_RANGE.keys())}"
+		f"status value {status_value!r} not in slope_ranges_by_status; "
+		f"known keys: {list(slope_ranges_by_status.keys())}"
 	)
 
 
@@ -67,20 +57,29 @@ class Trajectory2():
 	  * u(0) = 0 is fixed.
 	  * u(T_total) is a FREE variable (total distance is unknown a priori).
 	  * `k` is kept only as a *soft* per-frame speed-range target via
-	    `STATUS_SLOPE_RANGE`; see `slope_range_loss`.
+	    `cfg.slope_ranges_by_status`; see `slope_range_loss`.
 	"""
 
-	def __init__(self, bezier, k, dt, device='cpu',
-	             slope_loss_samples_per_frame=5,
-	             slope_loss_softplus_beta=32.0):
+	def __init__(self, bezier, k, cfg, device='cpu'):
+		"""Args:
+			bezier: shared XY `BezierCubic` instance.
+			k:      (n_frames,) status sequence (per-frame walk/idle).
+			cfg:    `TrajOptConfig` -- reads `frame_dt`,
+				`slope_loss_samples_per_frame`, `slope_loss_softplus_beta`,
+				and `slope_ranges_by_status`.
+			device: torch device for buffers.
+		"""
 		self.bezier = bezier                      # shared XY cubic
 		self.k = k                                # (n_frames,) status seq
-		self.dt = float(dt)
+		self.cfg = cfg
+		self.dt = float(cfg.frame_dt)
 		self.n_frames = int(k.shape[0])
 		self.T_total = self.n_frames * self.dt
 		self.device = device
-		self.slope_loss_samples_per_frame = int(slope_loss_samples_per_frame)
-		self.slope_loss_softplus_beta = float(slope_loss_softplus_beta)
+		self.slope_ranges_by_status = {
+			float(key): (float(rng[0]), float(rng[1]))
+			for key, rng in cfg.slope_ranges_by_status.items()
+		}
 
 		# 1D C1-cubic bezier for u(t). One segment per frame; P0 = 0 fixed,
 		# P3 of the last segment is a free variable (free_end=True).
@@ -98,7 +97,7 @@ class Trajectory2():
 		# Per-frame slope bounds from the status sequence.
 		k_min_list, k_max_list = [], []
 		for ki in k.tolist():
-			lo, hi = _lookup_slope_range(ki)
+			lo, hi = _lookup_slope_range(ki, self.slope_ranges_by_status)
 			k_min_list.append(lo)
 			k_max_list.append(hi)
 		self.k_min = torch.tensor(k_min_list, dtype=torch.float64, device=device)
@@ -160,8 +159,8 @@ class Trajectory2():
 
 		The caller multiplies by its own weight.
 		"""
-		samples_per_frame = self.slope_loss_samples_per_frame if samples_per_frame is None else int(samples_per_frame)
-		softplus_beta = self.slope_loss_softplus_beta if softplus_beta is None else float(softplus_beta)
+		samples_per_frame = int(self.cfg.slope_loss_samples_per_frame) if samples_per_frame is None else int(samples_per_frame)
+		softplus_beta = float(self.cfg.slope_loss_softplus_beta) if softplus_beta is None else float(softplus_beta)
 		u_cps = self._current_u_cps()
 		taus = torch.linspace(
 			0.0, 1.0 - 1.0 / samples_per_frame, samples_per_frame,
