@@ -67,19 +67,79 @@ def expand_social_events(events, t_samples_per_range=5):
     )
 
 
+def expand_position_events(events, t_samples_per_range=5):
+    """IO-boundary parser for "position-anchor" events.
+
+    Same idea as `expand_social_events`, but each event constrains a
+    single agent to be near a FIXED 2D point (instead of near another
+    agent). Use this for "agent X must be at painting Y at time t".
+
+    Each event dict must contain:
+        "agent":   int           -- single agent index.
+        "p":       [float, float]-- target point in world coords.
+        timing (exactly one of):
+            "t":       float
+            "t_range": [float, float]   -- sampled at `t_samples_per_range`.
+
+    Returns a 3-tuple `(pos_agent, pos_xy, pos_t)`:
+        pos_agent (LongTensor, shape (K,))      : agent index per sample
+        pos_xy    (FloatTensor, shape (K, 2))   : fixed target xy per sample
+        pos_t     (FloatTensor, shape (K,))     : physical time per sample
+    """
+    a_list: list[int] = []
+    p_list: list[tuple[float, float]] = []
+    t_list: list[float] = []
+    for ev in events:
+        if 'agent' not in ev:
+            raise KeyError(f"position event needs 'agent': {ev}")
+        if 'p' not in ev:
+            raise KeyError(f"position event needs 'p' (xy point): {ev}")
+        agent = int(ev['agent'])
+        p_raw = ev['p']
+        if not (isinstance(p_raw, (list, tuple)) and len(p_raw) >= 2):
+            raise ValueError(f"position event 'p' must be [x, y]: {ev}")
+        p_xy = (float(p_raw[0]), float(p_raw[1]))
+
+        if 't' in ev and 't_range' in ev:
+            raise ValueError(f"event has both 't' and 't_range': {ev}")
+        if 't' in ev:
+            times = [float(ev['t'])]
+        elif 't_range' in ev:
+            t0, t1 = ev['t_range']
+            times = list(np.linspace(float(t0), float(t1),
+                                     int(t_samples_per_range)))
+        else:
+            raise KeyError(f"position event needs 't' or 't_range': {ev}")
+
+        for t in times:
+            a_list.append(agent)
+            p_list.append(p_xy)
+            t_list.append(t)
+
+    return (
+        torch.tensor(a_list, dtype=torch.long),
+        torch.tensor(p_list, dtype=torch.float64).reshape(-1, 2),
+        torch.tensor(t_list, dtype=torch.float64),
+    )
+
+
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     def __init__(self, problems, radii, t_eval, cfg,
-                 attract=None, device='cpu'):
+                 attract=None, position=None, device='cpu'):
         """Args:
             problems: list[BezierTrajectoryProblem] -- one per agent.
             radii:    list[float] -- per-agent matching disk radii.
             t_eval:   shared physical times at which disk overlap is checked.
             cfg:      `TrajOptConfig` -- reads `d_mutual` (margin),
-                `d_attract`, `smooth_hinge_beta`, `weights`.
+                `d_attract`, `d_position`, `smooth_hinge_beta`, `weights`.
             attract:  optional 3-tuple `(attract_i, attract_j, attract_t)`
                 of parallel 1D tensors, length K. At physical time
                 `attract_t[k]` agents `attract_i[k]` and `attract_j[k]`
                 must be close. Pre-expanded by `expand_social_events`.
+            position: optional 3-tuple `(pos_agent, pos_xy, pos_t)`. At
+                physical time `pos_t[m]` agent `pos_agent[m]` must be
+                near the FIXED point `pos_xy[m]` (a 2D world coord).
+                Pre-expanded by `expand_position_events`.
             device:   torch device.
         """
         super().__init__()
@@ -91,6 +151,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         weights = cfg.weights
         self.w_collision = weights[0]
         self.w_attract = weights[4] if len(weights) > 4 else 0.0
+        self.w_position = weights[5] if len(weights) > 5 else 0.0
         self.t_eval = t_eval.to(self.device)
 
         # Flat-vector layout over the concatenated per-agent params.
@@ -126,8 +187,25 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.d_attract = float(cfg.d_attract)
         self.smooth_hinge_beta = float(cfg.smooth_hinge_beta)
 
+        # Position-anchor attraction (pre-expanded, key-free).
+        if position is None:
+            position = (
+                torch.empty(0, dtype=torch.long),
+                torch.empty((0, 2), dtype=torch.float64),
+                torch.empty(0, dtype=torch.float64),
+            )
+        pos_agent, pos_xy, pos_t = position
+        assert pos_agent.shape[0] == pos_xy.shape[0] == pos_t.shape[0], \
+            "position tuple's three tensors must agree on length K"
+        if pos_xy.numel() > 0 and pos_xy.shape[-1] != 2:
+            raise ValueError("position pos_xy must have last dim == 2")
+        self.pos_agent = pos_agent.to(device=self.device, dtype=torch.long)
+        self.pos_xy = pos_xy.to(device=self.device, dtype=torch.float64).reshape(-1, 2)
+        self.pos_t = pos_t.to(device=self.device, dtype=torch.float64)
+        self.d_position = float(cfg.d_position)
+
         self.loss_history = {'total': [], 'single': [], 'mutual': [],
-                             'attract': [], 'grad_norm': []}
+                             'attract': [], 'position': [], 'grad_norm': []}
 
     # ---------- polysolve API ----------
 
@@ -160,14 +238,17 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     # ---------- internals ----------
 
     def _compute_loss(self, param, poststep=False):
-        """Sum of per-agent BezierTrajectoryProblem losses plus the two
-        pairwise multi-agent terms: mutual disk-collision and social
-        attraction. Each agent's wall/length cost is computed by its own
-        `_compute_loss`; we only add the pairwise terms here."""
+        """Sum of per-agent BezierTrajectoryProblem losses plus the multi-
+        agent terms: mutual disk-collision, social attraction, and
+        position-anchor attraction. Each agent's wall/length cost is
+        computed by its own `_compute_loss`; we only add the pairwise /
+        anchor terms here."""
         single_total = torch.zeros((), device=self.device)
         positions = []
         attract_positions = []
+        position_positions = []
         have_attract = self.attract_t.numel() > 0 and self.w_attract != 0.0
+        have_position = self.pos_t.numel() > 0 and self.w_position != 0.0
 
         for i, prob in enumerate(self.probs):
             s, e = self.slices[i]
@@ -189,6 +270,11 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
                     c, self.attract_t).reshape(-1, 2)
                 attract_positions.append(x_att)
 
+            if have_position:
+                x_pos = prob.traj.evaluate_batch(
+                    c, self.pos_t).reshape(-1, 2)
+                position_positions.append(x_pos)
+
         positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
         mutual = self._mutual_collision(positions_tn) * self.w_collision
 
@@ -198,7 +284,13 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         else:
             attract = positions_tn.sum() * 0.0                  # graph-connected zero
 
-        total = single_total / len(self.probs) + mutual + attract
+        if have_position:
+            pos_pos_nm = torch.stack(position_positions, dim=0)  # (N, M, 2)
+            position = self._position_attraction(pos_pos_nm) * self.w_position
+        else:
+            position = positions_tn.sum() * 0.0                 # graph-connected zero
+
+        total = single_total / len(self.probs) + mutual + attract + position
 
         if not poststep:
             return total
@@ -207,6 +299,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.loss_history['single'].append(float(single_total.item()))
         self.loss_history['mutual'].append(float(mutual.item()))
         self.loss_history['attract'].append(float(attract.item()))
+        self.loss_history['position'].append(float(position.item()))
 
         it = len(self.loss_history['total'])
         parts = [f"[iter {it:04d}]"]
@@ -216,6 +309,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
                      f" (w={self.w_collision})")
         parts.append(f"attract={float(attract.item()):.6f}"
                      f" (w={self.w_attract})")
+        parts.append(f"position={float(position.item()):.6f}"
+                     f" (w={self.w_position})")
         for i, prob in enumerate(self.probs):
             hist = prob.loss_history
             hull = hist['hull'][-1] if hist['hull'] else float('nan')
@@ -297,11 +392,39 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         # excess = torch.clamp(d - self.d_attract, min=0.0)
         return zero + (excess ** 2).mean()
 
+    def _position_attraction(self, position_pos_nm):
+        """Squared-hinge attraction between an agent and a FIXED 2D point.
+
+        Symmetric counterpart to `_social_attraction`. The upstream
+        `expand_position_events` already flattened the JSON events into
+        the parallel 1D tensors (pos_agent, pos_xy, pos_t).
+
+        position_pos_nm : (N, M, 2)  -- agent `n`'s XY at time pos_t[m]
+
+        For each sample m, let d_m = || p_{a_m, m} - pos_xy[m] ||. We want
+        d_m <= d_position, so the hinge is
+
+            L = mean_m [ max(0, d_m - d_position) ** 2 ]
+        """
+        M = self.pos_t.shape[0]
+        zero = position_pos_nm.sum() * 0.0
+        if M == 0:
+            return zero
+
+        idx = torch.arange(M, device=position_pos_nm.device)
+        p_a = position_pos_nm[self.pos_agent, idx]   # (M, 2)
+        d = torch.norm(p_a - self.pos_xy, dim=-1) + 1e-8
+
+        b = self.smooth_hinge_beta
+        excess = F.softplus(b * (d - self.d_position)) / b
+        return zero + (excess ** 2).mean()
+
 
 if __name__ == "__main__":
     RUN_OPTIMIZE = True
-    AGENTS_JSON = './files/agents.json'  # set to None for the 2-agent demo
-    SOCIAL_JSON = './files/social.json'  # set to None to disable attraction
+    AGENTS_JSON = './files/agents.json'      # set to None for the 2-agent demo
+    SOCIAL_JSON = './files/social.json'      # set to None to disable social attract
+    POSITION_JSON = './files/position.json'  # set to None to disable position anchor
     EXPORT = False
     ANIM_SAVE_MP4 = None #'./files/multi_agent.mp4'
     DEVICE = "cpu" # torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -309,8 +432,9 @@ if __name__ == "__main__":
     # Single source of truth for every algorithmic hyperparameter.
     # Override any field by passing it explicitly here.
     cfg = TrajOptConfig(
-        # weights: [mutual_collision, length, acceleration, u_slope, social_attract]
-        weights=[100.0, 0.9, 0.0, 10.0, 1.0],
+        # weights: [mutual_collision, length, acceleration, u_slope,
+        #          social_attract, position_attract]
+        weights=[100.0, 0.9, 0.0, 10.0, 1.0, 1.0],
     )
 
     ####
@@ -358,12 +482,30 @@ if __name__ == "__main__":
     else:
         attract = None
 
+    # --- IO boundary: parse position-anchor events JSON ---
+    position_events = None
+    position = None
+    if POSITION_JSON is not None:
+        try:
+            with open(POSITION_JSON, 'r') as f:
+                position_payload = json.load(f)
+            position_events = position_payload.get('events', [])
+            position = expand_position_events(
+                position_events,
+                t_samples_per_range=cfg.t_samples_per_range,
+            )
+            print(f"Loaded {len(position_events)} position events "
+                  f"-> {position[0].numel()} agent-time samples.")
+        except FileNotFoundError:
+            print(f"{POSITION_JSON} not found -- skipping position attraction.")
+
     multi = MultiAgentBezierTrajectoryProblem(
         problems=problems_list,
         radii=radii_list,
         t_eval=t_eval,
         cfg=cfg,
         attract=attract,
+        position=position,
         device=DEVICE,
     )
 

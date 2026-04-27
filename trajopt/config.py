@@ -33,6 +33,7 @@ class TrajOptConfig:
     a_max: float = 2.0            # currently unused in losses; reserved
     d_mutual: float = 0.5         # mutual disk-collision activation margin
     d_attract: float = 1.5        # social attraction target upper bound
+    d_position: float = 0.3       # agent-to-fixed-point attraction target upper bound
 
     # ---------- smoothing betas (softplus(b * x) / b ≈ relu(x)) ----------
     slope_loss_softplus_beta: float = 32.0
@@ -47,9 +48,11 @@ class TrajOptConfig:
     })
 
     # ---------- loss weights ----------
-    # [mutual_collision, length, acceleration, u_slope, social_attract]
-    # opt_single ignores indices 0 (mutual) and 4 (social).
-    weights: list = field(default_factory=lambda: [100.0, 1.0, 0.0, 10.0, 1.0])
+    # [mutual_collision, length, acceleration, u_slope,
+    #  social_attract, position_attract]
+    # opt_single ignores indices 0 (mutual), 4 (social), 5 (position).
+    # If a 6th weight is omitted, position attraction is disabled.
+    weights: list = field(default_factory=lambda: [100.0, 1.0, 0.0, 10.0, 1.0, 0.0])
 
     # ---------- step validity / line search ----------
     max_step_num_checks: int = 5
