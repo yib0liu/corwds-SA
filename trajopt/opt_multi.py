@@ -426,7 +426,7 @@ if __name__ == "__main__":
     SOCIAL_JSON = './files/social.json'      # set to None to disable social attract
     POSITION_JSON = './files/position.json'  # set to None to disable position anchor
     EXPORT = False
-    ANIM_SAVE_MP4 = None #'./files/multi_agent.mp4'
+    ANIM_SAVE_MP4 = './files/multi_agent_pos.mp4'
     DEVICE = "cpu" # torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # Single source of truth for every algorithmic hyperparameter.
@@ -565,6 +565,7 @@ if __name__ == "__main__":
         param_init_flat_np, x_opt=x_opt, nsec=nsec,
         anim_interval=cfg.anim_interval_ms,
         social_events=social_events,
+        position_events=position_events,
         anim_save_path=ANIM_SAVE_MP4,
     )
 

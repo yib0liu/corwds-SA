@@ -305,7 +305,8 @@ def save_matplotlib_animation(ani, path, fps=None, dpi=100):
 def plot_multi_agent(multi, waypoints_list, sdf, radii,
                      param_init_flat_np, x_opt=None,
                      world_size=30.0, dense_res=100, show=True, nsec=15, anim_interval=100,
-                     social_events=None, anim_save_path=None, anim_save_fps=None):
+                     social_events=None, position_events=None,
+                     anim_save_path=None, anim_save_fps=None):
     probs = multi.probs
     device = multi.device
     N = len(probs)
@@ -441,6 +442,30 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
         else:
             social_mask = None
 
+    # plot position-anchor events: hollow circle at the fixed point in
+    # the agent's color, sized like the agent disk, visible only inside
+    # the event's time window.
+    position_circles: list = []        # [(circle, mask_bool_T)]
+    if position_events is not None and len(position_events) > 0:
+        for ev in position_events:
+            agent_idx = int(ev['agent'])
+            if agent_idx < 0 or agent_idx >= N:
+                continue
+            p_xy = ev['p']
+            r_a = float(radii[agent_idx])
+            # reuse the same time-window helper as social events
+            mask = _social_frame_mask_for_event(ev, times_np)
+            if not np.any(mask):
+                continue
+            circle = mpatches.Circle(
+                (float(p_xy[0]), float(p_xy[1])), r_a,
+                fill=False, edgecolor=colors[agent_idx],
+                linewidth=2.0, linestyle='--', zorder=9,
+            )
+            circle.set_visible(bool(mask[0]))
+            ax.add_patch(circle)
+            position_circles.append((circle, mask))
+
     # Add text for current frame and time
     time_text = ax.text(0.02, 0.98, '', transform=ax.transAxes, fontsize=12,
                         verticalalignment='top', bbox=dict(boxstyle='round,pad=0.5', fc='wheat', alpha=0.7))
@@ -452,6 +477,8 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
             for i, ring in enumerate(social_rings):
                 ring.center = (agent_pos[i][frame, 0], agent_pos[i][frame, 1])
                 ring.set_visible(bool(social_mask[i, frame]))
+        for circle, mask in position_circles:
+            circle.set_visible(bool(mask[frame]))
         time_text.set_text(f"Frame: {frame}/{n_anim_frames-1}\nTime: {t_anim[frame]:.2f}s")
         return disks + [time_text]
 
