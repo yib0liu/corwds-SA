@@ -420,6 +420,99 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return zero + (excess ** 2).mean()
 
 
+def optimize_multi(gridnp, sdf, payload,social_payload=None,position_payload=None,cfg=None,DEVICE="cpu"):
+    if cfg==None:
+        cfg = TrajOptConfig(
+            # weights: [mutual_collision, length, acceleration, u_slope,
+            #          social_attract, position_attract]
+            weights=[100.0, 0.9, 0.0, 10.0, 1.0, 1.0],
+        )
+
+    all_params = []
+
+    problems_list, waypoints_list, radii_list = [], [], []
+    for i, a in enumerate(payload['agents']):
+        s = tuple(a['start'])
+        e = tuple(a['end'])
+        status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
+        prob, p, wps = make_single_agent_problem(
+            gridnp, sdf, start_xy=s, end_xy=e,
+            status_seq=status_seq, cfg=cfg, device=DEVICE,
+        )
+        all_params.append(p)
+        problems_list.append(prob)
+        waypoints_list.append(wps)
+        radii_list.append(float(payload['radii'][i]))
+
+
+    # --- IO boundary: parse social events JSON into a packed numeric tuple ---
+    social_events = None
+    if social_payload is not None:
+        social_events = social_payload.get('events', [])
+        attract = expand_social_events(
+            social_events,
+            t_samples_per_range=cfg.t_samples_per_range,
+        )
+    else:
+        attract = None
+
+    # --- IO boundary: parse position-anchor events JSON ---
+    position_events = None
+    position = None
+    if position_payload is not None:
+        position_events = position_payload.get('events', [])
+        position = expand_position_events(
+            position_events,
+            t_samples_per_range=cfg.t_samples_per_range,
+        )
+
+    nsec = len(status_seq) * cfg.frame_dt
+    t_eval = torch.linspace(
+        0, nsec, int(nsec * cfg.per_sec_samples + 1), device=DEVICE,
+    )
+
+    multi = MultiAgentBezierTrajectoryProblem(
+        problems=problems_list,
+        radii=radii_list,
+        t_eval=t_eval,
+        cfg=cfg,
+        attract=attract,
+        position=position,
+        device=DEVICE,
+    )
+
+    param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
+
+    x_opt = None
+    try:
+        x_opt, _ = polysolve.minimize(
+            multi, param_init_flat_np,
+            {
+                "solver": "L-BFGS",
+                "max_iterations": 10,
+                # "newton_decrement_tol": 1e-4,
+                "grad_norm_tol": 1e-4,
+                # "advanced": {
+                #     "gradient_fd_eps": 1e-2,
+                # },
+                "allow_out_of_iterations": True,
+                "advanced":
+                {"f_delta_tol":1e-5}
+            },
+            {},
+            log_level=polysolve.LogLevel.debug,
+        )
+    except (Exception, KeyboardInterrupt) as e:
+        import traceback
+        opt_error = e
+        print("\n[optimization aborted]", type(e).__name__, ":", e)
+        traceback.print_exc()
+        print(f"collected {len(multi.loss_history['total'])} forward "
+                f"evaluations before the abort -- still plotting.")
+    
+    return x_opt, multi
+
+
 if __name__ == "__main__":
     RUN_OPTIMIZE = True
     AGENTS_JSON = './files/agents.json'      # set to None for the 2-agent demo
