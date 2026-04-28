@@ -135,10 +135,18 @@ def h_score(start, end):
 def reconstruct_path(grid, came_from, current):
     path = [current]
     current_key = str(current.x) + ' ' + str(current.y)
+    seen = {current_key}
     while current_key in came_from:
         current = came_from[current_key]
         current_key = str(current.x) + ' ' + str(current.y)
-        path.insert(0, current)
+        if current_key in seen:
+            # Defensive: came_from has a cycle (e.g. self-edge from a buggy
+            # equal-cost relaxation or duplicate-cell endpoints). Bail out
+            # with what we have so far instead of looping forever.
+            break
+        seen.add(current_key)
+        path.append(current)
+    path.reverse()
     return path
 
 def get_neighbors(node, grid):

@@ -94,8 +94,15 @@ def build_astar_grid(gridnp, start_xy, end_xy):
     grid[sr][sc] = start_node
 
     ec, er = _xy_to_cell(end_xy, rows, cols)
-    end_node = Node(ec, er, w=1, type="road")
-    grid[er][ec] = end_node
+    if (er, ec) == (sr, sc):
+        # Start and end snap to the same cell -- share the node. If we
+        # instead created two distinct Nodes at the same (x, y) the A*
+        # `came_from` dict (keyed by "x y") would self-cycle and the
+        # `reconstruct_path` loop would never terminate.
+        end_node = start_node
+    else:
+        end_node = Node(ec, er, w=1, type="road")
+        grid[er][ec] = end_node
 
     return grid, start_node, end_node
 
@@ -145,6 +152,10 @@ def plan_path(gridnp, start_xy, end_xy):
         raise RuntimeError(
             f"A* found no path from {tuple(start_xy)} to {tuple(end_xy)}"
         )
+    if path.shape[0] < 2:
+        # Start cell == end cell -- duplicate the single waypoint so callers
+        # that expect at least one segment (Bezier nseg >= 1) still work.
+        path = np.vstack([path, path[-1:]])
     return simplify_grid_waypoints(path)
 
 
