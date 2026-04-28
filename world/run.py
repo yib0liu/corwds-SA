@@ -180,19 +180,6 @@ def render_global_animation(sdf, iter_records, n_agents, radii,
             disk_pos[fi, k, 0] = np.interp(frame_t_local[fi], rec['t_full'], rec['pos_full'][k][:, 0])
             disk_pos[fi, k, 1] = np.interp(frame_t_local[fi], rec['t_full'], rec['pos_full'][k][:, 1])
 
-    history_per_iter: list = []
-    accum = [np.zeros((0, 2), dtype=np.float64) for _ in range(N)]
-    for it_idx in range(len(iter_records)):
-        history_per_iter.append([a.copy() for a in accum])
-        for k in range(N):
-            chunk = iter_records[it_idx]['pos_lived'][k]
-            if chunk.shape[0] == 0:
-                continue
-            if accum[k].shape[0] > 0 and np.allclose(accum[k][-1], chunk[0], atol=1e-6):
-                accum[k] = np.concatenate([accum[k], chunk[1:]], axis=0)
-            else:
-                accum[k] = np.concatenate([accum[k], chunk], axis=0)
-
     fig, ax = plt.subplots(figsize=(10, 10))
 
     xd = np.linspace(0, world_size, dense_res)
@@ -246,16 +233,13 @@ def render_global_animation(sdf, iter_records, n_agents, radii,
             cur_iter[0] = idx
             rec = iter_records[idx]
             for k in range(N):
-                hist = history_per_iter[idx][k]
-                if hist.shape[0] > 0:
-                    history_lines[k].set_data(hist[:, 0], hist[:, 1])
-                else:
-                    history_lines[k].set_data([], [])
                 plan = rec['pos_full'][k]
                 plan_lines[k].set_data(plan[:, 0], plan[:, 1])
-        for k, d in enumerate(disks):
-            d.center = (float(disk_pos[frame, k, 0]),
-                        float(disk_pos[frame, k, 1]))
+        for k in range(N):
+            history_lines[k].set_data(disk_pos[:frame + 1, k, 0],
+                                      disk_pos[:frame + 1, k, 1])
+            disks[k].center = (float(disk_pos[frame, k, 0]),
+                               float(disk_pos[frame, k, 1]))
         time_text.set_text(
             f"frame {frame}/{n_frames - 1}\n"
             f"t = {frame_times[frame]:.2f}s\n"
