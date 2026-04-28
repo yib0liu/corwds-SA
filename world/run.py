@@ -1,7 +1,6 @@
 import copy
 import json
 import os
-import re
 import sys
 from datetime import datetime
 
@@ -13,8 +12,18 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from matplotlib.animation import FuncAnimation
 
+_WORLD_DIR = os.path.dirname(os.path.abspath(__file__))
+if _WORLD_DIR not in sys.path:
+    sys.path.insert(0, _WORLD_DIR)
+from dialog import (
+    DialogScript,
+    active_line_at,
+    add_dialog_social_event,
+    parse_dialog,
+)
 
-parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+parent_dir = os.path.dirname(_WORLD_DIR)
 TRAJOPT_DIR = os.path.join(parent_dir, "trajopt")
 # insert(0) so local trajopt/* wins over same-named site-packages (e.g. `bezier`).
 if TRAJOPT_DIR in sys.path:
@@ -28,6 +37,10 @@ import trajectory  # noqa: F401
 from config import TrajOptConfig
 
 DEVICE = "cpu"
+
+# Optional offline plan source: WORLD_PLAN_DIR=/abs/path  ->  files
+# `iter_<NNN>.json` (NNN = next iter index, zero-padded to 3) override LLM.
+PLAN_DIR = os.environ.get("WORLD_PLAN_DIR") or None
 
 # ANCHORS: list[{"name": str, "p": [x, y]}]   # LLM picks new ends from these
 ANCHORS = [
@@ -142,45 +155,18 @@ def sample_iter_positions(multi, x_flat, t_end, fps):
     return t_eval.cpu().numpy(), agents_pos
 
 
-_DIALOG_PREFIX_RE = re.compile(r"^\s*[Aa]gent\s+(\d+)\s*[:：]\s*(.*)$")
-
-
-def split_dialog_by_speaker(dialog, pair):
-    """
-    dialog : str | None    # multi-line; lines like "agent 0: hi"
-    pair   : (i, j) | None
-    Returns dict {agent_idx: str}   # joined lines per speaker (default i)
-    """
-    if not dialog or pair is None:
-        return {}
-    i, j = int(pair[0]), int(pair[1])
-    bag: dict[int, list[str]] = {i: [], j: []}
-    for raw in str(dialog).splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        m = _DIALOG_PREFIX_RE.match(line)
-        if m:
-            who = int(m.group(1))
-            text = m.group(2).strip()
-            target = who if who in bag else i
-            bag[target].append(text or line)
-        else:
-            bag[i].append(line)
-    return {a: "\n".join(lines) for a, lines in bag.items() if lines}
-
-
 def render_global_animation(sdf, iter_records, n_agents, radii,
                             anchors=None, save_path=None,
                             world_size=30.0, dense_res=100, fps=10, show=False):
     """
     iter_records : list of dicts, each:
-        't0_global' : float            # global sim time when iter started
-        't_window'  : float            # iter's live duration
-        't_full'    : (T_full,)        # local times of FULL plan
-        'pos_full'  : list[N] of (T_full, 2)   # plan incl. future
-        't_lived'   : (T_lived,)
-        'pos_lived' : list[N] of (T_lived, 2)  # actually executed segment
+        't0_global'              : float
+        't_window'               : float
+        't_full'                 : (T_full,)
+        'pos_full'               : list[N] of (T_full, 2)
+        't_lived'                : (T_lived,)
+        'pos_lived'              : list[N] of (T_lived, 2)
+        'incoming_dialog_script' : DialogScript | None  # spoken at iter start
     """
     if not iter_records:
         return None, None
@@ -274,24 +260,21 @@ def render_global_animation(sdf, iter_records, n_agents, radii,
                 plan = rec['pos_full'][k]
                 plan_lines[k].set_data(plan[:, 0], plan[:, 1])
 
-            speaker_text = split_dialog_by_speaker(
-                rec.get("incoming_dialog"), rec.get("incoming_pair"),
-            )
-            for k in range(N):
-                txt = speaker_text.get(k)
-                if txt:
-                    dialog_texts[k].set_text(txt)
-                    dialog_texts[k].set_visible(True)
-                else:
-                    dialog_texts[k].set_text("")
-                    dialog_texts[k].set_visible(False)
+        rec = iter_records[idx]
+        script = rec.get("incoming_dialog_script")
+        line = active_line_at(script, float(frame_t_local[frame]))
 
         for k in range(N):
             history_lines[k].set_data(disk_pos[:frame + 1, k, 0],
                                       disk_pos[:frame + 1, k, 1])
             cx, cy = float(disk_pos[frame, k, 0]), float(disk_pos[frame, k, 1])
             disks[k].center = (cx, cy)
-            dialog_texts[k].set_position((cx, cy + dialog_offset[k]))
+            if line is not None and line.speaker == k:
+                dialog_texts[k].set_text(line.text)
+                dialog_texts[k].set_position((cx, cy + dialog_offset[k]))
+                dialog_texts[k].set_visible(True)
+            else:
+                dialog_texts[k].set_visible(False)
 
         time_text.set_text(
             f"frame {frame}/{n_frames - 1}\n"
@@ -364,63 +347,102 @@ def _llm_one_round(prompt, system=None):
         return None
 
 
-def llm_dialog_decision(world, agent_i, agent_j, t_meet):
-    """Returns (want_chat: bool, dialog_text: str)."""
-    prompt = (
-        f"At t={t_meet:.1f}s in a museum, agent {agent_i} ({world.personality[agent_i] or 'visitor'}) "
-        f"and agent {agent_j} ({world.personality[agent_j] or 'visitor'}) bump into each other. "
-        f'Reply with strict JSON only: {{"chat": true|false, "dialog": "2-4 short lines"}}.'
-    )
-    out = _llm_one_round(prompt)
-    if out:
-        try:
-            j = json.loads(out)
-            return bool(j.get("chat", True)), str(j.get("dialog", ""))
-        except json.JSONDecodeError:
-            pass
-    return True, f"agent {agent_i}: hi.\nagent {agent_j}: hello."
+def _load_plan_from_dir(plan_dir, iter_num):
+    """Return parsed JSON from `<plan_dir>/iter_<NNN>.json`, or None."""
+    if not plan_dir or iter_num is None:
+        return None
+    path = os.path.join(plan_dir, f"iter_{int(iter_num):03d}.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "r") as f:
+            obj = json.load(f)
+        print(f"[plan] loaded {path}")
+        return obj
+    except Exception as ex:
+        print(f"[plan] failed to load {path}: {ex!r}")
+        return None
 
 
-def llm_plan_future(world, agent_i, agent_j, dialog,
-                    anchors, current_starts, current_ends):
+def _stub_dialog_and_plan(participants, anchors, current_starts):
     """
-    Returns {"end_i": str, "end_j": str,
-             "position": [{"agent": int, "name": str, "t_range": [t0, t1]}, ...],
-             "social":   [{"agents": [int, int], "t_range": [t0, t1]}, ...]}
+    participants : list[int]   # agents involved in this conversation
+    Hardcoded sample LLM output: dialog + new ends for each participant.
+    NO position / social events.
     """
-    names = [a["name"] for a in anchors]
-    prompt = (
-        f"After this dialog: {dialog!r}, agents {agent_i} and {agent_j} "
-        f"each pick one new destination (from {names}) and optionally "
-        "schedule a future meet. Return strict JSON ONLY:\n"
-        '{"end_i": "<name>", "end_j": "<name>", '
-        '"position": [{"agent": <int>, "name": "<anchor>", "t_range": [t0, t1]}], '
-        '"social":   [{"agents": [<int>, <int>], "t_range": [t0, t1]}]}'
-    )
-    out = _llm_one_round(prompt)
-    parsed = None
-    if out:
-        try:
-            parsed = json.loads(out)
-        except json.JSONDecodeError:
-            parsed = None
+    if len(participants) >= 2:
+        a, b = participants[0], participants[1]
+        dialog = (
+            f"agent {a}: hey, fancy meeting you here.\n"
+            f"agent {b}: yeah, let's catch up later. I am heading to lobby.\n"
+            f"agent {a}: sounds good, see you. I am heading to exit.\n"
+        )
+    else:
+        dialog = ""
+
+    return {
+        "chat": True,
+        "dialog": dialog,
+        "ends": [
+			{"agent": int(a), "name": "exit"},
+			{"agent": int(b), "name": "lobby"}
+		],
+        "position": [],
+        "social": [],
+    }
+
+
+def llm_dialog_and_plan(world, participants, t_meet,
+                        anchors, current_starts, current_ends,
+                        iter_num=None, next_horizon=10.0, plan_dir=None):
+    """
+    participants : list[int]   # agents involved in this conversation
+    Single round-trip: dialog + long-term plan. The dialog-window social
+    constraint is NOT part of this output; it is added separately from the
+    dialog length. `position` / `social` are semantic long-term goals only
+    (e.g. "let's meet at the cafe at t=8s").
+
+    Returns {
+        "chat":   bool,
+        "dialog": str,
+        "ends":   [{"agent": int, "name": str}, ...],          # one per participant
+        "position": [{"agent": int, "name": str, "t_range": [t0, t1]}, ...],  # may be []
+        "social":   [{"agents": [int, ...], "t_range": [t0, t1]}, ...],        # may be []
+    }
+    """
+    parsed = _load_plan_from_dir(plan_dir, iter_num)
     if parsed is None:
-        names_dict = {a["name"]: a["p"] for a in anchors}
+        names = [a["name"] for a in anchors]
+        roster = ", ".join(
+            f"agent {k} ({world.personality[k] or 'visitor'})"
+            for k in participants
+        )
+        prompt = (
+            f"At t={t_meet:.1f}s in a museum, the following agents bump into "
+            f"each other: {roster}. Decide whether they chat, write 2-4 short "
+            f"dialog lines if so, then choose ONE new destination per agent "
+            f"from {names}. Optionally add semantic long-term goals "
+            f"(position visits / future meetings) within the next "
+            f"{next_horizon:.0f}s. Return strict JSON ONLY:\n"
+            '{"chat": true|false, "dialog": "<lines>", '
+            '"ends": [{"agent": <int>, "name": "<anchor>"}, ...], '
+            '"position": [{"agent": <int>, "name": "<anchor>", "t_range": [t0, t1]}], '
+            '"social":   [{"agents": [<int>, ...], "t_range": [t0, t1]}]}'
+        )
+        out = _llm_one_round(prompt)
+        if out:
+            try:
+                parsed = json.loads(out)
+            except json.JSONDecodeError:
+                parsed = None
+    if parsed is None:
+        parsed = _stub_dialog_and_plan(participants, anchors, current_starts)
 
-        def pick_far(exclude, base_xy):
-            best, best_d = None, -1.0
-            base = np.asarray(base_xy, dtype=np.float64)
-            for nm, p in names_dict.items():
-                if nm in exclude:
-                    continue
-                d = float(np.linalg.norm(base - np.asarray(p)))
-                if d > best_d:
-                    best, best_d = nm, d
-            return best
-
-        end_i = pick_far(set(), current_starts[agent_i])
-        end_j = pick_far({end_i}, current_starts[agent_j])
-        parsed = {"end_i": end_i, "end_j": end_j, "position": [], "social": []}
+    parsed.setdefault("ends", [])
+    parsed.setdefault("position", [])
+    parsed.setdefault("social", [])
+    parsed.setdefault("chat", True)
+    parsed.setdefault("dialog", "")
     return parsed
 
 
@@ -434,9 +456,10 @@ def _anchor_xy(anchors, name):
 # ---------------------- payload update + logging --------------------------
 
 def update_payloads(agent_payload, social_payload, position_payload,
-                    snapshot_xy, agent_i, agent_j, plan, anchors):
+                    snapshot_xy, plan, anchors):
     """
     snapshot_xy : (N, 2)   # positions at t_meet
+    plan["ends"]: [{"agent": int, "name": str}, ...]   # any number of agents
     Returns     : (new_agent_payload, new_social_payload, new_position_payload)
     """
     new_agent = copy.deepcopy(agent_payload)
@@ -448,10 +471,11 @@ def update_payloads(agent_payload, social_payload, position_payload,
     for idx, a in enumerate(new_agent["agents"]):
         a["start"] = [float(snapshot_xy[idx, 0]), float(snapshot_xy[idx, 1])]
 
-    for who_idx, end_key in ((agent_i, "end_i"), (agent_j, "end_j")):
-        nm = plan.get(end_key)
+    for ev in plan.get("ends") or []:
+        idx = int(ev["agent"])
+        nm = ev.get("name")
         if nm:
-            new_agent["agents"][who_idx]["end"] = _anchor_xy(anchors, nm)
+            new_agent["agents"][idx]["end"] = _anchor_xy(anchors, nm)
 
     for ev in plan.get("social") or []:
         new_social["events"].append({
@@ -489,7 +513,7 @@ def save_iteration_log(log_dir, it, agent_payload, social_payload,
 # --------------------------------- main -----------------------------------
 
 if __name__ == "__main__":
-    sim_time = 10.0
+    sim_time =15.0
     export_fps = 10                # traj for mm
     EXPORT = False
     ANIM_SAVE_MP4 = None # './files/multi_agent_pos.mp4'
@@ -539,18 +563,21 @@ if __name__ == "__main__":
     p_seconds_next = None
     p1_scale = 0.5  # meters
 
-    # Dialog spoken at the meet THAT TRIGGERED THIS iter (None on iter 0).
-    pending_dialog = None   # str | None
-    pending_pair = None     # (i, j) | None
+    # DialogScript spoken at the meet THAT TRIGGERED THIS iter (None on iter 0).
+    pending_script = None   # DialogScript | None
 
     while elapsed < sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
 
-        x_opt, multi = opt_multi.optimize_multi(
-            gridnp, sdf, agent_json, social_json, position_json,
-            p_seconds=p_seconds_next, p0_exacts=p0_exacts_next,
-            cfg=cfg, DEVICE=DEVICE,
-        )
+        try:
+            x_opt, multi = opt_multi.optimize_multi(
+                gridnp, sdf, agent_json, social_json, position_json,
+                p_seconds=p_seconds_next, p0_exacts=p0_exacts_next,
+                cfg=cfg, DEVICE=DEVICE,
+            )
+        except RuntimeError as ex:
+            print(f"[run] planner failed: {ex}; aborting loop")
+            break
         if x_opt is None:
             print("[run] optimization failed; aborting loop")
             break
@@ -580,8 +607,7 @@ if __name__ == "__main__":
                 "pos_full": pos_full_local,
                 "t_lived": t_full_local,
                 "pos_lived": pos_full_local,
-                "incoming_dialog": pending_dialog,
-                "incoming_pair": pending_pair,
+                "incoming_dialog_script": pending_script,
             })
             global_offset += float(nsec)
             save_iteration_log(log_dir, it, agent_json, social_json,
@@ -610,30 +636,36 @@ if __name__ == "__main__":
             "pos_full": pos_full_local,
             "t_lived": t_lived_local,
             "pos_lived": pos_lived_local,
-            "incoming_dialog": pending_dialog,
-            "incoming_pair": pending_pair,
+            "incoming_dialog_script": pending_script,
         })
         global_offset += float(t_meet)
 
-        chat, dialog = llm_dialog_decision(world, i, j, t_meet)
-        if chat:
-            world.dialog_history[i].append(dialog)
-            world.dialog_history[j].append(dialog)
-            last_dialog = dialog
-            pending_dialog = dialog
-            pending_pair = (int(i), int(j))
-            print(f"[dialog]\n{dialog}")
-        else:
-            last_dialog = "(no chat)"
-            pending_dialog = None
-            pending_pair = None
-            print("[dialog] skipped by llm")
-
-        plan = llm_plan_future(
-            world, i, j, dialog, ANCHORS,
+        participants = [int(i), int(j)]
+        out = llm_dialog_and_plan(
+            world, participants, t_meet, ANCHORS,
             current_starts=[a["start"] for a in agent_json["agents"]],
             current_ends=[a["end"] for a in agent_json["agents"]],
+            iter_num=it + 1, next_horizon=nsec, plan_dir=PLAN_DIR,
         )
+        chat, dialog = bool(out.get("chat", True)), str(out.get("dialog", ""))
+        plan = {k: out.get(k) for k in ("ends", "position", "social")}
+
+        if chat and dialog.strip():
+            for k in participants:
+                world.dialog_history[k].append(dialog)
+            last_dialog = dialog
+            pending_script = parse_dialog(dialog, participants)
+            add_dialog_social_event(
+                social_json, participants,
+                duration=pending_script.total_duration, t0_local=0.0,
+            )
+            print(f"[dialog] (T={pending_script.total_duration:.2f}s, "
+                  f"{len(pending_script.lines)} lines)\n{dialog}")
+        else:
+            last_dialog = "(no chat)"
+            pending_script = None
+            print("[dialog] skipped")
+
         print(f"[plan] {plan}")
 
         save_iteration_log(log_dir, it, agent_json, social_json,
@@ -649,7 +681,7 @@ if __name__ == "__main__":
 
         agent_json, social_json, position_json = update_payloads(
             agent_json, social_json, position_json,
-            pos_exact, i, j, plan, ANCHORS,
+            pos_exact, plan, ANCHORS,
         )
         last_pair = (i, j)
         it += 1
