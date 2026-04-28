@@ -384,29 +384,22 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return zero + (excess ** 2).mean()
 
 
-def optimize_multi(gridnp, sdf, payload, social_payload=None,
-                   position_payload=None, p_seconds=None, p0_exacts=None,
-                   cfg=None, DEVICE="cpu"):
+def optimize_multi(gridnp, sdf, cfg, states_json, social_json=None,
+                   position_json=None, p1=None, p0_exacts=None,
+                   DEVICE="cpu"):
     """
     p_seconds : list[N] of (2,) | None       # per-agent P1 clamp
     p0_exacts : list[N] of (2,) | None       # per-agent exact P0 (overrides
                                               # A*'s grid-snapped waypoints[0])
     Returns   : (x_opt: np.ndarray, multi: MultiAgentBezierTrajectoryProblem)
     """
-    if cfg==None:
-        cfg = TrajOptConfig(
-            # weights: [mutual_collision, length, acceleration, u_slope,
-            #          social_attract, position_attract]
-            weights=[100.0, 0.9, 0.0, 10.0, 1.0, 1.0],
-        )
-
     all_params = []
 
     problems_list, waypoints_list, radii_list = [], [], []
-    n_agents = len(payload['agents'])
-    if p_seconds is not None and len(p_seconds) != n_agents:
+    n_agents = len(states_json['agents'])
+    if p1 is not None and len(p1) != n_agents:
         raise ValueError(
-            f"p_seconds has length {len(p_seconds)} but payload has "
+            f"p1 has length {len(p1)} but payload has "
             f"{n_agents} agents"
         )
     if p0_exacts is not None and len(p0_exacts) != n_agents:
@@ -414,26 +407,26 @@ def optimize_multi(gridnp, sdf, payload, social_payload=None,
             f"p0_exacts has length {len(p0_exacts)} but payload has "
             f"{n_agents} agents"
         )
-    for i, a in enumerate(payload['agents']):
+    for i, a in enumerate(states_json['agents']):
         s = tuple(a['start'])
         e = tuple(a['end'])
         status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
-        p_second_i = None if p_seconds is None else p_seconds[i]
+        p1_i = None if p1 is None else p1[i]
         p0_exact_i = None if p0_exacts is None else p0_exacts[i]
         prob, p, wps = make_single_agent_problem(
-            gridnp, sdf, start_xy=s, end_xy=e,
-            status_seq=status_seq, cfg=cfg, device=DEVICE,
-            p_second=p_second_i, p0_exact=p0_exact_i,
+            gridnp, sdf, cfg, start_xy=s, end_xy=e,
+            status_seq=status_seq, device=DEVICE,
+            p1=p1_i, p0_exact=p0_exact_i,
         )
         all_params.append(p)
         problems_list.append(prob)
         waypoints_list.append(wps)
-        radii_list.append(float(payload['radii'][i]))
+        radii_list.append(float(states_json['radii'][i]))
 
 
     social_events = None
-    if social_payload is not None:
-        social_events = social_payload.get('events', [])
+    if social_json is not None:
+        social_events = social_json.get('events', [])
         attract = expand_social_events(
             social_events,
             t_samples_per_range=cfg.t_samples_per_range,
@@ -443,8 +436,8 @@ def optimize_multi(gridnp, sdf, payload, social_payload=None,
 
     position_events = None
     position = None
-    if position_payload is not None:
-        position_events = position_payload.get('events', [])
+    if position_json is not None:
+        position_events = position_json.get('events', [])
         position = expand_position_events(
             position_events,
             t_samples_per_range=cfg.t_samples_per_range,
@@ -473,7 +466,7 @@ def optimize_multi(gridnp, sdf, payload, social_payload=None,
             multi, param_init_flat_np,
             {
                 "solver": "L-BFGS",
-                "max_iterations": 10,
+                "max_iterations": 100,
                 # "newton_decrement_tol": 1e-4,
                 "grad_norm_tol": 1e-4,
                 # "advanced": {

@@ -513,7 +513,7 @@ def save_iteration_log(log_dir, it, agent_payload, social_payload,
 # --------------------------------- main -----------------------------------
 
 if __name__ == "__main__":
-    sim_time =15.0
+    sim_time =5.0
     export_fps = 10                # traj for mm
     EXPORT = False
     ANIM_SAVE_MP4 = None # './files/multi_agent_pos.mp4'
@@ -548,8 +548,6 @@ if __name__ == "__main__":
     os.makedirs(log_dir, exist_ok=True)
     print(f"[run] logs -> {log_dir}")
 
-    dialog_cooldown = 1.0
-    last_pair = None
     elapsed = 0.0
     it = 0
     last_dialog = ""
@@ -561,7 +559,7 @@ if __name__ == "__main__":
     # next-iter P0 / P1 clamps for C0+C1 stitching; None on iter 0
     p0_exacts_next = None
     p_seconds_next = None
-    p1_scale = 0.5  # meters
+    p1_scale = 1  # meters
 
     # DialogScript spoken at the meet THAT TRIGGERED THIS iter (None on iter 0).
     pending_script = None   # DialogScript | None
@@ -571,9 +569,9 @@ if __name__ == "__main__":
 
         try:
             x_opt, multi = opt_multi.optimize_multi(
-                gridnp, sdf, agent_json, social_json, position_json,
-                p_seconds=p_seconds_next, p0_exacts=p0_exacts_next,
-                cfg=cfg, DEVICE=DEVICE,
+                gridnp, sdf, cfg, agent_json, social_json, position_json,
+                p1=p_seconds_next, p0_exacts=p0_exacts_next,
+                DEVICE=DEVICE,
             )
         except RuntimeError as ex:
             print(f"[run] planner failed: {ex}; aborting loop")
@@ -594,7 +592,15 @@ if __name__ == "__main__":
 
         radii = list(agent_json["radii"])
         threshold = float(cfg.d_mutual)
-        t_min = dialog_cooldown if last_pair is not None else 0.0
+        # Skip the leading slice consumed by the dialog that started at the
+        # top of THIS iter: during that window the participants are still
+        # being held together by the dialog-social event we wrote into
+        # `social_json`, so finding a "meet" there is just the conversation
+        # itself, not a new trigger.
+        t_min = (
+            float(pending_script.total_duration)
+            if pending_script is not None else 0.0
+        )
 
         meet = find_first_meet(times_arr, pos_tn2, radii,
                                threshold=threshold, t_min=t_min)
@@ -683,7 +689,6 @@ if __name__ == "__main__":
             agent_json, social_json, position_json,
             pos_exact, plan, ANCHORS,
         )
-        last_pair = (i, j)
         it += 1
 
     if iter_records:
@@ -737,3 +742,8 @@ if __name__ == "__main__":
         print("[viz] no iter records captured; skipping render")
 
     print(f"\n[run] done. iterations={it}, elapsed={elapsed:.2f}s, log={log_dir}")
+
+    # plt.close("all")
+    # sys.stdout.flush()
+    # sys.stderr.flush()
+    # os._exit(0)

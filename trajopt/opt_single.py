@@ -159,8 +159,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return 0.0
 
 
-def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
-                              cfg, device='cpu', p_second=None, p0_exact=None):
+def make_single_agent_problem(gridnp, sdf, cfg, start_xy, end_xy, status_seq,
+                              p1=None, p0_exact=None, device='cpu'):
     """
     start_xy, end_xy : (2,)         # world coords for A*
     status_seq       : (n_frames,)
@@ -181,13 +181,13 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
         waypoints = waypoints.astype(np.float64, copy=True)
         waypoints[0] = np.asarray(p0_exact, dtype=np.float64)
     nseg = len(waypoints) - 1
-    fix_tangent = p_second is not None
+    fix_tangent = p1 is not None
     xy_param = init_param(waypoints, fix_tangent=fix_tangent)
     n_xy_vars = int(xy_param.shape[0])
 
     unpacker = BezierUnpacker(
         nseg,
-        p_start=waypoints[0], p_second=p_second, p_end=waypoints[-1],
+        p_start=waypoints[0], p_second=p1, p_end=waypoints[-1],
         device=device,
     )
     bezier = BezierCubic(device=device, lut_samples=cfg.bezier_lut_samples)
