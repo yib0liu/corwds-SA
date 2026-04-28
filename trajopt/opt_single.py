@@ -161,20 +161,15 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
                               cfg, device='cpu', p_second=None):
-    """Build a fully configured `BezierTrajectoryProblem` for one agent.
+    """
+    start_xy, end_xy : (2,)         # world coords
+    status_seq       : (n_frames,)
+    p_second         : (2,) | None  # clamps P1 of seg 0 (start tangent)
 
-    Per-agent inputs (start, end, status_seq, sdf, gridnp) are explicit;
-    all algorithmic hyperparameters come from `cfg` (`TrajOptConfig`).
-
-    If `p_second` (a length-2 world point) is given, P1 of the first
-    Bezier segment is clamped to it. Combined with the always-fixed
-    P0 = start_xy, this fixes BOTH the start position and the start
-    tangent direction (and magnitude), giving geometric C1 continuity
-    when stitched to a previous trajectory.
-
-    Returns (problem, param_flat_np, waypoints) where `param_flat_np` is
-    the full 1D initial parameter vector: XY control-point flat rows
-    followed by the u(t) control-point scalars.
+    Returns
+        problem        : BezierTrajectoryProblem
+        param_flat_np  : (n_xy_vars*2 + n_u_vars,)   [xy_flat | u_flat]
+        waypoints      : (n_waypoints, 2)
     """
     device = torch.device(device)
     status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
@@ -194,7 +189,6 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
 
     u_param = traj.init_u_param().detach().cpu().numpy().astype(xy_param.dtype)
 
-    # Flat combined initial parameter: [xy_flat | u_flat]
     param_flat = np.concatenate(
         [xy_param.reshape(-1), u_param.reshape(-1)],
     ).astype(xy_param.dtype)

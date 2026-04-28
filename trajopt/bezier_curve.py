@@ -97,23 +97,16 @@ class BezierCubic():
         return res
 
 class BezierUnpacker:
-    """Linear (M, B) mapping from a free-variable vector to the full
-    (n_segments, 4, dim) stack of C1-continuous cubic control points.
+    """control_points = M @ param + B, shape (n_segments, 4, dim).
 
-    Supports:
-      * dim = 2 (XY curve)  or  dim = 1 (scalar curve, e.g. u(t)).
-      * free_end = False  -> P3 of the last segment is clamped to `p_end`.
-      * free_end = True   -> P3 of the last segment is a FREE variable
-                             (one extra scalar per dimension). Used for
-                             u(t) where the total arc length is not known
-                             ahead of time.
-      * p_second != None  -> P1 of segment 0 is clamped to `p_second`,
-                             which fixes the start TANGENT direction (and
-                             magnitude). Useful for stitching an iter to
-                             the previous one with geometric C1 continuity.
-                             Reduces the free-variable count by 1.
+        param      : (n_vars, dim)
+        p_start    : (dim,)        # P0 of seg 0
+        p_second   : (dim,) | None # P1 of seg 0 (fix start tangent)
+        p_end      : (dim,) | None # P3 of last seg (None iff free_end)
 
-    P0 of segment 0 is always fixed at `p_start`.
+        n_vars = 2*n_segments + 1   if free_end
+                 2*n_segments       if fixed end
+                 2*n_segments - 1   if fixed end + p_second
     """
 
     def __init__(self, n_segments, p_start, p_second=None, p_end=None, *,
@@ -155,8 +148,6 @@ class BezierUnpacker:
                 n_segments, self.p_start, self.p_end, device,
             )
 
-        # number of free scalar variables this unpacker consumes per dim
-        # (matches the M / B layout that was actually built above).
         self.n_vars = int(self.M.shape[1])
 
     def _build_C1_matrix(self, n_segments, p_start, device):
@@ -213,22 +204,17 @@ class BezierUnpacker:
 
     def _build_C1_matrix_fixend_tangent(self, n_segments, p_start, p_second,
                                         p_end, device):
-        """Like `_build_C1_matrix_fixend` but with P1 of segment 0 also
-        clamped to ``p_second`` (i.e. start position AND start tangent are
-        fixed). Free-variable count is 2 * n_segments - 1.
+        """n_vars = 2*n_segments - 1.
 
-        Var layout:
-            seg 0:  P2_0 = Param[0], P3_0 = Param[1]            (2 vars)
-            seg i (1 .. n-2): P2_i = Param[2i], P3_i = Param[2i+1]
-            seg n-1 (last):   P2_{n-1} = Param[2(n-1)] = Param[n_vars - 1]
-                              P3_{n-1} = p_end (B-fixed)
+        seg 0    : P2 = Param[0], P3 = Param[1]
+        seg i    : P2 = Param[2i], P3 = Param[2i+1]   (1 <= i <= n-2)
+        seg n-1  : P2 = Param[n_vars-1], P3 = p_end
         """
         n_vars = n_segments * 2 - 1
         n_targets = n_segments * 4
         M = torch.zeros((n_targets, n_vars), device=device, dtype=torch.float64)
         B = torch.zeros((n_targets, self.dim), device=device, dtype=torch.float64)
 
-        # --- Single-segment special case (P0=B, P1=B, P2=Param[0], P3=B) ---
         if n_segments == 1:
             B[0] = p_start
             B[1] = p_second
@@ -236,17 +222,15 @@ class BezierUnpacker:
             B[3] = p_end
             return M, B
 
-        # --- Segment 0: P0=B, P1=B, P2/P3 free ---
         B[0] = p_start
         B[1] = p_second
-        M[2, 0] = 1.0   # P2_0 = Param[0]
-        M[3, 1] = 1.0   # P3_0 = Param[1]
+        M[2, 0] = 1.0   # P2_0
+        M[3, 1] = 1.0   # P3_0
 
-        # --- Interior segments 1 .. n-2 (C1 propagation) ---
         for i in range(1, n_segments - 1):
             idx = i * 4
-            prev_p2_col = (i - 1) * 2        # seg 0: 0; seg 1: 2; ...
-            prev_p3_col = (i - 1) * 2 + 1    # seg 0: 1; seg 1: 3; ...
+            prev_p2_col = (i - 1) * 2
+            prev_p3_col = (i - 1) * 2 + 1
 
             M[idx + 0, prev_p3_col] = 1.0           # P0_i = P3_{i-1}
             M[idx + 1, prev_p3_col] = 2.0           # P1_i = 2*P3_{i-1} - P2_{i-1}
@@ -254,7 +238,6 @@ class BezierUnpacker:
             M[idx + 2, i * 2] = 1.0                 # P2_i
             M[idx + 3, i * 2 + 1] = 1.0             # P3_i
 
-        # --- Last segment n-1: P2 free, P3 fixed = p_end ---
         last_idx = (n_segments - 1) * 4
         prev_p2_col = (n_segments - 2) * 2
         prev_p3_col = (n_segments - 2) * 2 + 1
@@ -262,8 +245,8 @@ class BezierUnpacker:
         M[last_idx + 0, prev_p3_col] = 1.0
         M[last_idx + 1, prev_p3_col] = 2.0
         M[last_idx + 1, prev_p2_col] = -1.0
-        M[last_idx + 2, n_vars - 1] = 1.0           # P2_last = last free var
-        B[last_idx + 3] = p_end                     # P3_last fixed
+        M[last_idx + 2, n_vars - 1] = 1.0           # P2_last
+        B[last_idx + 3] = p_end                     # P3_last
 
         return M, B
 

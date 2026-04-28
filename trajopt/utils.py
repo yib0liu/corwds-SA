@@ -137,14 +137,10 @@ def plan_path(gridnp, start_xy, end_xy):
 
 
 def init_param(waypoints, fix_tangent=False):
-    """Build the initial 2D Bezier free-variable rows for `BezierUnpacker`.
-
-    waypoints (np.ndarray): (N_waypoints, 2)
-    fix_tangent (bool): if True, P1 of segment 0 is assumed to be fixed
-        externally (via `p_second`), so we skip emitting a row for it.
-        Resulting array shape:
-            fix_tangent=False -> (2 * n_segments,     2)
-            fix_tangent=True  -> (2 * n_segments - 1, 2)
+    """
+    waypoints     : (N_waypoints, 2)
+    Returns       : (2*n_seg, 2)     if fix_tangent=False
+                    (2*n_seg - 1, 2) if fix_tangent=True   # skip P1 of seg 0
     """
     N = len(waypoints)
     param_pos = []

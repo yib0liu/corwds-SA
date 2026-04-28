@@ -15,27 +15,13 @@ from opt_single import make_single_agent_problem
 torch.set_default_dtype(torch.float64)
 
 def expand_social_events(events, t_samples_per_range=5):
-    """IO-boundary parser: turn a list of high-level "social events" into
-    a single packed `(attract_i, attract_j, attract_t)` tuple of three
-    parallel 1D tensors that the Problem can consume without knowing
-    anything about JSON / keys / ranges / groupings.
-
-    Each event is a dict with:
-        "agents":  list[int]   -- 2 or more agent indices that should be
-                                  physically close at the specified time(s);
-                                  groups are expanded to all C(n,2) pairs.
-        timing (exactly one of):
-            "t":        float              -- a single physical time (seconds)
-            "t_range":  [float, float]     -- inclusive start/end in seconds;
-                                              sampled at `t_samples_per_range`
-                                              evenly-spaced points
-
-    Returns a 3-tuple `(attract_i, attract_j, attract_t)`:
-        attract_i (LongTensor, shape (K,)): first agent index of each sample
-        attract_j (LongTensor, shape (K,)): second agent index (order does
-                                            not matter for distance hinge)
-        attract_t (FloatTensor, shape (K,)): physical time of each sample
-        K = sum over events of (n_times * n_pairs_in_group).
+    """
+    events : list of {"agents": [int, int, ...],
+                      "t": float | "t_range": [t0, t1]}
+    Returns
+        attract_i : (K,) long       # pair endpoints, K = sum(C(n,2)*n_times)
+        attract_j : (K,) long
+        attract_t : (K,) float64    # physical times (seconds)
     """
     i_list, j_list, t_list = [], [], []
     for ev in events:
@@ -68,23 +54,13 @@ def expand_social_events(events, t_samples_per_range=5):
 
 
 def expand_position_events(events, t_samples_per_range=5):
-    """IO-boundary parser for "position-anchor" events.
-
-    Same idea as `expand_social_events`, but each event constrains a
-    single agent to be near a FIXED 2D point (instead of near another
-    agent). Use this for "agent X must be at painting Y at time t".
-
-    Each event dict must contain:
-        "agent":   int           -- single agent index.
-        "p":       [float, float]-- target point in world coords.
-        timing (exactly one of):
-            "t":       float
-            "t_range": [float, float]   -- sampled at `t_samples_per_range`.
-
-    Returns a 3-tuple `(pos_agent, pos_xy, pos_t)`:
-        pos_agent (LongTensor, shape (K,))      : agent index per sample
-        pos_xy    (FloatTensor, shape (K, 2))   : fixed target xy per sample
-        pos_t     (FloatTensor, shape (K,))     : physical time per sample
+    """
+    events : list of {"agent": int, "p": [x, y],
+                      "t": float | "t_range": [t0, t1]}
+    Returns
+        pos_agent : (K,)    long
+        pos_xy    : (K, 2)  float64
+        pos_t     : (K,)    float64
     """
     a_list: list[int] = []
     p_list: list[tuple[float, float]] = []
@@ -126,21 +102,15 @@ def expand_position_events(events, t_samples_per_range=5):
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     def __init__(self, problems, radii, t_eval, cfg,
                  attract=None, position=None, device='cpu'):
-        """Args:
-            problems: list[BezierTrajectoryProblem] -- one per agent.
-            radii:    list[float] -- per-agent matching disk radii.
-            t_eval:   shared physical times at which disk overlap is checked.
-            cfg:      `TrajOptConfig` -- reads `d_mutual` (margin),
-                `d_attract`, `d_position`, `smooth_hinge_beta`, `weights`.
-            attract:  optional 3-tuple `(attract_i, attract_j, attract_t)`
-                of parallel 1D tensors, length K. At physical time
-                `attract_t[k]` agents `attract_i[k]` and `attract_j[k]`
-                must be close. Pre-expanded by `expand_social_events`.
-            position: optional 3-tuple `(pos_agent, pos_xy, pos_t)`. At
-                physical time `pos_t[m]` agent `pos_agent[m]` must be
-                near the FIXED point `pos_xy[m]` (a 2D world coord).
-                Pre-expanded by `expand_position_events`.
-            device:   torch device.
+        """
+        problems : list[BezierTrajectoryProblem]    # length N
+        radii    : list[float]                      # length N
+        t_eval   : (T,) float64                     # collision-check times
+        cfg      : TrajOptConfig
+        attract  : (att_i, att_j, att_t)            # from expand_social_events
+                   shapes (K,), (K,), (K,)          | None
+        position : (pos_agent, pos_xy, pos_t)       # from expand_position_events
+                   shapes (M,), (M, 2), (M,)        | None
         """
         super().__init__()
         assert len(problems) == len(radii) and len(problems) >= 1
@@ -154,7 +124,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.w_position = weights[5] if len(weights) > 5 else 0.0
         self.t_eval = t_eval.to(self.device)
 
-        # Flat-vector layout over the concatenated per-agent params.
         self.slices, offset = [], 0
         for p in self.probs:
             n = p.n_vars
@@ -162,7 +131,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             offset += n
         self.total_vars = offset
 
-        # Constant pairwise-radius matrix and upper-triangular mask.
         N = len(self.probs)
         r = torch.tensor(list(radii), device=self.device, dtype=torch.float64)
         self._radii = r
@@ -171,7 +139,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             torch.ones(N, N, dtype=torch.bool, device=self.device), diagonal=1
         )
 
-        # Social attraction pairs+times (pre-expanded, key-free).
         if attract is None:
             attract = (
                 torch.empty(0, dtype=torch.long),
@@ -179,15 +146,13 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
                 torch.empty(0, dtype=torch.float64),
             )
         attract_i, attract_j, attract_t = attract
-        assert attract_i.shape == attract_j.shape == attract_t.shape, \
-            "attract tuple's three tensors must have the same shape"
+        assert attract_i.shape == attract_j.shape == attract_t.shape
         self.attract_i = attract_i.to(device=self.device, dtype=torch.long)
         self.attract_j = attract_j.to(device=self.device, dtype=torch.long)
         self.attract_t = attract_t.to(device=self.device, dtype=torch.float64)
         self.d_attract = float(cfg.d_attract)
         self.smooth_hinge_beta = float(cfg.smooth_hinge_beta)
 
-        # Position-anchor attraction (pre-expanded, key-free).
         if position is None:
             position = (
                 torch.empty(0, dtype=torch.long),
@@ -195,8 +160,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
                 torch.empty(0, dtype=torch.float64),
             )
         pos_agent, pos_xy, pos_t = position
-        assert pos_agent.shape[0] == pos_xy.shape[0] == pos_t.shape[0], \
-            "position tuple's three tensors must agree on length K"
+        assert pos_agent.shape[0] == pos_xy.shape[0] == pos_t.shape[0]
         if pos_xy.numel() > 0 and pos_xy.shape[-1] != 2:
             raise ValueError("position pos_xy must have last dim == 2")
         self.pos_agent = pos_agent.to(device=self.device, dtype=torch.long)
@@ -423,12 +387,10 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 def optimize_multi(gridnp, sdf, payload, social_payload=None,
                    position_payload=None, p_seconds=None,
                    cfg=None, DEVICE="cpu"):
-    """Run a joint multi-agent Bezier trajectory optimization.
-
-    `p_seconds` (optional): list of length `len(payload['agents'])`. If
-    given, `p_seconds[i]` is either None or a length-2 world point that
-    clamps P1 of agent i's first Bezier segment, fixing the start
-    tangent direction (geometric C1 continuity with a previous segment).
+    """
+    p_seconds : list[len(payload['agents'])] of (2,) | None
+                # per-agent P1 clamp; None entry = leave free
+    Returns   : (x_opt: np.ndarray, multi: MultiAgentBezierTrajectoryProblem)
     """
     if cfg==None:
         cfg = TrajOptConfig(
@@ -462,7 +424,6 @@ def optimize_multi(gridnp, sdf, payload, social_payload=None,
         radii_list.append(float(payload['radii'][i]))
 
 
-    # --- IO boundary: parse social events JSON into a packed numeric tuple ---
     social_events = None
     if social_payload is not None:
         social_events = social_payload.get('events', [])
@@ -473,7 +434,6 @@ def optimize_multi(gridnp, sdf, payload, social_payload=None,
     else:
         attract = None
 
-    # --- IO boundary: parse position-anchor events JSON ---
     position_events = None
     position = None
     if position_payload is not None:
