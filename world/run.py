@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+import re
 import sys
 from datetime import datetime
 
@@ -141,6 +142,34 @@ def sample_iter_positions(multi, x_flat, t_end, fps):
     return t_eval.cpu().numpy(), agents_pos
 
 
+_DIALOG_PREFIX_RE = re.compile(r"^\s*[Aa]gent\s+(\d+)\s*[:：]\s*(.*)$")
+
+
+def split_dialog_by_speaker(dialog, pair):
+    """
+    dialog : str | None    # multi-line; lines like "agent 0: hi"
+    pair   : (i, j) | None
+    Returns dict {agent_idx: str}   # joined lines per speaker (default i)
+    """
+    if not dialog or pair is None:
+        return {}
+    i, j = int(pair[0]), int(pair[1])
+    bag: dict[int, list[str]] = {i: [], j: []}
+    for raw in str(dialog).splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        m = _DIALOG_PREFIX_RE.match(line)
+        if m:
+            who = int(m.group(1))
+            text = m.group(2).strip()
+            target = who if who in bag else i
+            bag[target].append(text or line)
+        else:
+            bag[i].append(line)
+    return {a: "\n".join(lines) for a, lines in bag.items() if lines}
+
+
 def render_global_animation(sdf, iter_records, n_agents, radii,
                             anchors=None, save_path=None,
                             world_size=30.0, dense_res=100, fps=10, show=False):
@@ -221,6 +250,15 @@ def render_global_animation(sdf, iter_records, n_agents, radii,
         ax.add_patch(disk)
         disks.append(disk)
 
+    dialog_offset = [float(r) + 0.4 for r in radii]   # text sits above disk
+    dialog_texts = [
+        ax.text(0.0, 0.0, "", fontsize=8, color="black", zorder=12,
+                ha="center", va="bottom", visible=False,
+                bbox=dict(boxstyle="round,pad=0.25",
+                          fc="white", ec=colors[k], alpha=0.85))
+        for k in range(N)
+    ]
+
     time_text = ax.text(0.02, 0.98, "", transform=ax.transAxes,
                         fontsize=11, verticalalignment="top",
                         bbox=dict(boxstyle="round,pad=0.5", fc="wheat", alpha=0.7))
@@ -235,17 +273,32 @@ def render_global_animation(sdf, iter_records, n_agents, radii,
             for k in range(N):
                 plan = rec['pos_full'][k]
                 plan_lines[k].set_data(plan[:, 0], plan[:, 1])
+
+            speaker_text = split_dialog_by_speaker(
+                rec.get("incoming_dialog"), rec.get("incoming_pair"),
+            )
+            for k in range(N):
+                txt = speaker_text.get(k)
+                if txt:
+                    dialog_texts[k].set_text(txt)
+                    dialog_texts[k].set_visible(True)
+                else:
+                    dialog_texts[k].set_text("")
+                    dialog_texts[k].set_visible(False)
+
         for k in range(N):
             history_lines[k].set_data(disk_pos[:frame + 1, k, 0],
                                       disk_pos[:frame + 1, k, 1])
-            disks[k].center = (float(disk_pos[frame, k, 0]),
-                               float(disk_pos[frame, k, 1]))
+            cx, cy = float(disk_pos[frame, k, 0]), float(disk_pos[frame, k, 1])
+            disks[k].center = (cx, cy)
+            dialog_texts[k].set_position((cx, cy + dialog_offset[k]))
+
         time_text.set_text(
             f"frame {frame}/{n_frames - 1}\n"
             f"t = {frame_times[frame]:.2f}s\n"
             f"iter {idx}"
         )
-        return list(disks) + history_lines + plan_lines + [time_text]
+        return list(disks) + history_lines + plan_lines + dialog_texts + [time_text]
 
     interval_ms = max(1, int(round(1000.0 / float(fps))))
     ani = FuncAnimation(
@@ -486,6 +539,10 @@ if __name__ == "__main__":
     p_seconds_next = None
     p1_scale = 0.5  # meters
 
+    # Dialog spoken at the meet THAT TRIGGERED THIS iter (None on iter 0).
+    pending_dialog = None   # str | None
+    pending_pair = None     # (i, j) | None
+
     while elapsed < sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
 
@@ -523,6 +580,8 @@ if __name__ == "__main__":
                 "pos_full": pos_full_local,
                 "t_lived": t_full_local,
                 "pos_lived": pos_full_local,
+                "incoming_dialog": pending_dialog,
+                "incoming_pair": pending_pair,
             })
             global_offset += float(nsec)
             save_iteration_log(log_dir, it, agent_json, social_json,
@@ -551,6 +610,8 @@ if __name__ == "__main__":
             "pos_full": pos_full_local,
             "t_lived": t_lived_local,
             "pos_lived": pos_lived_local,
+            "incoming_dialog": pending_dialog,
+            "incoming_pair": pending_pair,
         })
         global_offset += float(t_meet)
 
@@ -559,9 +620,13 @@ if __name__ == "__main__":
             world.dialog_history[i].append(dialog)
             world.dialog_history[j].append(dialog)
             last_dialog = dialog
+            pending_dialog = dialog
+            pending_pair = (int(i), int(j))
             print(f"[dialog]\n{dialog}")
         else:
             last_dialog = "(no chat)"
+            pending_dialog = None
+            pending_pair = None
             print("[dialog] skipped by llm")
 
         plan = llm_plan_future(
