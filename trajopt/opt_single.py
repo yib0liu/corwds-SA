@@ -160,11 +160,17 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
-                              cfg, device='cpu'):
+                              cfg, device='cpu', p_second=None):
     """Build a fully configured `BezierTrajectoryProblem` for one agent.
 
     Per-agent inputs (start, end, status_seq, sdf, gridnp) are explicit;
     all algorithmic hyperparameters come from `cfg` (`TrajOptConfig`).
+
+    If `p_second` (a length-2 world point) is given, P1 of the first
+    Bezier segment is clamped to it. Combined with the always-fixed
+    P0 = start_xy, this fixes BOTH the start position and the start
+    tangent direction (and magnitude), giving geometric C1 continuity
+    when stitched to a previous trajectory.
 
     Returns (problem, param_flat_np, waypoints) where `param_flat_np` is
     the full 1D initial parameter vector: XY control-point flat rows
@@ -174,11 +180,14 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
     status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
     waypoints = plan_path(gridnp, start_xy, end_xy)
     nseg = len(waypoints) - 1
-    xy_param = init_param(waypoints)                    # (n_xy_vars, 2) ndarray
+    fix_tangent = p_second is not None
+    xy_param = init_param(waypoints, fix_tangent=fix_tangent)
     n_xy_vars = int(xy_param.shape[0])
 
     unpacker = BezierUnpacker(
-        nseg, p_start=waypoints[0], p_end=waypoints[-1], device=device,
+        nseg,
+        p_start=waypoints[0], p_second=p_second, p_end=waypoints[-1],
+        device=device,
     )
     bezier = BezierCubic(device=device, lut_samples=cfg.bezier_lut_samples)
     traj = Trajectory2(bezier, k=status_seq, cfg=cfg, device=device)

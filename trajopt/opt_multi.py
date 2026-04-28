@@ -420,7 +420,16 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return zero + (excess ** 2).mean()
 
 
-def optimize_multi(gridnp, sdf, payload,social_payload=None,position_payload=None,cfg=None,DEVICE="cpu"):
+def optimize_multi(gridnp, sdf, payload, social_payload=None,
+                   position_payload=None, p_seconds=None,
+                   cfg=None, DEVICE="cpu"):
+    """Run a joint multi-agent Bezier trajectory optimization.
+
+    `p_seconds` (optional): list of length `len(payload['agents'])`. If
+    given, `p_seconds[i]` is either None or a length-2 world point that
+    clamps P1 of agent i's first Bezier segment, fixing the start
+    tangent direction (geometric C1 continuity with a previous segment).
+    """
     if cfg==None:
         cfg = TrajOptConfig(
             # weights: [mutual_collision, length, acceleration, u_slope,
@@ -431,13 +440,21 @@ def optimize_multi(gridnp, sdf, payload,social_payload=None,position_payload=Non
     all_params = []
 
     problems_list, waypoints_list, radii_list = [], [], []
+    n_agents = len(payload['agents'])
+    if p_seconds is not None and len(p_seconds) != n_agents:
+        raise ValueError(
+            f"p_seconds has length {len(p_seconds)} but payload has "
+            f"{n_agents} agents"
+        )
     for i, a in enumerate(payload['agents']):
         s = tuple(a['start'])
         e = tuple(a['end'])
         status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
+        p_second_i = None if p_seconds is None else p_seconds[i]
         prob, p, wps = make_single_agent_problem(
             gridnp, sdf, start_xy=s, end_xy=e,
             status_seq=status_seq, cfg=cfg, device=DEVICE,
+            p_second=p_second_i,
         )
         all_params.append(p)
         problems_list.append(prob)

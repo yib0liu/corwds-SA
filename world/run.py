@@ -6,6 +6,11 @@ from datetime import datetime
 
 import numpy as np
 import torch
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+from matplotlib.animation import FuncAnimation
 
 
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -17,7 +22,7 @@ if TRAJOPT_DIR in sys.path:
 sys.path.insert(0, TRAJOPT_DIR)
 
 import utils
-from sdf_utils import build_vertex_sdf
+from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 import opt_multi
 import trajectory  # noqa: F401  (kept for parity with the original skeleton)
 from config import TrajOptConfig
@@ -27,15 +32,9 @@ DEVICE = "cpu"
 # Global anchor catalog. The LLM only picks names from this list when it
 # proposes new starts/ends or position-anchor targets; coords stay sane.
 ANCHORS = [
-    {"name": "lobby",     "p": [3.0, 13.0]},
-    {"name": "exit",      "p": [3.0, 15.0]},
-    {"name": "exhibit_a", "p": [19.0, 8.0]},
-    {"name": "exhibit_b", "p": [21.0, 21.0]},
-    {"name": "exhibit_c", "p": [11.0, 21.0]},
-    {"name": "cafeteria", "p": [18.0, 10.0]},
-    {"name": "garden",    "p": [15.0, 22.0]},
+    {"name": "lobby",     "p": [15.0, 20.0]},
+    {"name": "exit",      "p": [16.0, 16.0]},
 ]
-
 
 class WorldState:
     def __init__(self, num):
@@ -79,6 +78,151 @@ def evaluate_trajectories(multi, x_flat, nsec, fps=10):
             pts = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
             positions.append(pts.cpu().numpy())
     return t_eval.cpu().numpy(), np.stack(positions, axis=1)  # (T, N, 2)
+
+
+def compute_velocity_at_t(multi, x_flat, t_query, eps=1e-3):
+    """Forward-difference world velocity (N, 2) at physical time `t_query`.
+
+    Uses the same `prob.traj.evaluate_batch` that produces world-space
+    positions, so the result is in world units / second.
+    """
+    eps_t = float(eps)
+    t_eval = torch.tensor([float(t_query), float(t_query) + eps_t],
+                          dtype=torch.float64, device=multi.device)
+    x_t = torch.from_numpy(np.asarray(x_flat, dtype=np.float64)).to(multi.device)
+    out = []
+    with torch.no_grad():
+        for i, prob in enumerate(multi.probs):
+            s, e = multi.slices[i]
+            p = x_t[s:e]
+            xy_flat, u_flat = prob._split_param(p)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
+            pts = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2).cpu().numpy()
+            out.append((pts[1] - pts[0]) / eps_t)
+    return np.array(out)
+
+
+def make_p_seconds(snap_xy, world_vel, scale=0.5):
+    """Geometric C1 only: P1 = start + scale * unit(velocity).
+
+    Picks an arbitrary unit direction when the agent is (nearly) stationary.
+    `scale` is in world meters; the rest of the curve (P2..P_last) is left
+    free for the optimizer to adjust around this fixed start tangent.
+    """
+    p_seconds = []
+    for k in range(len(snap_xy)):
+        v = np.asarray(world_vel[k], dtype=np.float64)
+        n = float(np.linalg.norm(v))
+        v_hat = (v / n) if n > 1e-8 else np.array([1.0, 0.0])
+        p_seconds.append(np.asarray(snap_xy[k], dtype=np.float64)
+                         + float(scale) * v_hat)
+    return p_seconds
+
+
+def sample_iter_positions(multi, x_flat, t_end, fps):
+    """Sample every agent's optimized trajectory over local time [0, t_end].
+
+    Returns:
+        times: (T,) float64 numpy
+        agents_pos: list[N] of (T, 2) float64 numpy
+    """
+    T = max(2, int(round(float(t_end) * fps)) + 1)
+    t_eval = torch.linspace(0.0, float(t_end), T,
+                            device=multi.device, dtype=torch.float64)
+    x_t = torch.from_numpy(np.asarray(x_flat, dtype=np.float64)).to(multi.device)
+    agents_pos = []
+    with torch.no_grad():
+        for i, prob in enumerate(multi.probs):
+            s, e = multi.slices[i]
+            p = x_t[s:e]
+            xy_flat, u_flat = prob._split_param(p)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
+            pts = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2).cpu().numpy()
+            agents_pos.append(pts)
+    return t_eval.cpu().numpy(), agents_pos
+
+
+def render_global_animation(sdf, agent_pos_global, times_global, radii,
+                            anchors=None, save_path=None,
+                            world_size=30.0, dense_res=100, fps=10, show=False):
+    """Animate the stitched-together per-iteration trajectories.
+
+    Reuses `utils.save_matplotlib_animation` and `sdf_utils.sdf_interpolation_numpy`
+    so this stays consistent with `utils.plot_multi_agent`.
+
+    agent_pos_global: list[N] of (T_total, 2) float64
+    times_global:     (T_total,) float64
+    """
+    N = len(agent_pos_global)
+    T_total = int(times_global.shape[0])
+    colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
+
+    fig, ax = plt.subplots(figsize=(10, 10))
+
+    xd = np.linspace(0, world_size, dense_res)
+    yd = np.linspace(0, world_size, dense_res)
+    Xd, Yd = np.meshgrid(xd, yd)
+    Zd = sdf_interpolation_numpy(
+        sdf, np.stack([Xd.ravel(), Yd.ravel()], axis=1), world_size,
+    ).reshape(dense_res, dense_res)
+    im = ax.pcolormesh(Xd, Yd, Zd, cmap="RdBu", alpha=0.5, shading="auto")
+    ax.contour(Xd, Yd, Zd, levels=[0], colors="black", linewidths=1.5)
+    fig.colorbar(im, ax=ax, label="SDF", shrink=0.8)
+    ax.set_aspect("equal")
+    ax.set_xlim(0, world_size)
+    ax.set_ylim(0, world_size)
+
+    if anchors:
+        for a in anchors:
+            ax.scatter(a["p"][0], a["p"][1], marker="*", s=120,
+                       edgecolor="black", facecolor="gold", zorder=12)
+            ax.text(a["p"][0] + 0.3, a["p"][1] + 0.3, a["name"],
+                    fontsize=8, alpha=0.85, zorder=12)
+
+    for i, traj in enumerate(agent_pos_global):
+        ax.plot(traj[:, 0], traj[:, 1], "-", color=colors[i],
+                linewidth=1.0, alpha=0.35, label=f"Agent {i} path")
+
+    disks = []
+    for i in range(N):
+        disk = mpatches.Circle(
+            (float(agent_pos_global[i][0, 0]), float(agent_pos_global[i][0, 1])),
+            float(radii[i]), color=colors[i], alpha=0.7, zorder=10,
+        )
+        ax.add_patch(disk)
+        disks.append(disk)
+
+    time_text = ax.text(0.02, 0.98, "", transform=ax.transAxes,
+                        fontsize=11, verticalalignment="top",
+                        bbox=dict(boxstyle="round,pad=0.5", fc="wheat", alpha=0.7))
+
+    def update(frame):
+        for i, d in enumerate(disks):
+            d.center = (float(agent_pos_global[i][frame, 0]),
+                        float(agent_pos_global[i][frame, 1]))
+        time_text.set_text(
+            f"frame {frame}/{T_total - 1}\nt = {times_global[frame]:.2f}s"
+        )
+        return disks + [time_text]
+
+    interval_ms = max(1, int(round(1000.0 / float(fps))))
+    ani = FuncAnimation(
+        fig, update, frames=T_total, interval=interval_ms,
+        blit=False, repeat=False,
+    )
+    ax.legend(loc="upper right", fontsize=8)
+    plt.tight_layout()
+
+    if save_path is not None:
+        utils.save_matplotlib_animation(ani, save_path,
+                                         fps=float(fps), dpi=100)
+        print(f"[viz] saved animation -> {save_path} (fps={fps})")
+    if show:
+        plt.show()
+    plt.close(fig)
+    return fig, ani
 
 
 def find_first_meet(times, positions, radii, threshold, t_min=0.0):
@@ -254,10 +398,10 @@ def save_iteration_log(log_dir, it, agent_payload, social_payload,
 # --------------------------------- main -----------------------------------
 
 if __name__ == "__main__":
-    sim_time = 60.0
+    sim_time = 10.0
     export_fps = 60                # traj for mm
     EXPORT = False
-    ANIM_SAVE_MP4 = './files/multi_agent_pos.mp4'
+    ANIM_SAVE_MP4 = None # './files/multi_agent_pos.mp4'
 
     map_path = os.path.join(TRAJOPT_DIR, "files", "museum2_map1.txt")
     gridnp, gridnp_binary = utils.readfile(map_path)
@@ -296,11 +440,24 @@ if __name__ == "__main__":
     it = 0
     last_dialog = ""
 
+    # Per-segment trajectory samples; concatenated and rendered after the loop.
+    sample_fps = max(10, int(cfg.per_sec_samples))
+    global_times_chunks: list = []                          # list of (T_iter,) arrays
+    global_pos_chunks: list = [[] for _ in range(n_agents)]  # per-agent list of (T_iter, 2)
+    global_offset = 0.0
+
+    # `p_seconds_next` clamps each agent's P1 in the NEXT iter's first
+    # Bezier segment, fixing the start tangent direction. None on iter 0
+    # (a fresh A*-seeded curve has no previous tangent to match).
+    p_seconds_next = None
+    p1_scale = 0.5  # meters; geometry-only: |P1 - P0| is a fixed heuristic
+
     while elapsed < sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
 
         x_opt, multi = opt_multi.optimize_multi(
             gridnp, sdf, agent_json, social_json, position_json,
+            p_seconds=p_seconds_next,
             cfg=cfg, DEVICE=DEVICE,
         )
         if x_opt is None:
@@ -322,7 +479,16 @@ if __name__ == "__main__":
                                threshold=threshold, t_min=t_min)
 
         if meet is None:
-            # No new meeting in this horizon: snapshot the final state and stop.
+            # No new meeting in this horizon: take the full segment as the
+            # final episode tail, log, and stop.
+            t_seg, agents_pos = sample_iter_positions(
+                multi, x_opt, t_end=nsec, fps=sample_fps,
+            )
+            skip = 1 if it > 0 else 0  # avoid duplicating last sample of prev iter
+            global_times_chunks.append(t_seg[skip:] + global_offset)
+            for k in range(n_agents):
+                global_pos_chunks[k].append(agents_pos[k][skip:])
+            global_offset += float(t_seg[-1])
             save_iteration_log(log_dir, it, agent_json, social_json,
                                position_json, x_opt, last_dialog,
                                meet_info="none")
@@ -338,6 +504,17 @@ if __name__ == "__main__":
         elapsed += t_meet
         print(f"[run] meet @ t={t_meet:.2f}s pair=({i},{j}) "
               f"d={float(np.linalg.norm(snap[i] - snap[j])):.2f}m")
+
+        # Sample this iter's trajectories on [0, t_meet] BEFORE the LLM
+        # rewrites the JSONs, and append to the global stitched timeline.
+        t_seg, agents_pos = sample_iter_positions(
+            multi, x_opt, t_end=t_meet, fps=sample_fps,
+        )
+        skip = 1 if it > 0 else 0
+        global_times_chunks.append(t_seg[skip:] + global_offset)
+        for k in range(n_agents):
+            global_pos_chunks[k].append(agents_pos[k][skip:])
+        global_offset += float(t_seg[-1])
 
         chat, dialog = llm_dialog_decision(world, i, j, t_meet)
         if chat:
@@ -360,11 +537,56 @@ if __name__ == "__main__":
                            position_json, x_opt, last_dialog,
                            meet_info=f"({i},{j})@{t_meet:.2f}")
 
+        # Compute the world-velocity tangent at t_meet from THIS iter's
+        # solution, so the NEXT iter's first Bezier segment starts in the
+        # same direction (geometric C1 stitching at the meeting point).
+        v_world = compute_velocity_at_t(multi, x_opt, t_meet)
+        p_seconds_next = make_p_seconds(snap, v_world, scale=p1_scale)
+
         agent_json, social_json, position_json = update_payloads(
             agent_json, social_json, position_json,
             snap, i, j, plan, ANCHORS,
         )
         last_pair = (i, j)
         it += 1
+
+    # ----- stitch & visualize the global trajectory -----
+    if global_times_chunks:
+        times_global = np.concatenate(global_times_chunks)
+        agent_pos_global = [
+            np.concatenate(chunks, axis=0) if chunks else np.zeros((0, 2))
+            for chunks in global_pos_chunks
+        ]
+        npz_path = os.path.join(log_dir, "global_trajectory.npz")
+        np.savez(
+            npz_path,
+            times=times_global,
+            **{f"agent_{k}": p for k, p in enumerate(agent_pos_global)},
+        )
+        print(f"[viz] saved trajectory data -> {npz_path}  "
+              f"(T={len(times_global)} frames, {n_agents} agents)")
+
+        try:
+            mp4_path = os.path.join(log_dir, "global_trajectory.mp4")
+            render_global_animation(
+                sdf, agent_pos_global, times_global,
+                radii=[float(r) for r in agent_json["radii"]],
+                anchors=ANCHORS, save_path=mp4_path,
+                fps=sample_fps, show=False,
+            )
+        except Exception as ex:
+            print(f"[viz] mp4 render failed ({ex!r}); trying gif fallback")
+            try:
+                gif_path = os.path.join(log_dir, "global_trajectory.gif")
+                render_global_animation(
+                    sdf, agent_pos_global, times_global,
+                    radii=[float(r) for r in agent_json["radii"]],
+                    anchors=ANCHORS, save_path=gif_path,
+                    fps=sample_fps, show=False,
+                )
+            except Exception as ex2:
+                print(f"[viz] gif render also failed: {ex2!r}")
+    else:
+        print("[viz] no trajectory chunks captured; skipping render")
 
     print(f"\n[run] done. iterations={it}, elapsed={elapsed:.2f}s, log={log_dir}")
