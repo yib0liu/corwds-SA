@@ -160,11 +160,14 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 
 def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
-                              cfg, device='cpu', p_second=None):
+                              cfg, device='cpu', p_second=None, p0_exact=None):
     """
-    start_xy, end_xy : (2,)         # world coords
+    start_xy, end_xy : (2,)         # world coords for A*
     status_seq       : (n_frames,)
     p_second         : (2,) | None  # clamps P1 of seg 0 (start tangent)
+    p0_exact         : (2,) | None  # override waypoints[0] (A* still uses
+                                    # grid-rounded start_xy); needed for
+                                    # exact C0 stitching at b(t_meet)
 
     Returns
         problem        : BezierTrajectoryProblem
@@ -174,6 +177,9 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
     device = torch.device(device)
     status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
     waypoints = plan_path(gridnp, start_xy, end_xy)
+    if p0_exact is not None:
+        waypoints = waypoints.astype(np.float64, copy=True)
+        waypoints[0] = np.asarray(p0_exact, dtype=np.float64)
     nseg = len(waypoints) - 1
     fix_tangent = p_second is not None
     xy_param = init_param(waypoints, fix_tangent=fix_tangent)

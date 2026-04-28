@@ -77,13 +77,17 @@ def evaluate_trajectories(multi, x_flat, nsec, fps=10):
     return t_eval.cpu().numpy(), np.stack(positions, axis=1)  # (T, N, 2)
 
 
-def compute_velocity_at_t(multi, x_flat, t_query, eps=1e-3):
-    """Returns (N, 2) world velocity (m/s), forward-difference at t_query."""
+def compute_pos_vel_at_t(multi, x_flat, t_query, eps=1e-3):
+    """
+    Returns
+        pos : (N, 2)   # b_k(t_query)         exact
+        vel : (N, 2)   # m/s, forward diff at t_query
+    """
     eps_t = float(eps)
     t_eval = torch.tensor([float(t_query), float(t_query) + eps_t],
                           dtype=torch.float64, device=multi.device)
     x_t = torch.from_numpy(np.asarray(x_flat, dtype=np.float64)).to(multi.device)
-    out = []
+    pos_out, vel_out = [], []
     with torch.no_grad():
         for i, prob in enumerate(multi.probs):
             s, e = multi.slices[i]
@@ -92,24 +96,26 @@ def compute_velocity_at_t(multi, x_flat, t_query, eps=1e-3):
             c = prob.unpacker.unpack(xy_flat)
             prob.traj.set_u_param(u_flat)
             pts = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2).cpu().numpy()
-            out.append((pts[1] - pts[0]) / eps_t)
-    return np.array(out)
+            pos_out.append(pts[0])
+            vel_out.append((pts[1] - pts[0]) / eps_t)
+    return np.array(pos_out), np.array(vel_out)
 
 
-def make_p_seconds(snap_xy, world_vel, scale=0.5):
+def make_p0_p_seconds(pos_at_t, world_vel, scale=0.5):
     """
-    snap_xy   : (N, 2)   # current positions
-    world_vel : (N, 2)   # m/s
-    Returns   : list[N] of (2,)   # P1 = snap + scale * unit(vel)
+    pos_at_t  : (N, 2)   # b(t_meet) -- exact P0 of next iter
+    world_vel : (N, 2)   # m/s; P1 = pos + scale * unit(vel)
+    Returns   : (p0_exacts: list[N] of (2,), p_seconds: list[N] of (2,))
     """
-    p_seconds = []
-    for k in range(len(snap_xy)):
+    p0_exacts, p_seconds = [], []
+    for k in range(len(pos_at_t)):
+        p0 = np.asarray(pos_at_t[k], dtype=np.float64)
         v = np.asarray(world_vel[k], dtype=np.float64)
         n = float(np.linalg.norm(v))
         v_hat = (v / n) if n > 1e-8 else np.array([1.0, 0.0])
-        p_seconds.append(np.asarray(snap_xy[k], dtype=np.float64)
-                         + float(scale) * v_hat)
-    return p_seconds
+        p0_exacts.append(p0)
+        p_seconds.append(p0 + float(scale) * v_hat)
+    return p0_exacts, p_seconds
 
 
 def sample_iter_positions(multi, x_flat, t_end, fps):
@@ -135,16 +141,57 @@ def sample_iter_positions(multi, x_flat, t_end, fps):
     return t_eval.cpu().numpy(), agents_pos
 
 
-def render_global_animation(sdf, agent_pos_global, times_global, radii,
+def render_global_animation(sdf, iter_records, n_agents, radii,
                             anchors=None, save_path=None,
                             world_size=30.0, dense_res=100, fps=10, show=False):
     """
-    agent_pos_global : list[N] of (T_total, 2) float64
-    times_global     : (T_total,) float64
+    iter_records : list of dicts, each:
+        't0_global' : float            # global sim time when iter started
+        't_window'  : float            # iter's live duration
+        't_full'    : (T_full,)        # local times of FULL plan
+        'pos_full'  : list[N] of (T_full, 2)   # plan incl. future
+        't_lived'   : (T_lived,)
+        'pos_lived' : list[N] of (T_lived, 2)  # actually executed segment
     """
-    N = len(agent_pos_global)
-    T_total = int(times_global.shape[0])
+    if not iter_records:
+        return None, None
+
+    N = int(n_agents)
     colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
+
+    windows = np.array([rec['t_window'] for rec in iter_records], dtype=np.float64)
+    iter_ends = np.cumsum(windows)
+    iter_starts = np.concatenate([[0.0], iter_ends[:-1]])
+    total_window = float(iter_ends[-1])
+
+    n_frames = max(2, int(round(total_window * fps)) + 1)
+    frame_times = np.linspace(0.0, total_window, n_frames)
+    frame_iter_idx = np.clip(
+        np.searchsorted(iter_ends, frame_times, side='right'),
+        0, len(iter_records) - 1,
+    )
+    frame_t_local = frame_times - iter_starts[frame_iter_idx]
+
+    disk_pos = np.zeros((n_frames, N, 2), dtype=np.float64)
+    for fi in range(n_frames):
+        idx = int(frame_iter_idx[fi])
+        rec = iter_records[idx]
+        for k in range(N):
+            disk_pos[fi, k, 0] = np.interp(frame_t_local[fi], rec['t_full'], rec['pos_full'][k][:, 0])
+            disk_pos[fi, k, 1] = np.interp(frame_t_local[fi], rec['t_full'], rec['pos_full'][k][:, 1])
+
+    history_per_iter: list = []
+    accum = [np.zeros((0, 2), dtype=np.float64) for _ in range(N)]
+    for it_idx in range(len(iter_records)):
+        history_per_iter.append([a.copy() for a in accum])
+        for k in range(N):
+            chunk = iter_records[it_idx]['pos_lived'][k]
+            if chunk.shape[0] == 0:
+                continue
+            if accum[k].shape[0] > 0 and np.allclose(accum[k][-1], chunk[0], atol=1e-6):
+                accum[k] = np.concatenate([accum[k], chunk[1:]], axis=0)
+            else:
+                accum[k] = np.concatenate([accum[k], chunk], axis=0)
 
     fig, ax = plt.subplots(figsize=(10, 10))
 
@@ -168,15 +215,21 @@ def render_global_animation(sdf, agent_pos_global, times_global, radii,
             ax.text(a["p"][0] + 0.3, a["p"][1] + 0.3, a["name"],
                     fontsize=8, alpha=0.85, zorder=12)
 
-    for i, traj in enumerate(agent_pos_global):
-        ax.plot(traj[:, 0], traj[:, 1], "-", color=colors[i],
-                linewidth=1.0, alpha=0.35, label=f"Agent {i} path")
+    history_lines = []
+    plan_lines = []
+    for k in range(N):
+        hl, = ax.plot([], [], "-", color=colors[k], linewidth=1.8, alpha=0.95,
+                      label=f"Agent {k} history")
+        pl, = ax.plot([], [], "--", color=colors[k], linewidth=1.6, alpha=0.55,
+                      label=f"Agent {k} plan" if k == 0 else None)
+        history_lines.append(hl)
+        plan_lines.append(pl)
 
     disks = []
-    for i in range(N):
+    for k in range(N):
         disk = mpatches.Circle(
-            (float(agent_pos_global[i][0, 0]), float(agent_pos_global[i][0, 1])),
-            float(radii[i]), color=colors[i], alpha=0.7, zorder=10,
+            (float(disk_pos[0, k, 0]), float(disk_pos[0, k, 1])),
+            float(radii[k]), color=colors[k], alpha=0.7, zorder=10,
         )
         ax.add_patch(disk)
         disks.append(disk)
@@ -185,18 +238,34 @@ def render_global_animation(sdf, agent_pos_global, times_global, radii,
                         fontsize=11, verticalalignment="top",
                         bbox=dict(boxstyle="round,pad=0.5", fc="wheat", alpha=0.7))
 
+    cur_iter = [-1]
+
     def update(frame):
-        for i, d in enumerate(disks):
-            d.center = (float(agent_pos_global[i][frame, 0]),
-                        float(agent_pos_global[i][frame, 1]))
+        idx = int(frame_iter_idx[frame])
+        if idx != cur_iter[0]:
+            cur_iter[0] = idx
+            rec = iter_records[idx]
+            for k in range(N):
+                hist = history_per_iter[idx][k]
+                if hist.shape[0] > 0:
+                    history_lines[k].set_data(hist[:, 0], hist[:, 1])
+                else:
+                    history_lines[k].set_data([], [])
+                plan = rec['pos_full'][k]
+                plan_lines[k].set_data(plan[:, 0], plan[:, 1])
+        for k, d in enumerate(disks):
+            d.center = (float(disk_pos[frame, k, 0]),
+                        float(disk_pos[frame, k, 1]))
         time_text.set_text(
-            f"frame {frame}/{T_total - 1}\nt = {times_global[frame]:.2f}s"
+            f"frame {frame}/{n_frames - 1}\n"
+            f"t = {frame_times[frame]:.2f}s\n"
+            f"iter {idx}"
         )
-        return disks + [time_text]
+        return list(disks) + history_lines + plan_lines + [time_text]
 
     interval_ms = max(1, int(round(1000.0 / float(fps))))
     ani = FuncAnimation(
-        fig, update, frames=T_total, interval=interval_ms,
+        fig, update, frames=n_frames, interval=interval_ms,
         blit=False, repeat=False,
     )
     ax.legend(loc="upper right", fontsize=8)
@@ -384,7 +453,7 @@ def save_iteration_log(log_dir, it, agent_payload, social_payload,
 
 if __name__ == "__main__":
     sim_time = 10.0
-    export_fps = 60                # traj for mm
+    export_fps = 10                # traj for mm
     EXPORT = False
     ANIM_SAVE_MP4 = None # './files/multi_agent_pos.mp4'
 
@@ -425,11 +494,11 @@ if __name__ == "__main__":
     last_dialog = ""
 
     sample_fps = max(10, int(cfg.per_sec_samples))
-    global_times_chunks: list = []                           # list of (T_iter,)
-    global_pos_chunks: list = [[] for _ in range(n_agents)]  # list[N] of list of (T_iter, 2)
+    iter_records: list = []   # one per iter: {t0_global, t_window, t_full, pos_full, t_lived, pos_lived}
     global_offset = 0.0
 
-    # next-iter P1 clamp; None on iter 0
+    # next-iter P0 / P1 clamps for C0+C1 stitching; None on iter 0
+    p0_exacts_next = None
     p_seconds_next = None
     p1_scale = 0.5  # meters
 
@@ -438,7 +507,7 @@ if __name__ == "__main__":
 
         x_opt, multi = opt_multi.optimize_multi(
             gridnp, sdf, agent_json, social_json, position_json,
-            p_seconds=p_seconds_next,
+            p_seconds=p_seconds_next, p0_exacts=p0_exacts_next,
             cfg=cfg, DEVICE=DEVICE,
         )
         if x_opt is None:
@@ -446,6 +515,11 @@ if __name__ == "__main__":
             break
 
         nsec = _agents_nsec(agent_json, frame_dt=cfg.frame_dt)
+
+        # Full planned trajectory over [0, nsec] (incl. future steps).
+        t_full_local, pos_full_local = sample_iter_positions(
+            multi, x_opt, t_end=nsec, fps=sample_fps,
+        )
 
         eval_fps = max(10, cfg.per_sec_samples)
         times_arr, pos_tn2 = evaluate_trajectories(multi, x_opt, nsec, fps=eval_fps)
@@ -458,14 +532,15 @@ if __name__ == "__main__":
                                threshold=threshold, t_min=t_min)
 
         if meet is None:
-            t_seg, agents_pos = sample_iter_positions(
-                multi, x_opt, t_end=nsec, fps=sample_fps,
-            )
-            skip = 1 if it > 0 else 0
-            global_times_chunks.append(t_seg[skip:] + global_offset)
-            for k in range(n_agents):
-                global_pos_chunks[k].append(agents_pos[k][skip:])
-            global_offset += float(t_seg[-1])
+            iter_records.append({
+                "t0_global": global_offset,
+                "t_window": float(nsec),
+                "t_full": t_full_local,
+                "pos_full": pos_full_local,
+                "t_lived": t_full_local,
+                "pos_lived": pos_full_local,
+            })
+            global_offset += float(nsec)
             save_iteration_log(log_dir, it, agent_json, social_json,
                                position_json, x_opt, last_dialog,
                                meet_info="none")
@@ -482,14 +557,18 @@ if __name__ == "__main__":
         print(f"[run] meet @ t={t_meet:.2f}s pair=({i},{j}) "
               f"d={float(np.linalg.norm(snap[i] - snap[j])):.2f}m")
 
-        t_seg, agents_pos = sample_iter_positions(
+        t_lived_local, pos_lived_local = sample_iter_positions(
             multi, x_opt, t_end=t_meet, fps=sample_fps,
         )
-        skip = 1 if it > 0 else 0
-        global_times_chunks.append(t_seg[skip:] + global_offset)
-        for k in range(n_agents):
-            global_pos_chunks[k].append(agents_pos[k][skip:])
-        global_offset += float(t_seg[-1])
+        iter_records.append({
+            "t0_global": global_offset,
+            "t_window": float(t_meet),
+            "t_full": t_full_local,
+            "pos_full": pos_full_local,
+            "t_lived": t_lived_local,
+            "pos_lived": pos_lived_local,
+        })
+        global_offset += float(t_meet)
 
         chat, dialog = llm_dialog_decision(world, i, j, t_meet)
         if chat:
@@ -512,27 +591,43 @@ if __name__ == "__main__":
                            position_json, x_opt, last_dialog,
                            meet_info=f"({i},{j})@{t_meet:.2f}")
 
-        v_world = compute_velocity_at_t(multi, x_opt, t_meet)
-        p_seconds_next = make_p_seconds(snap, v_world, scale=p1_scale)
+        # Use the EXACT b(t_meet) (not the eval-fps `snap`) so the next iter
+        # starts at the same point in float, then build P1 along the tangent.
+        pos_exact, v_world = compute_pos_vel_at_t(multi, x_opt, t_meet)
+        p0_exacts_next, p_seconds_next = make_p0_p_seconds(
+            pos_exact, v_world, scale=p1_scale,
+        )
 
         agent_json, social_json, position_json = update_payloads(
             agent_json, social_json, position_json,
-            snap, i, j, plan, ANCHORS,
+            pos_exact, i, j, plan, ANCHORS,
         )
         last_pair = (i, j)
         it += 1
 
-    if global_times_chunks:
-        times_global = np.concatenate(global_times_chunks)
-        agent_pos_global = [
-            np.concatenate(chunks, axis=0) if chunks else np.zeros((0, 2))
-            for chunks in global_pos_chunks
-        ]
+    if iter_records:
+        # Stitch lived chunks for npz back-compat (history only, no future).
+        agent_hist = [np.zeros((0, 2), dtype=np.float64) for _ in range(n_agents)]
+        time_hist_chunks: list = []
+        offset = 0.0
+        for it_idx, rec in enumerate(iter_records):
+            t_lived = rec["t_lived"]
+            pos_lived = rec["pos_lived"]
+            skip = 1 if it_idx > 0 else 0
+            time_hist_chunks.append(t_lived[skip:] + offset)
+            for k in range(n_agents):
+                if pos_lived[k].shape[0] > skip:
+                    agent_hist[k] = np.concatenate(
+                        [agent_hist[k], pos_lived[k][skip:]], axis=0,
+                    )
+            offset += float(t_lived[-1])
+        times_global = np.concatenate(time_hist_chunks) if time_hist_chunks else np.zeros((0,))
+
         npz_path = os.path.join(log_dir, "global_trajectory.npz")
         np.savez(
             npz_path,
             times=times_global,
-            **{f"agent_{k}": p for k, p in enumerate(agent_pos_global)},
+            **{f"agent_{k}": p for k, p in enumerate(agent_hist)},
         )
         print(f"[viz] saved trajectory data -> {npz_path}  "
               f"(T={len(times_global)} frames, {n_agents} agents)")
@@ -540,7 +635,7 @@ if __name__ == "__main__":
         try:
             mp4_path = os.path.join(log_dir, "global_trajectory.mp4")
             render_global_animation(
-                sdf, agent_pos_global, times_global,
+                sdf, iter_records, n_agents,
                 radii=[float(r) for r in agent_json["radii"]],
                 anchors=ANCHORS, save_path=mp4_path,
                 fps=sample_fps, show=False,
@@ -550,7 +645,7 @@ if __name__ == "__main__":
             try:
                 gif_path = os.path.join(log_dir, "global_trajectory.gif")
                 render_global_animation(
-                    sdf, agent_pos_global, times_global,
+                    sdf, iter_records, n_agents,
                     radii=[float(r) for r in agent_json["radii"]],
                     anchors=ANCHORS, save_path=gif_path,
                     fps=sample_fps, show=False,
@@ -558,6 +653,6 @@ if __name__ == "__main__":
             except Exception as ex2:
                 print(f"[viz] gif render also failed: {ex2!r}")
     else:
-        print("[viz] no trajectory chunks captured; skipping render")
+        print("[viz] no iter records captured; skipping render")
 
     print(f"\n[run] done. iterations={it}, elapsed={elapsed:.2f}s, log={log_dir}")

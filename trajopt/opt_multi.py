@@ -385,11 +385,12 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
 
 def optimize_multi(gridnp, sdf, payload, social_payload=None,
-                   position_payload=None, p_seconds=None,
+                   position_payload=None, p_seconds=None, p0_exacts=None,
                    cfg=None, DEVICE="cpu"):
     """
-    p_seconds : list[len(payload['agents'])] of (2,) | None
-                # per-agent P1 clamp; None entry = leave free
+    p_seconds : list[N] of (2,) | None       # per-agent P1 clamp
+    p0_exacts : list[N] of (2,) | None       # per-agent exact P0 (overrides
+                                              # A*'s grid-snapped waypoints[0])
     Returns   : (x_opt: np.ndarray, multi: MultiAgentBezierTrajectoryProblem)
     """
     if cfg==None:
@@ -408,15 +409,21 @@ def optimize_multi(gridnp, sdf, payload, social_payload=None,
             f"p_seconds has length {len(p_seconds)} but payload has "
             f"{n_agents} agents"
         )
+    if p0_exacts is not None and len(p0_exacts) != n_agents:
+        raise ValueError(
+            f"p0_exacts has length {len(p0_exacts)} but payload has "
+            f"{n_agents} agents"
+        )
     for i, a in enumerate(payload['agents']):
         s = tuple(a['start'])
         e = tuple(a['end'])
         status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
         p_second_i = None if p_seconds is None else p_seconds[i]
+        p0_exact_i = None if p0_exacts is None else p0_exacts[i]
         prob, p, wps = make_single_agent_problem(
             gridnp, sdf, start_xy=s, end_xy=e,
             status_seq=status_seq, cfg=cfg, device=DEVICE,
-            p_second=p_second_i,
+            p_second=p_second_i, p0_exact=p0_exact_i,
         )
         all_params.append(p)
         problems_list.append(prob)
