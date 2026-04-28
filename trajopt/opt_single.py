@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import torch
 import polysolve
 
-from bezier import BezierCubic, BezierUnpacker
+from bezier_curve import BezierCubic, BezierUnpacker
 from config import TrajOptConfig
 from trajectory import Trajectory2
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolation_torch
@@ -177,7 +177,9 @@ def make_single_agent_problem(gridnp, sdf, start_xy, end_xy, status_seq,
     xy_param = init_param(waypoints)                    # (n_xy_vars, 2) ndarray
     n_xy_vars = int(xy_param.shape[0])
 
-    unpacker = BezierUnpacker(nseg, waypoints[0], waypoints[-1], device=device)
+    unpacker = BezierUnpacker(
+        nseg, p_start=waypoints[0], p_end=waypoints[-1], device=device,
+    )
     bezier = BezierCubic(device=device, lut_samples=cfg.bezier_lut_samples)
     traj = Trajectory2(bezier, k=status_seq, cfg=cfg, device=device)
 

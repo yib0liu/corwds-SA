@@ -111,7 +111,7 @@ class BezierUnpacker:
     P0 of segment 0 is always fixed at `p_start`.
     """
 
-    def __init__(self, n_segments, p_start, p_end=None, *,
+    def __init__(self, n_segments, p_start, p_second=None, p_end=None, *,
                  dim=2, free_end=False, device='cpu'):
         assert dim in (1, 2), "dim must be 1 or 2"
         assert n_segments >= 1
@@ -130,16 +130,22 @@ class BezierUnpacker:
             p_end, device=device, dtype=torch.float64,
         ).view(self.dim)
 
-        self.M, self.B = self._build_C1_matrix(
-            n_segments, self.p_start, self.p_end, self.free_end, device,
-        )
-        self.n_vars = self.M.shape[1]
+        if p_second:
+            self.M, self.B = self._build_C1_matrix_2(n_segments, self.p_start, p_second, device)
+        if self.free_end:
+            self.M, self.B = self._build_C1_matrix(n_segments, self.p_start, device)
+        else:
+            self.M, self.B = self._build_C1_matrix_fixend(n_segments, self.p_start, self.p_end, device)
 
-    def _build_C1_matrix(self, n_segments, p_start, p_end, free_end, device):
+        # number of free scalar variables this unpacker consumes per dim
+        # (matches the M / B layout that was actually built above).
+        self.n_vars = int(self.M.shape[1])
+
+    def _build_C1_matrix(self, n_segments, p_start, device):
         # Free-variable count:
         #   fixed end -> last segment contributes P2 only (1 new var).
         #   free  end -> last segment contributes P2 and P3    (2 new vars).
-        n_vars = n_segments * 2 + (1 if free_end else 0)
+        n_vars = n_segments * 2 + 1
         n_targets = n_segments * 4
         M = torch.zeros((n_targets, n_vars), device=device, dtype=torch.float64)
         B = torch.zeros((n_targets, self.dim), device=device, dtype=torch.float64)
@@ -149,10 +155,7 @@ class BezierUnpacker:
             B[0] = p_start
             M[1, 0] = 1.0           # P1 = Param[0]
             M[2, 1] = 1.0           # P2 = Param[1]
-            if free_end:
-                M[3, 2] = 1.0       # P3 = Param[2]
-            else:
-                B[3] = p_end
+            M[3, 2] = 1.0       # P3 = Param[2]
             return M, B
 
         # --- Segment 0 (P0 fixed, P1/P2/P3 free) ---
@@ -183,12 +186,113 @@ class BezierUnpacker:
         M[last_idx + 1, prev_p2_col] = -1.0
         # P2_last is ALWAYS a new free var; its column is the last-but-one
         # when free_end=True, or the last one when fixed.
-        p2_col = (n_vars - 2) if free_end else (n_vars - 1)
+        p2_col = (n_vars - 2)
         M[last_idx + 2, p2_col] = 1.0
-        if free_end:
-            M[last_idx + 3, n_vars - 1] = 1.0       # P3_last = free var
-        else:
-            B[last_idx + 3] = p_end                 # P3_last fixed
+        M[last_idx + 3, n_vars - 1] = 1.0       # P3_last = free var
+        # P3_last fixed
+
+        return M, B
+
+    def _build_C1_matrix_2(self, n_segments, p_start, p_second, device):
+        # Free-variable count:
+        #   fixed end -> last segment contributes P2 only (1 new var).
+        #   free  end -> last segment contributes P2 and P3    (2 new vars).
+        n_vars = n_segments * 2 + 1
+        n_targets = n_segments * 4
+        M = torch.zeros((n_targets, n_vars), device=device, dtype=torch.float64)
+        B = torch.zeros((n_targets, self.dim), device=device, dtype=torch.float64)
+
+        # --- Single-segment special case ---
+        if n_segments == 1:
+            B[0] = p_start
+            M[1, 0] = p_second          # P1 = Param[0]
+            M[2, 1] = 1.0           # P2 = Param[1]
+            M[3, 2] = 1.0       # P3 = Param[2]
+            return M, B
+
+        # --- Segment 0 (P0 fixed, P1/P2/P3 free) ---
+        B[0] = p_start
+        M[1, 0] = p_second            # P1_0 = Param[0]
+        M[2, 1] = 1.0               # P2_0 = Param[1]
+        M[3, 2] = 1.0               # P3_0 = Param[2]
+
+        # --- Interior segments 1 .. n-2 ---
+        for i in range(1, n_segments - 1):
+            idx = i * 4
+            prev_p2_col = (i - 1) * 2 + 1
+            prev_p3_col = (i - 1) * 2 + 2
+
+            M[idx + 0, prev_p3_col] = 1.0           # P0_i = P3_{i-1}
+            M[idx + 1, prev_p3_col] = 2.0           # P1_i = 2*P3_{i-1} - P2_{i-1}
+            M[idx + 1, prev_p2_col] = -1.0
+            M[idx + 2, i * 2 + 1] = 1.0             # P2_i
+            M[idx + 3, i * 2 + 2] = 1.0             # P3_i
+
+        # --- Last segment n-1 ---
+        last_idx = (n_segments - 1) * 4
+        prev_p2_col = (n_segments - 2) * 2 + 1
+        prev_p3_col = (n_segments - 2) * 2 + 2
+
+        M[last_idx + 0, prev_p3_col] = 1.0
+        M[last_idx + 1, prev_p3_col] = 2.0
+        M[last_idx + 1, prev_p2_col] = -1.0
+        # P2_last is ALWAYS a new free var; its column is the last-but-one
+        # when free_end=True, or the last one when fixed.
+        p2_col = (n_vars - 2)
+        M[last_idx + 2, p2_col] = 1.0
+        M[last_idx + 3, n_vars - 1] = 1.0       # P3_last = free var
+        # P3_last fixed
+
+        return M, B
+
+    def _build_C1_matrix_fixend(self, n_segments, p_start, p_end, device):
+        # Free-variable count:
+        #   fixed end -> last segment contributes P2 only (1 new var).
+        #   free  end -> last segment contributes P2 and P3    (2 new vars).
+        n_vars = n_segments * 2
+        n_targets = n_segments * 4
+        M = torch.zeros((n_targets, n_vars), device=device, dtype=torch.float64)
+        B = torch.zeros((n_targets, self.dim), device=device, dtype=torch.float64)
+
+        # --- Single-segment special case ---
+        if n_segments == 1:
+            B[0] = p_start
+            M[1, 0] = 1.0           # P1 = Param[0]
+            M[2, 1] = 1.0           # P2 = Param[1]
+            B[3] = p_end
+            return M, B
+
+        # --- Segment 0 (P0 fixed, P1/P2/P3 free) ---
+        B[0] = p_start
+        M[1, 0] = 1.0               # P1_0 = Param[0]
+        M[2, 1] = 1.0               # P2_0 = Param[1]
+        M[3, 2] = 1.0               # P3_0 = Param[2]
+
+        # --- Interior segments 1 .. n-2 ---
+        for i in range(1, n_segments - 1):
+            idx = i * 4
+            prev_p2_col = (i - 1) * 2 + 1
+            prev_p3_col = (i - 1) * 2 + 2
+
+            M[idx + 0, prev_p3_col] = 1.0           # P0_i = P3_{i-1}
+            M[idx + 1, prev_p3_col] = 2.0           # P1_i = 2*P3_{i-1} - P2_{i-1}
+            M[idx + 1, prev_p2_col] = -1.0
+            M[idx + 2, i * 2 + 1] = 1.0             # P2_i
+            M[idx + 3, i * 2 + 2] = 1.0             # P3_i
+
+        # --- Last segment n-1 ---
+        last_idx = (n_segments - 1) * 4
+        prev_p2_col = (n_segments - 2) * 2 + 1
+        prev_p3_col = (n_segments - 2) * 2 + 2
+
+        M[last_idx + 0, prev_p3_col] = 1.0
+        M[last_idx + 1, prev_p3_col] = 2.0
+        M[last_idx + 1, prev_p2_col] = -1.0
+        # P2_last is ALWAYS a new free var; its column is the last-but-one
+        # when free_end=True, or the last one when fixed.
+        p2_col = n_vars - 1
+        M[last_idx + 2, p2_col] = 1.0
+        B[last_idx + 3] = p_end                 # P3_last fixed
 
         return M, B
 

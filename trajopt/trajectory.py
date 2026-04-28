@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 import math
 
-from bezier import BezierUnpacker
+from bezier_curve import BezierUnpacker
 
 
 def _lookup_slope_range(status_value, slope_ranges_by_status, tol=1e-6):
