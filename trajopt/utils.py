@@ -101,6 +101,8 @@ def build_astar_grid(gridnp, start_xy, end_xy):
 
 
 def path2np(path):
+    if path is None:
+        return None
     positions = []
     for p in path:
         positions.append(np.array([p.x, p.y]))
@@ -130,9 +132,19 @@ def plan_path(gridnp, start_xy, end_xy):
 
     `start_xy` / `end_xy` are float world coordinates (one per agent);
     the map itself carries no endpoint information.
+
+    If A* fails on the inflated grid (start trapped in a one-cell island,
+    etc.), retries on the raw-walls grid before giving up.
     """
     grid, start, end = build_astar_grid(inflate(gridnp), start_xy, end_xy)
     path = path2np(a_star(grid, start, end))
+    if path is None:
+        grid, start, end = build_astar_grid(gridnp, start_xy, end_xy)
+        path = path2np(a_star(grid, start, end))
+    if path is None:
+        raise RuntimeError(
+            f"A* found no path from {tuple(start_xy)} to {tuple(end_xy)}"
+        )
     return simplify_grid_waypoints(path)
 
 
