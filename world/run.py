@@ -179,6 +179,10 @@ if __name__ == "__main__":
     with open(position_fp, "r") as f:
         position_json = json.load(f)
 
+    # position_json = None
+    # social_json = None
+
+
     cfg = TrajOptConfig(
         # weights: [mutual_collision, length, acceleration, u_slope,
         #           social_attract, position_attract]
@@ -311,7 +315,7 @@ if __name__ == "__main__":
                 world.dialog_history[k].append(dialog)
             last_dialog = dialog
             pending_script = parse_dialog(dialog, participants)
-            add_dialog_social_event(
+            social_json = add_dialog_social_event(
                 social_json, participants,
                 duration=pending_script.total_duration, t0_local=0.0,
             )

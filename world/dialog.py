@@ -133,7 +133,7 @@ def make_social_event(
 
 
 def add_dialog_social_event(
-    social_payload: dict,
+    social_json: Optional[dict],
     participants: Iterable[int],
     duration: float,
     t0_local: float = 0.0,
@@ -141,18 +141,23 @@ def add_dialog_social_event(
     """
     Mutates `social_payload` in place: replace any previous event for the
     SAME group of agents, then append a fresh one matching `duration`.
+
+    If `social_payload` is None, a fresh dict is created and returned;
+    callers should always rebind to the return value.
     """
+    if social_json is None:
+        social_json = {"events": []}
     if duration <= 0.0:
-        return social_payload
+        return social_json
 
     plist = _to_list(participants)
     key = tuple(sorted(plist))
-    social_payload.setdefault("events", [])
-    social_payload["events"] = [
-        ev for ev in social_payload["events"]
+    social_json.setdefault("events", [])
+    social_json["events"] = [
+        ev for ev in social_json["events"]
         if tuple(sorted(int(x) for x in ev.get("agents", []))) != key
     ]
-    social_payload["events"].append(
+    social_json["events"].append(
         make_social_event(plist, duration, t0_local)
     )
-    return social_payload
+    return social_json
