@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 @dataclass
 class TrajOptConfig:
     # ---------- time / sampling ----------
-    frame_dt: float = 1.0
+    frame_dt: float = 1.0                  # only for states seq
     bezier_eval_samples: int = 50          # loss-eval sample count along [0, 1] of the XY curve
     bezier_lut_samples: int = 100          # arc-length LUT resolution per segment
     slope_loss_samples_per_frame: int = 5  # u(t) slope-hinge samples per frame
