@@ -2,7 +2,8 @@
 Single source of truth for trajopt hyperparameters.
 
 The intent is that callers build one `TrajOptConfig` in their `__main__`
-and pass it down through the whole optimization stack:
+(typically via `TrajOptConfig.from_json(<path>)`) and pass it down through
+the whole optimization stack:
 
     opt_single / opt_multi __main__
         -> make_single_agent_problem(cfg=...)
@@ -12,9 +13,22 @@ and pass it down through the whole optimization stack:
 
 Per-agent inputs (start_xy, end_xy, status_seq, radius) stay as direct
 function arguments and are NOT part of this config.
+
+JSON loading
+------------
+A JSON file may either contain a flat object whose keys match the dataclass
+fields, or wrap them under a top-level "trajopt" key (so the same file can
+also be a section of a higher-level config such as `WorldConfig`). Unknown
+keys are ignored. `slope_ranges_by_status` keys come back from JSON as
+strings; they are coerced to floats automatically.
 """
 
-from dataclasses import dataclass, field
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+from typing import Any, Mapping, Union
 
 
 @dataclass
@@ -61,3 +75,63 @@ class TrajOptConfig:
     # ---------- visualization / export ----------
     anim_interval_ms: int = 100
     export_fps: int = 60
+
+    # ------------------------------------------------------------------
+    # JSON / dict (de)serialization helpers
+    # ------------------------------------------------------------------
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "TrajOptConfig":
+        """
+        Build a `TrajOptConfig` from a flat dict. Unknown keys are silently
+        dropped; missing keys keep their dataclass defaults.
+
+        `slope_ranges_by_status` is normalized so that JSON's string keys
+        become floats and the (lo, hi) tuples are real Python tuples.
+        """
+        if not isinstance(data, Mapping):
+            raise TypeError(
+                f"TrajOptConfig.from_dict expected a mapping, got {type(data).__name__}"
+            )
+
+        valid = {f.name for f in fields(cls)}
+        kwargs: dict[str, Any] = {}
+        for k, v in data.items():
+            if k not in valid:
+                continue
+            if k == "slope_ranges_by_status" and isinstance(v, Mapping):
+                kwargs[k] = {
+                    float(key): tuple(float(x) for x in val)
+                    for key, val in v.items()
+                }
+            elif k == "weights" and v is not None:
+                kwargs[k] = [float(x) for x in v]
+            else:
+                kwargs[k] = v
+        return cls(**kwargs)
+
+    @classmethod
+    def from_json(cls, path: Union[str, Path]) -> "TrajOptConfig":
+        """
+        Load from a JSON file. The file may either be a flat object or
+        wrap the trajopt fields under a top-level "trajopt" key (so a
+        single world-level config file can carry both run-loop and
+        trajopt settings).
+        """
+        with open(path, "r") as f:
+            payload = json.load(f)
+        if isinstance(payload, dict) and "trajopt" in payload and isinstance(payload["trajopt"], dict):
+            payload = payload["trajopt"]
+        return cls.from_dict(payload)
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-serializable dict representation."""
+        d = asdict(self)
+        d["slope_ranges_by_status"] = {
+            str(k): list(v) for k, v in self.slope_ranges_by_status.items()
+        }
+        d["weights"] = list(self.weights)
+        return d
+
+    def to_json(self, path: Union[str, Path], indent: int = 2) -> None:
+        with open(path, "w") as f:
+            json.dump(self.to_dict(), f, indent=indent)

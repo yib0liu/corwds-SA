@@ -1,0 +1,33 @@
+{
+  "_comment": "Default TrajOptConfig. Loaded via TrajOptConfig.from_json(). Keys mirror the dataclass fields in trajopt/config.py. Override individual entries by editing this file or by mutating the loaded cfg in __main__.",
+
+  "frame_dt": 1.0,
+  "bezier_eval_samples": 50,
+  "bezier_lut_samples": 100,
+  "slope_loss_samples_per_frame": 5,
+  "per_sec_samples": 10,
+  "t_samples_per_range": 5,
+
+  "d_wall": 1.0,
+  "wall_barrier_x0": 0.05,
+  "a_max": 2.0,
+  "d_mutual": 0.5,
+  "d_attract": 1.5,
+  "d_position": 0.3,
+
+  "slope_loss_softplus_beta": 32.0,
+  "smooth_hinge_beta": 32.0,
+
+  "slope_ranges_by_status": {
+    "1.0": [0.1, 2.0],
+    "0.0": [0.01, 0.1]
+  },
+
+  "weights": [100.0, 0.9, 0.0, 10.0, 1.0, 1.0],
+
+  "max_step_num_checks": 5,
+  "max_step_num_iters": 20,
+
+  "anim_interval_ms": 100,
+  "export_fps": 60
+}

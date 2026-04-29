@@ -500,12 +500,12 @@ if __name__ == "__main__":
     DEVICE = "cpu" # torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # Single source of truth for every algorithmic hyperparameter.
-    # Override any field by passing it explicitly here.
-    cfg = TrajOptConfig(
-        # weights: [mutual_collision, length, acceleration, u_slope,
-        #          social_attract, position_attract]
-        weights=[100.0, 0.9, 0.0, 10.0, 1.0, 1.0],
-    )
+    # Loaded from JSON; override individual fields by mutating `cfg` here.
+    CONFIG_JSON = './files/trajopt_config.json'
+    cfg = TrajOptConfig.from_json(CONFIG_JSON)
+    # weights: [mutual_collision, length, acceleration, u_slope,
+    #          social_attract, position_attract]
+    cfg.weights = [100.0, 0.9, 0.0, 10.0, 1.0, 1.0]
 
     ####
     gridnp, gridnp_binary = utils.readfile('./files/museum2_map1.txt')

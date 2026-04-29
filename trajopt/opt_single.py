@@ -312,9 +312,10 @@ if __name__ == "__main__":
     status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
 
     # Single source of truth for every algorithmic hyperparameter.
-    cfg = TrajOptConfig(
-        weights=[1.0, 0.001, 1.0, 1.0, 0.0],   # single-agent ignores idx 0 / 4
-    )
+    # Loaded from JSON; override individual fields by mutating `cfg` here.
+    CONFIG_JSON = './files/trajopt_config.json'
+    cfg = TrajOptConfig.from_json(CONFIG_JSON)
+    cfg.weights = [1.0, 0.001, 1.0, 1.0, 0.0]   # single-agent ignores idx 0 / 4
 
     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
     sdf = build_vertex_sdf(gridnp_binary)

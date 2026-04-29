@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import copy
+import argparse
 from pathlib import Path
 from datetime import datetime
 
@@ -22,13 +23,15 @@ import utils
 import opt_multi
 import viz
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
-from config import TrajOptConfig
+from world_config import WorldConfig
 import llm
 import trajapi
 
 plt.switch_backend("Agg") # 替代 matplotlib.use("Agg")
-DEVICE = "cpu"
 PLAN_DIR = os.environ.get("WORLD_PLAN_DIR")
+DEFAULT_WORLD_CONFIG = str(
+    CURRENT_DIR / "files" / "club" / "world_config.json"
+)
 
 class WorldState:
     def __init__(self, num):
@@ -159,58 +162,69 @@ def save_iteration_log(log_dir, it, agent_json, social_json,
 # --------------------------------- main -----------------------------------
 
 if __name__ == "__main__":
-    sim_time =20.0
-    export_fps = 10                # traj for mm
-    map_path = os.path.join(TRAJOPT_DIR, "files", "museum2_map1.txt")
-    anchors_fp = os.path.join(CURRENT_DIR, "files", "anchors.json")
-    agent_fp = os.path.join(TRAJOPT_DIR, "files", "agents.json")
-    social_fp = os.path.join(TRAJOPT_DIR, "files", "social.json")
-    position_fp = os.path.join(TRAJOPT_DIR, "files", "position.json")
+    parser = argparse.ArgumentParser(
+        description="Run the world simulation loop.",
+    )
+    parser.add_argument(
+        "--config", "-c",
+        default=os.environ.get("WORLD_CONFIG", DEFAULT_WORLD_CONFIG),
+        help=("Path to a world_config.json. May be overridden by the "
+              "WORLD_CONFIG env var; defaults to "
+              "world/files/club/world_config.json."),
+    )
+    args = parser.parse_args()
 
-    gridnp, gridnp_binary = utils.readfile(map_path)
+    wcfg = WorldConfig.from_json(args.config)
+    cfg = wcfg.trajopt
+    DEVICE = wcfg.device
+    sim_time = wcfg.sim_time
+    p1_scale = wcfg.p1_scale
+
+    print(f"[run] config -> {args.config}")
+
+    gridnp, gridnp_binary = utils.readfile(wcfg.map_path)
     sdf = build_vertex_sdf(gridnp_binary)
 
-    with open(anchors_fp, "r") as f:
+    social_json = None
+    position_json = None
+    with open(wcfg.anchors_path, "r") as f:
         anchors = json.load(f)
-    with open(agent_fp, "r") as f:
+    with open(wcfg.agents_path, "r") as f:
         agent_json = json.load(f)
-    with open(social_fp, "r") as f:
-        social_json = json.load(f)
-    with open(position_fp, "r") as f:
-        position_json = json.load(f)
+    if wcfg.social_path:
+        with open(wcfg.social_path, "r") as f:
+            social_json = json.load(f)
+    if wcfg.position_path:
+        with open(wcfg.position_path, "r") as f:
+            position_json = json.load(f)
 
-    # position_json = None
-    # social_json = None
-
-
-    cfg = TrajOptConfig(
-        # weights: [mutual_collision, length, acceleration, u_slope,
-        #           social_attract, position_attract]
-        weights=[100.0, 0.9, 0.0, 10.0, 1.0, 1.0],
-    )
-
-    n_agents = len(agent_json["agents"])
+    n_agents = len(agent_json["agents"]) if isinstance(agent_json, dict) else len(agent_json)
     world = WorldState(n_agents)
 
+    log_root = wcfg.log_root or os.path.join(os.path.dirname(__file__), "logs")
     log_dir = os.path.join(
-        os.path.dirname(__file__), "logs",
-        f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        log_root,
+        f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
     )
     os.makedirs(log_dir, exist_ok=True)
     print(f"[run] logs -> {log_dir}")
+    try:
+        wcfg.to_json(os.path.join(log_dir, "world_config.json"))
+    except Exception as ex:
+        print(f"[run] warn: failed to snapshot world config: {ex!r}")
 
     elapsed = 0.0
     it = 0
     last_dialog = ""
 
-    sample_fps = max(10, int(cfg.per_sec_samples))
+    sample_fps = max(int(wcfg.sample_fps_min), int(cfg.per_sec_samples))
     iter_records: list = []   # one per iter: {t0_global, t_window, t_full, pos_full, t_lived, pos_lived}
     global_offset = 0.0
 
     # next-iter P0 / P1 clamps for C0+C1 stitching; None on iter 0
     p0_exacts_next = None
     p_seconds_next = None
-    p1_scale = 1  # meters
+    # `p1_scale` (meters) is set above from the world config
 
     # DialogScript spoken at the meet THAT TRIGGERED THIS iter (None on iter 0).
     pending_script = None   # DialogScript | None
@@ -231,7 +245,7 @@ if __name__ == "__main__":
             print("[run] optimization failed; aborting loop")
             break
 
-        nsec = 30 # len(agent_json["agents"][0]["status_seq"]) * float(cfg.frame_dt)
+        nsec = float(wcfg.next_horizon)
 
         times_arr, pos_tn2 = trajapi.sample_positions(
             multi, x_opt, t_end=nsec, fps=sample_fps,
