@@ -1,0 +1,6 @@
+[
+    {"name": "climbing club",     "p": [8.0, 3.0]},
+    {"name": "tennis club",      "p": [21.0, 3.0]},
+    {"name": "icecream stand",      "p": [27.0, 15.0]},
+    {"name": "camping club",      "p": [15.0, 28.0]}
+]

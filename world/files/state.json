@@ -1,0 +1,27 @@
+{
+	"meta_data":
+	{
+		"cfg_fp": ""
+	},
+	"states":
+	[
+		{
+			"iter": 0,
+			"t": 0.0,
+			"traj":
+			{
+				"param":
+				[
+					[],
+					[]
+				]
+			},
+			"llm":
+			{
+				"agents": [],
+				"input": "",
+				"output": ""
+			}
+		}	
+	]	
+}

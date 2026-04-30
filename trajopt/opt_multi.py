@@ -395,18 +395,8 @@ def optimize_multi(gridnp, sdf, cfg, states_json, social_json=None,
     """
     all_params = []
 
-    problems_list, waypoints_list, radii_list = [], [], []
-    n_agents = len(states_json['agents'])
-    if p1 is not None and len(p1) != n_agents:
-        raise ValueError(
-            f"p1 has length {len(p1)} but payload has "
-            f"{n_agents} agents"
-        )
-    if p0_exacts is not None and len(p0_exacts) != n_agents:
-        raise ValueError(
-            f"p0_exacts has length {len(p0_exacts)} but payload has "
-            f"{n_agents} agents"
-        )
+    problems_list, radii_list = [], [], []
+
     for i, a in enumerate(states_json['agents']):
         s = tuple(a['start'])
         e = tuple(a['end'])
@@ -420,7 +410,6 @@ def optimize_multi(gridnp, sdf, cfg, states_json, social_json=None,
         )
         all_params.append(p)
         problems_list.append(prob)
-        waypoints_list.append(wps)
         radii_list.append(float(states_json['radii'][i]))
 
 

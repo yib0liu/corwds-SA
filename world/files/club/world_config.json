@@ -1,11 +1,16 @@
 {
   "_comment": "World-level config for the club scenario. Loaded by world/run.py via WorldConfig.from_json(). Relative paths are resolved against this file's directory. The 'trajopt' block is parsed into a TrajOptConfig (see trajopt/config.py).",
 
-  "sim_time": 20.0,
-  "next_horizon": 30.0,
+  "sim_time": 30.0,
+  "opt_ahead": 15.0,
+
+  "sim_fps": 60,
+  "export_fps": 60,
+  "plot_fps": 10,
+
+  "social_thres": 0.6,
   "p1_scale": 1.0,
-  "device": "cpu",
-  "sample_fps_min": 10,
+  "agent_radius": 0.5,
 
   "map_path": "map.txt",
   "anchors_path": "anchors.json",
@@ -17,7 +22,7 @@
 
   "trajopt": {
     "frame_dt": 1.0,
-    "bezier_eval_samples": 50,
+    "bezier_eval_samples": 100,
     "bezier_lut_samples": 100,
     "slope_loss_samples_per_frame": 5,
     "per_sec_samples": 10,

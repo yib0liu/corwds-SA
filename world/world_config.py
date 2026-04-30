@@ -55,10 +55,16 @@ _PATH_FIELDS = (
 class WorldConfig:
     # ---------------- run loop ----------------
     sim_time: float = 20.0          # total simulated wall time (s)
-    next_horizon: float = 30.0      # planning horizon `nsec` per iter (s)
+    opt_ahead: float = 15.0      # planning horizon `nsec` per iter (s)
+
+    sim_fps: int = 60  # detect meet
+    export_fps: int = 60  # traj fps for mm
+    plot_fps: int = 10  # video
+
+    # internal sim param
+    social_thres: float = 0.6
     p1_scale: float = 1.0           # P1 distance from P0 along velocity (m)
-    device: str = "cpu"             # torch device for the planner
-    sample_fps_min: int = 10        # floor for trajectory sampling fps
+    agent_radius: float = 0.5       # shared radius applied to every agent
 
     # ---------------- IO / paths ----------------
     # Relative paths are resolved against the world_config.json directory.
