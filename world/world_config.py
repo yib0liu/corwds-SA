@@ -45,8 +45,7 @@ _PATH_FIELDS = (
     "map_path",
     "anchors_path",
     "agents_path",
-    "social_path",
-    "position_path",
+    "prompt_path",
     "log_root",
 )
 
@@ -58,8 +57,6 @@ class WorldConfig:
     opt_ahead: float = 15.0      # planning horizon `nsec` per iter (s)
 
     sim_fps: int = 60  # detect meet
-    export_fps: int = 60  # traj fps for mm
-    plot_fps: int = 10  # video
 
     # internal sim param
     social_thres: float = 0.6
@@ -75,6 +72,9 @@ class WorldConfig:
     position_path: Optional[str] = None
 
     log_root: str = ""              # base directory for run logs
+
+    # llm
+    per_word: float = 0.3  # speech speed, sec per word
 
     # ---------------- nested ----------------
     trajopt: TrajOptConfig = field(default_factory=TrajOptConfig)

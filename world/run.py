@@ -9,6 +9,7 @@ from datetime import datetime
 import numpy as np
 import torch
 import matplotlib.pyplot as plt
+import pandas as pd
 
 CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
@@ -25,48 +26,40 @@ import viz
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
 from world_config import WorldConfig
 import llm
-import trajapi
-
-plt.switch_backend("Agg") # 替代 matplotlib.use("Agg")
-PLAN_DIR = os.environ.get("WORLD_PLAN_DIR")
 
 class WorldState:
     def __init__(self, num):
+        '''
+        dialog: all dialog groups at the same time
+        dialog_history: for one agent, dialogs in time series
+            [
+                [(id3, "text1"), (id1, "text2"), (id3, "text3"), ...],
+                [(id2, "text1"), (id4, "text2"), (id5, "text3"), ...],
+                ...
+            ]
+        attract:# [([agent1,agent2,agent3], [t0,t1])]
+        '''
+        ##### state for each iter!
+        # fixed, llm need
         self.num = num
         self.environment = ""
-        self.friendship = np.zeros((num, num), dtype=np.int64)
-        self.ids = list(range(num))
+        self.anchors = []
         self.personality = [""] * num
 
-        self.pos = np.zeros((num, 2), dtype=np.float64)
-        self.heading = np.tile(np.array([0.0, 1.0]), (num, 1))
-        self.goal = [""] * num
+        # state, llm need
+        # self.t = None
+        self.goal = None # ["anchor name" for all agents]
+        self.dialog = None 
+        # self.dialog_history = [[] for _ in range(num)]
 
-        self.history = [[] for _ in range(num)]
-        self.dialog_history = [[] for _ in range(num)]
+        # sim state, export need
+        self.iter = None
+        self.attract = None
+        self.starts = None
+        self.ends = None
 
-
-class SimState:
-    def __init__(self, num):
-        pass
-
-# ----------------------- trajectory utilities -----------------------------
-
-def make_p0_p1(pos_at_t, world_vel, scale=1):
-    """
-    pos_at_t  : (N, 2)   # b(t_meet) -- exact P0 of next iter
-    world_vel : (N, 2)   # m/s; P1 = pos + scale * unit(vel)
-    Returns   : (p0_exacts: list[N] of (2,), p_seconds: list[N] of (2,))
-    """
-    p0_exacts, p_seconds = [], []
-    for k in range(len(pos_at_t)):
-        p0 = np.asarray(pos_at_t[k], dtype=np.float64)
-        v = np.asarray(world_vel[k], dtype=np.float64)
-        n = float(np.linalg.norm(v))
-        v_hat = (v / n) if n > 1e-8 else np.array([1.0, 0.0])
-        p0_exacts.append(p0)
-        p_seconds.append(p0 + float(scale) * v_hat)
-    return p0_exacts, p_seconds
+    def to_json(self):
+        return json.dumps(vars(self))
 
 def find_first_meet(pos, thres):
     """Returns (frame_idx, [[ids], [ids], ...]) for the earliest frame with
@@ -91,27 +84,7 @@ def find_first_meet(pos, thres):
         if groups:
             return fi, groups
     return None
-
-# ---------------------- jsons update + logging --------------------------
-
-
-def save_iteration_log(log_dir, it, agent_json, social_json,
-                       position_json, x_opt, dialog_text, meet_info):
-    iter_dir = os.path.join(log_dir, f"iter_{it:03d}")
-    os.makedirs(iter_dir, exist_ok=True)
-    with open(os.path.join(iter_dir, "agents.json"), "w") as f:
-        json.dump(agent_json, f, indent=2)
-    with open(os.path.join(iter_dir, "social.json"), "w") as f:
-        json.dump(social_json or {"events": []}, f, indent=2)
-    with open(os.path.join(iter_dir, "position.json"), "w") as f:
-        json.dump(position_json or {"events": []}, f, indent=2)
-    if x_opt is not None:
-        np.save(os.path.join(iter_dir, "x_opt.npy"), np.asarray(x_opt))
-    with open(os.path.join(iter_dir, "dialog.txt"), "w") as f:
-        f.write((dialog_text or "") + "\n")
-        if meet_info is not None:
-            f.write(f"meet={meet_info}\n")
-
+    
 
 # --------------------------------- main -----------------------------------
 
@@ -146,212 +119,123 @@ if __name__ == "__main__":
     # sim init
     gridnp, gridnp_binary = utils.readfile(cfg.map_path)
     sdf = build_vertex_sdf(gridnp_binary)
-
-    with open(cfg.anchors_path, "r") as f:
-        anchors = json.load(f)
-    with open(cfg.agents_path, "r") as f:
-        agents = json.load(f)
-    attract = None
-    # if cfg.social_path:
-    #     with open(cfg.social_path, "r") as f:
-    #         social_json = json.load(f)
-
-    # sim start
-    n_agents = len(agents)
-    world = WorldState(n_agents)
     opt_time = cfg.opt_ahead   # long enough to have dialog
 
-    # at time 0, run one opt\
+    with open(cfg.agents_path, "r") as f:
+        agents = json.load(f)
+    n_agents = len(agents)
+    world = WorldState(n_agents)
+    with open(cfg.anchors_path, "r") as f:
+        anchors = json.load(f)
+    world.anchors = {k: np.array(v, dtype=np.float64) for k, v in anchors.items()}
+    
+    # sim start
+    time_step = 0.0
     elapsed = 0.0
-    it = 0
+    it=0
+    t_left = cfg.sim_time
 
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
-    p0_exacts = starts
-    p1 = starts + np.normalize(ends - starts, axis=1)
+    p1 = starts + np.normalize(ends - starts, axis=1)  # approximate
+    attract = []
+
+    export_traj = []
+    export_dialog = []
+    export_attract = []  # for visualization?
 
     param_opt, multi = opt_multi.optimize_multi(
         gridnp, sdf, tcfg, opt_time, starts, ends,
-        p1=p1, p0_exacts=p0_exacts, attract=attract
+        p1, attract=attract
     )
-    time_step = 0.0
-
-    last_dialog = ""  # TODO?
-    current_dialog = None  # TODO?
-
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
-
-        # eval traj
-        pos = multi.eval_pos(param_opt, time_step, time_step + opt_time, cfg.sim_fps) # t,n,2
-
-        # trigger dialog
-        ti, groups = find_first_meet(multi, pos, opt_time, cfg.social_thres + 2* cfg.agent_r)  # list of list
         
-        # llm
-        for group in groups:
-            # call llm
-            # update param
-            pass
+        #### for t-1 -> t 
+        # eval traj (from t-1 param)
+        pos = multi.eval_pos(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
+        vel = multi.eval_vel(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
+
+        # find t
+        fi, groups = find_first_meet(multi, pos, opt_time, cfg.social_thres + 2* cfg.agent_r)  # list of list
         
-        # optimize traj
-        vel = multi.eval_vel(param_opt, time_step, time_step + opt_time, cfg.sim_fps) # t,n,2
-
-        p0_exacts = pos[0]
-        # p1 = 
-        param_opt, multi = opt_multi.optimize_multi(
-            gridnp, sdf, tcfg, opt_time, starts, ends,
-            p1=p1, p0_exacts=p0_exacts, attract=attract
-        )
-
-        time_step = int(ti / cfg.sim_fps)
+        # moving form t-1->t
+        time_step = int(fi / cfg.sim_fps)
         elapsed += time_step
+        t_left = cfg.sim_time - elapsed
 
         # export
+        export_traj.append(pos[:fi])  # t, n, 2
+
+        # cut dialog
+        clamped_dialog = []
+        for dialog in world.dialog:
+            # [(id3, "text1"), (id1, "text2"), (id3, "text3"), ...]
+            tseq = [len(text.split(" "))*cfg.per_word for agent, text in dialog]
+            tmp=0
+            for i in range(len(tseq)):
+                tmp+=tseq[i]
+                if tmp > time_step:
+                    break
+            clamped_dialog.append(dialog[:i])
+        world.dialog = clamped_dialog
         
-        param_opt, _ = opt_multi.optimize_multi(
+        # reduce time in attract
+        update_attract = []
+        for (agents, t_range) in attract:
+            t_range[0] -= time_step
+            t_range[1] -= time_step
+            if t_range[0] < 0:
+                t_range[0] = 0
+            if t_range[1] > 0:
+                update_attract.append((agents, t_range))
+        attract = update_attract
+        # TODO: corner case: one agent in dialog. another is not.
+
+        #### now at t, prepare for t -> t+1
+        # llm
+        allparsed = []
+        for group in groups:
+            # call llm
+            parsed = llm.llm_dialog(cfg, world, group)
+            allparsed.append(parsed)
+            dialog_raw = parsed["dialog"]
+            # attract_raw = parsed["attarct"]
+            # goal_raw = parsed["goal"]
+            
+            # update attract for dialog
+            dialog_duration = sum([len(text.split(" "))*cfg.per_word for agent, text in dialog_raw["dialog"]])
+            attract.append((dialog_raw["involved"],[0, dialog_duration]))
+
+        # optimize traj at t
+        starts = pos[fi]
+        p1 = vel[fi]
+
+        param_opt, multi = opt_multi.optimize_multi(
             gridnp, sdf, tcfg, opt_time, starts, ends,
-            p1=p1, p0_exacts=p0_exacts, attract=attract
+            p1, attract=attract
         )
 
-        t_samples, traj_samples = trajapi.sample_traj(
-            multi, param_opt, t_end=cfg.opt_ahead, fps=cfg.sim_fps,
-        )
-        traj_full_samples = trajapi.sample_traj_full(multi, param_opt, n_points=tcfg.bezier_eval_samples)
-        
+        # apply llm decision (goal, attarct change) for t+1 opt traj
+        # TODO: grouping by the same goal, how to decide attraction time?
+        # use t_left for now
+        for parsed in allparsed:
+            attract_raw = parsed["attarct"]
+            goal_raw = parsed["goal"]
+            # update param global
+            for i, anchor_name in goal_raw.items():
+                ends[i] = anchors[anchor_name]
+                world.goal[i] = anchor_name
+            # for i in group:
+            #     world.dialog_history[i].append(dialog_raw)
+            #     world.dialog_history[i] = world.dialog_history[i][-10:]
+            for g in attract_raw:
+                attract.append((g,[0, t_left]))
 
-        t_full_local = t_samples
-        pos_full_local = traj_samples
-        plan_xy_local = traj_full_samples
+        it+=1
 
-        t_min = (
-            float(current_dialog.total_duration)
-            if current_dialog is not None else 0.0
-        )
+    export_traj = np.concatenate(export_traj, axis=0)
+    pd.DataFrame(export_traj).to_csv(cfg.log_root + "/trajectory.csv", index=False)
 
-        meet = find_first_meet(t_samples, traj_samples, radii=list(agent_json["radii"]),
-                               thres=float(cfg.social_thres), t_min=t_min)
+    # export_dialog
 
-        if meet is None:
-            iter_records.append({
-                "t0_global": elapsed,
-                "t_window": float(cfg.opt_ahead),
-                "t_full": t_full_local,
-                "pos_full": pos_full_local,
-                "t_lived": t_full_local,
-                "pos_lived": pos_full_local,
-            	"plan_xy": plan_xy_local,
-			    "incoming_dialog_script": current_dialog,
-            })
-            save_iteration_log(log_dir, it, agent_json, attract,
-                               position_json, param_opt, last_dialog,
-                               meet_info="none")
-            elapsed += cfg.opt_ahead
-            print(f"[run] no meet in [0, {cfg.opt_ahead:.1f}]s; stopping")
-            break
-
-        fi, i, j = meet
-        t_meet = float(t_samples[fi])
-        snap = traj_samples[fi]
-        for k in range(n_agents):
-            world.pos[k] = snap[k]
-        elapsed += t_meet
-        print(f"[run] meet @ t={t_meet:.2f}s pair=({i},{j}) "
-              f"d={float(np.linalg.norm(snap[i] - snap[j])):.2f}m")
-
-        t_lived_local, pos_lived_tn2 = trajapi.eval_positions(
-            multi, param_opt, t_end=t_meet, fps=sample_fps,
-        )
-        pos_lived_local = _as_per_agent(pos_lived_tn2)
-        iter_records.append({
-            "t0_global": elapsed,
-            "t_window": float(t_meet),
-            "t_full": t_full_local,
-            "pos_full": pos_full_local,
-            "t_lived": t_lived_local,
-            "pos_lived": pos_lived_local,
-            "plan_xy": plan_xy_local,
-			"incoming_dialog_script": current_dialog,
-        })
-
-        participants = [int(i), int(j)]
-        out = llm.llm_dialog_and_plan(
-            world, participants, t_meet, anchors,
-            current_starts=[a["start"] for a in agent_json["agents"]],
-            current_ends=[a["end"] for a in agent_json["agents"]],
-            iter_num=it + 1, next_horizon=cfg.opt_ahead, plan_dir=PLAN_DIR,
-        )
-        chat, dialog = bool(out.get("chat", True)), str(out.get("dialog", ""))
-        plan = {k: out.get(k) for k in ("ends", "position", "social")}
-
-        if chat and dialog.strip():
-            for k in participants:
-                world.dialog_history[k].append(dialog)
-            last_dialog = dialog
-            current_dialog = parse_dialog(dialog, participants)
-            attract = add_dialog_social_event(
-                attract, participants,
-                duration=current_dialog.total_duration, t0_local=0.0,
-            )
-            print(f"[dialog] (T={current_dialog.total_duration:.2f}s, "
-                  f"{len(current_dialog.lines)} lines)\n{dialog}")
-        else:
-            last_dialog = "(no chat)"
-            current_dialog = None
-            print("[dialog] skipped")
-
-        print(f"[plan] {plan}")
-
-        save_iteration_log(log_dir, it, agent_json, attract,
-                           position_json, param_opt, last_dialog,
-                           meet_info=f"({i},{j})@{t_meet:.2f}")
-
-        # Use the EXACT b(t_meet) (not the eval-fps `snap`) so the next iter
-        # starts at the same point in float, then build P1 along the tangent.
-        pos_exact, v_world = trajapi.compute_pos_vel_at_t(multi, param_opt, t_meet)
-        p0_exacts, p1 = make_p0_p1(
-            pos_exact, v_world, scale=cfg.p1_scale,
-        )
-
-        agent_json, attract, position_json = update_jsons(
-            agent_json, attract, position_json,
-            pos_exact, plan, anchors,
-        )
-        it += 1
-
-    if iter_records:
-        # Stitch lived chunks for npz back-compat (history only, no future).
-        agent_hist = [np.zeros((0, 2), dtype=np.float64) for _ in range(n_agents)]
-        time_hist_chunks: list = []
-        offset = 0.0
-        for it_idx, rec in enumerate(iter_records):
-            t_lived = rec["t_lived"]
-            pos_lived = rec["pos_lived"]
-            skip = 1 if it_idx > 0 else 0
-            time_hist_chunks.append(t_lived[skip:] + offset)
-            for k in range(n_agents):
-                if pos_lived[k].shape[0] > skip:
-                    agent_hist[k] = np.concatenate(
-                        [agent_hist[k], pos_lived[k][skip:]], axis=0,
-                    )
-            offset += float(t_lived[-1])
-        times_global = np.concatenate(time_hist_chunks) if time_hist_chunks else np.zeros((0,))
-
-        npz_path = os.path.join(log_dir, "global_trajectory.npz")
-        np.savez(
-            npz_path,
-            times=times_global,
-            **{f"agent_{k}": p for k, p in enumerate(agent_hist)},
-        )
-        print(f"[viz] saved trajectory data -> {npz_path}  "
-              f"(T={len(times_global)} frames, {n_agents} agents)")
-
-        mp4_path = os.path.join(log_dir, "global_trajectory.mp4")
-        viz.render_global_animation(
-            sdf, iter_records, n_agents,
-            radii=[float(r) for r in agent_json["radii"]],
-            anchors=anchors, save_path=mp4_path,
-            fps=cfg.plot_fps, show=False,
-        )
-
-    print(f"\n[run] done. iterations={it}, elapsed={elapsed:.2f}s, log={log_dir}")

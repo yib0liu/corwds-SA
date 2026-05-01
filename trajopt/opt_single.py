@@ -25,7 +25,7 @@ from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolati
 from utils import readfile, plan_path, init_param, clog
 
 torch.set_default_dtype(torch.float64)
-
+torch.set_default_device("cpu")
 
 class BezierTrajectoryProblem(polysolve.Problem):
     """Per-agent problem. Its flat parameter vector concatenates the XY
@@ -159,8 +159,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return 0.0
 
 
-def make_single_agent_problem(gridnp, sdf, cfg, start_xy, end_xy, status_seq,
-                              p1=None, p0_exact=None, device='cpu'):
+def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
+                              p1=None, device='cpu'):
     """
     start_xy, end_xy : (2,)         # world coords for A*
     status_seq       : (n_frames,)
@@ -174,14 +174,13 @@ def make_single_agent_problem(gridnp, sdf, cfg, start_xy, end_xy, status_seq,
         param_flat_np  : (n_xy_vars*2 + n_u_vars,)   [xy_flat | u_flat]
         waypoints      : (n_waypoints, 2)
     """
-    device = torch.device(device)
-    status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
-    waypoints = plan_path(gridnp, start_xy, end_xy)
-    if p0_exact is not None:
-        waypoints = waypoints.astype(np.float64, copy=True)
-        waypoints[0] = np.asarray(p0_exact, dtype=np.float64)
+    waypoints = plan_path(gridnp, start, end)
+    waypoints = waypoints.astype(np.float64, copy=True)
+    waypoints[0] = np.asarray(start, dtype=np.float64)  # exact start
+    
     nseg = len(waypoints) - 1
     fix_tangent = p1 is not None
+
     xy_param = init_param(waypoints, fix_tangent=fix_tangent)
     n_xy_vars = int(xy_param.shape[0])
 
@@ -191,6 +190,7 @@ def make_single_agent_problem(gridnp, sdf, cfg, start_xy, end_xy, status_seq,
         device=device,
     )
     bezier = BezierCubic(device=device, lut_samples=cfg.bezier_lut_samples)
+    status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
     traj = Trajectory2(bezier, k=status_seq, cfg=cfg, device=device)
 
     u_param = traj.init_u_param().detach().cpu().numpy().astype(xy_param.dtype)

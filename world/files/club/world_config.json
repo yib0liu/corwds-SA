@@ -5,8 +5,6 @@
   "opt_ahead": 15.0,
 
   "sim_fps": 60,
-  "export_fps": 60,
-  "plot_fps": 10,
 
   "social_thres": 0.6,
   "p1_scale": 1.0,
@@ -15,8 +13,9 @@
   "map_path": "map.txt",
   "anchors_path": "anchors.json",
   "agents_path": "agents.json",
-  "social_path": null,
-  "position_path": null,
+  "prompt_path": "prompt.txt",
+
+  "per_word": 0.3,
 
   "log_root": "../../logs",
 

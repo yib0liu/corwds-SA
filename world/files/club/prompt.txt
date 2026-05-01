@@ -1,0 +1,26 @@
+Generate a dialog for the several characters that meet. Also output their updated goal and attraction forces according to the dialog content.
+
+The agents involved: <agents>
+The current world state: <world>
+
+Output format: (do not include code block)
+{
+	"involved": [id1,id3,id4...]
+	"dialog":
+	[
+		(id3, "text"),
+		(id1, "text"),
+		(id3, "text"),
+		...
+	],
+	"attarct":
+	[
+		[id3, id1], [id2, id0, id4], ...
+	],
+	"goal":
+	[
+		(id0, "anchor"),
+		(id1, "anchor")
+		...
+	]
+}
