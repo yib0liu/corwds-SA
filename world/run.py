@@ -10,6 +10,8 @@ import numpy as np
 import torch
 import matplotlib.pyplot as plt
 
+from trajopt.opt_multi import attract
+
 CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
 TRAJOPT_DIR = PARENT_DIR / "trajopt"
@@ -37,10 +39,11 @@ class WorldState:
         self.friendship = np.zeros((num, num), dtype=np.int64)
         self.ids = list(range(num))
         self.personality = [""] * num
-        self.radii = np.zeros((num,), dtype=np.float64)
+
         self.pos = np.zeros((num, 2), dtype=np.float64)
         self.heading = np.tile(np.array([0.0, 1.0]), (num, 1))
         self.goal = [""] * num
+
         self.history = [[] for _ in range(num)]
         self.dialog_history = [[] for _ in range(num)]
 
@@ -72,8 +75,6 @@ def make_p0_p1(pos_at_t, world_vel, scale=1):
         p_seconds.append(p0 + float(scale) * v_hat)
     return p0_exacts, p_seconds
 
-
-
 def find_first_meet(times, positions, radii, threshold, t_min=0.0):
     """
     Returns first (frame_idx, i, j) with ||p_i - p_j|| - r_i - r_j < threshold,
@@ -102,19 +103,6 @@ def _anchor_xy(anchors, name):
             return [float(a["p"][0]), float(a["p"][1])]
     raise KeyError(f"unknown anchor {name!r}")
 
-
-def build_traj_agent(agent_list, opt_ahead, agent_radius):
-    agents_out = []
-    for a in agent_list:
-        agents_out.append({
-            "start": [float(a["start"][0]), float(a["start"][1])],
-            "end":   [float(a["end"][0]),   float(a["end"][1])],
-            "status_seq": [1.0] * opt_ahead,
-        })
-    return {
-        "agents": agents_out,
-        "radii":  [float(agent_radius)] * len(agents_out),
-    }
 
 # ---------------------- jsons update + logging --------------------------
 
@@ -207,55 +195,53 @@ if __name__ == "__main__":
     gridnp, gridnp_binary = utils.readfile(cfg.map_path)
     sdf = build_vertex_sdf(gridnp_binary)
 
-    social_json = None
-    position_json = None
     with open(cfg.anchors_path, "r") as f:
         anchors = json.load(f)
     with open(cfg.agents_path, "r") as f:
-        raw_agents = json.load(f)
-    # if wcfg.social_path:
-    #     with open(wcfg.social_path, "r") as f:
+        agents = json.load(f)
+    attract = None
+    # if cfg.social_path:
+    #     with open(cfg.social_path, "r") as f:
     #         social_json = json.load(f)
-    # if wcfg.position_path:
-    #     with open(wcfg.position_path, "r") as f:
-    #         position_json = json.load(f)
-
-    agent_json = build_traj_agent(
-        raw_agents,
-        opt_ahead=cfg.opt_ahead,
-        agent_radius=cfg.agent_radius,
-    )
-    n_agents = len(agent_json["agents"])
-    world = WorldState(n_agents)
 
     # sim start
+    n_agents = len(agents)
+    world = WorldState(n_agents)
+
     elapsed = 0.0
     it = 0
-    last_dialog = ""
+    last_dialog = ""  # TODO?
 
-    iter_records: list = []   # one per iter: {t0_global, t_window, t_full, pos_full, t_lived, pos_lived}
+    # at time 0, run one opt
+    starts = np.array([a["start"] for a in agents])
+    ends = np.array([a["end"] for a in agents])
+    p0_exacts = starts
+    p1 = starts + np.normalize(ends - starts, axis=1)
+    opt_time = cfg.opt_ahead
 
-    p0_exacts = None
-    p1 = None
-    current_dialog = None   # DialogScript | None
+    current_dialog = None  # TODO?
 
     param_opt, _ = opt_multi.optimize_multi(
-        gridnp, sdf, tcfg, agent_json, social_json, position_json,
-        p1=p1, p0_exacts=p0_exacts,
-        DEVICE=DEVICE,
+        gridnp, sdf, tcfg, opt_time, starts, ends,
+        p1=p1, p0_exacts=p0_exacts, attract=attract
     )
 
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
 
+        # eval traj
         
+        # trigger dialog
+        meet = find_first_meet(t_samples, traj_samples, radii=list(agent_json["radii"]),
+                               threshold=float(cfg.social_thres), t_min=t_min)
+
+        # decision
+        # optimize traj
+        # export
         
-        
-        
-        param_opt, multi = opt_multi.optimize_multi(
-            gridnp, sdf, tcfg, agent_json, social_json, position_json,
-            p1=p1, p0_exacts=p0_exacts,
-            DEVICE=DEVICE,
+        param_opt, _ = opt_multi.optimize_multi(
+            gridnp, sdf, tcfg, opt_time, starts, ends,
+            p1=p1, p0_exacts=p0_exacts, attract=attract
         )
 
         t_samples, traj_samples = trajapi.sample_traj(
@@ -287,7 +273,7 @@ if __name__ == "__main__":
             	"plan_xy": plan_xy_local,
 			    "incoming_dialog_script": current_dialog,
             })
-            save_iteration_log(log_dir, it, agent_json, social_json,
+            save_iteration_log(log_dir, it, agent_json, attract,
                                position_json, param_opt, last_dialog,
                                meet_info="none")
             elapsed += cfg.opt_ahead
@@ -333,8 +319,8 @@ if __name__ == "__main__":
                 world.dialog_history[k].append(dialog)
             last_dialog = dialog
             current_dialog = parse_dialog(dialog, participants)
-            social_json = add_dialog_social_event(
-                social_json, participants,
+            attract = add_dialog_social_event(
+                attract, participants,
                 duration=current_dialog.total_duration, t0_local=0.0,
             )
             print(f"[dialog] (T={current_dialog.total_duration:.2f}s, "
@@ -346,7 +332,7 @@ if __name__ == "__main__":
 
         print(f"[plan] {plan}")
 
-        save_iteration_log(log_dir, it, agent_json, social_json,
+        save_iteration_log(log_dir, it, agent_json, attract,
                            position_json, param_opt, last_dialog,
                            meet_info=f"({i},{j})@{t_meet:.2f}")
 
@@ -357,8 +343,8 @@ if __name__ == "__main__":
             pos_exact, v_world, scale=cfg.p1_scale,
         )
 
-        agent_json, social_json, position_json = update_jsons(
-            agent_json, social_json, position_json,
+        agent_json, attract, position_json = update_jsons(
+            agent_json, attract, position_json,
             pos_exact, plan, anchors,
         )
         it += 1

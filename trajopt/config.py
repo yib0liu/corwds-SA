@@ -35,10 +35,10 @@ from typing import Any, Mapping, Union
 class TrajOptConfig:
     # ---------- time / sampling ----------
     frame_dt: float = 1.0                  # only for states seq
-    bezier_eval_samples: int = 50          # loss-eval sample count along [0, 1] of the XY curve
+    bezier_eval_samples: int = 200          # loss-eval sample count along [0, 1] of the XY curve
     bezier_lut_samples: int = 100          # arc-length LUT resolution per segment
     slope_loss_samples_per_frame: int = 5  # u(t) slope-hinge samples per frame
-    per_sec_samples: int = 10              # mutual-collision check rate (samples / second)
+    loss_fps: int = 10                     # mutual-collision, attraction, repulsion
     t_samples_per_range: int = 5           # samples per social `t_range` event
 
     # ---------- loss / constraint thresholds ----------
@@ -48,6 +48,7 @@ class TrajOptConfig:
     d_mutual: float = 0.5         # mutual disk-collision activation margin
     d_attract: float = 1.5        # social attraction target upper bound
     d_position: float = 0.3       # agent-to-fixed-point attraction target upper bound
+    agent_r: float = 0.5         # agent radius
 
     # ---------- smoothing betas (softplus(b * x) / b ≈ relu(x)) ----------
     slope_loss_softplus_beta: float = 32.0
@@ -68,7 +69,8 @@ class TrajOptConfig:
     # If a 6th weight is omitted, position attraction is disabled.
     weights: list = field(default_factory=lambda: [100.0, 1.0, 0.0, 10.0, 1.0, 0.0])
 
-    # ---------- step validity / line search ----------
+    # ---------- solver / step validity / line search ----------
+    max_iter: int = 100
     max_step_num_checks: int = 5
     max_step_num_iters: int = 20
 

@@ -12,117 +12,40 @@ from config import TrajOptConfig
 import utils
 from opt_single import make_single_agent_problem
 
+DEVICE = "cpu"
 torch.set_default_dtype(torch.float64)
+torch.set_default_device("cpu")
 
-def expand_social_events(events, t_samples_per_range=5):
-    """
-    events : list of {"agents": [int, int, ...],
-                      "t": float | "t_range": [t0, t1]}
-    Returns
-        attract_i : (K,) long       # pair endpoints, K = sum(C(n,2)*n_times)
-        attract_j : (K,) long
-        attract_t : (K,) float64    # physical times (seconds)
-    """
-    i_list, j_list, t_list = [], [], []
-    for ev in events:
-        agents = [int(a) for a in ev['agents']]
-        if len(agents) < 2:
-            raise ValueError(f"social event needs >=2 agents, got {agents}")
+def d_triu(pos_tn):
+    with torch.no_grad():
+        N = pos_tn.shape[1]
+        tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
+        diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
+        d = torch.norm(diff, dim=-1)
+        d_triu = d & tri_mask.unsqueeze(0)
+    return d_triu
 
-        if 't' in ev and 't_range' in ev:
-            raise ValueError(f"event has both 't' and 't_range': {ev}")
-        if 't' in ev:
-            times = [float(ev['t'])]
-        elif 't_range' in ev:
-            t0, t1 = ev['t_range']
-            times = list(np.linspace(float(t0), float(t1),
-                                     int(t_samples_per_range)))
-        else:
-            raise KeyError(f"social event needs 't' or 't_range': {ev}")
+def dist_close(pos_tn, thres):
+    # pt shape: t, n, 2
+    # return shape: t_pruned, n_pruned
 
-        for t in times:
-            for a, b in combinations(agents, 2):
-                i_list.append(a)
-                j_list.append(b)
-                t_list.append(t)
-
-    return (
-        torch.tensor(i_list, dtype=torch.long),
-        torch.tensor(j_list, dtype=torch.long),
-        torch.tensor(t_list, dtype=torch.float64),
-    )
-
-
-def expand_position_events(events, t_samples_per_range=5):
-    """
-    events : list of {"agent": int, "p": [x, y],
-                      "t": float | "t_range": [t0, t1]}
-    Returns
-        pos_agent : (K,)    long
-        pos_xy    : (K, 2)  float64
-        pos_t     : (K,)    float64
-    """
-    a_list: list[int] = []
-    p_list: list[tuple[float, float]] = []
-    t_list: list[float] = []
-    for ev in events:
-        if 'agent' not in ev:
-            raise KeyError(f"position event needs 'agent': {ev}")
-        if 'p' not in ev:
-            raise KeyError(f"position event needs 'p' (xy point): {ev}")
-        agent = int(ev['agent'])
-        p_raw = ev['p']
-        if not (isinstance(p_raw, (list, tuple)) and len(p_raw) >= 2):
-            raise ValueError(f"position event 'p' must be [x, y]: {ev}")
-        p_xy = (float(p_raw[0]), float(p_raw[1]))
-
-        if 't' in ev and 't_range' in ev:
-            raise ValueError(f"event has both 't' and 't_range': {ev}")
-        if 't' in ev:
-            times = [float(ev['t'])]
-        elif 't_range' in ev:
-            t0, t1 = ev['t_range']
-            times = list(np.linspace(float(t0), float(t1),
-                                     int(t_samples_per_range)))
-        else:
-            raise KeyError(f"position event needs 't' or 't_range': {ev}")
-
-        for t in times:
-            a_list.append(agent)
-            p_list.append(p_xy)
-            t_list.append(t)
-
-    return (
-        torch.tensor(a_list, dtype=torch.long),
-        torch.tensor(p_list, dtype=torch.float64).reshape(-1, 2),
-        torch.tensor(t_list, dtype=torch.float64),
-    )
-
+    # broadphase pruning, no grad!
+    with torch.no_grad():
+        N = pos_tn.shape[1]
+        tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
+        diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
+        d = torch.norm(diff, dim=-1)               # (T, N, N)
+        close = (d < thres) & tri_mask.unsqueeze(0)
+        t_idx, i_idx, j_idx = torch.where(close)
+    
+    return t_idx, i_idx, j_idx
 
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, problems, radii, t_eval, cfg,
-                 attract=None, position=None, device='cpu'):
-        """
-        problems : list[BezierTrajectoryProblem]    # length N
-        radii    : list[float]                      # length N
-        t_eval   : (T,) float64                     # collision-check times
-        cfg      : TrajOptConfig
-        attract  : (att_i, att_j, att_t)            # from expand_social_events
-                   shapes (K,), (K,), (K,)          | None
-        position : (pos_agent, pos_xy, pos_t)       # from expand_position_events
-                   shapes (M,), (M, 2), (M,)        | None
-        """
+    def __init__(self, problems, cfg, opt_time, attract=None):
         super().__init__()
-        assert len(problems) == len(radii) and len(problems) >= 1
         self.probs = list(problems)
         self.cfg = cfg
-        self.device = torch.device(device)
-        self.margin = float(cfg.d_mutual)
-        weights = cfg.weights
-        self.w_collision = weights[0]
-        self.w_attract = weights[4] if len(weights) > 4 else 0.0
-        self.w_position = weights[5] if len(weights) > 5 else 0.0
-        self.t_eval = t_eval.to(self.device)
+        self.device = torch.device(DEVICE)
 
         self.slices, offset = [], 0
         for p in self.probs:
@@ -131,42 +54,22 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             offset += n
         self.total_vars = offset
 
-        N = len(self.probs)
-        r = torch.tensor(list(radii), device=self.device, dtype=torch.float64)
-        self._radii = r
-        self._r_sum = r.unsqueeze(0) + r.unsqueeze(1)
-        self._tri_mask = torch.triu(
-            torch.ones(N, N, dtype=torch.bool, device=self.device), diagonal=1
-        )
-
-        if attract is None:
-            attract = (
-                torch.empty(0, dtype=torch.long),
-                torch.empty(0, dtype=torch.long),
-                torch.empty(0, dtype=torch.float64),
-            )
-        attract_i, attract_j, attract_t = attract
-        assert attract_i.shape == attract_j.shape == attract_t.shape
-        self.attract_i = attract_i.to(device=self.device, dtype=torch.long)
-        self.attract_j = attract_j.to(device=self.device, dtype=torch.long)
-        self.attract_t = attract_t.to(device=self.device, dtype=torch.float64)
+        self.agent_r = float(cfg.agent_r)
+        self.d_mutual = float(cfg.d_mutual)
         self.d_attract = float(cfg.d_attract)
         self.smooth_hinge_beta = float(cfg.smooth_hinge_beta)
 
-        if position is None:
-            position = (
-                torch.empty(0, dtype=torch.long),
-                torch.empty((0, 2), dtype=torch.float64),
-                torch.empty(0, dtype=torch.float64),
-            )
-        pos_agent, pos_xy, pos_t = position
-        assert pos_agent.shape[0] == pos_xy.shape[0] == pos_t.shape[0]
-        if pos_xy.numel() > 0 and pos_xy.shape[-1] != 2:
-            raise ValueError("position pos_xy must have last dim == 2")
-        self.pos_agent = pos_agent.to(device=self.device, dtype=torch.long)
-        self.pos_xy = pos_xy.to(device=self.device, dtype=torch.float64).reshape(-1, 2)
-        self.pos_t = pos_t.to(device=self.device, dtype=torch.float64)
-        self.d_position = float(cfg.d_position)
+        self.opt_time = opt_time
+        
+        self.attract = attract  # [([agent1,agent2,agent3], [t0,t1])]
+
+        weights = cfg.weights
+        self.w_collision = weights[0]
+        # self.w_length = weights[1]
+        # self.w_accel = weights[2]
+        # self.w_slope = weights[3]
+        self.w_attract = weights[4]
+        self.w_position = weights[5]
 
         self.loss_history = {'total': [], 'single': [], 'mutual': [],
                              'attract': [], 'position': [], 'grad_norm': []}
@@ -199,263 +102,147 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             alpha = min(alpha, float(alpha_i))
         return alpha
 
-    # ---------- internals ----------
-
-    def _compute_loss(self, param, poststep=False):
-        """Sum of per-agent BezierTrajectoryProblem losses plus the multi-
-        agent terms: mutual disk-collision, social attraction, and
-        position-anchor attraction. Each agent's wall/length cost is
-        computed by its own `_compute_loss`; we only add the pairwise /
-        anchor terms here."""
-        single_total = torch.zeros((), device=self.device)
-        positions = []
-        attract_positions = []
-        position_positions = []
-        have_attract = self.attract_t.numel() > 0 and self.w_attract != 0.0
-        have_position = self.pos_t.numel() > 0 and self.w_position != 0.0
-
-        for i, prob in enumerate(self.probs):
-            s, e = self.slices[i]
-            p_flat = param[s:e]                             # 1D per-agent slice
-            single_loss = prob._compute_loss(p_flat, poststep=poststep)
-            single_total = single_total + single_loss
-
-            # `prob._compute_loss` has already called `set_u_param` and
-            # unpacked its XY, so here we just reuse the flat split to get
-            # positions for the mutual-collision term.
-            xy_flat, u_flat = prob._split_param(p_flat)
-            c = prob.unpacker.unpack(xy_flat)
-            prob.traj.set_u_param(u_flat)
-            x_t = prob.traj.evaluate_batch(c, self.t_eval).reshape(-1, 2)
-            positions.append(x_t)
-
-            if have_attract:
-                x_att = prob.traj.evaluate_batch(
-                    c, self.attract_t).reshape(-1, 2)
-                attract_positions.append(x_att)
-
-            if have_position:
-                x_pos = prob.traj.evaluate_batch(
-                    c, self.pos_t).reshape(-1, 2)
-                position_positions.append(x_pos)
-
-        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
-        mutual = self._mutual_collision(positions_tn) * self.w_collision
-
-        if have_attract:
-            att_pos_nk = torch.stack(attract_positions, dim=0)  # (N, K, 2)
-            attract = self._social_attraction(att_pos_nk) * self.w_attract
-        else:
-            attract = positions_tn.sum() * 0.0                  # graph-connected zero
-
-        if have_position:
-            pos_pos_nm = torch.stack(position_positions, dim=0)  # (N, M, 2)
-            position = self._position_attraction(pos_pos_nm) * self.w_position
-        else:
-            position = positions_tn.sum() * 0.0                 # graph-connected zero
-
-        total = single_total / len(self.probs) + mutual + attract + position
-
-        if not poststep:
-            return total
-
-        self.loss_history['total'].append(float(total.item()))
-        self.loss_history['single'].append(float(single_total.item()))
-        self.loss_history['mutual'].append(float(mutual.item()))
-        self.loss_history['attract'].append(float(attract.item()))
-        self.loss_history['position'].append(float(position.item()))
-
-        it = len(self.loss_history['total'])
-        parts = [f"[iter {it:04d}]"]
-        parts.append(f"total={float(total.item()):.6f}")
-        parts.append(f"single_sum={float(single_total.item()):.6f}")
-        parts.append(f"mutual={float(mutual.item()):.6f}"
-                     f" (w={self.w_collision})")
-        parts.append(f"attract={float(attract.item()):.6f}"
-                     f" (w={self.w_attract})")
-        parts.append(f"position={float(position.item()):.6f}"
-                     f" (w={self.w_position})")
-        for i, prob in enumerate(self.probs):
-            hist = prob.loss_history
-            hull = hist['hull'][-1] if hist['hull'] else float('nan')
-            length = hist['len'][-1] if hist['len'] else float('nan')
-            slope = hist['slope'][-1] if hist['slope'] else float('nan')
-            a_tot = hist['total'][-1] if hist['total'] else float('nan')
-            parts.append(
-                f"A{i}[hull={hull:.4f} len={length:.4f} "
-                f"slope={slope:.4f} tot={a_tot:.4f}]"
-            )
-        # print(" ".join(parts))
-
-        return total
-
     def post_step(self, iter_num, solver_info, x, grad):
         param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
         self._compute_loss(param,True)
         self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
-    def _mutual_collision(self, positions_tn):
-        """Smooth pairwise disk-collision cost with per-frame broadphase
-        pruning. Returns a scalar tensor connected to `positions_tn`."""
-        T, N, _ = positions_tn.shape
-        # Always-connected zero so callers never see a detached scalar.
-        zero = positions_tn.sum() * 0.0
-        if N < 2:
-            return zero
+    # ---------- internals ----------
+    
+    def _compute_loss(self, param, poststep=False):
+        single_total = 0.0
+        positions = []
+        t_eval = torch.linspace(0, self.opt_time, int(self.opt_time * self.cfg.loss_fps + 1))
 
-        with torch.no_grad():
-            diff = positions_tn.unsqueeze(2) - positions_tn.unsqueeze(1)   # (T, N, N, 2)
-            d = torch.norm(diff, dim=-1)                                   # (T, N, N)
-            gap = d - self._r_sum.unsqueeze(0)
-            close = (gap < self.margin) & self._tri_mask.unsqueeze(0)
-            frame_idx, i_idx, j_idx = torch.where(close)
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            p_flat = param[s:e]
 
-        if frame_idx.numel() == 0:
-            return zero
+            single_loss = prob._compute_loss(p_flat, poststep=poststep)
+            single_total = single_total + single_loss
 
-        p_i = positions_tn[frame_idx, i_idx]
-        p_j = positions_tn[frame_idx, j_idx]
-        d_pairs = torch.norm(p_i - p_j, dim=-1) + 1e-8
-        r_pairs = self._radii[i_idx] + self._radii[j_idx]
-        gap_pairs = d_pairs - r_pairs
+            xy_flat, u_flat = prob._split_param(p_flat)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
+            pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
+            positions.append(pos)
 
-        b = self.smooth_hinge_beta
-        deficit = F.softplus(b * (self.margin - gap_pairs)) / b
-        # deficit = torch.clamp(self.margin - gap_pairs, min=0.0)
-        return zero + (deficit ** 2).sum() / float(T)
-
-    def _social_attraction(self, attract_pos_nk):
-        """Squared-hinge attraction loss between pre-specified agent pairs
-        at pre-specified physical times. No semantic knowledge of "events"
-        or "groups" here -- the upstream `expand_social_events` already
-        flattened those into the parallel 1D tensors
-        (attract_i, attract_j, attract_t).
-
-        attract_pos_nk : (N, K, 2)  -- agent `n`'s XY at time attract_t[k]
-
-        For each sample k, let d_k = || p_{i_k, k} - p_{j_k, k} ||. We want
-        d_k <= d_attract, so the hinge is
-
-            L = mean_k [ max(0, d_k - d_attract) ** 2 ]
-
-        Distances below `d_attract` contribute zero gradient (collision is
-        handled by the separate mutual-collision hinge above).
-        """
-        K = self.attract_t.shape[0]
-        zero = attract_pos_nk.sum() * 0.0
-        if K == 0:
-            return zero
-
-        idx = torch.arange(K, device=attract_pos_nk.device)
-        p_i = attract_pos_nk[self.attract_i, idx]          # (K, 2)
-        p_j = attract_pos_nk[self.attract_j, idx]          # (K, 2)
-        d = torch.norm(p_i - p_j, dim=-1) + 1e-8
+        single_avg = single_total / len(self.probs)
         
-        b = self.smooth_hinge_beta
-        excess = F.softplus(b * (d - self.d_attract)) / b
-        # excess = torch.clamp(d - self.d_attract, min=0.0)
-        return zero + (excess ** 2).mean()
+        # mutual collision
+        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+        mutual_loss = self._collision_loss(positions_tn) * self.w_collision
 
-    def _position_attraction(self, position_pos_nm):
-        """Squared-hinge attraction between an agent and a FIXED 2D point.
+        # attraction
+        attract_loss = 0.0
+        for ev in self.attract:
+            agents = ev[0]
+            t_range = ev[1]
+            t_eval = torch.linspace(t_range[0], t_range[1], int(t_range[1] - t_range[0]) * self.cfg.loss_fps + 1)
+            positions = []
+            for i in agents:
+                s, e = self.slices[i]
+                p_flat = param[s:e]
+                xy_flat, u_flat = prob._split_param(p_flat)
+                c = prob.unpacker.unpack(xy_flat)
+                prob.traj.set_u_param(u_flat)
+                pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
+                positions.append(pos)
+            pos_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+            attract_loss += self._attraction_loss(pos_tn)
+        attract_loss = attract_loss * self.w_attract
 
-        Symmetric counterpart to `_social_attraction`. The upstream
-        `expand_position_events` already flattened the JSON events into
-        the parallel 1D tensors (pos_agent, pos_xy, pos_t).
+        total = single_avg + mutual_loss + attract_loss
 
-        position_pos_nm : (N, M, 2)  -- agent `n`'s XY at time pos_t[m]
+        if not poststep:
+            return total
 
-        For each sample m, let d_m = || p_{a_m, m} - pos_xy[m] ||. We want
-        d_m <= d_position, so the hinge is
+        self.loss_history['total'].append(float(total.item()))
+        self.loss_history['single'].append(float(single_avg.item()))
+        self.loss_history['mutual'].append(float(mutual_loss.item()))
+        self.loss_history['attract'].append(float(attract_loss.item()))
+        # self.loss_history['position'].append(float(position_loss.item()))
 
-            L = mean_m [ max(0, d_m - d_position) ** 2 ]
-        """
-        M = self.pos_t.shape[0]
-        zero = position_pos_nm.sum() * 0.0
-        if M == 0:
+        return total
+
+    def _collision_loss(self, pos_tn):
+        # pt shape: t,n,2  
+        zero = pos_tn.sum() * 0.0
+        if pos_tn.shape[1] < 2:
             return zero
 
-        idx = torch.arange(M, device=position_pos_nm.device)
-        p_a = position_pos_nm[self.pos_agent, idx]   # (M, 2)
-        d = torch.norm(p_a - self.pos_xy, dim=-1) + 1e-8
+        thres = self.d_mutual + 2 * self.agent_r
+        t_idx, i_idx, j_idx = dist_close(pos_tn, thres)
 
+        p_i = pos_tn[t_idx, i_idx]
+        p_j = pos_tn[t_idx, j_idx]
+        d_pruned = torch.norm(p_i - p_j, dim=-1) + 1e-8  # (T_pruned, N_pruned)
+
+        if d_pruned.numel() == 0:
+            return pos_tn.sum() * 0.0  # graph-connected zero. TODO: why sum?
+
+        thres = self.d_mutual + 2 * self.agent_r
         b = self.smooth_hinge_beta
-        excess = F.softplus(b * (d - self.d_position)) / b
-        return zero + (excess ** 2).mean()
+        deficit = F.softplus(b * (thres - d_pruned)) / b
+        return zero + (deficit ** 2).sum() / float(pos_tn.shape[0])  # TODO: correct?
+
+    def _attraction_loss(self, pos_tn):
+        zero = pos_tn.sum() * 0.0
+        d = d_triu(pos_tn)
+        thres = self.d_attract + 2 * self.agent_r
+        b = self.smooth_hinge_beta
+        excess = F.softplus(b * (d - thres)) / b
+        return zero + (excess ** 2).mean()  # TODO: mean vs sum/shape0?
+
+    # def _position_attraction(self, position_pos_nm):
+    #     M = self.pos_t.shape[0]
+    #     zero = position_pos_nm.sum() * 0.0
+    #     if M == 0:
+    #         return zero
+
+    #     idx = torch.arange(M, device=position_pos_nm.device)
+    #     p_a = position_pos_nm[self.pos_agent, idx]   # (M, 2)
+    #     d = torch.norm(p_a - self.pos_xy, dim=-1) + 1e-8
+
+    #     b = self.smooth_hinge_beta
+    #     excess = F.softplus(b * (d - self.d_position)) / b
+    #     return zero + (excess ** 2).mean()
 
 
-def optimize_multi(gridnp, sdf, cfg, states_json, social_json=None,
-                   position_json=None, p1=None, p0_exacts=None,
-                   DEVICE="cpu"):
-    """
-    p_seconds : list[N] of (2,) | None       # per-agent P1 clamp
-    p0_exacts : list[N] of (2,) | None       # per-agent exact P0 (overrides
-                                              # A*'s grid-snapped waypoints[0])
-    Returns   : (x_opt: np.ndarray, multi: MultiAgentBezierTrajectoryProblem)
-    """
+def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1, p0_exacts, attract=None):
+    # attract: [([1,2,3],[t0,t1])]
+    # opt time should be integer, in seconcds
     all_params = []
+    problems_list  = []
 
-    problems_list, radii_list = [], [], []
-
-    for i, a in enumerate(states_json['agents']):
-        s = tuple(a['start'])
-        e = tuple(a['end'])
-        status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
-        p1_i = None if p1 is None else p1[i]
-        p0_exact_i = None if p0_exacts is None else p0_exacts[i]
+    n = len(starts)
+    for i in range(n):
+        s = starts[i] 
+        e = ends[i]
+        status_seq = torch.ones(opt_time, dtype=torch.float64)
         prob, p, wps = make_single_agent_problem(
             gridnp, sdf, cfg, start_xy=s, end_xy=e,
-            status_seq=status_seq, device=DEVICE,
-            p1=p1_i, p0_exact=p0_exact_i,
+            status_seq=status_seq,
+            p1=p1[i], p0_exact=p0_exacts[i],
         )
         all_params.append(p)
         problems_list.append(prob)
-        radii_list.append(float(states_json['radii'][i]))
-
-
-    social_events = None
-    if social_json is not None:
-        social_events = social_json.get('events', [])
-        attract = expand_social_events(
-            social_events,
-            t_samples_per_range=cfg.t_samples_per_range,
-        )
-    else:
-        attract = None
-
-    position_events = None
-    position = None
-    if position_json is not None:
-        position_events = position_json.get('events', [])
-        position = expand_position_events(
-            position_events,
-            t_samples_per_range=cfg.t_samples_per_range,
-        )
-
-    nsec = len(status_seq) * cfg.frame_dt
-    t_eval = torch.linspace(
-        0, nsec, int(nsec * cfg.per_sec_samples + 1), device=DEVICE,
-    )
-
-    multi = MultiAgentBezierTrajectoryProblem(
-        problems=problems_list,
-        radii=radii_list,
-        t_eval=t_eval,
-        cfg=cfg,
-        attract=attract,
-        position=position,
-        device=DEVICE,
-    )
 
     param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
+    multi = MultiAgentBezierTrajectoryProblem(
+        problems=problems_list,
+        cfg=cfg,
+        opt_time=opt_time,
+        attract=attract
+    )
 
-    x_opt = None
+    param_opt = None
     try:
-        x_opt, _ = polysolve.minimize(
+        param_opt, _ = polysolve.minimize(
             multi, param_init_flat_np,
             {
                 "solver": "L-BFGS",
-                "max_iterations": 100,
+                "max_iterations": cfg.max_iter,
                 # "newton_decrement_tol": 1e-4,
                 "grad_norm_tol": 1e-4,
                 # "advanced": {
@@ -476,7 +263,7 @@ def optimize_multi(gridnp, sdf, cfg, states_json, social_json=None,
         print(f"collected {len(multi.loss_history['total'])} forward "
                 f"evaluations before the abort -- still plotting.")
     
-    return x_opt, multi
+    return param_opt
 
 
 if __name__ == "__main__":
