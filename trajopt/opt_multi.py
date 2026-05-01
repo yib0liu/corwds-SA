@@ -107,10 +107,42 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self._compute_loss(param,True)
         self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
+    def eval_pos(self, param, t0, t1, fps):
+        positions = []
+        t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
+
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            p_flat = param[s:e]
+            xy_flat, u_flat = prob._split_param(p_flat)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
+            pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
+            positions.append(pos)
+        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+        return positions_tn
+
+
+    def eval_vel(self, param, t0, t1, fps):
+        positions = []
+        t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
+
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            p_flat = param[s:e]
+            xy_flat, u_flat = prob._split_param(p_flat)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
+            pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
+            positions.append(pos)
+        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+        return positions_tn
+
     # ---------- internals ----------
     
     def _compute_loss(self, param, poststep=False):
         single_total = 0.0
+
         positions = []
         t_eval = torch.linspace(0, self.opt_time, int(self.opt_time * self.cfg.loss_fps + 1))
 
@@ -129,8 +161,9 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
         single_avg = single_total / len(self.probs)
         
-        # mutual collision
         positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+
+        # mutual collision
         mutual_loss = self._collision_loss(positions_tn) * self.w_collision
 
         # attraction
@@ -262,7 +295,7 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1, p0_exacts, attr
         traceback.print_exc()
         print(f"collected {len(multi.loss_history['total'])} forward "
                 f"evaluations before the abort -- still plotting.")
-    
+
     return param_opt
 
 

@@ -76,6 +76,26 @@ class BezierCubic():
         frac = s / self.total_length
         return frac
 
+    def evaluate_hp_deriv(self,frac):
+        frac = torch.clamp(frac, 0.0, 1.0)
+
+        assert(self.accum is not None)
+        indices = torch.searchsorted(self.accum, frac, side='right') - 1
+        indices = torch.clamp(indices, 0, len(self.accum) - 2)
+        
+        s0, s1 = self.accum[indices], self.accum[indices + 1]
+        t0, t1 = self.t_table[indices], self.t_table[indices + 1]
+        global_t = t0 + (frac - s0) / (s1 - s0 + 1e-8) * (t1 - t0)
+
+        seg_indices = torch.floor(global_t).long()
+        seg_indices = torch.clamp(seg_indices, 0, self.control_points.shape[0] - 1)
+        local_t = (global_t - seg_indices.to(dtype=torch.float64)).view(-1, 1)
+
+        basis = self.basis_matrix_deriv(local_t)  # (N, 4)
+        selected_cp = self.control_points[seg_indices]  # (N, 4, 2)
+        res = torch.matmul(basis.unsqueeze(1), selected_cp).squeeze(1)
+        return res
+
     def evaluate_hp(self,frac):
         frac = torch.clamp(frac, 0.0, 1.0)
 

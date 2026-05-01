@@ -227,3 +227,16 @@ class Trajectory2():
 		s = self.reparameterize(t)
 		frac = self.bezier.s2frac(s)
 		return self.bezier.evaluate_hp(frac)
+
+	def evaluate_deriv(self, c, t):
+		"""XY position at physical times. Requires `set_u_param` to have
+		been called so `self.u_control_points` is current.
+
+		c : (n_xy_seg, 4, 2)  -- XY bezier control points.
+		t : (M,) tensor       -- physical-time samples.
+		"""
+		with torch.no_grad():
+			self.bezier.build_LUT_hp(c)
+		s = self.reparameterize(t)
+		frac = self.bezier.s2frac(s)
+		return self.bezier.evaluate_hp_deriv(frac)

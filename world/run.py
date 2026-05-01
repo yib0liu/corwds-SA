@@ -10,8 +10,6 @@ import numpy as np
 import torch
 import matplotlib.pyplot as plt
 
-from trajopt.opt_multi import attract
-
 CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
 TRAJOPT_DIR = PARENT_DIR / "trajopt"
@@ -54,11 +52,6 @@ class SimState:
 
 # ----------------------- trajectory utilities -----------------------------
 
-# def _as_per_agent(pos_tn2):
-#     """(T, N, 2) -> list[N] of (T, 2)  # iter_records storage shape (viz.py)."""
-#     N = pos_tn2.shape[1]
-#     return [pos_tn2[:, k, :] for k in range(N)]
-
 def make_p0_p1(pos_at_t, world_vel, scale=1):
     """
     pos_at_t  : (N, 2)   # b(t_meet) -- exact P0 of next iter
@@ -75,72 +68,31 @@ def make_p0_p1(pos_at_t, world_vel, scale=1):
         p_seconds.append(p0 + float(scale) * v_hat)
     return p0_exacts, p_seconds
 
-def find_first_meet(times, positions, radii, threshold, t_min=0.0):
-    """
-    Returns first (frame_idx, i, j) with ||p_i - p_j|| - r_i - r_j < threshold,
-    or None. Frames with times[fi] <= t_min are skipped.
-    """
-    T, N, _ = positions.shape
-    radii = np.asarray(radii, dtype=np.float64)
+def find_first_meet(pos, thres):
+    """Returns (frame_idx, [[ids], [ids], ...]) for the earliest frame with
+    any radius-style group, else None."""
+    T, N, _ = pos.shape
     for fi in range(T):
-        if times[fi] <= t_min:
+        d = np.linalg.norm(pos[fi][:, None] - pos[fi][None, :], axis=-1)
+        np.fill_diagonal(d, np.inf)
+        if not (d < thres).any():
             continue
-        p = positions[fi]
-        diff = p[:, None, :] - p[None, :, :]
-        d = np.linalg.norm(diff, axis=-1)
-        gap = d - (radii[:, None] + radii[None, :])
-        np.fill_diagonal(gap, np.inf)
-        i_arr, j_arr = np.where(np.triu(gap < threshold, k=1))
-        if i_arr.size:
-            k = int(np.argmin(gap[i_arr, j_arr]))
-            return fi, int(i_arr[k]), int(j_arr[k])
+        used = np.zeros(N, dtype=bool)
+        groups = []
+        for i in range(N):
+            if used[i]:
+                continue
+            mates = np.where((d[i] < thres) & ~used)[0]
+            if mates.size == 0:
+                continue
+            g = [int(i), *map(int, mates)]
+            used[g] = True
+            groups.append(g)
+        if groups:
+            return fi, groups
     return None
 
-
-def _anchor_xy(anchors, name):
-    for a in anchors:
-        if a["name"] == name:
-            return [float(a["p"][0]), float(a["p"][1])]
-    raise KeyError(f"unknown anchor {name!r}")
-
-
 # ---------------------- jsons update + logging --------------------------
-
-def update_jsons(agent_json, social_json, position_json,
-                    snapshot_xy, plan, anchors):
-    """
-    snapshot_xy : (N, 2)   # positions at t_meet
-    plan["ends"]: [{"agent": int, "name": str}, ...]   # any number of agents
-    Returns     : (new_agent_json, new_social_json, new_position_json)
-    """
-    new_agent = copy.deepcopy(agent_json)
-    new_social = copy.deepcopy(social_json) if social_json else {"events": []}
-    new_position = copy.deepcopy(position_json) if position_json else {"events": []}
-    new_social.setdefault("events", [])
-    new_position.setdefault("events", [])
-
-    for idx, a in enumerate(new_agent["agents"]):
-        a["start"] = [float(snapshot_xy[idx, 0]), float(snapshot_xy[idx, 1])]
-
-    for ev in plan.get("ends") or []:
-        idx = int(ev["agent"])
-        nm = ev.get("name")
-        if nm:
-            new_agent["agents"][idx]["end"] = _anchor_xy(anchors, nm)
-
-    for ev in plan.get("social") or []:
-        new_social["events"].append({
-            "agents": [int(x) for x in ev["agents"]],
-            "t_range": [float(ev["t_range"][0]), float(ev["t_range"][1])],
-        })
-    for ev in plan.get("position") or []:
-        new_position["events"].append({
-            "agent": int(ev["agent"]),
-            "p": _anchor_xy(anchors, ev["name"]),
-            "t_range": [float(ev["t_range"][0]), float(ev["t_range"][1])],
-        })
-
-    return new_agent, new_social, new_position
 
 
 def save_iteration_log(log_dir, it, agent_json, social_json,
@@ -207,36 +159,54 @@ if __name__ == "__main__":
     # sim start
     n_agents = len(agents)
     world = WorldState(n_agents)
+    opt_time = cfg.opt_ahead   # long enough to have dialog
 
+    # at time 0, run one opt\
     elapsed = 0.0
     it = 0
-    last_dialog = ""  # TODO?
 
-    # at time 0, run one opt
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
     p0_exacts = starts
     p1 = starts + np.normalize(ends - starts, axis=1)
-    opt_time = cfg.opt_ahead
 
-    current_dialog = None  # TODO?
-
-    param_opt, _ = opt_multi.optimize_multi(
+    param_opt, multi = opt_multi.optimize_multi(
         gridnp, sdf, tcfg, opt_time, starts, ends,
         p1=p1, p0_exacts=p0_exacts, attract=attract
     )
+    time_step = 0.0
+
+    last_dialog = ""  # TODO?
+    current_dialog = None  # TODO?
 
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
 
         # eval traj
-        
-        # trigger dialog
-        meet = find_first_meet(t_samples, traj_samples, radii=list(agent_json["radii"]),
-                               threshold=float(cfg.social_thres), t_min=t_min)
+        pos = multi.eval_pos(param_opt, time_step, time_step + opt_time, cfg.sim_fps) # t,n,2
 
-        # decision
+        # trigger dialog
+        ti, groups = find_first_meet(multi, pos, opt_time, cfg.social_thres + 2* cfg.agent_r)  # list of list
+        
+        # llm
+        for group in groups:
+            # call llm
+            # update param
+            pass
+        
         # optimize traj
+        vel = multi.eval_vel(param_opt, time_step, time_step + opt_time, cfg.sim_fps) # t,n,2
+
+        p0_exacts = pos[0]
+        # p1 = 
+        param_opt, multi = opt_multi.optimize_multi(
+            gridnp, sdf, tcfg, opt_time, starts, ends,
+            p1=p1, p0_exacts=p0_exacts, attract=attract
+        )
+
+        time_step = int(ti / cfg.sim_fps)
+        elapsed += time_step
+
         # export
         
         param_opt, _ = opt_multi.optimize_multi(
@@ -260,7 +230,7 @@ if __name__ == "__main__":
         )
 
         meet = find_first_meet(t_samples, traj_samples, radii=list(agent_json["radii"]),
-                               threshold=float(cfg.social_thres), t_min=t_min)
+                               thres=float(cfg.social_thres), t_min=t_min)
 
         if meet is None:
             iter_records.append({
