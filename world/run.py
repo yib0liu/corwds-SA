@@ -1,14 +1,11 @@
 import os
 import sys
 import json
-import copy
 import argparse
 from pathlib import Path
 from datetime import datetime
 
 import numpy as np
-import torch
-import matplotlib.pyplot as plt
 import pandas as pd
 
 CURRENT_DIR = Path(__file__).resolve().parent
@@ -19,11 +16,9 @@ for p in [str(CURRENT_DIR), str(TRAJOPT_DIR)]:
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from dialog import DialogScript, active_line_at, add_dialog_social_event, parse_dialog
 import utils
 import opt_multi
-import viz
-from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
+from sdf_utils import build_vertex_sdf
 from world_config import WorldConfig
 import llm
 
@@ -170,7 +165,7 @@ if __name__ == "__main__":
         # cut dialog
         clamped_dialog = []
         for dialog in world.dialog:
-            # [(id3, "text1"), (id1, "text2"), (id3, "text3"), ...]
+            # dialog: [(id3, "text1"), (id1, "text2"), (id3, "text3"), ...]
             tseq = [len(text.split(" "))*cfg.per_word for agent, text in dialog]
             tmp=0
             for i in range(len(tseq)):
@@ -179,7 +174,8 @@ if __name__ == "__main__":
                     break
             clamped_dialog.append(dialog[:i])
         world.dialog = clamped_dialog
-        
+        export_dialog.append((elapsed, clamped_dialog))  # [(time, dialog)]
+
         # reduce time in attract
         update_attract = []
         for (agents, t_range) in attract:
@@ -206,8 +202,9 @@ if __name__ == "__main__":
             # update attract for dialog
             dialog_duration = sum([len(text.split(" "))*cfg.per_word for agent, text in dialog_raw["dialog"]])
             attract.append((dialog_raw["involved"],[0, dialog_duration]))
+        export_attract.append((elapsed, attract))
 
-        # optimize traj at t
+        # optimize traj at t with dialog attract
         starts = pos[fi]
         p1 = vel[fi]
 
@@ -237,5 +234,8 @@ if __name__ == "__main__":
     export_traj = np.concatenate(export_traj, axis=0)
     pd.DataFrame(export_traj).to_csv(cfg.log_root + "/trajectory.csv", index=False)
 
-    # export_dialog
+    with open(cfg.log_root + "/dialog.json", "w") as f:
+        json.dump(export_dialog, f)
 
+    with open(cfg.log_root + "/attarct.json", "w") as f:
+        json.dump(export_attract, f)

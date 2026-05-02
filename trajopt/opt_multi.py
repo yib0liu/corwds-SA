@@ -1,15 +1,7 @@
-from itertools import combinations
-from turtle import end_fill
-
 import numpy as np
 import torch
 import torch.nn.functional as F
 import polysolve
-import json
-import time
-from sdf_utils import build_vertex_sdf
-from config import TrajOptConfig
-import utils
 from opt_single import make_single_agent_problem
 
 DEVICE = "cpu"
