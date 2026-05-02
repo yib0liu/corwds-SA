@@ -293,15 +293,15 @@ def viz_one_step(
     p1 = np.asarray(param_opt, dtype=np.float64).ravel()
 
     with torch.no_grad():
-        pos_i = multi.eval_pos(p0, 0.0, opt_time, CURVE_FPS).cpu().numpy()
-        pos_c = multi.eval_pos(p1, 0.0, opt_time, CURVE_FPS).cpu().numpy()
+        pos_i = multi.eval_pos_geo(p0, 0.0, 1.0, CURVE_FPS).cpu().numpy()
+        pos_c = multi.eval_pos_geo(p1, 0.0, 1.0, CURVE_FPS).cpu().numpy()
 
     draw_traj_polylines(ax, pos_i, colors, "init")
     draw_traj_polylines(ax, pos_c, colors, "opt")
 
-    dt = 1.0 / float(CURVE_FPS)
-    stride = max(1, int(round(TRAJ_SAMPLE_INTERVAL_S / dt)))
-    draw_traj_samples_same_color(ax, pos_c, colors, stride)
+    # dt = 1.0 / float(CURVE_FPS)
+    # stride = max(1, int(round(TRAJ_SAMPLE_INTERVAL_S / dt)))
+    # draw_traj_samples_same_color(ax, pos_c, colors, stride)
 
     cp0 = xy_bezier_control_points_per_agent(multi, p0)
     cp1 = xy_bezier_control_points_per_agent(multi, p1)

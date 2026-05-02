@@ -137,8 +137,20 @@ if __name__ == "__main__":
     )
     param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 
+    viz.viz_one_step(
+        multi=multi,
+        param_init=param_init,
+        param_opt=np.asarray(param_opt, dtype=np.float64),
+        waypoints_list=waypoints_list,
+        sdf=sdf,
+        anchors=anchors,
+        opt_time=float(opt_time),
+        save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+        show=True
+    )
+
     # while elapsed < cfg.sim_time:
-    while it < 1:
+    while it < 0:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
         
         #### for t-1 -> t 
@@ -147,7 +159,13 @@ if __name__ == "__main__":
         vel = multi.eval_vel(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
 
         # find t
-        fi, groups = find_first_meet(pos, cfg.social_thres + 2* cfg.agent_r)  # list of list
+        tmp = find_first_meet(pos, cfg.social_thres + 2* cfg.agent_r)  # list of list
+
+        if tmp is None:
+            fi = pos.shape[0] - 1
+            groups = []
+        else:
+            fi, groups = tmp
         
         # moving form t-1->t
         time_step = int(fi / cfg.sim_fps)
@@ -170,6 +188,10 @@ if __name__ == "__main__":
             clamped_dialog.append(dialog[:i])
         world.dialog = clamped_dialog
         export_dialog.append((elapsed, clamped_dialog))  # [(time, dialog)]
+
+        # if groups != []:
+        # TODO: no dialog
+
 
         # reduce time in attract
         update_attract = []
@@ -239,11 +261,12 @@ if __name__ == "__main__":
 
         it+=1
 
-    export_traj = np.concatenate(export_traj, axis=0)
-    pd.DataFrame(export_traj).to_csv(cfg.log_root + "/trajectory.csv", index=False)
+    if it > 0:
+        export_traj = np.concatenate(export_traj, axis=0)
+        pd.DataFrame(export_traj).to_csv(cfg.log_root + "/trajectory.csv", index=False)
 
-    with open(cfg.log_root + "/dialog.json", "w") as f:
-        json.dump(export_dialog, f)
+        with open(cfg.log_root + "/dialog.json", "w") as f:
+            json.dump(export_dialog, f)
 
-    with open(cfg.log_root + "/attarct.json", "w") as f:
-        json.dump(export_attract, f)
+        with open(cfg.log_root + "/attarct.json", "w") as f:
+            json.dump(export_attract, f)

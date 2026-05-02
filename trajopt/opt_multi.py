@@ -116,6 +116,22 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
         return positions_tn
 
+    def eval_pos_geo(self, param, t0, t1, fps):
+        if isinstance(param, np.ndarray):
+            param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
+        positions = []
+        t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
+
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            p_flat = param[s:e]
+            xy_flat, u_flat = prob._split_param(p_flat)
+            c = prob.unpacker.unpack(xy_flat)
+            prob.traj.set_u_param(u_flat)
+            pos = prob.traj.evaluate_batch_geo(c, t_eval).reshape(-1, 2)
+            positions.append(pos)
+        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+        return positions_tn
 
     def eval_vel(self, param, t0, t1, fps):
         if isinstance(param, np.ndarray):

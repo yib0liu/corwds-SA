@@ -188,6 +188,11 @@ class Trajectory2():
 
 	# ---------- combined eval: physical time -> XY ----------
 
+	def evaluate_batch_geo(self, c, t):
+		with torch.no_grad():
+			self.bezier.build_LUT_hp(c)
+		return self.bezier.evaluate_hp(t)
+
 	def evaluate_batch(self, c, t):
 		"""XY position at physical times. Requires `set_u_param` to have
 		been called so `self.u_control_points` is current.
