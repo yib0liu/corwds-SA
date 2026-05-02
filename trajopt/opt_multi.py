@@ -243,7 +243,7 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1=None, attract=No
         p1_i = None if p1 is None else p1[i]
         prob, p, wps = make_single_agent_problem(
             gridnp, sdf, cfg, start=starts[i], end=ends[i],
-            status_seq=status_seq, p1=p1_i
+            status_seq=status_seq, p_second=p1_i
             )
         all_params.append(p)
         problems_list.append(prob)

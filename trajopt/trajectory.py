@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 import math
 
-from bezier_curve import BezierUnpacker
+from bezier_unpacker import BezierUnpacker1DU
 
 
 def _lookup_slope_range(status_value, slope_ranges_by_status, tol=1e-6):
@@ -82,10 +82,9 @@ class Trajectory2():
 		}
 
 		# 1D C1-cubic bezier for u(t). One segment per frame; P0 = 0 fixed,
-		# P3 of the last segment is a free variable (free_end=True).
-		self.u_unpacker = BezierUnpacker(
-			n_segments=self.n_frames, p_start=0.0,
-			dim=1, free_end=True, device=device,
+		# seg0 P1 free; later segments C1; last P3 free.
+		self.u_unpacker = BezierUnpacker1DU(
+			n_segments=self.n_frames, p_start=0.0, device=device,
 		)
 		self.n_u_vars = self.u_unpacker.n_vars
 		# Current unpacked (n_frames, 4) control points. Must be (re)set via
@@ -185,33 +184,7 @@ class Trajectory2():
 	# ---------- convenience init ----------
 
 	def init_u_param(self):
-		"""Least-squares best u-param vector that approximates the naive
-		`u = cumsum(k) * dt` piecewise-linear schedule under a C1 cubic.
-
-		For constant `k` (e.g. all-walking) the fit is exact. When `k`
-		switches statuses, C1 continuity forbids slope jumps so lstsq
-		finds the smoothest C1 cubic that best fits the piecewise-linear
-		target control-point stack.
-
-		Returns a (n_u_vars,) float tensor on `self.device`.
-		"""
-		u_target = torch.zeros(self.n_frames + 1, device=self.device)
-		for i in range(self.n_frames):
-			u_target[i + 1] = u_target[i] + float(self.k[i]) * self.dt   # walking k=1 and dt=1 guarantees by walking speed is 1 by default
-
-		desired = torch.zeros(self.n_frames * 4, device=self.device)
-		for i in range(self.n_frames):
-			u0, u1 = u_target[i], u_target[i + 1]
-			desired[i * 4 + 0] = u0
-			desired[i * 4 + 1] = u0 + (u1 - u0) / 3.0
-			desired[i * 4 + 2] = u0 + 2.0 * (u1 - u0) / 3.0
-			desired[i * 4 + 3] = u1
-
-		M = self.u_unpacker.M                         # (n_frames*4, n_u_vars)
-		B = self.u_unpacker.B.squeeze(-1)             # (n_frames*4,)
-		rhs = (desired - B).unsqueeze(-1)
-		result = torch.linalg.lstsq(M, rhs)
-		return result.solution.squeeze(-1)
+		return self.u_unpacker.init_param(self.k, self.dt)
 
 	# ---------- combined eval: physical time -> XY ----------
 

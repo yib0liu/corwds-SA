@@ -5,7 +5,7 @@ Defines:
     * `BezierTrajectoryProblem` -- `polysolve.Problem` that penalizes wall
       proximity (via `clog`) and curve length along a cubic Bezier spline.
     * `make_single_agent_problem` -- thin wiring around the existing
-      pipeline (plan_path -> init_param -> BezierUnpacker -> Trajectory)
+      pipeline (plan_path -> BezierUnpacker2DFixEnd.init_param -> Trajectory)
       that returns a ready-to-optimize problem for one agent.
 
 The `__main__` block runs a demo and plots the initial vs. optimized
@@ -17,12 +17,13 @@ import matplotlib.pyplot as plt
 import torch
 import polysolve
 
-from bezier_curve import BezierCubic, BezierUnpacker
+from bezier_curve import BezierCubic
+from bezier_unpacker import BezierUnpacker2DFixEnd
 from config import TrajOptConfig
 from trajectory import Trajectory2
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolation_torch
 
-from utils import readfile, plan_path, init_param, clog
+from utils import readfile, plan_path, clog
 
 torch.set_default_dtype(torch.float64)
 torch.set_default_device("cpu")
@@ -38,7 +39,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
     def __init__(self, unpacker, trajectory, sdf, n_xy_vars, cfg):
         """Args:
-            unpacker: `BezierUnpacker` for the XY curve.
+            unpacker: `BezierUnpacker2DFixEnd` for the XY curve.
             trajectory: `Trajectory2` driving the u(t) reparam.
             sdf: vertex SDF tensor / array of the map.
             n_xy_vars: number of XY free-variable rows.
@@ -160,35 +161,29 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 
 def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
-                              p1=None, device='cpu'):
-    """
-    start_xy, end_xy : (2,)         # world coords for A*
-    status_seq       : (n_frames,)
-    p_second         : (2,) | None  # clamps P1 of seg 0 (start tangent)
-    p0_exact         : (2,) | None  # override waypoints[0] (A* still uses
-                                    # grid-rounded start_xy); needed for
-                                    # exact C0 stitching at b(t_meet)
-
-    Returns
-        problem        : BezierTrajectoryProblem
-        param_flat_np  : (n_xy_vars*2 + n_u_vars,)   [xy_flat | u_flat]
-        waypoints      : (n_waypoints, 2)
-    """
+                              p_second=None, device='cpu'):
     waypoints = plan_path(gridnp, start, end)
     waypoints = waypoints.astype(np.float64, copy=True)
     waypoints[0] = np.asarray(start, dtype=np.float64)  # exact start
 
     nseg = len(waypoints) - 1
-    fix_tangent = p1 is not None
 
-    xy_param = init_param(waypoints, fix_tangent=fix_tangent)
-    n_xy_vars = int(xy_param.shape[0])
+    if p_second is not None:
+        p_second = np.asarray(p_second, dtype=np.float64).reshape(2)
+    else:
+        p_second = waypoints[0] + 0.2 * (waypoints[1] - waypoints[0])
 
-    unpacker = BezierUnpacker(
+    unpacker = BezierUnpacker2DFixEnd(
         nseg,
-        p_start=waypoints[0], p_second=p1, p_end=waypoints[-1],
+        p_start=waypoints[0],
+        p_second=p_second,
+        p_end=waypoints[-1],
         device=device,
     )
+
+    xy_param = unpacker.init_param(waypoints)
+    n_xy_vars = int(xy_param.shape[0])
+
     bezier = BezierCubic(device=device, lut_samples=cfg.bezier_lut_samples)
     status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
     traj = Trajectory2(bezier, k=status_seq, cfg=cfg, device=device)
@@ -300,8 +295,8 @@ if __name__ == "__main__":
     print("Using device:", DEVICE)
 
     # Set to False to skip optimization and inspect only the initial state
-    # (A* waypoints + init_param Bezier handles) -- useful for debugging
-    # start/end placement or `init_param` feasibility.
+    # (A* waypoints + BezierUnpacker2DFixEnd.init_param) -- useful for debugging
+    # start/end placement or initial feasibility.
     RUN_OPTIMIZE = True
     PLOT_WORLD_SIZE = 30.0
     PLOT_DENSE_RES = 100
@@ -322,8 +317,8 @@ if __name__ == "__main__":
     print("SDF shape:", sdf.shape)
 
     problem, param, waypoints = make_single_agent_problem(
-        gridnp, sdf, start_xy, end_xy, status_seq,
-        cfg=cfg, device=DEVICE,
+        gridnp, sdf, cfg, start_xy, end_xy, status_seq,
+        device=DEVICE,
     )
     param_init_np = param.copy()
     print("Waypoints:", waypoints.shape, " total vars:", param_init_np.size)

@@ -7,7 +7,6 @@ Contents:
     * map I/O and coordinate conversion (`readfile`, `_xy_to_cell`)
     * A* wrappers (`inflate`, `build_astar_grid`, `plan_path`,
       `simplify_grid_waypoints`, `path2np`)
-    * Bezier-parameter initialization from waypoints (`init_param`)
     * Smooth wall-barrier penalty (`clog`) and its plotting helper
     * Social event time windows for visualization (`build_social_highlight_mask`)
     * Matplotlib animation export (`save_matplotlib_animation`, mp4 + gif)
@@ -157,35 +156,6 @@ def plan_path(gridnp, start_xy, end_xy):
         # that expect at least one segment (Bezier nseg >= 1) still work.
         path = np.vstack([path, path[-1:]])
     return simplify_grid_waypoints(path)
-
-
-def init_param(waypoints, fix_tangent=False):
-    """
-    waypoints     : (N_waypoints, 2)
-    Returns       : (2*n_seg, 2)     if fix_tangent=False
-                    (2*n_seg - 1, 2) if fix_tangent=True   # skip P1 of seg 0
-    """
-    N = len(waypoints)
-    param_pos = []
-
-    P0 = waypoints[0]
-    P3 = waypoints[1]
-    P1 = P0 + (P3 - P0) * 0.2  # free
-    P2 = P3 - (P3 - P0) * 0.2  # free
-
-    if not fix_tangent:
-        param_pos.append(P1)
-    param_pos.append(P2)
-    param_pos.append(P3)
-
-    for i in range(1, N - 1):
-        P0 = waypoints[i]
-        P3 = waypoints[i + 1]
-        P2 = P3 - (P3 - P0) * 0.2
-
-        param_pos.append(P2)
-        param_pos.append(P3)
-    return np.array(param_pos[:-1])
 
 
 def clog(x, x0=0.05):
