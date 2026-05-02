@@ -112,23 +112,23 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return total_loss
 
     def post_step(self, iter_num, solver_info, x, grad):
-        param = torch.from_numpy(x).to(self.device).float().requires_grad_(False)
+        param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
         self._compute_loss(param, True)
 
     def value(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(False)
+        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(False)
         loss = self._compute_loss(param)
         return float(loss.item())
 
     def gradient(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device).float().requires_grad_(True)
+        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(True)
         loss = self._compute_loss(param)
         loss.backward()
         return param.grad.cpu().numpy().flatten().astype(np.float64)
 
     def max_step_size(self, x0, x1):
-        p0 = torch.from_numpy(x0).to(self.device).float()
-        p1 = torch.from_numpy(x1).to(self.device).float()
+        p0 = torch.from_numpy(x0).to(self.device, dtype=torch.float64)
+        p1 = torch.from_numpy(x1).to(self.device, dtype=torch.float64)
 
         t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
         xy0, _ = self._split_param(p0)
@@ -157,7 +157,11 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
                 if not found:
                     return alpha
-        return 0.0
+        # Do not return exact zero: polysolve's CCD line search stalls if every
+        # blend still clips the SDF gate (common when the start iterate is deep
+        # in penalty but clog still provides gradients). A tiny step keeps the
+        # linesearch alive; clog remains the actual wall penalty.
+        return max(float(alpha), 1e-10)
 
 
 def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
