@@ -159,7 +159,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         mutual_loss = self._collision_loss(positions_tn) * self.w_collision
 
         # attraction
-        attract_loss = 0.0
+        attract_loss = positions_tn.sum() * 0.0
         for ev in self.attract:
             agents = ev[0]
             t_range = ev[1]
@@ -220,7 +220,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return zero + (excess ** 2).mean()  # TODO: mean vs sum/shape0?
 
 
-def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1, attract=None):
+def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1=None, attract=None):
     # attract: [([1,2,3],[t0,t1])]
     # opt time should be integer, in seconcds
     all_params = []
@@ -228,10 +228,11 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1, attract=None):
 
     n = len(starts)
     for i in range(n):
-        status_seq = torch.ones(opt_time, dtype=torch.float64)
+        status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
+        p1_i = None if p1 is None else p1[i]
         prob, p, wps = make_single_agent_problem(
             gridnp, sdf, cfg, start=starts[i], end=ends[i],
-            status_seq=status_seq, p1=p1[i]
+            status_seq=status_seq, p1=p1_i
             )
         all_params.append(p)
         problems_list.append(prob)
@@ -275,6 +276,7 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1, attract=None):
 
 
 if __name__ == "__main__":
+    pass
     # RUN_OPTIMIZE = True
     # AGENTS_JSON = './files/agents.json'      # set to None for the 2-agent demo
     # SOCIAL_JSON = './files/social.json'      # set to None to disable social attract

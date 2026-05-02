@@ -132,7 +132,7 @@ if __name__ == "__main__":
 
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
-    p1 = starts + np.normalize(ends - starts, axis=1)  # approximate
+    p1 = None
     attract = []
 
     export_traj = []
@@ -141,7 +141,7 @@ if __name__ == "__main__":
 
     param_opt, multi = opt_multi.optimize_multi(
         gridnp, sdf, tcfg, opt_time, starts, ends,
-        p1, attract=attract
+        p1=p1, attract=attract
     )
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
@@ -206,7 +206,9 @@ if __name__ == "__main__":
 
         # optimize traj at t with dialog attract
         starts = pos[fi]
-        p1 = vel[fi]
+        v_meet = vel[fi]                                       # (N, 2)
+        p1 = pos[fi] + v_meet / np.maximum(
+            np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
 
         param_opt, multi = opt_multi.optimize_multi(
             gridnp, sdf, tcfg, opt_time, starts, ends,

@@ -68,8 +68,7 @@ class WorldConfig:
     map_path: str = ""
     anchors_path: str = ""
     agents_path: str = ""
-    social_path: Optional[str] = None
-    position_path: Optional[str] = None
+    prompt_path: Optional[str] = None
 
     log_root: str = ""              # base directory for run logs
 
