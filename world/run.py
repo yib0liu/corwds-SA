@@ -18,6 +18,7 @@ for p in [str(CURRENT_DIR), str(TRAJOPT_DIR)]:
 
 import utils
 import opt_multi
+import viz
 from sdf_utils import build_vertex_sdf
 from world_config import WorldConfig
 import llm
@@ -44,12 +45,6 @@ class WorldState:
         # state, llm need
         self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
         self.dialog = [] 
-
-        # # sim state, export need
-        # self.iter = None
-        # self.attract = None
-        # self.starts = None
-        # self.ends = None
 
     def to_json(self):
         return json.dumps(vars(self))
@@ -130,18 +125,20 @@ if __name__ == "__main__":
 
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
-    p1 = None
+    p_second = None
     attract = []
 
     export_traj = []
     export_dialog = []
     export_attract = []  # for visualization?
 
-    param_opt, multi = opt_multi.optimize_multi(
-        gridnp, sdf, tcfg, opt_time, starts, ends,
-        p1=p1, attract=attract
+    multi, param_init, waypoints_list = opt_multi.prepare_multi(
+        gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract
     )
-    while elapsed < cfg.sim_time:
+    param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
+
+    # while elapsed < cfg.sim_time:
+    while it < 1:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
         
         #### for t-1 -> t 
@@ -204,12 +201,24 @@ if __name__ == "__main__":
         # optimize traj at t with dialog attract
         starts = pos[fi]
         v_meet = vel[fi]                                       # (N, 2)
-        p1 = pos[fi] + v_meet / np.maximum(
+        p_second = pos[fi] + v_meet / np.maximum(
             np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
 
-        param_opt, multi = opt_multi.optimize_multi(
-            gridnp, sdf, tcfg, opt_time, starts, ends,
-            p1, attract=attract
+        multi, param_init, waypoints_list = opt_multi.prepare_multi(
+            gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract
+        )
+        param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
+
+        viz.viz_one_step(
+            multi=multi,
+            param_init=param_init,
+            param_opt=np.asarray(param_opt, dtype=np.float64),
+            waypoints_list=waypoints_list,
+            sdf=sdf,
+            anchors=anchors,
+            opt_time=float(opt_time),
+            save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+            show=True
         )
 
         # apply llm decision (goal, attarct change) for t+1 opt traj

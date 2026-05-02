@@ -222,31 +222,22 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         excess = F.softplus(b * (d - thres)) / b
         return zero + (excess ** 2).mean()  # TODO: mean vs sum/shape0?
 
-
-def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1=None, attract=None):
-    # attract: [([1,2,3],[t0,t1])]
-    # opt time should be integer, in seconcds
+def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None):
     all_params = []
     problems_list  = []
+    waypoints_list = []
 
     n = len(starts)
-    # from sdf_utils import sdf_interpolation_numpy
-    # pts = np.asarray(list(starts) + list(ends), dtype=np.float64).reshape(-1, 2)
-    # sdf_vals = sdf_interpolation_numpy(sdf, pts)
-    # for i in range(n):
-    #     ds, de = float(sdf_vals[i]), float(sdf_vals[n + i])
-    #     ms = "  IN-WALL" if ds <= 0 else (" tight" if ds < cfg.d_wall else "")
-    #     me = "  IN-WALL" if de <= 0 else (" tight" if de < cfg.d_wall else "")
-    #     print(f"[feas] agent{i} start={starts[i]} sdf={ds:+.3f}{ms}  end={ends[i]} sdf={de:+.3f}{me}")
     for i in range(n):
         status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
-        p1_i = None if p1 is None else p1[i]
+        p_second_i = None if p_second is None else p_second[i]
         prob, p, wps = make_single_agent_problem(
             gridnp, sdf, cfg, start=starts[i], end=ends[i],
-            status_seq=status_seq, p_second=p1_i
+            status_seq=status_seq, p_second=p_second_i
             )
         all_params.append(p)
         problems_list.append(prob)
+        waypoints_list.append(wps)
 
     param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
     multi = MultiAgentBezierTrajectoryProblem(
@@ -256,6 +247,9 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1=None, attract=No
         attract=attract
     )
 
+    return multi, param_init_flat_np, waypoints_list
+
+def optimize_multi(multi, param_init_flat_np,cfg):
     param_opt = None
     try:
         param_opt, _ = polysolve.minimize(
@@ -287,158 +281,8 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1=None, attract=No
         print("[optimize_multi] fallback to initial params")
         param_opt = param_init_flat_np
 
-    return param_opt, multi
+    return param_opt
 
 
 if __name__ == "__main__":
     pass
-    # RUN_OPTIMIZE = True
-    # AGENTS_JSON = './files/agents.json'      # set to None for the 2-agent demo
-    # SOCIAL_JSON = './files/social.json'      # set to None to disable social attract
-    # POSITION_JSON = './files/position.json'  # set to None to disable position anchor
-    # EXPORT = False
-    # ANIM_SAVE_MP4 = './files/multi_agent_pos.mp4'
-    # DEVICE = "cpu" # torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    # # Single source of truth for every algorithmic hyperparameter.
-    # # Loaded from JSON; override individual fields by mutating `cfg` here.
-    # CONFIG_JSON = './files/trajopt_config.json'
-    # cfg = TrajOptConfig.from_json(CONFIG_JSON)
-    # # weights: [mutual_collision, length, acceleration, u_slope,
-    # #          social_attract, position_attract]
-    # cfg.weights = [100.0, 0.9, 0.0, 10.0, 1.0, 1.0]
-
-    # ####
-    # gridnp, gridnp_binary = utils.readfile('./files/museum2_map1.txt')
-    # sdf = build_vertex_sdf(gridnp_binary)
-
-    # all_params = []
-    # json_path = AGENTS_JSON
-    # with open(json_path, 'r') as f:
-    #     payload = json.load(f)
-
-    # problems_list, waypoints_list, radii_list = [], [], []
-    # for i, a in enumerate(payload['agents']):
-    #     s = tuple(a['start'])
-    #     e = tuple(a['end'])
-    #     status_seq = torch.tensor(a['status_seq'], dtype=torch.float64, device=DEVICE)
-    #     prob, p, wps = make_single_agent_problem(
-    #         gridnp, sdf, start=s, end=e,
-    #         status_seq=status_seq, cfg=cfg, device=DEVICE,
-    #     )
-    #     all_params.append(p)
-    #     problems_list.append(prob)
-    #     waypoints_list.append(wps)
-    #     radii_list.append(float(payload['radii'][i]))
-    # print(f"Loaded {len(problems_list)} agents from {json_path}")
-
-    # nsec = len(status_seq) * cfg.frame_dt
-    # print("nsec:", nsec)
-    # t_eval = torch.linspace(
-    #     0, nsec, int(nsec * cfg.per_sec_samples + 1), device=DEVICE,
-    # )
-
-    # # --- IO boundary: parse social events JSON into a packed numeric tuple ---
-    # social_events = None
-    # if SOCIAL_JSON is not None:
-    #     with open(SOCIAL_JSON, 'r') as f:
-    #         social_payload = json.load(f)
-    #     social_events = social_payload.get('events', [])
-    #     attract = expand_social_events(
-    #         social_events,
-    #         t_samples_per_range=cfg.t_samples_per_range,
-    #     )
-    #     print(f"Loaded {len(social_events)} social events "
-    #           f"-> {attract[0].numel()} pair-time samples.")
-    # else:
-    #     attract = None
-
-    # # --- IO boundary: parse position-anchor events JSON ---
-    # position_events = None
-    # position = None
-    # if POSITION_JSON is not None:
-    #     try:
-    #         with open(POSITION_JSON, 'r') as f:
-    #             position_payload = json.load(f)
-    #         position_events = position_payload.get('events', [])
-    #         position = expand_position_events(
-    #             position_events,
-    #             t_samples_per_range=cfg.t_samples_per_range,
-    #         )
-    #         print(f"Loaded {len(position_events)} position events "
-    #               f"-> {position[0].numel()} agent-time samples.")
-    #     except FileNotFoundError:
-    #         print(f"{POSITION_JSON} not found -- skipping position attraction.")
-
-    # multi = MultiAgentBezierTrajectoryProblem(
-    #     problems=problems_list,
-    #     radii=radii_list,
-    #     t_eval=t_eval,
-    #     cfg=cfg,
-    #     attract=attract,
-    #     position=position,
-    #     device=DEVICE,
-    # )
-
-    # print("Total vars:", multi.total_vars)
-
-    # param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
-
-    # start_time = time.time()
-
-    # x_opt = None
-    # opt_error = None
-    # if RUN_OPTIMIZE:
-    #     try:
-    #         x_opt, _ = polysolve.minimize(
-    #             multi, param_init_flat_np,
-    #             {
-    #                 "solver": "L-BFGS",
-    #                 "max_iterations": 300,
-    #                 # "newton_decrement_tol": 1e-4,
-    #                 "grad_norm_tol": 1e-4,
-    #                 # "advanced": {
-    #                 #     "gradient_fd_eps": 1e-2,
-    #                 # },
-    #                 "allow_out_of_iterations": True,
-    #                 "advanced":
-    #                 {"f_delta_tol":1e-5}
-    #             },
-    #             {},
-    #             log_level=polysolve.LogLevel.debug,
-    #         )
-    #     except (Exception, KeyboardInterrupt) as e:
-    #         import traceback
-    #         opt_error = e
-    #         print("\n[optimization aborted]", type(e).__name__, ":", e)
-    #         traceback.print_exc()
-    #         print(f"collected {len(multi.loss_history['total'])} forward "
-    #               f"evaluations before the abort -- still plotting.")
-    # else:
-    #     print("RUN_OPTIMIZE=False -- plotting initial trajectories only.")
-
-    # end_time = time.time()
-    # print(end_time - start_time, "seconds")
-
-    # if EXPORT:
-    #     export_src = x_opt if x_opt is not None else param_init_flat_np
-    #     utils.export_trajectory_csv(
-    #         multi, export_src, nsec=nsec,
-    #         per_sec_samples=cfg.export_fps,
-    #         csv_path='./files/trajectory.csv',
-    #         device=DEVICE,
-    #     )
-    #     print("Exported trajectory to ./files/trajectory.csv")
-
-    # utils.plot_loss_curves(multi, show=False)
-    # utils.plot_multi_agent(
-    #     multi, waypoints_list, sdf, radii_list,
-    #     param_init_flat_np, x_opt=x_opt, nsec=nsec,
-    #     anim_interval=cfg.anim_interval_ms,
-    #     social_events=social_events,
-    #     position_events=position_events,
-    #     anim_save_path=ANIM_SAVE_MP4,
-    # )
-
-    # if opt_error is not None:
-    #     raise opt_error

@@ -1,176 +1,284 @@
-import os
-import sys
-import json
-import copy
-from pathlib import Path
-from datetime import datetime
+"""
+Composable multi-agent trajectory visualization (numeric inputs only).
 
+Lower-level helpers take arrays / dicts and a matplotlib Axes; they never read JSON.
+All figure styling lives in module-level constants below — adjust there only.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Literal, Mapping, Sequence
+
+import matplotlib.lines as mlines
+import matplotlib.pyplot as plt
 import numpy as np
 import torch
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-from matplotlib.animation import FuncAnimation
 
-CURRENT_DIR = Path(__file__).resolve().parent
-PARENT_DIR = CURRENT_DIR.parent
-TRAJOPT_DIR = PARENT_DIR / "trajopt"
+from sdf_utils import sdf_interpolation_numpy
 
-for p in [str(CURRENT_DIR), str(TRAJOPT_DIR)]:
-    if p not in sys.path:
-        sys.path.insert(0, p)
+# =============================================================================
+# Plot style — tweak here; not exposed as function arguments
+# =============================================================================
 
-from dialog import DialogScript, active_line_at, add_dialog_social_event, parse_dialog
-import utils
-from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy
-from config import TrajOptConfig
+WORLD_SIZE = 30.0
+DENSE_RES = 100
+FIGSIZE = (12, 10)
+SAVE_DPI = 120
 
-plt.switch_backend("Agg") # 替代 matplotlib.use("Agg")
-DEVICE = "cpu"
-PLAN_DIR = os.environ.get("WORLD_PLAN_DIR")
+SDF_PC_MESH_ALPHA = 0.45
+SDF_COLORBAR_SHRINK = 0.72
+SDF_VERTEX_SCATTER_S = 8
+SDF_VERTEX_SCATTER_ALPHA = 0.35
+SDF_CONTOUR_LINEWIDTH = 1.2
 
-def render_global_animation(sdf, iter_records, n_agents, radii,
-                            anchors=None, save_path=None,
-                            world_size=30.0, dense_res=100, fps=10, show=False):
-    """
-    iter_records : list of dicts, each:
-        't0_global'              : float
-        't_window'               : float
-        't_full'                 : (T_full,)
-        'pos_full'               : list[N] of (T_full, 2)
-        't_lived'                : (T_lived,)
-        'pos_lived'              : list[N] of (T_lived, 2)
-        'incoming_dialog_script' : DialogScript | None  # spoken at iter start
-        'plan_xy'                : list[N] of (M, 2)        # full geometric plan start->goal
-    """
-    if not iter_records:
-        return None, None
+ANCHOR_STAR_S = 180
+ANCHOR_TEXT_DX = 0.3
+ANCHOR_TEXT_DY = 0.3
+ANCHOR_FONT_SIZE = 8
+ANCHOR_ZORDER = 12
 
-    N = int(n_agents)
-    colors = plt.cm.tab10(np.linspace(0, 1, max(N, 3)))
+WAYPOINT_LINESTYLE = "--"
+WAYPOINT_LINEWIDTH = 1.2
+WAYPOINT_ALPHA = 0.42
 
-    windows = np.array([rec['t_window'] for rec in iter_records], dtype=np.float64)
-    iter_ends = np.cumsum(windows)
-    iter_starts = np.concatenate([[0.0], iter_ends[:-1]])
-    total_window = float(iter_ends[-1])
+TRAJ_INIT_ALPHA = 0.38
+TRAJ_INIT_LINEWIDTH = 2.0
+TRAJ_OPT_ALPHA = 1.0
+TRAJ_OPT_LINEWIDTH = 2.2
 
-    n_frames = max(2, int(round(total_window * fps)) + 1)
-    frame_times = np.linspace(0.0, total_window, n_frames)
-    frame_iter_idx = np.clip(
-        np.searchsorted(iter_ends, frame_times, side='right'),
-        0, len(iter_records) - 1,
-    )
-    frame_t_local = frame_times - iter_starts[frame_iter_idx]
+CURVE_FPS = 60.0
+TRAJ_SAMPLE_INTERVAL_S = 0.5
+OPT_TRAJ_SAMPLE_S = 6.0
+OPT_TRAJ_SAMPLE_ALPHA = 0.9
+OPT_TRAJ_SAMPLE_ZORDER = 4.0
 
-    disk_pos = np.zeros((n_frames, N, 2), dtype=np.float64)
-    for fi in range(n_frames):
-        idx = int(frame_iter_idx[fi])
-        rec = iter_records[idx]
-        for k in range(N):
-            disk_pos[fi, k, 0] = np.interp(frame_t_local[fi], rec['t_full'], rec['pos_full'][k][:, 0])
-            disk_pos[fi, k, 1] = np.interp(frame_t_local[fi], rec['t_full'], rec['pos_full'][k][:, 1])
+CTRL_INIT_MARKER = "o"
+CTRL_INIT_S = 22.0
+CTRL_INIT_ALPHA = 0.75
+CTRL_INIT_ZORDER = 7.0
+CTRL_INIT_HOLLOW = True
 
-    fig, ax = plt.subplots(figsize=(10, 10))
+CTRL_OPT_MARKER = "o"
+CTRL_OPT_S = 16.0
+CTRL_OPT_ALPHA = 0.92
+CTRL_OPT_ZORDER = 8.0
+CTRL_OPT_HOLLOW = False
+CTRL_EDGE_LINEWIDTH = 0.65
 
-    xd = np.linspace(0, world_size, dense_res)
-    yd = np.linspace(0, world_size, dense_res)
+LEGEND_LOC = "upper right"
+LEGEND_FONTSIZE = 8
+
+
+# ---------------------------------------------------------------------------
+# Layer draw functions — numeric data + ax only
+# ---------------------------------------------------------------------------
+
+
+def draw_sdf_background(ax, sdf: np.ndarray) -> tuple[float, float, np.ndarray, np.ndarray, np.ndarray]:
+    """SDF heatmap (dense grid), vertex scatter, zero contour."""
+    xd = np.linspace(0, WORLD_SIZE, DENSE_RES)
+    yd = np.linspace(0, WORLD_SIZE, DENSE_RES)
     Xd, Yd = np.meshgrid(xd, yd)
     Zd = sdf_interpolation_numpy(
-        sdf, np.stack([Xd.ravel(), Yd.ravel()], axis=1), world_size,
-    ).reshape(dense_res, dense_res)
-    im = ax.pcolormesh(Xd, Yd, Zd, cmap="RdBu", alpha=0.5, shading="auto")
-    ax.contour(Xd, Yd, Zd, levels=[0], colors="black", linewidths=1.5)
-    fig.colorbar(im, ax=ax, label="SDF", shrink=0.8)
-    ax.set_aspect("equal")
-    ax.set_xlim(0, world_size)
-    ax.set_ylim(0, world_size)
-
-    if anchors:
-        for a in anchors:
-            ax.scatter(a["p"][0], a["p"][1], marker="*", s=120,
-                       edgecolor="black", facecolor="gold", zorder=12)
-            ax.text(a["p"][0] + 0.3, a["p"][1] + 0.3, a["name"],
-                    fontsize=8, alpha=0.85, zorder=12)
-
-    history_lines = []
-    plan_lines = []
-    for k in range(N):
-        hl, = ax.plot([], [], "-", color=colors[k], linewidth=1.8, alpha=0.95,
-                      label=f"Agent {k} history")
-        pl, = ax.plot([], [], "--", color=colors[k], linewidth=1.6, alpha=0.55,
-                      label=f"Agent {k} plan" if k == 0 else None)
-        history_lines.append(hl)
-        plan_lines.append(pl)
-
-    disks = []
-    for k in range(N):
-        disk = mpatches.Circle(
-            (float(disk_pos[0, k, 0]), float(disk_pos[0, k, 1])),
-            float(radii[k]), color=colors[k], alpha=0.7, zorder=10,
-        )
-        ax.add_patch(disk)
-        disks.append(disk)
-
-    dialog_offset = [float(r) + 0.4 for r in radii]   # text sits above disk
-    dialog_texts = [
-        ax.text(0.0, 0.0, "", fontsize=8, color="black", zorder=12,
-                ha="center", va="bottom", visible=False,
-                bbox=dict(boxstyle="round,pad=0.25",
-                          fc="white", ec=colors[k], alpha=0.85))
-        for k in range(N)
-    ]
-
-    time_text = ax.text(0.02, 0.98, "", transform=ax.transAxes,
-                        fontsize=11, verticalalignment="top",
-                        bbox=dict(boxstyle="round,pad=0.5", fc="wheat", alpha=0.7))
-
-    cur_iter = [-1]
-
-    def update(frame):
-        idx = int(frame_iter_idx[frame])
-        if idx != cur_iter[0]:
-            cur_iter[0] = idx
-            rec = iter_records[idx]
-            for k in range(N):
-                # plan = rec['pos_full'][k]
-                plan = rec.get('plan_xy', rec['pos_full'])[k]
-                plan_lines[k].set_data(plan[:, 0], plan[:, 1])
-
-        rec = iter_records[idx]
-        script = rec.get("incoming_dialog_script")
-        line = active_line_at(script, float(frame_t_local[frame]))
-
-        for k in range(N):
-            history_lines[k].set_data(disk_pos[:frame + 1, k, 0],
-                                      disk_pos[:frame + 1, k, 1])
-            cx, cy = float(disk_pos[frame, k, 0]), float(disk_pos[frame, k, 1])
-            disks[k].center = (cx, cy)
-            if line is not None and line.speaker == k:
-                dialog_texts[k].set_text(line.text)
-                dialog_texts[k].set_position((cx, cy + dialog_offset[k]))
-                dialog_texts[k].set_visible(True)
-            else:
-                dialog_texts[k].set_visible(False)
-
-        time_text.set_text(
-            f"frame {frame}/{n_frames - 1}\n"
-            f"t = {frame_times[frame]:.2f}s\n"
-            f"iter {idx}"
-        )
-        return list(disks) + history_lines + plan_lines + dialog_texts + [time_text]
-
-    interval_ms = max(1, int(round(1000.0 / float(fps))))
-    ani = FuncAnimation(
-        fig, update, frames=n_frames, interval=interval_ms,
-        blit=False, repeat=False,
+        sdf, np.stack([Xd.ravel(), Yd.ravel()], axis=1), WORLD_SIZE,
+    ).reshape(DENSE_RES, DENSE_RES)
+    H_v, W_v = sdf.shape
+    x_v = np.linspace(0, WORLD_SIZE, W_v)
+    y_v = np.linspace(0, WORLD_SIZE, H_v)
+    Xv, Yv = np.meshgrid(x_v, y_v)
+    vmin, vmax = float(Zd.min()), float(Zd.max())
+    im = ax.pcolormesh(
+        Xd, Yd, Zd, cmap="RdBu", vmin=vmin, vmax=vmax,
+        alpha=SDF_PC_MESH_ALPHA, shading="auto",
     )
-    ax.legend(loc="upper right", fontsize=8)
-    plt.tight_layout()
+    ax.figure.colorbar(im, ax=ax, label="SDF", shrink=SDF_COLORBAR_SHRINK)
+    ax.scatter(
+        Xv.ravel(), Yv.ravel(), c=sdf.ravel(), cmap="RdBu",
+        vmin=vmin, vmax=vmax, s=SDF_VERTEX_SCATTER_S, alpha=SDF_VERTEX_SCATTER_ALPHA,
+        edgecolors="none",
+    )
+    ax.contour(Xd, Yd, Zd, levels=[0], colors="black", linewidths=SDF_CONTOUR_LINEWIDTH)
+    ax.set_aspect("equal")
+    return vmin, vmax, Xd, Yd, Zd
+
+
+def draw_anchors(ax, anchors: Mapping[str, Sequence[float]]) -> None:
+    """`anchors`: name -> [x, y] (or any length-2 sequence)."""
+    for name, p in anchors.items():
+        xy = np.asarray(p, dtype=np.float64).ravel()
+        ax.scatter(
+            xy[0], xy[1], marker="*", s=ANCHOR_STAR_S,
+            edgecolor="black", facecolor="gold", zorder=ANCHOR_ZORDER,
+        )
+        ax.text(
+            xy[0] + ANCHOR_TEXT_DX, xy[1] + ANCHOR_TEXT_DY, str(name),
+            fontsize=ANCHOR_FONT_SIZE, zorder=ANCHOR_ZORDER,
+        )
+
+
+def draw_waypoints(ax, waypoints_list: Sequence[np.ndarray], colors: np.ndarray) -> None:
+    for i, wp in enumerate(waypoints_list):
+        w = np.asarray(wp, dtype=np.float64)
+        c = colors[i % len(colors)]
+        ax.plot(
+            w[:, 0], w[:, 1], linestyle=WAYPOINT_LINESTYLE,
+            color=c, linewidth=WAYPOINT_LINEWIDTH, alpha=WAYPOINT_ALPHA,
+        )
+
+
+def draw_traj_polylines(
+    ax,
+    pos_tn: np.ndarray,
+    colors: np.ndarray,
+    layer: Literal["init", "opt"],
+) -> None:
+    """pos_tn: (T, N, 2)."""
+    if layer == "init":
+        alpha, lw = TRAJ_INIT_ALPHA, TRAJ_INIT_LINEWIDTH
+    else:
+        alpha, lw = TRAJ_OPT_ALPHA, TRAJ_OPT_LINEWIDTH
+    _, n, _ = pos_tn.shape
+    for a in range(n):
+        c = colors[a % len(colors)]
+        ax.plot(
+            pos_tn[:, a, 0], pos_tn[:, a, 1], "-",
+            color=c, alpha=alpha, linewidth=lw,
+        )
+
+
+def draw_traj_samples_same_color(
+    ax,
+    pos_tn: np.ndarray,
+    colors: np.ndarray,
+    stride: int,
+) -> None:
+    step = max(1, int(stride))
+    mi = slice(0, None, step)
+    pos_tn = np.asarray(pos_tn, dtype=np.float64)
+    _, n, _ = pos_tn.shape
+    for a in range(n):
+        c = colors[a % len(colors)]
+        pm = pos_tn[mi, a, :]
+        ax.scatter(
+            pm[:, 0], pm[:, 1], s=OPT_TRAJ_SAMPLE_S, color=c, alpha=OPT_TRAJ_SAMPLE_ALPHA,
+            edgecolors="none", linewidths=0, zorder=OPT_TRAJ_SAMPLE_ZORDER,
+        )
+
+
+def xy_bezier_control_points_per_agent(multi: Any, param_flat: np.ndarray) -> list[np.ndarray]:
+    """Stack unpacked XY Bezier control points per agent as (n_seg*4, 2) in numpy."""
+    p = np.asarray(param_flat, dtype=np.float64).ravel()
+    out: list[np.ndarray] = []
+    for i, prob in enumerate(multi.probs):
+        s, e = multi.slices[i]
+        p_slice = torch.from_numpy(p[s:e]).to(multi.device, dtype=torch.float64)
+        xy_flat, _ = prob._split_param(p_slice)
+        c = prob.unpacker.unpack(xy_flat)
+        pts = c.detach().cpu().numpy().reshape(-1, 2)
+        out.append(pts)
+    return out
+
+
+def draw_xy_control_points(
+    ax,
+    cp_per_agent: Sequence[np.ndarray],
+    colors: np.ndarray,
+    layer: Literal["init", "opt"],
+) -> None:
+    if layer == "init":
+        marker, s, alpha, hollow, z = (
+            CTRL_INIT_MARKER, CTRL_INIT_S, CTRL_INIT_ALPHA, CTRL_INIT_HOLLOW, CTRL_INIT_ZORDER,
+        )
+    else:
+        marker, s, alpha, hollow, z = (
+            CTRL_OPT_MARKER, CTRL_OPT_S, CTRL_OPT_ALPHA, CTRL_OPT_HOLLOW, CTRL_OPT_ZORDER,
+        )
+    for a, pts in enumerate(cp_per_agent):
+        c = colors[a % len(colors)]
+        pts = np.asarray(pts, dtype=np.float64)
+        fc = "none" if hollow else c
+        ax.scatter(
+            pts[:, 0], pts[:, 1],
+            s=s, marker=marker, facecolors=fc, edgecolors=c,
+            linewidths=CTRL_EDGE_LINEWIDTH, alpha=alpha, zorder=z,
+        )
+
+
+def add_traj_legend(ax) -> None:
+    leg = [
+        mlines.Line2D([0], [0], linestyle="--", color="0.35", alpha=0.8, label="waypoints"),
+        mlines.Line2D([0], [0], color="0.35", alpha=0.45, linewidth=2, label="initial traj"),
+        mlines.Line2D([0], [0], color="0.2", linewidth=2.2, label="optimized traj"),
+        mlines.Line2D(
+            [0], [0], marker="o", linestyle="None", color="0.35", markerfacecolor="none",
+            markersize=7, label="XY ctrl (init)",
+        ),
+        mlines.Line2D(
+            [0], [0], marker="o", linestyle="None", color="0.2", markerfacecolor="0.2",
+            markersize=6, label="XY ctrl (opt)",
+        ),
+        mlines.Line2D(
+            [0], [0], marker=".", linestyle="None", color="0.2", markersize=8,
+            label="samples (opt traj)",
+        ),
+    ]
+    ax.legend(handles=leg, loc=LEGEND_LOC, fontsize=LEGEND_FONTSIZE)
+
+
+# ---------------------------------------------------------------------------
+# High-level compose
+# ---------------------------------------------------------------------------
+
+
+def viz_one_step(
+    *,
+    multi: Any,
+    param_init: np.ndarray,
+    param_opt: np.ndarray,
+    waypoints_list: Sequence[np.ndarray],
+    sdf: np.ndarray,
+    anchors: Mapping[str, Sequence[float]],
+    opt_time: float,
+    title: str = "",
+    save_path: str | Path | None = None,
+    show: bool = False,
+):
+    """SDF + anchors + waypoints + init/opt trajectories, opt-only samples, XY control points."""
+    n_agents = len(waypoints_list)
+    colors = plt.cm.tab10(np.linspace(0, 1, max(n_agents, 3)))
+
+    fig, ax = plt.subplots(figsize=FIGSIZE)
+    draw_sdf_background(ax, sdf)
+    draw_anchors(ax, anchors)
+    draw_waypoints(ax, waypoints_list, colors)
+
+    p0 = np.asarray(param_init, dtype=np.float64).ravel()
+    p1 = np.asarray(param_opt, dtype=np.float64).ravel()
+
+    with torch.no_grad():
+        pos_i = multi.eval_pos(p0, 0.0, opt_time, CURVE_FPS).cpu().numpy()
+        pos_c = multi.eval_pos(p1, 0.0, opt_time, CURVE_FPS).cpu().numpy()
+
+    draw_traj_polylines(ax, pos_i, colors, "init")
+    draw_traj_polylines(ax, pos_c, colors, "opt")
+
+    dt = 1.0 / float(CURVE_FPS)
+    stride = max(1, int(round(TRAJ_SAMPLE_INTERVAL_S / dt)))
+    draw_traj_samples_same_color(ax, pos_c, colors, stride)
+
+    cp0 = xy_bezier_control_points_per_agent(multi, p0)
+    cp1 = xy_bezier_control_points_per_agent(multi, p1)
+    draw_xy_control_points(ax, cp0, colors, "init")
+    draw_xy_control_points(ax, cp1, colors, "opt")
+
+    add_traj_legend(ax)
+    ax.set_title(title)
+    fig.tight_layout()
 
     if save_path is not None:
-        utils.save_matplotlib_animation(ani, save_path,
-                                         fps=float(fps), dpi=100)
-        print(f"[viz] saved animation -> {save_path} (fps={fps})")
+        Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(save_path, dpi=SAVE_DPI)
     if show:
         plt.show()
     plt.close(fig)
-    return fig, ani
