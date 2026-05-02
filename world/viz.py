@@ -42,6 +42,13 @@ WAYPOINT_LINESTYLE = "--"
 WAYPOINT_LINEWIDTH = 1.2
 WAYPOINT_ALPHA = 0.42
 
+AGENT_START_MARKER = "^"
+AGENT_END_MARKER = "s"
+AGENT_TERMINAL_S = 60.0
+AGENT_TERMINAL_EDGECOLOR = "k"
+AGENT_TERMINAL_LINEWIDTH = 0.6
+AGENT_TERMINAL_ZORDER = 11
+
 TRAJ_INIT_ALPHA = 0.38
 TRAJ_INIT_LINEWIDTH = 2.0
 TRAJ_OPT_ALPHA = 1.0
@@ -127,6 +134,26 @@ def draw_waypoints(ax, waypoints_list: Sequence[np.ndarray], colors: np.ndarray)
         )
 
 
+def draw_agent_terminals(ax, waypoints_list: Sequence[np.ndarray], colors: np.ndarray) -> None:
+    """Start / goal from each agent's planner polyline (first / last waypoint)."""
+    for i, wp in enumerate(waypoints_list):
+        w = np.asarray(wp, dtype=np.float64)
+        if w.shape[0] < 1:
+            continue
+        c = colors[i % len(colors)]
+        s0, s1 = w[0], w[-1]
+        ax.scatter(
+            s0[0], s0[1], marker=AGENT_START_MARKER, s=AGENT_TERMINAL_S, color=c,
+            edgecolors=AGENT_TERMINAL_EDGECOLOR, linewidths=AGENT_TERMINAL_LINEWIDTH,
+            zorder=AGENT_TERMINAL_ZORDER,
+        )
+        ax.scatter(
+            s1[0], s1[1], marker=AGENT_END_MARKER, s=AGENT_TERMINAL_S, color=c,
+            edgecolors=AGENT_TERMINAL_EDGECOLOR, linewidths=AGENT_TERMINAL_LINEWIDTH,
+            zorder=AGENT_TERMINAL_ZORDER,
+        )
+
+
 def draw_traj_polylines(
     ax,
     pos_tn: np.ndarray,
@@ -208,6 +235,14 @@ def draw_xy_control_points(
 def add_traj_legend(ax) -> None:
     leg = [
         mlines.Line2D([0], [0], linestyle="--", color="0.35", alpha=0.8, label="waypoints"),
+        mlines.Line2D(
+            [0], [0], marker=AGENT_START_MARKER, linestyle="None", color="0.35",
+            markerfacecolor="0.35", markeredgecolor="k", markersize=8, label="start",
+        ),
+        mlines.Line2D(
+            [0], [0], marker=AGENT_END_MARKER, linestyle="None", color="0.35",
+            markerfacecolor="0.35", markeredgecolor="k", markersize=8, label="goal",
+        ),
         mlines.Line2D([0], [0], color="0.35", alpha=0.45, linewidth=2, label="initial traj"),
         mlines.Line2D([0], [0], color="0.2", linewidth=2.2, label="optimized traj"),
         mlines.Line2D(
@@ -252,6 +287,7 @@ def viz_one_step(
     draw_sdf_background(ax, sdf)
     draw_anchors(ax, anchors)
     draw_waypoints(ax, waypoints_list, colors)
+    draw_agent_terminals(ax, waypoints_list, colors)
 
     p0 = np.asarray(param_init, dtype=np.float64).ravel()
     p1 = np.asarray(param_opt, dtype=np.float64).ravel()
