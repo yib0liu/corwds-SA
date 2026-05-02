@@ -42,16 +42,14 @@ class WorldState:
         self.personality = [""] * num
 
         # state, llm need
-        # self.t = None
-        self.goal = None # ["anchor name" for all agents]
-        self.dialog = None 
-        # self.dialog_history = [[] for _ in range(num)]
+        self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
+        self.dialog = [] 
 
-        # sim state, export need
-        self.iter = None
-        self.attract = None
-        self.starts = None
-        self.ends = None
+        # # sim state, export need
+        # self.iter = None
+        # self.attract = None
+        # self.starts = None
+        # self.ends = None
 
     def to_json(self):
         return json.dumps(vars(self))
@@ -122,7 +120,7 @@ if __name__ == "__main__":
     world = WorldState(n_agents)
     with open(cfg.anchors_path, "r") as f:
         anchors = json.load(f)
-    world.anchors = {k: np.array(v, dtype=np.float64) for k, v in anchors.items()}
+    world.anchors = anchors
     
     # sim start
     time_step = 0.0
@@ -152,7 +150,7 @@ if __name__ == "__main__":
         vel = multi.eval_vel(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
 
         # find t
-        fi, groups = find_first_meet(multi, pos, opt_time, cfg.social_thres + 2* cfg.agent_r)  # list of list
+        fi, groups = find_first_meet(pos, cfg.social_thres + 2* cfg.agent_r)  # list of list
         
         # moving form t-1->t
         time_step = int(fi / cfg.sim_fps)
@@ -195,13 +193,12 @@ if __name__ == "__main__":
             # call llm
             parsed = llm.llm_dialog(cfg, world, group)
             allparsed.append(parsed)
-            dialog_raw = parsed["dialog"]
             # attract_raw = parsed["attarct"]
             # goal_raw = parsed["goal"]
             
             # update attract for dialog
-            dialog_duration = sum([len(text.split(" "))*cfg.per_word for agent, text in dialog_raw["dialog"]])
-            attract.append((dialog_raw["involved"],[0, dialog_duration]))
+            dialog_duration = sum([len(text.split(" "))*cfg.per_word for agent, text in parsed["dialog"]])
+            attract.append((parsed["involved"],[0, dialog_duration]))
         export_attract.append((elapsed, attract))
 
         # optimize traj at t with dialog attract
@@ -222,7 +219,7 @@ if __name__ == "__main__":
             attract_raw = parsed["attarct"]
             goal_raw = parsed["goal"]
             # update param global
-            for i, anchor_name in goal_raw.items():
+            for i, anchor_name in goal_raw:
                 ends[i] = anchors[anchor_name]
                 world.goal[i] = anchor_name
             # for i in group:

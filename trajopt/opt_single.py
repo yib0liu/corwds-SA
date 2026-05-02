@@ -177,7 +177,7 @@ def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
     waypoints = plan_path(gridnp, start, end)
     waypoints = waypoints.astype(np.float64, copy=True)
     waypoints[0] = np.asarray(start, dtype=np.float64)  # exact start
-    
+
     nseg = len(waypoints) - 1
     fix_tangent = p1 is not None
 

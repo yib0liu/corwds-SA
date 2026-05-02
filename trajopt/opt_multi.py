@@ -9,12 +9,12 @@ torch.set_default_dtype(torch.float64)
 torch.set_default_device("cpu")
 
 def d_triu(pos_tn):
-    with torch.no_grad():
-        N = pos_tn.shape[1]
-        tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
-        diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
-        d = torch.norm(diff, dim=-1)
-        d_triu = d & tri_mask.unsqueeze(0)
+    N = pos_tn.shape[1]
+    tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
+    diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
+    d = torch.norm(diff, dim=-1)
+    m = tri_mask.unsqueeze(0).to(dtype=d.dtype)
+    d_triu = d * m
     return d_triu
 
 def dist_close(pos_tn, thres):
@@ -22,13 +22,13 @@ def dist_close(pos_tn, thres):
     # return shape: t_pruned, n_pruned
 
     # broadphase pruning, no grad!
-    with torch.no_grad():
-        N = pos_tn.shape[1]
-        tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
-        diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
-        d = torch.norm(diff, dim=-1)               # (T, N, N)
-        close = (d < thres) & tri_mask.unsqueeze(0)
-        t_idx, i_idx, j_idx = torch.where(close)
+    # with torch.no_grad():
+    N = pos_tn.shape[1]
+    tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
+    diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
+    d = torch.norm(diff, dim=-1)               # (T, N, N)
+    close = (d < thres) & tri_mask.unsqueeze(0)
+    t_idx, i_idx, j_idx = torch.where(close)
     
     return t_idx, i_idx, j_idx
 
@@ -100,6 +100,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
     def eval_pos(self, param, t0, t1, fps):
+        if isinstance(param, np.ndarray):
+            param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
         positions = []
         t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
 
@@ -116,6 +118,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
 
     def eval_vel(self, param, t0, t1, fps):
+        if isinstance(param, np.ndarray):
+            param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
         positions = []
         t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
 
@@ -163,23 +167,21 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         for ev in self.attract:
             agents = ev[0]
             t_range = ev[1]
-            t_eval = torch.linspace(t_range[0], t_range[1], int(t_range[1] - t_range[0]) * self.cfg.loss_fps + 1)
-            positions = []
-            for i in agents:
-                s, e = self.slices[i]
-                p_flat = param[s:e]
-                xy_flat, u_flat = prob._split_param(p_flat)
-                c = prob.unpacker.unpack(xy_flat)
-                prob.traj.set_u_param(u_flat)
-                pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
-                positions.append(pos)
-            pos_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+            full = self.eval_pos(param, float(t_range[0]), float(t_range[1]),
+                                 self.cfg.loss_fps)
+            pos_tn = full[:, agents, :]
             attract_loss += self._attraction_loss(pos_tn)
         attract_loss = attract_loss * self.w_attract
 
         total = single_avg + mutual_loss + attract_loss
 
         if not poststep:
+            if not getattr(self, "_printed_f0", False):
+                print(f"[debug f0] single_avg={float(single_avg):.4e}  "
+                      f"mutual={float(mutual_loss):.4e}  "
+                      f"attract={float(attract_loss):.4e}  "
+                      f"total={float(total):.4e}")
+                self._printed_f0 = True
             return total
 
         self.loss_history['total'].append(float(total.item()))
@@ -197,7 +199,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
             return zero
 
         thres = self.d_mutual + 2 * self.agent_r
-        t_idx, i_idx, j_idx = dist_close(pos_tn, thres)
+        with torch.no_grad():
+            t_idx, i_idx, j_idx = dist_close(pos_tn, thres)
 
         p_i = pos_tn[t_idx, i_idx]
         p_j = pos_tn[t_idx, j_idx]
@@ -227,6 +230,14 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1=None, attract=No
     problems_list  = []
 
     n = len(starts)
+    # from sdf_utils import sdf_interpolation_numpy
+    # pts = np.asarray(list(starts) + list(ends), dtype=np.float64).reshape(-1, 2)
+    # sdf_vals = sdf_interpolation_numpy(sdf, pts)
+    # for i in range(n):
+    #     ds, de = float(sdf_vals[i]), float(sdf_vals[n + i])
+    #     ms = "  IN-WALL" if ds <= 0 else (" tight" if ds < cfg.d_wall else "")
+    #     me = "  IN-WALL" if de <= 0 else (" tight" if de < cfg.d_wall else "")
+    #     print(f"[feas] agent{i} start={starts[i]} sdf={ds:+.3f}{ms}  end={ends[i]} sdf={de:+.3f}{me}")
     for i in range(n):
         status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
         p1_i = None if p1 is None else p1[i]
@@ -272,7 +283,11 @@ def optimize_multi(gridnp, sdf, cfg, opt_time, starts, ends, p1=None, attract=No
         print(f"collected {len(multi.loss_history['total'])} forward "
                 f"evaluations before the abort -- still plotting.")
 
-    return param_opt
+    if param_opt is None:
+        print("[optimize_multi] fallback to initial params")
+        param_opt = param_init_flat_np
+
+    return param_opt, multi
 
 
 if __name__ == "__main__":

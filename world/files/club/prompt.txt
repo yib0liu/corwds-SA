@@ -8,9 +8,9 @@ Output format: (do not include code block)
 	"involved": [id1,id3,id4...]
 	"dialog":
 	[
-		(id3, "text"),
-		(id1, "text"),
-		(id3, "text"),
+		[id3, "text"],
+		[id1, "text"],
+		[id3, "text"],
 		...
 	],
 	"attarct":
@@ -19,8 +19,8 @@ Output format: (do not include code block)
 	],
 	"goal":
 	[
-		(id0, "anchor"),
-		(id1, "anchor")
+		[id0, "anchor"],
+		[id1, "anchor"]
 		...
 	]
 }

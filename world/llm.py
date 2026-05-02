@@ -8,9 +8,26 @@ from openai import OpenAI
 
 def _llm_call(prompt, system=None):
     """Optional OpenAI call; returns the text or None on failure / no key."""
+    sample_out = """
+    {
+        "involved": [1,3],
+        "dialog": [
+            [1, "Hi, where are you heading to?"],
+            [3, "Ice cream stand, wanna join?"],
+            [1, "Sure!"]
+        ],
+        "attarct": [
+            [1, 3]
+        ],
+        "goal": [
+            [1, "icecream stand"],
+            [3, "icecream stand"]
+        ]
+    }
+    """
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not key:
-        return None
+        return sample_out
     try:
         client = OpenAI(api_key=key)
         msgs = [{"role": "system", "content": system}] if system else []
@@ -24,10 +41,11 @@ def _llm_call(prompt, system=None):
         return (resp.choices[0].message.content or "").strip()
     except Exception as ex:
         print(f"[llm error] {ex!r}")
-        return None
+        return sample_out
 
 def llm_dialog(cfg,world,group: List[int]):
-    prompt = json.load(cfg.prompt_path)
+    with open(cfg.prompt_path, "r") as f:
+        prompt = f.read()
     prompt.replace("<agent>",str(group))
     prompt.replace("<world>",world.to_json())
     out = _llm_call(prompt)
