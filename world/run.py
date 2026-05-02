@@ -150,7 +150,7 @@ if __name__ == "__main__":
     )
 
     # while elapsed < cfg.sim_time:
-    while it < 0:
+    while it < 3:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
         
         #### for t-1 -> t 
@@ -239,6 +239,7 @@ if __name__ == "__main__":
             sdf=sdf,
             anchors=anchors,
             opt_time=float(opt_time),
+            title=f"iter {it}",
             save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
             show=True
         )
@@ -263,10 +264,18 @@ if __name__ == "__main__":
 
     if it > 0:
         export_traj = np.concatenate(export_traj, axis=0)
-        pd.DataFrame(export_traj).to_csv(cfg.log_root + "/trajectory.csv", index=False)
+        t_steps, n_ag, _ = export_traj.shape
+        # wide table: frame index + x0,y0,x1,y1,... for pandas CSV
+        data = {"frame": np.arange(t_steps, dtype=np.int64)}
+        for a in range(n_ag):
+            data[f"x{a}"] = export_traj[:, a, 0]
+            data[f"y{a}"] = export_traj[:, a, 1]
+        pd.DataFrame(data).to_csv(
+            os.path.join(log_dir, "trajectory.csv"), index=False,
+        )
 
-        with open(cfg.log_root + "/dialog.json", "w") as f:
+        with open(os.path.join(log_dir, "dialog.json"), "w") as f:
             json.dump(export_dialog, f)
 
-        with open(cfg.log_root + "/attarct.json", "w") as f:
+        with open(os.path.join(log_dir, "attarct.json"), "w") as f:
             json.dump(export_attract, f)
