@@ -14,6 +14,11 @@ import matplotlib.lines as mlines
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
+import sys
+
+_TRAJOPT_DIR = Path(__file__).resolve().parent.parent / "trajopt"
+if str(_TRAJOPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_TRAJOPT_DIR))
 
 from sdf_utils import sdf_interpolation_numpy
 
