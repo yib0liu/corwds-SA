@@ -247,6 +247,7 @@ if __name__ == "__main__":
             # update attract for dialog
             dialog_duration = sum([len(text.split(" "))*cfg.per_word for agent, text in parsed["dialog"]])
             attract.append((parsed["involved"],[0, dialog_duration]))
+            world.dialog.append(parsed["dialog"])
             if dbg:
                 print(
                     f"[debug-export] LLM parsed: involved={parsed.get('involved')!r} "
