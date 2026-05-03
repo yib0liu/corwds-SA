@@ -85,7 +85,13 @@ if __name__ == "__main__":
         "--config", "-c",
         default="/home/liuyibo/myrepo/crowds-llm/crowds-SA/world/files/club/world_config.json"
     )
+    parser.add_argument(
+        "--debug-export",
+        action="store_true",
+        help="print dialog/attract/export diagnostics each iter (find why JSON is empty)",
+    )
     args = parser.parse_args()
+    dbg = args.debug_export
     print(f"[run] config -> {args.config}")
 
     cfg = WorldConfig.from_json(args.config)
@@ -166,7 +172,13 @@ if __name__ == "__main__":
             groups = []
         else:
             fi, groups = tmp
-        
+
+        if dbg:
+            print(
+                f"[debug-export] meet: fi={fi} groups={groups!r} "
+                f"(empty => no LLM for this branch; dialog export will be clamp of world.dialog)"
+            )
+
         # moving form t-1->t
         time_step = int(fi / cfg.sim_fps)
         elapsed += time_step
@@ -176,6 +188,11 @@ if __name__ == "__main__":
         export_traj.append(pos[:fi])  # t, n, 2
 
         # cut dialog
+        if dbg:
+            print(
+                f"[debug-export] before clamp: world.dialog len={len(world.dialog)} "
+                f"preview={world.dialog[:2]!r}..."
+            )
         clamped_dialog = []
         for dialog in world.dialog:
             # dialog: [(id3, "text1"), (id1, "text2"), (id3, "text3"), ...]
@@ -187,11 +204,12 @@ if __name__ == "__main__":
                     break
             clamped_dialog.append(dialog[:i])
         world.dialog = clamped_dialog
-        export_dialog.append((elapsed, clamped_dialog))  # [(time, dialog)]
-
-        # if groups != []:
-        # TODO: no dialog
-
+        export_dialog.append([elapsed, clamped_dialog])  # [(time, dialog)]
+        if dbg:
+            print(
+                f"[debug-export] export_dialog snapshot: elapsed={elapsed} "
+                f"clamped_groups={len(clamped_dialog)} body={clamped_dialog!r}"
+            )
 
         # reduce time in attract
         update_attract = []
@@ -205,12 +223,23 @@ if __name__ == "__main__":
         attract = update_attract
         # TODO: corner case: one agent in dialog. another is not.
 
+        if groups == []:
+            if dbg:
+                print(
+                    "[debug-export] BREAK: groups non-empty -> exiting while before LLM; "
+                    "no parsed dialog written to world.dialog this run"
+                )
+            # TODO: no dialog
+            break
+
         #### now at t, prepare for t -> t+1
         # llm
         allparsed = []
+        if dbg and not groups:
+            print("[debug-export] LLM loop skipped: groups is empty (no meet this segment)")
         for group in groups:
             # call llm
-            parsed = llm.llm_dialog(cfg, world, group)
+            parsed = llm.llm_dialog(cfg, world, group, debug=dbg)
             allparsed.append(parsed)
             # attract_raw = parsed["attarct"]
             # goal_raw = parsed["goal"]
@@ -218,7 +247,21 @@ if __name__ == "__main__":
             # update attract for dialog
             dialog_duration = sum([len(text.split(" "))*cfg.per_word for agent, text in parsed["dialog"]])
             attract.append((parsed["involved"],[0, dialog_duration]))
-        export_attract.append((elapsed, attract))
+            if dbg:
+                print(
+                    f"[debug-export] LLM parsed: involved={parsed.get('involved')!r} "
+                    f"dialog_lines={len(parsed.get('dialog', []))} "
+                    f"attarct_raw={parsed.get('attarct')!r}"
+                )
+        if dbg and allparsed:
+            print(
+                "[debug-export] NOTE: code never does world.dialog.append(parsed['dialog']) "
+                "— export_dialog only snapshots world.dialog after clamp; it will stay [] unless you assign."
+            )
+        export_attract.append([elapsed, attract])
+        if dbg:
+            snap = [(list(map(int, ags)), [float(tr[0]), float(tr[1])]) for ags, tr in attract]
+            print(f"[debug-export] export_attract snapshot: elapsed={elapsed} attract={snap!r}")
 
         # optimize traj at t with dialog attract
         starts = pos[fi]
@@ -250,13 +293,15 @@ if __name__ == "__main__":
         for parsed in allparsed:
             attract_raw = parsed["attarct"]
             goal_raw = parsed["goal"]
+            if dbg:
+                print(f"[debug-export] apply parsed goal={goal_raw!r} attarct_add={attract_raw!r}")
             # update param global
             for i, anchor_name in goal_raw:
                 ends[i] = anchors[anchor_name]
                 world.goal[i] = anchor_name
             # for i in group:
-            #     world.dialog_history[i].append(dialog_raw)
-            #     world.dialog_history[i] = world.dialog_history[i][-10:]
+                # world.dialog_history[i].append(dialog_raw)
+                # world.dialog_history[i] = world.dialog_history[i][-10:]
             for g in attract_raw:
                 attract.append((g,[0, t_left]))
 
@@ -279,3 +324,8 @@ if __name__ == "__main__":
 
         with open(os.path.join(log_dir, "attarct.json"), "w") as f:
             json.dump(export_attract, f)
+        if dbg:
+            print(
+                f"[debug-export] wrote {log_dir}: dialog_entries={len(export_dialog)} "
+                f"attract_entries={len(export_attract)} traj_frames={t_steps}"
+            )
