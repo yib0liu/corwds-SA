@@ -157,18 +157,22 @@ if __name__ == "__main__":
 
     pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
     vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
+    pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
 
-    # viz.viz_one_step(
-    #     multi=multi,
-    #     param_init=param_init,
-    #     param_opt=np.asarray(param_opt, dtype=np.float64),
-    #     waypoints_list=waypoints_list,
-    #     sdf=sdf,
-    #     anchors=anchors,
-    #     opt_time=float(opt_time),
-    #     save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
-    #     show=True
-    # )
+    export_opt.append(pos_v)
+    export_t.append(elapsed)
+
+    viz.viz_one_step(
+        multi=multi,
+        param_init=param_init,
+        param_opt=np.asarray(param_opt, dtype=np.float64),
+        waypoints_list=waypoints_list,
+        sdf=sdf,
+        anchors=anchors,
+        opt_time=float(opt_time),
+        save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+        show=True
+    )
 
     while elapsed < cfg.sim_time:
     # while it < 1:
@@ -277,18 +281,18 @@ if __name__ == "__main__":
         dialogs = []
         attract = []
 
-        # viz.viz_one_step(
-        #     multi=multi,
-        #     param_init=param_init,
-        #     param_opt=np.asarray(param_opt, dtype=np.float64),
-        #     waypoints_list=waypoints_list,
-        #     sdf=sdf,
-        #     anchors=anchors,
-        #     opt_time=float(opt_time),
-        #     title=f"iter {it}",
-        #     save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
-        #     show=True
-        # )
+        viz.viz_one_step(
+            multi=multi,
+            param_init=param_init,
+            param_opt=np.asarray(param_opt, dtype=np.float64),
+            waypoints_list=waypoints_list,
+            sdf=sdf,
+            anchors=anchors,
+            opt_time=float(opt_time),
+            title=f"iter {it}",
+            save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+            show=True
+        )
 
         it+=1
 
@@ -341,4 +345,4 @@ if __name__ == "__main__":
         if dbg:
             print(export_dialog)        
             print(export_attract)        
-        viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)
+        # viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)
