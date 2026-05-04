@@ -70,7 +70,7 @@ def llm_grouping(world, cluster, debug: bool = False):
     prompt = prompt_filled
     out = _llm_call(prompt)
     if out is None:
-        out = "[[0,1],[2,4]]"
+        out = "[[1,3],[2,4]]"
     if debug:
         head = (out or "")[:400].replace("\n", " ")
         print(f"[debug-export][llm] raw head: {head!r} len={len(out or '')}")
