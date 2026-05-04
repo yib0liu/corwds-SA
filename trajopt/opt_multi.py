@@ -283,7 +283,7 @@ def optimize_multi(multi, param_init_flat_np,cfg):
                 {"f_delta_tol":1e-5}
             },
             {},
-            log_level=polysolve.LogLevel.debug,
+            # log_level=polysolve.LogLevel.debug,
         )
     except (Exception, KeyboardInterrupt) as e:
         import traceback

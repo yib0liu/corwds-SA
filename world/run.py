@@ -155,20 +155,20 @@ if __name__ == "__main__":
     )
     param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 
-    viz.viz_one_step(
-        multi=multi,
-        param_init=param_init,
-        param_opt=np.asarray(param_opt, dtype=np.float64),
-        waypoints_list=waypoints_list,
-        sdf=sdf,
-        anchors=anchors,
-        opt_time=float(opt_time),
-        save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
-        show=True
-    )
+    # viz.viz_one_step(
+    #     multi=multi,
+    #     param_init=param_init,
+    #     param_opt=np.asarray(param_opt, dtype=np.float64),
+    #     waypoints_list=waypoints_list,
+    #     sdf=sdf,
+    #     anchors=anchors,
+    #     opt_time=float(opt_time),
+    #     save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+    #     show=True
+    # )
 
-    # while elapsed < cfg.sim_time:
-    while it < 1:
+    while elapsed < cfg.sim_time:
+    # while it < 1:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
         
         #### for t-1 -> t 
@@ -187,7 +187,7 @@ if __name__ == "__main__":
             cfg.t_thres,
             cfg.window,
             cfg.sim_fps,
-            debug=dbg,
+            debug=False,
         )
         if dbg:
             print(
@@ -196,7 +196,7 @@ if __name__ == "__main__":
             )
         groups = []
         for cluster in clusters:
-            groups.append(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
+            groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
         if dbg:
             print(
                 f"[debug-export][meet-loop] LLM partitions groups (n={len(groups)}): "
@@ -336,18 +336,18 @@ if __name__ == "__main__":
         )
         param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 
-        viz.viz_one_step(
-            multi=multi,
-            param_init=param_init,
-            param_opt=np.asarray(param_opt, dtype=np.float64),
-            waypoints_list=waypoints_list,
-            sdf=sdf,
-            anchors=anchors,
-            opt_time=float(opt_time),
-            title=f"iter {it}",
-            save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
-            show=True
-        )
+        # viz.viz_one_step(
+        #     multi=multi,
+        #     param_init=param_init,
+        #     param_opt=np.asarray(param_opt, dtype=np.float64),
+        #     waypoints_list=waypoints_list,
+        #     sdf=sdf,
+        #     anchors=anchors,
+        #     opt_time=float(opt_time),
+        #     title=f"iter {it}",
+        #     save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+        #     show=True
+        # )
 
         it+=1
 

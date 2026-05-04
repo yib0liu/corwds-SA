@@ -343,9 +343,11 @@ def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
     cur = []
     text = []
     circle = []
+    time_text = ax.text(0.02, 0.96, '', transform=ax.transAxes, 
+                        fontsize=14, fontweight='bold', color='black', zorder=20)
     for i in range(n_agents):
-        lp, = ax.plot([], [], color=colors[i], lw=3, label="trajectory")
-        lf, = ax.plot([], [], color=colors[i], linestyle= '--', lw=3, alpha=0.6, label="optimized")
+        lp, = ax.plot([], [], color=colors[i], lw=3, label=str(i))
+        lf, = ax.plot([], [], color=colors[i], linestyle= '--', lw=3, alpha=0.6)
         pt, = ax.plot([], [], marker='o', color=colors[i], markersize=10, 
                   markeredgecolor='black', markeredgewidth=1.5, zorder=5)
         txt = ax.annotate(
@@ -361,49 +363,71 @@ def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
         cur.append(pt)
         text.append(txt)
         circle.append(circ)
-    
+
+    ax.legend(title="agent id", loc="upper right", fontsize=9, framealpha=0.9)
+
     dia = {i: [] for i in range(n_agents)}
+    # print(dia)
     for d in dialog:
+        # print(d)
         st = d[0] 
+        # print(st)
         sents = d[1]
+        # print(sents)
         for sent in sents:
             a=sent[0]
+            # print(a)
             c=sent[1]
+            # print(c)
             sec = len(c.split(" "))*cfg.per_word
+            # print(sec)
             dia[a].append((int(st*cfg.vis_fps),int((st+sec)*cfg.vis_fps),c))
             st += sec
 
     cir = {i: [] for i in range(n_agents)}
-    print(cir)
+    # print(cir)
     for d in attract:
+        # print(d)
         g = d[0] 
+        # print(g)
         st,et = d[1]
+        # print(st,et)
         for a in g:
+            # print(a)
             cir[a].append((int(st*cfg.vis_fps),int((et)*cfg.vis_fps)))
 
+    print("Ts", ts)
     def update(frame):
+        current_time = frame / cfg.vis_fps
+        total_time = cfg.sim_time
+        time_text.set_text(f"Frame: {frame} | Time: {current_time:.2f}s / {total_time:.2f}s")
+
         fs = [int(t*cfg.vis_fps) for t in ts]
-        for i in len(fs):
-            if frame > fs[i] and frame < fs[i+1]:
+        tmp=0
+        for i in  range(len(fs)-1):
+            if frame >= fs[i] and frame < fs[i+1]:
+                tmp=i
                 break
         for a in range(n_agents):
             past[a].set_data(traj[:frame,a,0],traj[:frame,a,1])
-            future[a].set_data(opt[i][:,a,0], opt[i][:,a,1])
-            cur[a].set_data(traj[:frame,a,0],traj[:frame,a,1])
+            future[a].set_data(opt[tmp][:,a,0], opt[tmp][:,a,1])
+            cur[a].set_data(traj[frame,a,0],traj[frame,a,1])
             for d in dia[a]:
                 if d[0] <= frame and d[1] >= frame:
                     text[a].set_text(d[2])
+                    text[a].set_position((traj[frame,a,0],traj[frame,a,1]))
                     text[a].set_visible(True)
                 else:
                     text[a].set_visible(False)
             for d in cir[a]:
                 if d[0] <= frame and d[1] >= frame:
-                    circle[a].set_data(traj[:frame,a,0],traj[:frame,a,1])
-                    text[a].set_visible(True)
+                    circle[a].set_data(traj[frame,a,0],traj[frame,a,1])
+                    circle[a].set_visible(True)
                 else:
-                    text[a].set_visible(False)            
-
-    ani = animation.FuncAnimation(fig, update, frames=cfg.sim_time * cfg.vis_fps, blit=True, interval=int(1/cfg.vis_fps*1000))
-    ani.save(savefp, writer='ffmpeg', fps=20, dpi=300)
-    plt.show()
+                    circle[a].set_visible(False)        
+        return past + future + cur + text + circle
     
+
+    ani = animation.FuncAnimation(fig, update, frames=int(traj.shape[0]), blit=True, interval=int(1/cfg.vis_fps*1000))
+    ani.save(savefp, writer='ffmpeg', fps=10)
+    plt.show()

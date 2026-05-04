@@ -35,12 +35,12 @@ def llm_dialog(cfg, world, group: List[int], debug: bool = False):
     prompt = prompt_filled
     out = _llm_call(prompt)
     if out is None:
-        out = """
+        out = f"""
         {
             "dialog": [
-                [1, "Hi, where are you heading to?"],
-                [3, "Ice cream stand, wanna join?"],
-                [1, "Sure!"]
+                [{group[0]}, "Hi, where are you heading to?"],
+                [{group[1]}, "Ice cream stand, wanna join?"],
+                [{group[0]}, "Sure!"]
             ],
             "attarct": [
                 [1, 3]
@@ -70,7 +70,7 @@ def llm_grouping(world, cluster, debug: bool = False):
     prompt = prompt_filled
     out = _llm_call(prompt)
     if out is None:
-        out = "[[1,3],[2,4]]"
+        out = "[[1,3],[2,0]]"
     if debug:
         head = (out or "")[:400].replace("\n", " ")
         print(f"[debug-export][llm] raw head: {head!r} len={len(out or '')}")
