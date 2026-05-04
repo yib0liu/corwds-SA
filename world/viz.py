@@ -413,12 +413,12 @@ def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
         for a in range(n_agents):
             past[a].set_data(traj[:frame,a,0],traj[:frame,a,1])
             future[a].set_data(opt[tmp][:,a,0], opt[tmp][:,a,1])
-            cur[a].set_data([traj[frame,a,0]],[traj[frame,a,1]])
+            cur[a].set_data(traj[frame,a,0],traj[frame,a,1])
             for di in dia[a]:
                 if di[0] <= frame and di[1] >= frame:
                     # text[a].set_visible(True)
                     text[a].set_text(di[2])
-                    text[a].xy = ([traj[frame,a,0]],[traj[frame,a,1]])
+                    text[a].xy = (traj[frame,a,0],traj[frame,a,1])
                     # text[a].set_position((traj[frame,a,0],traj[frame,a,1]))
                     break
                 else:
@@ -426,7 +426,7 @@ def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
                     # text[a].set_visible(False)
             for ci in cir[a]:
                 if ci[0] <= frame and ci[1] >= frame:
-                    circle[a].set_data([traj[frame,a,0]],[traj[frame,a,1]])
+                    circle[a].set_data(traj[frame,a,0],traj[frame,a,1])
                     break
                 else:
                     circle[a].set_data([], [])    
