@@ -8,26 +8,9 @@ from openai import OpenAI
 
 def _llm_call(prompt, system=None):
     """Optional OpenAI call; returns the text or None on failure / no key."""
-    sample_out = """
-    {
-        "involved": [1,3],
-        "dialog": [
-            [1, "Hi, where are you heading to?"],
-            [3, "Ice cream stand, wanna join?"],
-            [1, "Sure!"]
-        ],
-        "attarct": [
-            [1, 3]
-        ],
-        "goal": [
-            [1, "icecream stand"],
-            [3, "icecream stand"]
-        ]
-    }
-    """
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not key:
-        return sample_out
+        return None
     try:
         client = OpenAI(api_key=key)
         msgs = [{"role": "system", "content": system}] if system else []
@@ -41,25 +24,53 @@ def _llm_call(prompt, system=None):
         return (resp.choices[0].message.content or "").strip()
     except Exception as ex:
         print(f"[llm error] {ex!r}")
-        return sample_out
+        return None
 
 def llm_dialog(cfg, world, group: List[int], debug: bool = False):
     with open(cfg.prompt_path, "r") as f:
         prompt = f.read()
-    has_agent_ph = "<agent>" in prompt
-    has_world_ph = "<world>" in prompt
     prompt_filled = prompt.replace("<agent>", str(group)).replace(
         "<world>", world.to_json()
     )
-    if debug:
-        key_ok = bool(os.environ.get("OPENAI_API_KEY", "").strip())
-        print(
-            f"[debug-export][llm] group={group!r} OPENAI_API_KEY_set={key_ok} "
-            f"prompt_placeholders: <agent>={has_agent_ph} <world>={has_world_ph} "
-            f"(unfilled would be sent if replace missing)"
-        )
     prompt = prompt_filled
     out = _llm_call(prompt)
+    if out is None:
+        out = """
+        {
+            "dialog": [
+                [1, "Hi, where are you heading to?"],
+                [3, "Ice cream stand, wanna join?"],
+                [1, "Sure!"]
+            ],
+            "attarct": [
+                [1, 3]
+            ],
+            "goal": [
+                [1, "icecream stand"],
+                [3, "icecream stand"]
+            ]
+        }
+        """
+    if debug:
+        head = (out or "")[:400].replace("\n", " ")
+        print(f"[debug-export][llm] raw head: {head!r} len={len(out or '')}")
+    return json.loads(out)
+
+def llm_grouping(world, cluster, debug: bool = False):
+    # cluster: list of agent ids
+    prompt = \
+    "according to the agents descriptions, partition the agents into groups for potiential dialog. "\
+    "An agent is not necesarily in a group for a dialog.\n"\
+    "The candidate agents are:\n <agent>.\n"\
+    "The descriptions are:\n <world>.\n"\
+    "Output format strictly follows: [[id1, id2, ...], [id3, id4, ...], ...]"
+    prompt_filled = prompt.replace("<agent>", str(cluster)).replace(
+        "<world>", world.to_json()
+    )
+    prompt = prompt_filled
+    out = _llm_call(prompt)
+    if out is None:
+        out = "[[0,1],[2,4]]"
     if debug:
         head = (out or "")[:400].replace("\n", " ")
         print(f"[debug-export][llm] raw head: {head!r} len={len(out or '')}")

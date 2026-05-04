@@ -7,6 +7,7 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
+from random import random
 
 CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
@@ -22,6 +23,7 @@ import viz
 from sdf_utils import build_vertex_sdf
 from world_config import WorldConfig
 import llm
+from grouping import temporal_spatial_clusters
 
 class WorldState:
     def __init__(self, num):
@@ -40,39 +42,43 @@ class WorldState:
         self.num = num
         self.environment = ""
         self.anchors = []
+
         self.personality = [""] * num
 
         # state, llm need
         self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
-        self.dialog = [] 
+        self.dialog = ["" for _ in range(num)] 
 
     def to_json(self):
         return json.dumps(vars(self))
 
-def find_first_meet(pos, thres):
-    """Returns (frame_idx, [[ids], [ids], ...]) for the earliest frame with
-    any radius-style group, else None."""
-    T, N, _ = pos.shape
-    for fi in range(T):
-        d = np.linalg.norm(pos[fi][:, None] - pos[fi][None, :], axis=-1)
-        np.fill_diagonal(d, np.inf)
-        if not (d < thres).any():
-            continue
-        used = np.zeros(N, dtype=bool)
-        groups = []
-        for i in range(N):
-            if used[i]:
-                continue
-            mates = np.where((d[i] < thres) & ~used)[0]
-            if mates.size == 0:
-                continue
-            g = [int(i), *map(int, mates)]
-            used[g] = True
-            groups.append(g)
-        if groups:
-            return fi, groups
-    return None
-    
+    @staticmethod
+    def _agent_field(v):
+        if isinstance(v, str):
+            return v
+        if isinstance(v, list) and v and isinstance(v[0], (list, tuple)) and len(v[0]) >= 2:
+            return "\n".join(f"{int(aid)}: {text}" for aid, text in v)
+        return v
+
+    def retrive(self, ids):
+        """Structured world view keyed by agent id (for prompts / logs). Returns a dict."""
+        agents = []
+        for i in ids:
+            pers = self.personality[i] if i < len(self.personality) else ""
+            goal = self.goal[i] if i < len(self.goal) else ""
+            dlg = self.dialog[i] if i < len(self.dialog) else ""
+            agents.append({
+                "agent_id": int(i),
+                "personality": pers,
+                "goal": goal,
+                "dialog": self._agent_field(dlg),
+            })
+        return {
+            "environment": self.environment,
+            "anchors": self.anchors,
+            "agents": agents,
+        }
+
 
 # --------------------------------- main -----------------------------------
 
@@ -124,19 +130,21 @@ if __name__ == "__main__":
     world.anchors = anchors
     
     # sim start
-    time_step = 0.0
     elapsed = 0.0
     it=0
-    t_left = cfg.sim_time
 
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
     p_second = None
-    attract = []
 
-    export_traj = []
-    export_dialog = []
-    export_attract = []  # for visualization?
+    # local time
+    attract = []
+    dialogs = []
+
+    # global time
+    export_traj = []   # t,n,2 for mm
+    export_dialog = []  # [[elapsed, [[1,"xxx"],[2,"xxx"],[1,"xxx"]...]]], [elapsed,[[3,"xxx"],[4,"xxx"],[3,"xxx"]],...]]]
+    export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
 
     multi, param_init, waypoints_list = opt_multi.prepare_multi(
         gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract
@@ -155,8 +163,8 @@ if __name__ == "__main__":
         show=True
     )
 
-    # while elapsed < cfg.sim_time:
-    while it < 3:
+    while elapsed < cfg.sim_time:
+    # while it < 3:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
         
         #### for t-1 -> t 
@@ -165,109 +173,64 @@ if __name__ == "__main__":
         vel = multi.eval_vel(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
 
         # find t
-        tmp = find_first_meet(pos, cfg.social_thres + 2* cfg.agent_r)  # list of list
-
-        if tmp is None:
-            fi = pos.shape[0] - 1
-            groups = []
-        else:
-            fi, groups = tmp
-
-        if dbg:
-            print(
-                f"[debug-export] meet: fi={fi} groups={groups!r} "
-                f"(empty => no LLM for this branch; dialog export will be clamp of world.dialog)"
-            )
-
-        # moving form t-1->t
-        time_step = int(fi / cfg.sim_fps)
-        elapsed += time_step
-        t_left = cfg.sim_time - elapsed
-
-        # export
-        export_traj.append(pos[:fi])  # t, n, 2
-
-        # cut dialog
-        if dbg:
-            print(
-                f"[debug-export] before clamp: world.dialog len={len(world.dialog)} "
-                f"preview={world.dialog[:2]!r}..."
-            )
-        clamped_dialog = []
-        for dialog in world.dialog:
-            # dialog: [(id3, "text1"), (id1, "text2"), (id3, "text3"), ...]
-            tseq = [len(text.split(" "))*cfg.per_word for agent, text in dialog]
-            tmp=0
-            for i in range(len(tseq)):
-                tmp+=tseq[i]
-                if tmp > time_step:
-                    break
-            clamped_dialog.append(dialog[:i])
-        world.dialog = clamped_dialog
-        export_dialog.append([elapsed, clamped_dialog])  # [(time, dialog)]
-        if dbg:
-            print(
-                f"[debug-export] export_dialog snapshot: elapsed={elapsed} "
-                f"clamped_groups={len(clamped_dialog)} body={clamped_dialog!r}"
-            )
-
-        # reduce time in attract
-        update_attract = []
-        for (agents, t_range) in attract:
-            t_range[0] -= time_step
-            t_range[1] -= time_step
-            if t_range[0] < 0:
-                t_range[0] = 0
-            if t_range[1] > 0:
-                update_attract.append((agents, t_range))
-        attract = update_attract
-        # TODO: corner case: one agent in dialog. another is not.
-
-        if groups == []:
-            if dbg:
-                print(
-                    "[debug-export] BREAK: groups non-empty -> exiting while before LLM; "
-                    "no parsed dialog written to world.dialog this run"
-                )
-            # TODO: no dialog
-            break
-
-        #### now at t, prepare for t -> t+1
-        # llm
+        clusters = temporal_spatial_clusters(pos, cfg.social_thres + 2*cfg.agent_r, cfg.window, cfg.sim_fps)
+        groups = []
+        for cluster in clusters:
+            groups.append(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
+        
+        time_step = 0.0
         allparsed = []
-        if dbg and not groups:
-            print("[debug-export] LLM loop skipped: groups is empty (no meet this segment)")
+        tmp = []
         for group in groups:
             # call llm
             parsed = llm.llm_dialog(cfg, world, group, debug=dbg)
-            allparsed.append(parsed)
-            # attract_raw = parsed["attarct"]
-            # goal_raw = parsed["goal"]
+            allparsed.append((group,parsed))
+            # involved=parsed["involved"]
+            dialog_raw = parsed["dialog"]
+            attract_raw = parsed["attarct"]
+            goal_raw = parsed["goal"]
             
-            # update attract for dialog
-            dialog_duration = sum([len(text.split(" "))*cfg.per_word for agent, text in parsed["dialog"]])
-            attract.append((parsed["involved"],[0, dialog_duration]))
-            world.dialog.append(parsed["dialog"])
-            if dbg:
-                print(
-                    f"[debug-export] LLM parsed: involved={parsed.get('involved')!r} "
-                    f"dialog_lines={len(parsed.get('dialog', []))} "
-                    f"attarct_raw={parsed.get('attarct')!r}"
-                )
-        if dbg and allparsed:
-            print(
-                "[debug-export] NOTE: code never does world.dialog.append(parsed['dialog']) "
-                "— export_dialog only snapshots world.dialog after clamp; it will stay [] unless you assign."
-            )
-        export_attract.append([elapsed, attract])
-        if dbg:
-            snap = [(list(map(int, ags)), [float(tr[0]), float(tr[1])]) for ags, tr in attract]
-            print(f"[debug-export] export_attract snapshot: elapsed={elapsed} attract={snap!r}")
+            # handle dialog
+            duration = [len(text.split(" "))*cfg.per_word for agent, text in dialog_raw]
+            start_t = random.rand(0, cfg.window)
+            end_t = start_t + sum(duration)
+            attract.append([group, [start_t, end_t]])
+            export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
+            dialogs.append(parsed["dialog"])
+            export_dialog.append([elapsed+start_t, dialog_raw])
+            if end_t > time_step:
+                time_step = end_t
 
+            # apply new decisions
+            for i, anchor_name in goal_raw:
+                ends[i] = world.anchors[anchor_name]
+                world.goal[i] = anchor_name
+
+            for g in attract_raw:
+                attract.append((g,[end_t, cfg.sim_time-elapsed]))  # TODO it can be abandoned in the future
+                tmp.append((end_t,g))
+
+        # export
+        end_f = time_step*cfg.sim_fps
+        export_traj.append(pos[:end_f])  # t, n, 2
+        for end_t,g in tmp:
+            export_attract.append([g,[elapsed+end_t,elapsed+time_step]])
+
+        # update world time
+        # no dialog trigger, future fixed
+        if groups  == []:
+            elapsed = cfg.sim_time
+            continue
+        else:
+            elapsed += time_step
+
+        # now at t+1, reset states
+        dialogs = []
+        attract = []
         # optimize traj at t with dialog attract
-        starts = pos[fi]
-        v_meet = vel[fi]                                       # (N, 2)
-        p_second = pos[fi] + v_meet / np.maximum(
+        starts = pos[end_f]
+        v_meet = vel[end_f]                                       # (N, 2)
+        p_second = pos[end_f] + v_meet / np.maximum(
             np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
 
         multi, param_init, waypoints_list = opt_multi.prepare_multi(
@@ -287,24 +250,6 @@ if __name__ == "__main__":
             save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
             show=True
         )
-
-        # apply llm decision (goal, attarct change) for t+1 opt traj
-        # TODO: grouping by the same goal, how to decide attraction time?
-        # use t_left for now
-        for parsed in allparsed:
-            attract_raw = parsed["attarct"]
-            goal_raw = parsed["goal"]
-            if dbg:
-                print(f"[debug-export] apply parsed goal={goal_raw!r} attarct_add={attract_raw!r}")
-            # update param global
-            for i, anchor_name in goal_raw:
-                ends[i] = anchors[anchor_name]
-                world.goal[i] = anchor_name
-            # for i in group:
-                # world.dialog_history[i].append(dialog_raw)
-                # world.dialog_history[i] = world.dialog_history[i][-10:]
-            for g in attract_raw:
-                attract.append((g,[0, t_left]))
 
         it+=1
 

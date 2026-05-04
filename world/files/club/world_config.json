@@ -9,6 +9,7 @@
   "social_thres": 0.6,
   "p1_scale": 1.0,
   "agent_radius": 0.5,
+  "window": 5, 
 
   "map_path": "map.txt",
   "anchors_path": "anchors.json",
