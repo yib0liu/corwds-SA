@@ -61,7 +61,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         # self.w_accel = weights[2]
         # self.w_slope = weights[3]
         self.w_attract = weights[4]
-        self.w_position = weights[5]
 
         self.loss_history = {'total': [], 'single': [], 'mutual': [],
                              'attract': [], 'position': [], 'grad_norm': []}

@@ -76,7 +76,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
         self.loss_history = {
             'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': [],
-            'slope': [],
+            'slope': [], 'target': [],
         }
 
     def _split_param(self, param_flat_1d):
@@ -111,6 +111,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['len'].append(loss4.item())
         self.loss_history['slope'].append(loss5.item())
+        self.loss_history['target'].append(loss6.item())
 
         return total_loss
 

@@ -4,10 +4,12 @@ import json
 import argparse
 from pathlib import Path
 from datetime import datetime
+from typing import Any
 
 import numpy as np
 import pandas as pd
 from random import random
+import torch
 
 CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
@@ -155,6 +157,18 @@ if __name__ == "__main__":
     )
     param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 
+    if dbg:
+        for i, prob in enumerate[Any](multi.probs):
+            s, e = multi.slices[i]
+            p_flat = torch.from_numpy(np.asarray(param_opt[s:e], dtype=np.float64))
+            xy_flat, _ = prob._split_param(p_flat)
+            c0 = prob.unpacker.unpack(xy_flat)
+            p3 = c0[-1, 3].detach().cpu().numpy()
+            end_i = waypoints_list[i][-1]
+            print(f"iter {it} agent {i} unpacker={type(prob.unpacker).__name__} "
+                  f"|P3-waypoints[-1]|={np.linalg.norm(p3-end_i):.4e} "
+                  f"|P3-end|={np.linalg.norm(p3-ends[i]):.4e}")
+
     pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
     vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
     pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
@@ -253,6 +267,18 @@ if __name__ == "__main__":
         )
         param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 
+        if dbg:
+            for i, prob in enumerate(multi.probs):
+                s, e = multi.slices[i]
+                p_flat = torch.from_numpy(np.asarray(param_opt[s:e], dtype=np.float64))
+                xy_flat, _ = prob._split_param(p_flat)
+                c0 = prob.unpacker.unpack(xy_flat)
+                p3 = c0[-1, 3].detach().cpu().numpy()
+                end_i = waypoints_list[i][-1]
+                print(f"iter {it} agent {i} unpacker={type(prob.unpacker).__name__} "
+                    f"|P3-waypoints[-1]|={np.linalg.norm(p3-end_i):.4e} "
+                    f"|P3-end|={np.linalg.norm(p3-ends[i]):.4e}")
+                    
         pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
         vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
         pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
