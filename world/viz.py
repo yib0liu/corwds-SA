@@ -383,7 +383,7 @@ def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
             # print(sec)
             dia[a].append((int(st*cfg.vis_fps),int((st+sec)*cfg.vis_fps),c))
             st += sec
-    print(dia)
+    # print(dia)
 
     cir = {i: [] for i in range(n_agents)}
     # print(cir)
@@ -397,7 +397,7 @@ def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
             # print(a)
             cir[a].append((int(st*cfg.vis_fps),int((et)*cfg.vis_fps)))
 
-    print(cir)
+    # print(cir)
 
     def update(frame):
         current_time = frame / cfg.vis_fps

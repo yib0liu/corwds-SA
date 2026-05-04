@@ -338,6 +338,7 @@ if __name__ == "__main__":
         with open(os.path.join(log_dir, "attarct.json"), "w") as f:
             json.dump(export_attract, f)
 
-        print(export_dialog)        
-        print(export_attract)        
+        if dbg:
+            print(export_dialog)        
+            print(export_attract)        
         viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)
