@@ -5,20 +5,20 @@
   "opt_ahead": 15.0,
 
   "sim_fps": 60,
-  "vis_fps": 10,
+  "vis_fps": 20,
 
-  "social_thres": 2,
+  "social_thres": 1,
   "p1_scale": 1.0,
   "agent_radius": 0.5,
-  "window": 10, 
-  "t_thres": 0.2,
+  "window": 5, 
+  "t_thres": 0.5,
 
   "map_path": "map.txt",
   "anchors_path": "anchors.json",
   "agents_path": "agents.json",
   "prompt_path": "prompt.txt",
 
-  "per_word": 0.2,
+  "per_word": 0.3,
 
   "log_root": "../../logs",
 
