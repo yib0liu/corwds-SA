@@ -63,6 +63,8 @@ class WorldConfig:
     p1_scale: float = 1.0           # P1 distance from P0 along velocity (m)
     agent_r: float = 0.5       # shared radius applied to every agent
     window: float = 5
+    t_thres: float = 0.5
+
 
     # ---------------- IO / paths ----------------
     # Relative paths are resolved against the world_config.json directory.

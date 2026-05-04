@@ -173,7 +173,7 @@ if __name__ == "__main__":
         vel = multi.eval_vel(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
 
         # find t
-        clusters = temporal_spatial_clusters(pos, cfg.social_thres + 2*cfg.agent_r, cfg.window, cfg.sim_fps)
+        clusters = temporal_spatial_clusters(pos, cfg.social_thres + 2*cfg.agent_r, cfg.t_thres, cfg.window, cfg.sim_fps)
         groups = []
         for cluster in clusters:
             groups.append(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
@@ -211,7 +211,7 @@ if __name__ == "__main__":
                 tmp.append((end_t,g))
 
         # export
-        end_f = time_step*cfg.sim_fps
+        end_f = int(time_step*cfg.sim_fps)
         export_traj.append(pos[:end_f])  # t, n, 2
         for end_t,g in tmp:
             export_attract.append([g,[elapsed+end_t,elapsed+time_step]])
