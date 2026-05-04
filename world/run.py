@@ -144,6 +144,8 @@ if __name__ == "__main__":
 
     # global time
     export_traj = []   # t,n,2 for mm
+    export_opt = []  # iter, t, n, 2 for vis only 
+    export_t = []
     export_dialog = []  # [[elapsed, [[1,"xxx"],[2,"xxx"],[1,"xxx"]...]]], [elapsed,[[3,"xxx"],[4,"xxx"],[3,"xxx"]],...]]]
     export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
 
@@ -170,8 +172,12 @@ if __name__ == "__main__":
         
         #### for t-1 -> t 
         # eval traj (from t-1 param)
-        pos = multi.eval_pos(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
-        vel = multi.eval_vel(param_opt, 0, opt_time, cfg.sim_fps) # t,n,2
+        pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
+        vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
+
+        # pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
+        export_opt.append(pos)
+        export_t.append(elapsed)
 
         # find t
         clusters = temporal_spatial_clusters(
@@ -353,6 +359,20 @@ if __name__ == "__main__":
         pd.DataFrame(data).to_csv(
             os.path.join(log_dir, "trajectory.csv"), index=False,
         )
+
+        for i,one in enumerate(export_opt):
+            t_steps, n_ag, _ = one.shape
+            # wide table: frame index + x0,y0,x1,y1,... for pandas CSV
+            data = {"frame": np.arange(t_steps, dtype=np.int64)}
+            for a in range(n_ag):
+                data[f"x{a}"] = one[:, a, 0]
+                data[f"y{a}"] = one[:, a, 1]
+            pd.DataFrame(data).to_csv(
+                os.path.join(log_dir, f"opt_{i}.csv"), index=False,
+            )
+
+        with open(os.path.join(log_dir, "elapsed.json"), "w") as f:
+            json.dump(export_t, f)
 
         with open(os.path.join(log_dir, "dialog.json"), "w") as f:
             json.dump(export_dialog, f)
