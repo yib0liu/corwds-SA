@@ -18,7 +18,7 @@ import torch
 import polysolve
 
 from bezier_curve import BezierCubic
-from bezier_unpacker import BezierUnpacker2DFixEnd
+from bezier_unpacker import BezierUnpacker2DFixEnd, BezierUnpacker2DFreeEnd
 from config import TrajOptConfig
 from trajectory import Trajectory2
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolation_torch
@@ -180,13 +180,20 @@ def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
     else:
         p_second = waypoints[0] + 0.2 * (waypoints[1] - waypoints[0])
 
-    unpacker = BezierUnpacker2DFixEnd(
+    unpacker = BezierUnpacker2DFreeEnd(
         nseg,
         p_start=waypoints[0],
         p_second=p_second,
-        p_end=waypoints[-1],
         device=device,
     )
+
+    # unpacker = BezierUnpacker2DFixEnd(
+    #     nseg,
+    #     p_start=waypoints[0],
+    #     p_second=p_second,
+    #     p_end=waypoints[-1],
+    #     device=device,
+    # )
 
     xy_param = unpacker.init_param(waypoints)
     n_xy_vars = int(xy_param.shape[0])
