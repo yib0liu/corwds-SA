@@ -205,9 +205,13 @@ if __name__ == "__main__":
         
         # trigger dialog
         groups = []
+        tmp = []
+
         for cluster in clusters:
             groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
         if dbg: print(f"[debug-export] LLM GROUPING: \ngroups: {groups!r}\n")
+        # if dbg:
+        #     groups=[]
         
         time_step = 0.0
 
@@ -217,7 +221,6 @@ if __name__ == "__main__":
 
         # add constraints           
         else:
-            tmp = []
             for group in groups:
                 # call llm
                 parsed = llm.llm_dialog(cfg, world, group, debug=dbg)
@@ -371,4 +374,4 @@ if __name__ == "__main__":
         if dbg:
             print(export_dialog)        
             print(export_attract)        
-        # viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)
+        viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)

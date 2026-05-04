@@ -154,7 +154,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
                 for t in range(1, num_checks + 1):
                     xt = t / num_checks * x0_curve + (1 - t / num_checks) * x
                     d = sdf_interpolation_torch(self.sdf, xt)
-                    if torch.any(d <= self.d0 + 1e-5):
+                    if torch.any(d <= 1e-5):
+                    # if torch.any(d <= self.d0 + 1e-5):
                         found = True
                         alpha /= 2
                         break
