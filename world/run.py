@@ -155,6 +155,9 @@ if __name__ == "__main__":
     )
     param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 
+    pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
+    vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
+
     # viz.viz_one_step(
     #     multi=multi,
     #     param_init=param_init,
@@ -169,17 +172,8 @@ if __name__ == "__main__":
 
     while elapsed < cfg.sim_time:
     # while it < 1:
-        print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
+        print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
         
-        #### for t-1 -> t 
-        # eval traj (from t-1 param)
-        pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
-        vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
-
-        pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
-        export_opt.append(pos_v)
-        export_t.append(elapsed)
-
         # find t
         clusters = temporal_spatial_clusters(
             pos,
@@ -189,152 +183,99 @@ if __name__ == "__main__":
             cfg.sim_fps,
             debug=False,
         )
-        if dbg:
-            print(
-                f"[debug-export][meet-loop] ST clusters (n={len(clusters)}): "
-                f"{clusters!r} pos.shape[0]={pos.shape[0]}"
-            )
+        if dbg: print(f"[debug-export] CLUSTERING: \nclusters: {clusters!r}\n")
+        
+        # trigger dialog
         groups = []
         for cluster in clusters:
             groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
-        if dbg:
-            print(
-                f"[debug-export][meet-loop] LLM partitions groups (n={len(groups)}): "
-                f"{groups!r}"
-            )
+        if dbg: print(f"[debug-export] LLM GROUPING: \ngroups: {groups!r}\n")
         
         time_step = 0.0
-        allparsed = []
-        tmp = []
-        for group in groups:
-            # call llm
-            parsed = llm.llm_dialog(cfg, world, group, debug=dbg)
-            allparsed.append((group,parsed))
-            # involved=parsed["involved"]
-            dialog_raw = parsed["dialog"]
-            attract_raw = parsed["attarct"]
-            goal_raw = parsed["goal"]
-            
-            # handle dialog
-            duration = [len(text.split(" "))*cfg.per_word for agent, text in dialog_raw]
-            start_t = random() * float(cfg.window)
-            end_t = start_t + sum(duration)
-            if dbg:
-                print(
-                    f"[debug-export][meet-loop] group={group!r} dialog_lines={len(dialog_raw)} "
-                    f"sum(duration)={sum(duration):.4f}s start_t={start_t:.4f} end_t={end_t:.4f} "
-                    f"goal_raw={goal_raw!r} attract_raw={attract_raw!r}"
-                )
-            attract.append([group, [start_t, end_t]])
-            export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
-            dialogs.append(parsed["dialog"])
-            export_dialog.append([elapsed+start_t, dialog_raw])
-            if dbg:
-                dlg_preview = dialog_raw[:2] if len(dialog_raw) > 2 else dialog_raw
-                print(
-                    f"[debug-export][meet-loop] append queues: "
-                    f"attract+={[group, [start_t, end_t]]!r} "
-                    f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
-                    f"export_dialog+=(t_glob={elapsed + start_t:.4f}, lines={len(dialog_raw)} "
-                    f"preview={dlg_preview!r})"
-                )
-            prev_ts = time_step
-            if end_t > time_step:
-                time_step = end_t
-            if dbg and time_step != prev_ts:
-                print(
-                    f"[debug-export][meet-loop] time_step <- max(end_t): "
-                    f"{prev_ts:.4f} -> {time_step:.4f}"
-                )
 
-            # apply new decisions
-            if dbg and goal_raw:
-                print(
-                    f"[debug-export][meet-loop] goal_raw apply (n={len(goal_raw)}): {goal_raw!r}"
-                )
-            for i, anchor_name in goal_raw:
-                ends[i] = world.anchors[anchor_name]
-                world.goal[i] = anchor_name
-                if dbg:
-                    print(
-                        f"[debug-export][meet-loop]   goal agent={i} anchor={anchor_name!r} "
-                        f"ends[i]={np.asarray(ends[i]).tolist()!r}"
-                    )
-
-            t_remain = float(cfg.sim_time - elapsed)
-            if dbg and attract_raw:
-                print(
-                    f"[debug-export][meet-loop] attract_raw (n={len(attract_raw)}): "
-                    f"{attract_raw!r} window [end_t, t_remain]={end_t:.4f}, {t_remain:.4f}"
-                )
-            for g in attract_raw:
-                attract.append((g,[end_t, cfg.sim_time-elapsed]))  # TODO it can be abandoned in the future
-                tmp.append((end_t,g))
-                if dbg:
-                    print(
-                        f"[debug-export][meet-loop]   attract+= (g={g!r}, [end_t,t_remain]="
-                        f"[{end_t:.4f},{t_remain:.4f}]) tmp+=({end_t:.4f},{g!r})"
-                    )
-
-        # export
-        time_step = min(time_step, cfg.sim_time - elapsed)
-        end_f = int(time_step*cfg.sim_fps)
-        if dbg:
-            print(
-                f"[debug-export][meet-loop] aggregate time_step={time_step:.4f}s "
-                f"end_f={end_f} tmp_pairs={len(tmp)} allparsed={len(allparsed)} "
-                f"attract_local_entries={len(attract)}"
-            )
-        export_traj.append(pos[:end_f])  # t, n, 2
-        export_traj_v.append(pos_v[:int(time_step*cfg.vis_fps)])  # t, n, 2
-        if dbg and end_f > 0:
-            print(
-                f"[debug-export][meet-loop] export_traj chunk shape={tuple(pos[:end_f].shape)}"
-            )
-        for end_t,g in tmp:
-            export_attract.append([g,[elapsed+end_t,elapsed+time_step]])
-        if dbg and tmp:
-            print(
-                f"[debug-export][meet-loop] export_attract extra from tmp "
-                f"(n={len(tmp)}): {tmp!r}"
-            )
-
-        # update world time
-        # no dialog trigger, future fixed
+        # next trigger window    
         if groups  == []:
-            if dbg:
-                print(
-                    "[debug-export][meet-loop] groups empty -> skip advance; "
-                    f"elapsed<-sim_time ({cfg.sim_time})"
-                )
-            elapsed = cfg.sim_time
-            continue
+            time_step = cfg.window             
+
+        # add constraints           
         else:
-            elapsed += time_step
-            if dbg:
-                print(
-                    f"[debug-export][meet-loop] elapsed now={elapsed:.4f}s "
-                    f"(+time_step={time_step:.4f})"
-                )
+            tmp = []
+            for group in groups:
+                # call llm
+                parsed = llm.llm_dialog(cfg, world, group, debug=dbg)
+                # involved=parsed["involved"]
+                dialog_raw = parsed["dialog"]
+                attract_raw = parsed["attarct"]
+                goal_raw = parsed["goal"]
+                
+                # handle dialog
+                duration = [len(text.split(" "))*cfg.per_word for agent, text in dialog_raw]
+                start_t = random() * float(cfg.window)
+                end_t = start_t + sum(duration)
+                if dbg:
+                    print(
+                        f"[debug-export] UPDATING ONE GROUP: \ngroup={group!r} "
+                        f"dialog_lines={len(dialog_raw)} "
+                        f"start_t={start_t:.4f} end_t={end_t:.4f} sum(duration)={sum(duration):.4f}s "
+                        f"goal_raw={goal_raw!r}"
+                        f"attract_raw={attract_raw!r}"
+                    )
+                attract.append([group, [start_t, end_t]])
+                export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
+                dialogs.append(parsed["dialog"])
+                export_dialog.append([elapsed+start_t, dialog_raw])
+                if dbg:
+                    print(
+                        f"[debug-export] append queues: "
+                        f"attract+={[group, [start_t, end_t]]!r} "
+                        f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
+                        f"export_dialog+=(t_glob={elapsed + start_t:.4f}, lines={len(dialog_raw)} "
+                    )
+                if end_t > time_step:
+                    time_step = end_t
 
-        # now at t+1, reset states
-        dialogs = []
-        attract = []
-        if dbg:
-            print(
-                f"[debug-export][meet-loop] replan slice end_f={end_f} "
-                f"starts@pos[{end_f}] attract/dalogs cleared for next opt"
-            )
-        # optimize traj at t with dialog attract
-        starts = pos[end_f]
-        v_meet = vel[end_f]                                       # (N, 2)
-        p_second = pos[end_f] + v_meet / np.maximum(
-            np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
+                # apply goal and attract
+                for i, anchor_name in goal_raw:
+                    ends[i] = world.anchors[anchor_name]
+                    world.goal[i] = anchor_name
 
+                for g in attract_raw:
+                    attract.append((g,[end_t, cfg.sim_time-elapsed]))  # TODO it can be abandoned in the future
+                    tmp.append((end_t,g))
+
+        # optimize traj at t
         multi, param_init, waypoints_list = opt_multi.prepare_multi(
             gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract
         )
         param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
+
+        pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
+        vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
+        pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
+
+        # export t->t+1
+        time_step = min(time_step, cfg.sim_time - elapsed)
+        tsf = int(time_step*cfg.sim_fps)
+        tsfv = int(time_step*cfg.vis_fps)
+
+        export_traj.append(pos[:tsf])  # t, n, 2
+        export_traj_v.append(pos_v[:tsfv])  # t, n, 2
+        export_opt.append(pos_v)
+        export_t.append(elapsed)
+        
+        for end_t,g in tmp:
+            export_attract.append([g,[elapsed+end_t,elapsed+time_step]])
+
+        # for t+1
+        elapsed += time_step
+
+        starts = pos[tsf]
+        v_meet = vel[tsf]                                       # (N, 2)
+        p_second = pos[tsf] + v_meet / np.maximum(
+            np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
+
+        dialogs = []
+        attract = []
 
         # viz.viz_one_step(
         #     multi=multi,
@@ -396,10 +337,7 @@ if __name__ == "__main__":
 
         with open(os.path.join(log_dir, "attarct.json"), "w") as f:
             json.dump(export_attract, f)
-        if dbg:
-            print(
-                f"[debug-export] wrote {log_dir}: dialog_entries={len(export_dialog)} "
-                f"attract_entries={len(export_attract)} traj_frames={t_steps}"
-            )
 
+        print(export_dialog)        
+        print(export_attract)        
         viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)
