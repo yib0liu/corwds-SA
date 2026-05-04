@@ -72,7 +72,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.w_len = weights[1]
         self.w_acc = weights[2]
         self.w_slope = weights[3] if len(weights) > 3 else 1.0
-        self.w_target = weights[4]
+        self.w_target = weights[5]
 
         self.loss_history = {
             'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': [],
@@ -180,20 +180,18 @@ def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
     else:
         p_second = waypoints[0] + 0.2 * (waypoints[1] - waypoints[0])
 
-    unpacker = BezierUnpacker2DFreeEnd(
-        nseg,
-        p_start=waypoints[0],
-        p_second=p_second,
-        device=device,
-    )
-
-    # unpacker = BezierUnpacker2DFixEnd(
-    #     nseg,
-    #     p_start=waypoints[0],
-    #     p_second=p_second,
-    #     p_end=waypoints[-1],
-    #     device=device,
-    # )
+    if cfg.bezier_free_end:
+        unpacker = BezierUnpacker2DFreeEnd(
+            nseg, p_start=waypoints[0], p_second=p_second, device=device,
+        )
+    else:
+        unpacker = BezierUnpacker2DFixEnd(
+            nseg,
+            p_start=waypoints[0],
+            p_second=p_second,
+            p_end=waypoints[-1],
+            device=device,
+        )
 
     xy_param = unpacker.init_param(waypoints)
     n_xy_vars = int(xy_param.shape[0])

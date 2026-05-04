@@ -37,6 +37,7 @@ class TrajOptConfig:
     frame_dt: float = 1.0                  # only for states seq
     bezier_eval_samples: int = 200          # loss-eval sample count along [0, 1] of the XY curve
     bezier_lut_samples: int = 100          # arc-length LUT resolution per segment
+    bezier_free_end: bool = True            # if False, last XY Bezier control point pinned to path end
     slope_loss_samples_per_frame: int = 5  # u(t) slope-hinge samples per frame
     loss_fps: int = 10                     # mutual-collision, attraction, repulsion
     t_samples_per_range: int = 5           # samples per social `t_range` event
@@ -65,8 +66,7 @@ class TrajOptConfig:
     # ---------- loss weights ----------
     # [mutual_collision, length, acceleration, u_slope,
     #  social_attract, position_attract]
-    # opt_single ignores indices 0 (mutual), 4 (social), 5 (position).
-    # If a 6th weight is omitted, position attraction is disabled.
+    # opt_single uses index 5 as endpoint soft weight; ignores 0 (mutual), 4 (social).
     weights: list = field(default_factory=lambda: [100.0, 1.0, 0.0, 10.0, 1.0, 0.0])
 
     # ---------- solver / step validity / line search ----------

@@ -26,6 +26,7 @@
     "frame_dt": 1.0,
     "bezier_eval_samples": 100,
     "bezier_lut_samples": 100,
+    "bezier_free_end": true,
     "slope_loss_samples_per_frame": 5,
     "per_sec_samples": 10,
     "t_samples_per_range": 5,
@@ -43,9 +44,9 @@
       "0.0": [0.01, 0.1]
     },
 
-    "weights": [100.0, 0.9, 0.0, 10.0, 2.0, 1.0, 1.0],
+    "weights": [100.0, 0.9, 0.0, 10.0, 2.0, 0.0],
 
-    "max_iter": 10,
+    "max_iter": 100,
     "max_step_num_checks": 5,
     "max_step_num_iters": 20,
 
