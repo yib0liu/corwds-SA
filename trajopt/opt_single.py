@@ -37,7 +37,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
                               u_flat  (n_u_vars scalars) ]
     """
 
-    def __init__(self, unpacker, trajectory, sdf, n_xy_vars, cfg):
+    def __init__(self, unpacker, trajectory, sdf, n_xy_vars, cfg, target):
         """Args:
             unpacker: `BezierUnpacker2DFixEnd` for the XY curve.
             trajectory: `Trajectory2` driving the u(t) reparam.
@@ -60,6 +60,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.a0 = float(cfg.a_max)
         self.n_samples = int(cfg.bezier_eval_samples)
         self.wall_barrier_x0 = float(cfg.wall_barrier_x0)
+        self.target = torch.as_tensor(target, device=self.device, dtype=torch.float64).view(2)
         self.max_step_num_checks = int(cfg.max_step_num_checks)
         self.max_step_num_iters = int(cfg.max_step_num_iters)
 
@@ -71,6 +72,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.w_len = weights[1]
         self.w_acc = weights[2]
         self.w_slope = weights[3] if len(weights) > 3 else 1.0
+        self.w_target = weights[4]
 
         self.loss_history = {
             'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': [],
@@ -91,15 +93,16 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
         t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
         x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
-        acc = self.traj.bezier.second_derivative(c, t0).reshape(-1, 2)
+        # acc = self.traj.bezier.second_derivative(c, t0).reshape(-1, 2)
 
         d = sdf_interpolation_torch(self.sdf, x0)
         loss1 = clog(d - self.d0, x0=self.wall_barrier_x0).mean()           # wall distance
-        loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc                  # accel smoothness
+        # loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc                  # accel smoothness
         loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * self.w_len      # length
-        loss_slope = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
+        loss5 = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
+        loss6 = torch.norm(x0[-1] - self.target).sum() *  self.w_target
 
-        total_loss = loss1 + loss4 + loss_slope  # + loss3
+        total_loss = loss1 + loss4 + loss5 + loss6
 
         if not poststep:
             return total_loss
@@ -107,7 +110,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
         self.loss_history['total'].append(total_loss.item())
         self.loss_history['hull'].append(loss1.item())
         self.loss_history['len'].append(loss4.item())
-        self.loss_history['slope'].append(loss_slope.item())
+        self.loss_history['slope'].append(loss5.item())
 
         return total_loss
 
@@ -199,7 +202,7 @@ def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
     ).astype(xy_param.dtype)
 
     problem = BezierTrajectoryProblem(
-        unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=cfg,
+        unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=cfg, target=end,
     )
     return problem, param_flat, waypoints
 
