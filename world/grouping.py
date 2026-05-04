@@ -62,11 +62,22 @@ def temporal_spatial_clusters(
     t_thres: float,
     window: float,
     fps: float,
+    *,
+    debug: bool = False,
 ) -> list[list[int]]:
     T_all, n_ag, _ = pos.shape
     w_fr = min(T_all, max(0, int(float(window) * float(fps))))
     min_run = max(1, int(np.ceil(float(t_thres) * float(fps) - 1e-12)))
+    if debug:
+        print(
+            f"[st-clusters] shape=({T_all},{n_ag},2) r={r} t_thres={t_thres}s "
+            f"window={window}s fps={fps} -> w_fr={w_fr} min_run_fr={min_run}"
+        )
     if w_fr < min_run or n_ag < 2:
+        if debug:
+            print(
+                f"[st-clusters] early_out w_fr={w_fr} (need>={min_run}) n_ag={n_ag}"
+            )
         return []
 
     P = np.asarray(pos[:w_fr], dtype=np.float64)
@@ -79,7 +90,18 @@ def temporal_spatial_clusters(
     for fs in frame_comp_sets:
         candidates |= fs
 
+    if debug:
+        print(f"[st-clusters] distinct |g|>=2 components across window: {len(candidates)}")
+        for tag, ti in (
+            ("start", 0),
+            ("mid", w_fr // 2),
+            ("end", w_fr - 1),
+        ):
+            comps = sorted([sorted(s) for s in frame_comp_sets[ti]])
+            print(f"[st-clusters] frame {ti} ({tag}): comps={comps}")
+
     cliques: list[list[int]] = []
+    run_log: list[tuple[int, int, list[int]]] = []
     for c in candidates:
         ok = [c in frame_comp_sets[t] for t in range(w_fr)]
         i = 0
@@ -91,7 +113,19 @@ def temporal_spatial_clusters(
             while j < w_fr and ok[j]:
                 j += 1
             if j - i >= min_run:
-                cliques.append(sorted(c))
+                sc = sorted(c)
+                cliques.append(sc)
+                run_log.append((i, j, sc))
             i = j
 
-    return _uf_disjoint_groups(n_ag, cliques)
+    if debug:
+        print(
+            f"[st-clusters] qualifying runs (len>={min_run} fr): {len(run_log)} "
+            f"(clique rows before UF may repeat agents) {run_log[:15]}"
+            + (f" ...+{len(run_log)-15}" if len(run_log) > 15 else "")
+        )
+
+    merged = _uf_disjoint_groups(n_ag, cliques)
+    if debug:
+        print(f"[st-clusters] merged clusters (UF): {merged}")
+    return merged

@@ -65,7 +65,7 @@ def llm_grouping(world, cluster, debug: bool = False):
     "The descriptions are:\n <world>.\n"\
     "Output format strictly follows: [[id1, id2, ...], [id3, id4, ...], ...]"
     prompt_filled = prompt.replace("<agent>", str(cluster)).replace(
-        "<world>", world.to_json()
+        "<world>", world
     )
     prompt = prompt_filled
     out = _llm_call(prompt)
