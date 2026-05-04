@@ -144,6 +144,7 @@ if __name__ == "__main__":
 
     # global time
     export_traj = []   # t,n,2 for mm
+    export_traj_v = []  # t,n,2 for vis only
     export_opt = []  # iter, t, n, 2 for vis only 
     export_t = []
     export_dialog = []  # [[elapsed, [[1,"xxx"],[2,"xxx"],[1,"xxx"]...]]], [elapsed,[[3,"xxx"],[4,"xxx"],[3,"xxx"]],...]]]
@@ -166,8 +167,8 @@ if __name__ == "__main__":
         show=True
     )
 
-    while elapsed < cfg.sim_time:
-    # while it < 3:
+    # while elapsed < cfg.sim_time:
+    while it < 1:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====")
         
         #### for t-1 -> t 
@@ -175,8 +176,8 @@ if __name__ == "__main__":
         pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
         vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
 
-        # pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
-        export_opt.append(pos)
+        pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
+        export_opt.append(pos_v)
         export_t.append(elapsed)
 
         # find t
@@ -276,6 +277,7 @@ if __name__ == "__main__":
                     )
 
         # export
+        time_step = min(time_step, cfg.sim_time - elapsed)
         end_f = int(time_step*cfg.sim_fps)
         if dbg:
             print(
@@ -284,6 +286,7 @@ if __name__ == "__main__":
                 f"attract_local_entries={len(attract)}"
             )
         export_traj.append(pos[:end_f])  # t, n, 2
+        export_traj_v.append(pos_v[:int(time_step*cfg.vis_fps)])  # t, n, 2
         if dbg and end_f > 0:
             print(
                 f"[debug-export][meet-loop] export_traj chunk shape={tuple(pos[:end_f].shape)}"
@@ -350,6 +353,7 @@ if __name__ == "__main__":
 
     if it > 0:
         export_traj = np.concatenate(export_traj, axis=0)
+        
         t_steps, n_ag, _ = export_traj.shape
         # wide table: frame index + x0,y0,x1,y1,... for pandas CSV
         data = {"frame": np.arange(t_steps, dtype=np.int64)}
@@ -359,6 +363,19 @@ if __name__ == "__main__":
         pd.DataFrame(data).to_csv(
             os.path.join(log_dir, "trajectory.csv"), index=False,
         )
+
+        export_traj_v = np.concatenate(export_traj_v, axis=0)
+        
+        t_steps, n_ag, _ = export_traj_v.shape
+        # wide table: frame index + x0,y0,x1,y1,... for pandas CSV
+        data = {"frame": np.arange(t_steps, dtype=np.int64)}
+        for a in range(n_ag):
+            data[f"x{a}"] = export_traj_v[:, a, 0]
+            data[f"y{a}"] = export_traj_v[:, a, 1]
+        pd.DataFrame(data).to_csv(
+            os.path.join(log_dir, "trajectory_v.csv"), index=False,
+        )
+
 
         for i,one in enumerate(export_opt):
             t_steps, n_ag, _ = one.shape
@@ -384,3 +401,5 @@ if __name__ == "__main__":
                 f"[debug-export] wrote {log_dir}: dialog_entries={len(export_dialog)} "
                 f"attract_entries={len(export_attract)} traj_frames={t_steps}"
             )
+
+        viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)

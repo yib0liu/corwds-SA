@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import sys
+import matplotlib.animation as animation
 
 _TRAJOPT_DIR = Path(__file__).resolve().parent.parent / "trajopt"
 if str(_TRAJOPT_DIR) not in sys.path:
@@ -323,3 +324,86 @@ def viz_one_step(
     if show:
         plt.show()
     plt.close(fig)
+
+def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
+    # traj: t,n,2
+    # opt: it [t, n, 2]
+    # export_dialog = []  # [[elapsed, [[1,"xxx"],[2,"xxx"],[1,"xxx"]...]]], [elapsed,[[3,"xxx"],[4,"xxx"],[3,"xxx"]],...]]]
+    # export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
+
+    n_agents = opt[0].shape[1]
+    colors = plt.cm.tab10(np.linspace(0, 1, max(n_agents, 3)))
+
+    fig, ax = plt.subplots(figsize=(15,15))
+    draw_sdf_background(ax, sdf)
+    draw_anchors(ax, anchors)
+
+    past = []
+    future = []
+    cur = []
+    text = []
+    circle = []
+    for i in range(n_agents):
+        lp, = ax.plot([], [], color=colors[i], lw=3, label="trajectory")
+        lf, = ax.plot([], [], color=colors[i], linestyle= '--', lw=3, alpha=0.6, label="optimized")
+        pt, = ax.plot([], [], marker='o', color=colors[i], markersize=10, 
+                  markeredgecolor='black', markeredgewidth=1.5, zorder=5)
+        txt = ax.annotate(
+            '', 
+            xy=(0, 0), xytext=(12, 12), textcoords='offset points',
+            fontsize=10, fontweight='bold', zorder=10,
+            bbox=dict(boxstyle="round,pad=0.4", fc="lightyellow", ec=colors[i], alpha=0.9)
+        )
+        circ, = ax.plot([], [], marker='o', color='red', fillstyle='none', 
+                    markersize=25, markeredgewidth=2, alpha=0.8, zorder=4)
+        past.append(lp)
+        future.append(lf)
+        cur.append(pt)
+        text.append(txt)
+        circle.append(circ)
+    
+    dia = {i: [] for i in range(n_agents)}
+    for d in dialog:
+        st = d[0] 
+        sents = d[1]
+        for sent in sents:
+            a=sent[0]
+            c=sent[1]
+            sec = len(c.split(" "))*cfg.per_word
+            dia[a].append((int(st*cfg.vis_fps),int((st+sec)*cfg.vis_fps),c))
+            st += sec
+
+    cir = {i: [] for i in range(n_agents)}
+    print(cir)
+    for d in attract:
+        g = d[0] 
+        st,et = d[1]
+        for a in g:
+            cir[a].append((int(st*cfg.vis_fps),int((et)*cfg.vis_fps)))
+
+    def update(frame):
+        fs = [int(t*cfg.vis_fps) for t in ts]
+        for i in len(fs):
+            if frame > fs[i] and frame < fs[i+1]:
+                break
+        for a in range(n_agents):
+            past[a].set_data(traj[:frame,a,0],traj[:frame,a,1])
+            future[a].set_data(opt[i][:,a,0], opt[i][:,a,1])
+            cur[a].set_data(traj[:frame,a,0],traj[:frame,a,1])
+            for d in dia[a]:
+                if d[0] <= frame and d[1] >= frame:
+                    text[a].set_text(d[2])
+                    text[a].set_visible(True)
+                else:
+                    text[a].set_visible(False)
+            for d in cir[a]:
+                if d[0] <= frame and d[1] >= frame:
+                    circle[a].set_data(traj[:frame,a,0],traj[:frame,a,1])
+                    text[a].set_visible(True)
+                else:
+                    text[a].set_visible(False)            
+
+    ani = animation.FuncAnimation(fig, update, frames=cfg.sim_time * cfg.vis_fps, blit=True, interval=int(1/cfg.vis_fps*1000))
+    ani.save(savefp, writer='ffmpeg', fps=20, dpi=300)
+    plt.show()
+    
