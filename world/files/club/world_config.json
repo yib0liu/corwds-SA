@@ -5,6 +5,7 @@
   "opt_ahead": 30.0,
 
   "sim_fps": 60,
+  "vis_fps": 10,
 
   "social_thres": 0.6,
   "p1_scale": 1.0,

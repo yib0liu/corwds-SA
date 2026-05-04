@@ -57,6 +57,7 @@ class WorldConfig:
     opt_ahead: float = 15.0      # planning horizon `nsec` per iter (s)
 
     sim_fps: int = 60  # detect meet
+    vis_fps: int = 10
 
     # internal sim param
     social_thres: float = 0.6
