@@ -285,7 +285,7 @@ if __name__ == "__main__":
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
     p_second = None
-    ends_prev = np.array([a["end"] for a in agents])
+    ends_prev = ends.copy()
 
     # local time
     attract = []
@@ -425,7 +425,7 @@ if __name__ == "__main__":
 
         # warm start
         multi, param_init = warm_start(
-            multi, time_step, param_opt, starts, p_second, ends, opt_time, tcfg, attract, sdf,
+            multi, time_step, param_opt, starts, p_second, ends, ends_prev, opt_time, tcfg, attract, sdf,
         )
 
         param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
@@ -465,6 +465,7 @@ if __name__ == "__main__":
         v_meet = vel[tsf]                                       # (N, 2)
         p_second = pos[tsf] + v_meet / np.maximum(
             np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
+        ends_prev = ends.copy()
 
         dialogs = []
         attract = []
