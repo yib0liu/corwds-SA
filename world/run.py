@@ -32,6 +32,18 @@ from trajectory import Trajectory2
 from opt_single import BezierTrajectoryProblem, make_single_agent_problem
 from opt_multi import MultiAgentBezierTrajectoryProblem
 
+def unpack(multi,i,param):
+    prob = multi.probs[i]
+    s, e = multi.slices[i]
+    # ``param`` is numpy from polysolve; _split_param needs torch + .view()
+    p_flat = torch.as_tensor(
+        np.asarray(param[s:e], dtype=np.float64),
+        dtype=torch.float64
+    ).reshape(-1)
+    xy_flat, u_flat = prob._split_param(p_flat)
+    c = prob.unpacker.unpack(xy_flat)
+    prob.traj.set_u_param(u_flat)
+    return c
 
 #tools
 def get_seg_idx(t, param, multi, i):
@@ -40,16 +52,7 @@ def get_seg_idx(t, param, multi, i):
     dev = prob.device
     t = torch.tensor([float(t)], dtype=torch.float64, device=dev)
 
-    s, e = multi.slices[i]
-    # ``param`` is numpy from polysolve; _split_param needs torch + .view()
-    p_flat = torch.as_tensor(
-        np.asarray(param[s:e], dtype=np.float64),
-        dtype=torch.float64,
-        device=dev,
-    ).reshape(-1)
-    xy_flat, u_flat = prob._split_param(p_flat)
-    c = prob.unpacker.unpack(xy_flat)
-    prob.traj.set_u_param(u_flat)
+    c=unpack(multi,i,param)
 
     with torch.no_grad():
         prob.traj.bezier.build_LUT_hp(c)
@@ -198,6 +201,7 @@ class WorldState:
         # state, llm need
         self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
         self.dialog = ["" for _ in range(num)] 
+        self.reach = [False for _ in range(num)] 
 
     def to_json(self):
         return json.dumps(vars(self))
@@ -402,17 +406,10 @@ if __name__ == "__main__":
                     )
                 attract.append([group, [start_t, end_t]])
                 export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
-                dialogs.append(parsed["dialog"])
+                dialogs.append(dialog_raw)
                 export_dialog.append([elapsed+start_t, dialog_raw])
-                if dbg:
-                    print(
-                        f"[debug] append queues: "
-                        f"attract+={[group, [start_t, end_t]]!r} "
-                        f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
-                        f"export_dialog+=(t_glob={elapsed + start_t:.4f}, lines={len(dialog_raw)} "
-                    )
-                if end_t > time_step:
-                    time_step = end_t
+                for a in group:
+                    world.dialog[a] = dialog_raw
 
                 # apply goal and attract
                 for i, anchor_name in goal_raw:
@@ -423,6 +420,16 @@ if __name__ == "__main__":
                     if end_t < cfg.sim_time-elapsed:
                         attract.append((g,[end_t, cfg.sim_time-elapsed]))  # TODO it can be abandoned in the future
                         tmp.append((end_t,g))
+
+                if dbg:
+                    print(
+                        f"[debug] append queues: "
+                        f"attract+={[group, [start_t, end_t]]!r} "
+                        f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
+                    )
+
+                if end_t > time_step:
+                    time_step = end_t
 
         time_step = min(time_step, cfg.sim_time - elapsed)
         # optimize traj at t
@@ -449,6 +456,20 @@ if __name__ == "__main__":
         #             f"|P3-waypoints[-1]|={np.linalg.norm(p3-end_i):.4e} "
         #             f"|P3-end|={np.linalg.norm(p3-ends[i]):.4e}")
                     
+        # reach goal
+        for i in range(n_agents):
+            c = unpack(multi,i,param_opt)
+            prob = multi.probs[i]
+            t = torch.tensor([float(time_step)], dtype=torch.float64)
+            with torch.no_grad():
+                prob.traj.bezier.build_LUT_hp(c)
+            s=prob.traj.reparameterize(t)
+            frac = prob.traj.bezier.s2frac(s)
+            if frac > 1.0:
+                world.reach[i] = True
+            else:
+                world.reach[i] = False
+        
         pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
         vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
         pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2

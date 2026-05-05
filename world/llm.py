@@ -30,7 +30,7 @@ Constraints:
 Output JSON Structure:
 {
   "dialog": [[id, "text"], ...],
-  "attract": [[id, id], ...],
+  "attract": [[id1, id2, id3, ...], ...],
   "goal": [[id, "anchor_name"], ...]
 }
 """
