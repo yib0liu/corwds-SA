@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -133,6 +134,28 @@ def prepare_ground_trajectory(
         points_xz -= points_xz[0]
     points_xz *= float(scale)
     return np.asarray(times, dtype=np.float64).copy(), points_xz
+
+
+def translate_visual_frame(frame: VisualFrame, delta_xyz: np.ndarray) -> VisualFrame:
+    d = np.asarray(delta_xyz, dtype=np.float64).reshape(3)
+    return replace(
+        frame,
+        world_positions=np.asarray(frame.world_positions, dtype=np.float64) + d,
+        root_position=np.asarray(frame.root_position, dtype=np.float64) + d,
+        query_future_world=np.asarray(frame.query_future_world, dtype=np.float64) + d,
+        matched_future_world=np.asarray(frame.matched_future_world, dtype=np.float64) + d,
+    )
+
+
+def translate_motion_json_world(motion: dict, delta_xyz: np.ndarray) -> dict:
+    """Offset root and per-bone world positions (Unity y-up). Locals / rotations unchanged."""
+    d3 = np.asarray(delta_xyz, dtype=np.float64).reshape(3)
+    out = dict(motion)
+    rp = np.asarray(motion["root_positions"], dtype=np.float64) + d3
+    out["root_positions"] = rp.tolist()
+    bwp = np.asarray(motion["bone_world_positions"], dtype=np.float64) + d3.reshape(1, 1, 3)
+    out["bone_world_positions"] = bwp.tolist()
+    return out
 
 
 def _normalize_rows(v: np.ndarray) -> np.ndarray:
@@ -464,6 +487,12 @@ def build_visual_sequence_from_csv(
         show_progress,
         "matching",
     )
+    if shift_to_origin:
+        p0 = np.asarray(csv_points_xz[0], dtype=np.float64) * float(trajectory_scale)
+        d = np.array([float(p0[0]), 0.0, float(p0[1])], dtype=np.float64)
+        prepared_xz = np.asarray(prepared_xz, dtype=np.float64) + p0
+        visual_frames = [translate_visual_frame(f, d) for f in visual_frames]
+        motion_json_dict = translate_motion_json_world(motion_json_dict, d)
     return visual_frames, edges, csv_points_xz, prepared_xz, motion_json_dict
 
 
@@ -544,6 +573,12 @@ def build_visual_sequences_multi_csv(
             show_progress,
             f"matching agent {k}",
         )
+        if shift_to_origin:
+            p0 = np.asarray(raw_all[0, k, :], dtype=np.float64) * float(trajectory_scale)
+            d = np.array([float(p0[0]), 0.0, float(p0[1])], dtype=np.float64)
+            prepared_all[:, k, :] = np.asarray(prepared_all[:, k, :], dtype=np.float64) + p0
+            frames = [translate_visual_frame(f, d) for f in frames]
+            motion = translate_motion_json_world(motion, d)
         frames_per_agent.append(frames)
         motion_jsons.append(motion)
 
@@ -584,6 +619,8 @@ def render_matplotlib_with_trajectory(
     show_progress: bool,
     raw_points_xz: np.ndarray,
     prepared_xz: np.ndarray,
+    *,
+    trajectory_scale: float = 1.0,
 ) -> None:
     os.environ.setdefault("MPLCONFIGDIR", "/tmp/motionmatching_py_mpl")
     os.environ.setdefault("XDG_CACHE_HOME", "/tmp/motionmatching_py_cache")
@@ -603,12 +640,13 @@ def render_matplotlib_with_trajectory(
             chunks.append(frame.matched_future_world)
         return np.vstack(chunks)
 
-    raw_points_xz = np.asarray(raw_points_xz, dtype=np.float64)
+    ts = float(trajectory_scale)
+    raw_points_xz = np.asarray(raw_points_xz, dtype=np.float64) * ts
     prepared_xz = np.asarray(prepared_xz, dtype=np.float64)
     raw_ground = np.column_stack([raw_points_xz[:, 0], np.zeros(len(raw_points_xz)), raw_points_xz[:, 1]])
     prepared_ground = np.column_stack([prepared_xz[:, 0], np.zeros(len(prepared_xz)), prepared_xz[:, 1]])
 
-    pts = np.vstack([all_points(frames), prepared_ground])
+    pts = np.vstack([all_points(frames), prepared_ground, raw_ground])
     mins = pts.min(axis=0)
     maxs = pts.max(axis=0)
     center = 0.5 * (mins + maxs)
@@ -741,6 +779,7 @@ def render_matplotlib_multi_agent(
     raw_tn2: np.ndarray,
     prepared_tn2: np.ndarray,
     *,
+    trajectory_scale: float = 1.0,
     show_prepared_ground: bool = True,
     show_raw_csv_ground: bool = False,
     show_mm_future_debug: bool = False,
@@ -771,6 +810,7 @@ def render_matplotlib_multi_agent(
 
     raw_tn2 = np.asarray(raw_tn2, dtype=np.float64)
     prepared_tn2 = np.asarray(prepared_tn2, dtype=np.float64)
+    ts = float(trajectory_scale)
 
     def display_points(points: np.ndarray) -> np.ndarray:
         points = np.asarray(points, dtype=np.float64)
@@ -797,9 +837,9 @@ def render_matplotlib_multi_agent(
             if show_raw_csv_ground:
                 g2 = np.column_stack(
                     [
-                        raw_tn2[:, k, 0],
+                        raw_tn2[:, k, 0] * ts,
                         np.zeros(raw_tn2.shape[0]),
-                        raw_tn2[:, k, 1],
+                        raw_tn2[:, k, 1] * ts,
                     ]
                 )
                 chunks.append(g2)
@@ -849,7 +889,11 @@ def render_matplotlib_multi_agent(
         ax3d.add_collection3d(sk)
         skeleton_cols.append(sk)
         rg = np.column_stack(
-            [raw_tn2[:, k, 0], np.zeros(raw_tn2.shape[0]), raw_tn2[:, k, 1]]
+            [
+                raw_tn2[:, k, 0] * ts,
+                np.zeros(raw_tn2.shape[0]),
+                raw_tn2[:, k, 1] * ts,
+            ]
         )
         pg = np.column_stack(
             [prepared_tn2[:, k, 0], np.zeros(prepared_tn2.shape[0]), prepared_tn2[:, k, 1]]
@@ -1150,6 +1194,7 @@ def main() -> None:
                 show_progress=not args.no_progress,
                 raw_tn2=raw_all,
                 prepared_tn2=prepared_all,
+                trajectory_scale=args.trajectory_scale,
                 show_prepared_ground=not args.multi_hide_ground,
                 show_raw_csv_ground=args.multi_show_raw_csv,
                 show_mm_future_debug=args.multi_debug_mm,
@@ -1219,6 +1264,7 @@ def main() -> None:
             show_progress=not args.no_progress,
             raw_points_xz=raw_points_xz,
             prepared_xz=prepared_xz,
+            trajectory_scale=args.trajectory_scale,
         )
         print(f"Saved {args.output}")
 
