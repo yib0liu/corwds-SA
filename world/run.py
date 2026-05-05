@@ -149,12 +149,12 @@ def warm_start(multi, t, param_old, starts, p_seconds, ends, ends_prev, opt_time
     problems_list = []
     for i, prob in enumerate(multi.probs):
         if (ends[i] == ends_prev[i]).all():
-            print(f"agent {i} warm start")
+            print(f"[debug][init] agent {i} warm start")
             problem, param_flat = warm_start_one(
                 multi, i, t, param_old, starts, p_seconds, ends, opt_time, tcfg, sdf
             )
         else:
-            print(f"agent {i} wp")
+            print(f"[debug][init] agent {i} wp")
             status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
             p_second_i = p_seconds[i]
             problem, param_flat, wps = make_single_agent_problem(
@@ -236,6 +236,11 @@ class WorldState:
 if __name__ == "__main__":
     DEVICE = "cpu"
 
+    # api
+    with open("apikey.txt", "r")as f:
+        apikey = f.read()
+        os.environ["OPENAI_API_KEY"] = apikey
+
     # config
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -243,12 +248,12 @@ if __name__ == "__main__":
         default="/home/liuyibo/myrepo/crowds-llm/crowds-SA/world/files/club/world_config.json"
     )
     parser.add_argument(
-        "--debug-export",
+        "--debug",
         action="store_true",
         help="print dialog/attract/export diagnostics each iter (find why JSON is empty)",
     )
     args = parser.parse_args()
-    dbg = args.debug_export
+    dbg = args.debug
     print(f"[run] config -> {args.config}")
 
     cfg = WorldConfig.from_json(args.config)
@@ -355,7 +360,7 @@ if __name__ == "__main__":
             cfg.sim_fps,
             debug=False,
         )
-        if dbg: print(f"[debug-export] CLUSTERING: \nclusters: {clusters!r}\n")
+        if dbg: print(f"[debug] CLUSTERING: \nclusters: {clusters!r}\n")
         
         # trigger dialog
         groups = []
@@ -363,7 +368,7 @@ if __name__ == "__main__":
 
         for cluster in clusters:
             groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
-        if dbg: print(f"[debug-export] LLM GROUPING: \ngroups: {groups!r}\n")
+        if dbg: print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
         # if dbg:
         #     groups=[]
         
@@ -380,7 +385,7 @@ if __name__ == "__main__":
                 parsed = llm.llm_dialog(cfg, world, group, debug=dbg)
                 # involved=parsed["involved"]
                 dialog_raw = parsed["dialog"]
-                attract_raw = parsed["attarct"]
+                attract_raw = parsed["attract"]
                 goal_raw = parsed["goal"]
                 
                 # handle dialog
@@ -389,7 +394,7 @@ if __name__ == "__main__":
                 end_t = start_t + sum(duration)
                 if dbg:
                     print(
-                        f"[debug-export] UPDATING ONE GROUP: \ngroup={group!r} "
+                        f"[debug] UPDATING ONE GROUP: \ngroup={group!r} "
                         f"dialog_lines={len(dialog_raw)} "
                         f"start_t={start_t:.4f} end_t={end_t:.4f} sum(duration)={sum(duration):.4f}s "
                         f"goal_raw={goal_raw!r}"
@@ -401,7 +406,7 @@ if __name__ == "__main__":
                 export_dialog.append([elapsed+start_t, dialog_raw])
                 if dbg:
                     print(
-                        f"[debug-export] append queues: "
+                        f"[debug] append queues: "
                         f"attract+={[group, [start_t, end_t]]!r} "
                         f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
                         f"export_dialog+=(t_glob={elapsed + start_t:.4f}, lines={len(dialog_raw)} "
