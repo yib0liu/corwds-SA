@@ -29,7 +29,7 @@ from grouping import temporal_spatial_clusters
 from bezier_unpacker import BezierUnpacker2DFixEnd, BezierUnpacker2DFreeEnd
 from bezier_curve import BezierCubic
 from trajectory import Trajectory2
-from opt_single import BezierTrajectoryProblem
+from opt_single import BezierTrajectoryProblem, make_single_agent_problem
 from opt_multi import MultiAgentBezierTrajectoryProblem
 
 
@@ -71,80 +71,94 @@ def get_seg_idx(t, param, multi, i):
 
     return seg_indices[0]
 
+def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, tcfg, sdf):
+    idx = get_seg_idx(t, param_old, multi, i)
+    prob = multi.probs[i]
+    dev = prob.device
+    c = prob.traj.bezier.control_points  # (nseg, 4, 2) — set in get_seg_idx via build_LUT_hp
 
-def warm_start(multi, t, param_old, starts, p_seconds, targets, opt_time, tcfg, attract, sdf):
+    p0 = torch.as_tensor(starts[i], dtype=torch.float64, device=dev).reshape(2)
+    if p_seconds is not None:
+        p1 = torch.as_tensor(
+            np.asarray(p_seconds[i]), dtype=torch.float64, device=dev,
+        ).reshape(2)
+    else:
+        # Same situation as prepare_multi(..., p_second=None): no velocity hint yet.
+        # Keep the incoming tangent of segment idx by shifting P1 with P0.
+        p1 = p0 + (c[idx, 1] - c[idx, 0])
+
+    n_frames = int(round(opt_time))
+    status_seq = torch.ones(n_frames, dtype=torch.float64, device=dev)
+
+    c_remain = c[idx + 1 :]
+    if c_remain.shape[0] == 0:
+        # On the last XY segment: there is no segment ``idx+1`` to splice.
+        # One cubic from p0 to this segment's endpoint (same as _p2_chord init).
+        p3 = c[idx, 3]
+        alpha = 0.2
+        p2 = p3 - (p3 - p0) * alpha
+        c_new = torch.stack([p0, p1, p2, p3], dim=0).unsqueeze(0)
+    else:
+        p3 = c_remain[0, 0]
+        p2 = 2 * c_remain[0, 0] - c_remain[0, 1]  # C1 join: p2'=2p0-p1
+        c_first = torch.stack([p0, p1, p2, p3], dim=0)
+        c_new = torch.cat([c_first.unsqueeze(0), c_remain], dim=0)
+
+    if tcfg.bezier_free_end:
+        unpacker = BezierUnpacker2DFreeEnd(
+            c_new.shape[0], p_start=c_new[0, 0], p_second=c_new[0, 1], device=dev,
+        )
+    else:
+        unpacker = BezierUnpacker2DFixEnd(
+            c_new.shape[0],
+            p_start=c_new[0, 0],
+            p_second=c_new[0, 1],
+            p_end=c_new[-1, 3],
+            device=dev,
+        )
+
+    # Match unpacker free rows: FreeEnd = (P2,P3) per seg; FixEnd = (P2,P3) for
+    # segs 0..n-2 then last P2 only (P3 is in B).
+    xy_list = []
+    nseg = int(c_new.shape[0])
+    if tcfg.bezier_free_end:
+        for seg in range(nseg):
+            xy_list.append(c_new[seg, 2].detach().cpu().numpy())
+            xy_list.append(c_new[seg, 3].detach().cpu().numpy())
+    else:
+        for seg in range(nseg - 1):
+            xy_list.append(c_new[seg, 2].detach().cpu().numpy())
+            xy_list.append(c_new[seg, 3].detach().cpu().numpy())
+        xy_list.append(c_new[-1, 2].detach().cpu().numpy())
+
+    xy_param = np.asarray(xy_list, dtype=np.float64)
+    n_xy_vars = int(xy_param.shape[0])
+
+    bezier = BezierCubic(device=dev, lut_samples=tcfg.bezier_lut_samples)
+    traj = Trajectory2(bezier, k=status_seq, cfg=tcfg, device=dev)
+    u_param = traj.init_u_param().detach().cpu().numpy().astype(np.float64)
+
+    param_flat = np.concatenate([xy_param.reshape(-1), u_param.reshape(-1)]).astype(np.float64)
+    problem = BezierTrajectoryProblem(
+        unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=tcfg, target=targets[ai],
+    )
+    return problem, param_flat
+
+def warm_start(multi, t, param_old, starts, p_seconds, ends, ends_prev, opt_time, tcfg, attract, sdf):
     all_params = []
     problems_list = []
-    for ai, prob in enumerate(multi.probs):
-        idx = get_seg_idx(t, param_old, multi, ai)
-        dev = prob.device
-        c = prob.traj.bezier.control_points  # (nseg, 4, 2) — set in get_seg_idx via build_LUT_hp
-
-        p0 = torch.as_tensor(starts[ai], dtype=torch.float64, device=dev).reshape(2)
-        if p_seconds is not None:
-            p1 = torch.as_tensor(
-                np.asarray(p_seconds[ai]), dtype=torch.float64, device=dev,
-            ).reshape(2)
-        else:
-            # Same situation as prepare_multi(..., p_second=None): no velocity hint yet.
-            # Keep the incoming tangent of segment idx by shifting P1 with P0.
-            p1 = p0 + (c[idx, 1] - c[idx, 0])
-
-        n_frames = int(round(opt_time))
-        status_seq = torch.ones(n_frames, dtype=torch.float64, device=dev)
-
-        c_remain = c[idx + 1 :]
-        if c_remain.shape[0] == 0:
-            # On the last XY segment: there is no segment ``idx+1`` to splice.
-            # One cubic from p0 to this segment's endpoint (same as _p2_chord init).
-            p3 = c[idx, 3]
-            alpha = 0.2
-            p2 = p3 - (p3 - p0) * alpha
-            c_new = torch.stack([p0, p1, p2, p3], dim=0).unsqueeze(0)
-        else:
-            p3 = c_remain[0, 0]
-            p2 = 2 * c_remain[0, 0] - c_remain[0, 1]  # C1 join: p2'=2p0-p1
-            c_first = torch.stack([p0, p1, p2, p3], dim=0)
-            c_new = torch.cat([c_first.unsqueeze(0), c_remain], dim=0)
-
-        if tcfg.bezier_free_end:
-            unpacker = BezierUnpacker2DFreeEnd(
-                c_new.shape[0], p_start=c_new[0, 0], p_second=c_new[0, 1], device=dev,
+    for i, prob in enumerate(multi.probs):
+        if ends[i] == ends_prev[i]:
+            problem, param_flat = warm_start_one(
+                multi, i, t, param_old, starts, p_seconds, ends, opt_time, tcfg, sdf
             )
         else:
-            unpacker = BezierUnpacker2DFixEnd(
-                c_new.shape[0],
-                p_start=c_new[0, 0],
-                p_second=c_new[0, 1],
-                p_end=c_new[-1, 3],
-                device=dev,
-            )
-
-        # Match unpacker free rows: FreeEnd = (P2,P3) per seg; FixEnd = (P2,P3) for
-        # segs 0..n-2 then last P2 only (P3 is in B).
-        xy_list = []
-        nseg = int(c_new.shape[0])
-        if tcfg.bezier_free_end:
-            for seg in range(nseg):
-                xy_list.append(c_new[seg, 2].detach().cpu().numpy())
-                xy_list.append(c_new[seg, 3].detach().cpu().numpy())
-        else:
-            for seg in range(nseg - 1):
-                xy_list.append(c_new[seg, 2].detach().cpu().numpy())
-                xy_list.append(c_new[seg, 3].detach().cpu().numpy())
-            xy_list.append(c_new[-1, 2].detach().cpu().numpy())
-
-        xy_param = np.asarray(xy_list, dtype=np.float64)
-        n_xy_vars = int(xy_param.shape[0])
-
-        bezier = BezierCubic(device=dev, lut_samples=tcfg.bezier_lut_samples)
-        traj = Trajectory2(bezier, k=status_seq, cfg=tcfg, device=dev)
-        u_param = traj.init_u_param().detach().cpu().numpy().astype(np.float64)
-
-        param_flat = np.concatenate([xy_param.reshape(-1), u_param.reshape(-1)]).astype(np.float64)
-        problem = BezierTrajectoryProblem(
-            unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=tcfg, target=targets[ai],
-        )
+            status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
+            p_second_i = p_seconds[i]
+            problem, param_flat, wps = make_single_agent_problem(
+                gridnp, sdf, cfg, start=starts[i], end=ends[i],
+                status_seq=status_seq, p_second=p_second_i
+                )
 
         all_params.append(param_flat)
         problems_list.append(problem)
@@ -271,6 +285,7 @@ if __name__ == "__main__":
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
     p_second = None
+    ends_prev = np.array([a["end"] for a in agents])
 
     # local time
     attract = []
