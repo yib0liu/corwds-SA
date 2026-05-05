@@ -6,7 +6,7 @@ definition so it can be imported without picking up demo-specific state.
 Contents:
     * map I/O and coordinate conversion (`readfile`, `_xy_to_cell`)
     * A* wrappers (`inflate`, `build_astar_grid`, `plan_path`,
-      `simplify_grid_waypoints`, `path2np`)
+      `simplify_grid_waypoints`, `resample_waypoints_max_segment_length`, `path2np`)
     * Smooth wall-barrier penalty (`clog`) and its plotting helper
     * Social event time windows for visualization (`build_social_highlight_mask`)
     * Matplotlib animation export (`save_matplotlib_animation`, mp4 + gif)
@@ -133,7 +133,54 @@ def simplify_grid_waypoints(waypoints: np.ndarray) -> np.ndarray:
     return waypoints[keep]
 
 
-def plan_path(gridnp, start_xy, end_xy):
+def resample_waypoints_max_segment_length(
+    waypoints: np.ndarray,
+    max_segment_length: float,
+) -> np.ndarray:
+    """Subdivide consecutive polyline edges so each hop length ≤ ``max_segment_length``.
+
+    Uses linear interpolation along each segment; start/end vertices are kept.
+    Typical use after :func:`simplify_grid_waypoints` so long axis-aligned runs
+    still yield multiple Bezier segments instead of one huge chord.
+
+    Args:
+        waypoints: (N, 2) float path.
+        max_segment_length: Maximum allowed Euclidean distance between adjacent
+            output points. Must be > 0 (otherwise ``waypoints`` is returned
+            unchanged as a copy).
+
+    Returns:
+        (M, 2) with M ≥ N.
+    """
+    w = np.asarray(waypoints, dtype=np.float64)
+    if w.ndim != 2 or w.shape[1] != 2:
+        raise ValueError("waypoints must have shape (N, 2)")
+    if w.shape[0] <= 1:
+        return w.copy()
+    if max_segment_length <= 0:
+        return w.copy()
+
+    out = [w[0].copy()]
+    max_len = float(max_segment_length)
+
+    for i in range(w.shape[0] - 1):
+        a, b = w[i], w[i + 1]
+        d = float(np.linalg.norm(b - a))
+        if d < 1e-12:
+            continue
+        if d <= max_len:
+            out.append(b.copy())
+            continue
+        n_sub = max(2, int(np.ceil(d / max_len)))
+        for k in range(1, n_sub):
+            t = k / n_sub
+            out.append(a + t * (b - a))
+        out.append(b.copy())
+
+    return np.stack(out, axis=0)
+
+
+def plan_path(gridnp, start_xy, end_xy, wp_seg=5):
     """Run inflate + A* + waypoint simplification for a single agent.
 
     `start_xy` / `end_xy` are float world coordinates (one per agent);
@@ -155,8 +202,8 @@ def plan_path(gridnp, start_xy, end_xy):
         # Start cell == end cell -- duplicate the single waypoint so callers
         # that expect at least one segment (Bezier nseg >= 1) still work.
         path = np.vstack([path, path[-1:]])
-    return simplify_grid_waypoints(path)
-
+    # return simplify_grid_waypoints(path)
+    return resample_waypoints_max_segment_length(path, 5)
 
 def clog(x, x0=0.05):
     """Smoothed log barrier used as the wall-distance penalty. Returns

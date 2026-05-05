@@ -140,7 +140,7 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
 
     param_flat = np.concatenate([xy_param.reshape(-1), u_param.reshape(-1)]).astype(np.float64)
     problem = BezierTrajectoryProblem(
-        unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=tcfg, target=targets[ai],
+        unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=tcfg, target=targets[i],
     )
     return problem, param_flat
 
@@ -148,15 +148,17 @@ def warm_start(multi, t, param_old, starts, p_seconds, ends, ends_prev, opt_time
     all_params = []
     problems_list = []
     for i, prob in enumerate(multi.probs):
-        if ends[i] == ends_prev[i]:
+        if (ends[i] == ends_prev[i]).all():
+            print(f"agent {i} warm start")
             problem, param_flat = warm_start_one(
                 multi, i, t, param_old, starts, p_seconds, ends, opt_time, tcfg, sdf
             )
         else:
+            print(f"agent {i} wp")
             status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
             p_second_i = p_seconds[i]
             problem, param_flat, wps = make_single_agent_problem(
-                gridnp, sdf, cfg, start=starts[i], end=ends[i],
+                gridnp, sdf, tcfg, start=starts[i], end=ends[i],
                 status_seq=status_seq, p_second=p_second_i
                 )
 

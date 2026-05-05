@@ -23,6 +23,8 @@
   "log_root": "../../logs",
 
   "trajopt": {
+    "wp_seg": 5,
+
     "frame_dt": 1.0,
     "bezier_eval_samples": 100,
     "bezier_lut_samples": 100,

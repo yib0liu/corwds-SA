@@ -171,7 +171,7 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
                               p_second=None, device='cpu'):
-    waypoints = plan_path(gridnp, start, end)
+    waypoints = plan_path(gridnp, start, end, cfg.wp_seg)
     waypoints = waypoints.astype(np.float64, copy=True)
     waypoints[0] = np.asarray(start, dtype=np.float64)  # exact start
 

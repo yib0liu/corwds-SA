@@ -33,6 +33,9 @@ from typing import Any, Mapping, Union
 
 @dataclass
 class TrajOptConfig:
+    # waypoints
+    wp_seg: float = 5.0  # max leng between two waypoitns
+
     # ---------- time / sampling ----------
     frame_dt: float = 1.0                  # only for states seq
     bezier_eval_samples: int = 200          # loss-eval sample count along [0, 1] of the XY curve
