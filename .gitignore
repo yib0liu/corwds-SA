@@ -9,3 +9,6 @@ __pycache__
 mm/MotionMatching-main/
 mm/bvh_out/
 .venv-wsl/
+mm/files/
+world/logs/
+world/apikey.txt
