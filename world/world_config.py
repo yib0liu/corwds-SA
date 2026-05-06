@@ -45,7 +45,7 @@ _PATH_FIELDS = (
     "map_path",
     "anchors_path",
     "agents_path",
-    "prompt_path",
+    "env_path",
     "log_root",
 )
 
@@ -72,7 +72,7 @@ class WorldConfig:
     map_path: str = ""
     anchors_path: str = ""
     agents_path: str = ""
-    prompt_path: Optional[str] = None
+    env_path: Optional[str] = None
 
     log_root: str = ""              # base directory for run logs
 

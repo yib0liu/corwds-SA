@@ -1,6 +1,8 @@
 {
-    "climbing club":   [8.0, 4.0],
-    "tennis club":      [21.0, 4.0],
-    "icecream stand":      [20.0, 15.0],
-    "camping club":      [15.0, 26.0]
+    "biking club":   [5.0, 8.0],
+    "board game club":      [5.0, 22.0],
+    "photography club":      [15.0, 8.0],
+    "hiking club":      [15.0, 22.0],
+    "climbing club":      [26.0, 8.0],
+    "women's hockey club":      [26.0, 22.0]
 }

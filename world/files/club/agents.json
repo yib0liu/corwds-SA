@@ -1,90 +1,157 @@
 [
-    {
+  {
+    "start": [
+      5.0,
+      8.0
+    ],
+    "end": [
+      5.0,
+      8.0
+    ],
+    "personality": "You are an extrovert. You are a stuff at the biking club. You know that the climbing club is distributing free T-shirts for attracting new members."
+  },
+  {
+    "start": [
+      5.0,
+      22.0
+    ],
+    "end": [
+      5.0,
+      22.0
+    ],
+    "personality": "You are an extrovert. You are a stuff at the board game club. You know that the climbing club is distributing free T-shirts for attracting new members."
+  },
+  {
+    "start": [
+      15.0,
+      8.0
+    ],
+    "end": [
+      15.0,
+      8.0
+    ],
+    "personality": "You are an extrovert. You are a stuff at the photography club. You know that the climbing club is distributing free T-shirts for attracting new members."
+  },
+  {
+    "start": [
+      15.0,
+      22.0
+    ],
+    "end": [
+      15.0,
+      22.0
+    ],
+    "personality": "You are an extrovert. You are a stuff at the hiking club. You know that the climbing club is distributing free T-shirts for attracting new members."
+  },
+  {
+    "start": [
+      26.0,
+      8.0
+    ],
+    "end": [
+      26.0,
+      8.0
+    ],
+    "personality": "You are an extrovert. You are a stuff at the hiking club. You know that the climbing club is distributing free T-shirts for attracting new members."
+  },
+  {
+    "start": [
+      26.0,
+      22.0
+    ],
+    "end": [
+      26.0,
+      22.0
+    ],
+    "personality": "You are an extrovert. You are a stuff at the women's hockey club. You know that the climbing club is distributing free T-shirts for attracting new members."
+  },
+  {
       "start": [
-        7.0,
-        10.0
+        6.0,
+        13.0
       ],
       "end": [
-        21.0,
-        5.0
+        10.0,
+        20.0
       ],
-      "personality": "Extrovert"
+      "personality": "You are an extrovert."
     },
     {
       "start": [
         8.0, 
-        16.0
+        7.0
       ],
       "end": [
-        21.0,
-        5.0
-      ],
-      "personality": "Extrovert"
-    },
-    {
-      "start": [
-        8.0,
-        14.0
-      ],
-      "end": [
-        15.0,
-        3.5
-      ],
-      "personality": "Extrovert"
-    },
-    {
-      "start": [
-        6.0,
+        7.0,
         18.0
       ],
-      "end": [
-        18.0,
-        4.0
-      ],
-      "personality": "Extrovert"
+      "personality": "You are an extrovert."
     },
     {
       "start": [
-        25.0,
-        25.0
+        10.0,
+        15.0
       ],
       "end": [
-        6.0,
-        6.0
+        5.0,
+        8.0
       ],
-      "personality": "Introvert"
+      "personality": "You are an extrovert."
     },
     {
       "start": [
-        23.0,
-        25.0
+        10.0,
+        13.0
       ],
-      "end": [
-        6.0,
-        6.0
-      ],
-      "personality": "Introvert"
+      "goal": "women's hockey club",
+      "personality": "You are an extrovert."
     },
     {
       "start": [
-        25.0,
-        27.0
+        20.0,
+        17.0
       ],
-      "end": [
-        4.0,
-        5.0
-      ],
-      "personality": "Introvert"
+      "goal": "photography club",
+      "personality": "You are an introvert."
     },
     {
       "start": [
-        27.0,
-        25.0
+        22.0,
+        16.0
       ],
-      "end": [
-        6.0,
-        4.0
+      "goal": "hiking club",
+      "personality": "You are an introvert."
+    },
+    {
+      "start": [
+        13.0,
+        17.0
       ],
-      "personality": "Introvert"
+      "goal": "climbing club",
+      "personality": "You are an extrovert."
+    },
+    {
+      "start": [
+        19.0,
+        20.0
+      ],
+      "goal": "board game club",
+      "personality": "You are an introvert."
+    },
+    {
+      "start": [
+        16.0,
+        12.0
+      ],
+      "goal": "climbing club",
+      "personality": "You are an extrovert."
+    },
+    {
+      "start": [
+        15.0,
+        16.0
+      ],
+      "goal": "photography club",
+      "personality": "You are an extrovert."
     }
   ]

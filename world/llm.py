@@ -10,6 +10,7 @@ Task: Partition agents into cohesive groups for potential dialogue. Each group c
 Constraints:
 1. Participation: Not every agent needs to be in a group.
 2. Disjoint Groups: Each agent can belong to at most one group.
+3. Maximum group size is 4.
 
 Output Specification:
 - Return ONLY the nested list of IDs.
@@ -65,7 +66,7 @@ def llm_dialog(world, group: List[int], debug: bool = False):
     {str(group)}
 
     World Context: 
-    {world.to_json()}
+    {world}
     """
 
     out = _llm_call(

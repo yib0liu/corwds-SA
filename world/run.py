@@ -218,13 +218,19 @@ class WorldState:
         """Structured world view keyed by agent id (for prompts / logs). Returns a dict."""
         agents = []
         for i in ids:
-            agents.append({
-                "agent_id": int(i),
-                "personality": self.personality[i],
-                "goal": self.goal[i],
-                "dialog": self.dialog[i],
-                "reached_goal": self.reach[i]
-            })
+            agents.append(
+                "Your agent id is: " + str(i) + "\n" +  
+                "Your personality is: " + self.personality[i] + "\n" +
+                "Your reached your goal " if self.reach[i] else "You are walking to your goal " + self.goal[i] + "\n" +
+                "You just had the dialog: " + self.dialog[i] + "\n"
+                # {
+                # "agent_id": int(i),
+                # "personality": self.personality[i],
+                # "goal": self.goal[i],
+                # "reached_goal": self.reach[i],
+                # "dialog": self.dialog[i]
+                # }
+            )
         d = {
             "environment": self.environment,
             "anchors": [k for k,v in self.anchors.items()],
@@ -286,7 +292,16 @@ if __name__ == "__main__":
     with open(cfg.anchors_path, "r") as f:
         anchors = json.load(f)
     world.anchors = anchors
-    
+    with open(cfg.env_path, "r") as f:
+        world.environment = f.read()
+    for i,a in enumerate(agents):
+        world.personality[i] = a["personality"]
+        if "goal" in a.keys():
+            world.goal[i] = a["goal"]
+            a["end"] = anchors[a["goal"]]
+        print(a)
+    print(world)
+
     # sim start
     elapsed = 0.0
     it=0
@@ -465,10 +480,10 @@ if __name__ == "__main__":
                 prob.traj.bezier.build_LUT_hp(c)
             s=prob.traj.reparameterize(t)
             frac = prob.traj.bezier.s2frac(s)
-            if frac > 1.0:
-                world.reach[i] = True
-            else:
+            if frac < 1.0 - 1e-4:
                 world.reach[i] = False
+            else:
+                world.reach[i] = True
         
         pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
         vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
