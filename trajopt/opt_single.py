@@ -22,7 +22,7 @@ from bezier_unpacker import BezierUnpacker2DFixEnd, BezierUnpacker2DFreeEnd
 from config import TrajOptConfig
 from trajectory import Trajectory2
 from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolation_torch
-
+from fixedtraj import FixedProblem
 from utils import readfile, plan_path, clog
 
 torch.set_default_dtype(torch.float64)
@@ -48,7 +48,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
                 `max_step_num_checks`, `max_step_num_iters`.
         """
         super().__init__()
-
+        self.fixed = False
+        
         self.cfg = cfg
         self.unpacker = unpacker
         self.traj = trajectory
@@ -177,6 +178,10 @@ def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
     waypoints[-1] = np.asarray(end, dtype=np.float64)  # exact end
 
     nseg = len(waypoints) - 1
+
+    if nseg == 0:
+        problem = FixedProblem(start)
+        return problem, np.array([]), waypoints
 
     if p_second is not None:
         p_second = np.asarray(p_second, dtype=np.float64).reshape(2)

@@ -13,7 +13,7 @@
   "window": 5, 
   "t_thres": 0.5,
 
-  "map_path": "map1.txt",
+  "map_path": "map3.txt",
   "anchors_path": "anchors.json",
   "agents_path": "agents.json",
   "env_path": "env.txt",

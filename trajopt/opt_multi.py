@@ -3,6 +3,7 @@ import torch
 import torch.nn.functional as F
 import polysolve
 from opt_single import make_single_agent_problem
+from fixedtraj import FixedProblem, FixedUnpacker, FixedTrajectory
 
 DEVICE = "cpu"
 torch.set_default_dtype(torch.float64)
@@ -88,6 +89,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
     def max_step_size(self, x0_np, x1_np):
         alpha = 1.0
         for i, prob in enumerate(self.probs):
+            if prob.fixed:
+                continue
             s, e = self.slices[i]
             alpha_i = prob.max_step_size(x0_np[s:e], x1_np[s:e])
             alpha = min(alpha, float(alpha_i))
@@ -97,6 +100,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
         self._compute_loss(param,True)
         self.loss_history["grad_norm"].append(np.linalg.norm(grad))
+
+    # ---------- custom API ----------
 
     def eval_pos(self, param, t0, t1, fps):
         if isinstance(param, np.ndarray):
@@ -203,7 +208,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.loss_history['single'].append(float(single_avg.item()))
         self.loss_history['mutual'].append(float(mutual_loss.item()))
         self.loss_history['attract'].append(float(attract_loss.item()))
-        # self.loss_history['position'].append(float(position_loss.item()))
 
         return total
 
@@ -237,22 +241,27 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         excess = F.softplus(b * (d - thres)) / b
         return zero + (excess ** 2).mean()  # TODO: mean vs sum/shape0?
 
-def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None):
+def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None, fixed=[]):
     all_params = []
     problems_list  = []
     waypoints_list = []
 
     n = len(starts)
     for i in range(n):
-        status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
-        p_second_i = None if p_second is None else p_second[i]
-        prob, p, wps = make_single_agent_problem(
-            gridnp, sdf, cfg, start=starts[i], end=ends[i],
-            status_seq=status_seq, p_second=p_second_i
-            )
-        all_params.append(p)
-        problems_list.append(prob)
-        waypoints_list.append(wps)
+        if fixed[i]:
+            prob = FixedProblem(starts[i])
+            problems_list.append(prob)
+            waypoints_list.append([])
+        else:
+            status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
+            p_second_i = None if p_second is None else p_second[i]
+            prob, p, wps = make_single_agent_problem(
+                gridnp, sdf, cfg, start=starts[i], end=ends[i],
+                status_seq=status_seq, p_second=p_second_i
+                )
+            all_params.append(p)
+            problems_list.append(prob)
+            waypoints_list.append(wps)
 
     param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
     multi = MultiAgentBezierTrajectoryProblem(

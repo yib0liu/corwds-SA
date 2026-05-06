@@ -31,6 +31,7 @@ from bezier_curve import BezierCubic
 from trajectory import Trajectory2
 from opt_single import BezierTrajectoryProblem, make_single_agent_problem
 from opt_multi import MultiAgentBezierTrajectoryProblem
+from fixedtraj import FixedProblem
 
 def unpack(multi,i,param):
     prob = multi.probs[i]
@@ -147,15 +148,20 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
     )
     return problem, param_flat
 
-def warm_start(multi, t, param_old, starts, p_seconds, ends, ends_prev, opt_time, tcfg, attract, sdf):
+def warm_start(multi, t, param_old, starts, p_seconds, ends, ends_prev, opt_time, tcfg, attract, sdf, fixed):
     all_params = []
     problems_list = []
     for i, prob in enumerate(multi.probs):
-        if (ends[i] == ends_prev[i]).all():
+        if fixed[i]:
+            problem = FixedProblem(starts[i])
+            problems_list.append(problem)
+        elif (ends[i] == ends_prev[i]).all():
             print(f"[debug][init] agent {i} warm start")
             problem, param_flat = warm_start_one(
                 multi, i, t, param_old, starts, p_seconds, ends, opt_time, tcfg, sdf
             )
+            all_params.append(param_flat)
+            problems_list.append(problem)
         else:
             print(f"[debug][init] agent {i} wp")
             status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
@@ -164,9 +170,8 @@ def warm_start(multi, t, param_old, starts, p_seconds, ends, ends_prev, opt_time
                 gridnp, sdf, tcfg, start=starts[i], end=ends[i],
                 status_seq=status_seq, p_second=p_second_i
                 )
-
-        all_params.append(param_flat)
-        problems_list.append(problem)
+            all_params.append(param_flat)
+            problems_list.append(problem)
 
     param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
     multi = MultiAgentBezierTrajectoryProblem(
@@ -202,6 +207,8 @@ class WorldState:
         self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
         self.dialog = ["" for _ in range(num)] 
         self.reach = [False for _ in range(num)] 
+
+        self.fixed =  [False for _ in range(num)] 
 
     def to_json(self):
         return json.dumps(vars(self))
@@ -299,8 +306,8 @@ if __name__ == "__main__":
         if "goal" in a.keys():
             world.goal[i] = a["goal"]
             a["end"] = anchors[a["goal"]]
-        print(a)
-    print(world)
+        if a["fixed"] == True:
+            world.fixed[i] = True
 
     # sim start
     elapsed = 0.0
@@ -324,8 +331,9 @@ if __name__ == "__main__":
     export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
 
     multi, param_init, waypoints_list = opt_multi.prepare_multi(
-        gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract
+        gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract, fixed=world.fixed
     )
+
     param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 
     # if dbg:
@@ -454,7 +462,7 @@ if __name__ == "__main__":
 
         # warm start
         multi, param_init = warm_start(
-            multi, time_step, param_opt, starts, p_second, ends, ends_prev, opt_time, tcfg, attract, sdf,
+            multi, time_step, param_opt, starts, p_second, ends, ends_prev, opt_time, tcfg, attract, sdf, world.fixed
         )
 
         param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
