@@ -1,29 +1,9 @@
-"""
-Single-agent Bezier trajectory optimization.
-
-Defines:
-    * `BezierTrajectoryProblem` -- `polysolve.Problem` that penalizes wall
-      proximity (via `clog`) and curve length along a cubic Bezier spline.
-    * `make_single_agent_problem` -- thin wiring around the existing
-      pipeline (plan_path -> BezierUnpacker2DFixEnd.init_param -> Trajectory)
-      that returns a ready-to-optimize problem for one agent.
-
-The `__main__` block runs a demo and plots the initial vs. optimized
-trajectory on the museum map.
-"""
-
 import numpy as np
-import matplotlib.pyplot as plt
 import torch
 import polysolve
 
-from bezier_curve import BezierCubic
-from bezier_unpacker import BezierUnpacker2DFixEnd, BezierUnpacker2DFreeEnd
-from config import TrajOptConfig
-from trajectory import Trajectory2
-from sdf_utils import build_vertex_sdf, sdf_interpolation_numpy, sdf_interpolation_torch
-from fixedtraj import FixedProblem
-from utils import readfile, plan_path, clog
+from sdf_utils import sdf_interpolation_torch
+from utils import clog
 
 torch.set_default_dtype(torch.float64)
 torch.set_default_device("cpu")
@@ -170,202 +150,152 @@ class BezierTrajectoryProblem(polysolve.Problem):
         return max(float(alpha), 1e-10)
 
 
-def make_single_agent_problem(gridnp, sdf, cfg, start, end, status_seq,
-                              p_second=None, device='cpu'):
-    waypoints = plan_path(gridnp, start, end, cfg.wp_seg)
-    waypoints = waypoints.astype(np.float64, copy=True)
-    waypoints[0] = np.asarray(start, dtype=np.float64)  # exact start
-    waypoints[-1] = np.asarray(end, dtype=np.float64)  # exact end
+# def plot_single_agent(problem, waypoints, sdf, param_init_np,
+#                       x_opt=None, world_size=30.0, dense_res=100, show=True):
+#     """Render initial trajectory + SDF background for a single agent.
 
-    nseg = len(waypoints) - 1
+#     If `x_opt` (flat optimized param vector) is provided, also overlay the
+#     optimized trajectory, optimized control points, and the LUT sample
+#     scatter. Pass `x_opt=None` to plot only the initial state for debugging.
+#     """
+#     unpacker = problem.unpacker
+#     bezier = problem.traj.bezier
+#     traj = problem.traj
+#     nseg = len(waypoints) - 1
 
-    if nseg == 0:
-        problem = FixedProblem(start)
-        return problem, np.array([]), waypoints
+#     with torch.no_grad():
+#         init_flat = torch.from_numpy(
+#             np.asarray(param_init_np, dtype=np.float64)
+#         ).to(problem.device)
+#         xy_init, _ = problem._split_param(init_flat)
+#         c_init = unpacker.unpack(xy_init)
+#         t = torch.linspace(0, 1, 50, device=problem.device).view(-1, 1)
+#         path_init = bezier.evaluate(c_init, t).cpu().numpy()  # (nseg, 50, 2)
 
-    if p_second is not None:
-        p_second = np.asarray(p_second, dtype=np.float64).reshape(2)
-    else:
-        p_second = waypoints[0] + 0.2 * (waypoints[1] - waypoints[0])
+#         c_opt = None
+#         path_opt = None
+#         opt_sdf = None
+#         if x_opt is not None:
+#             opt_flat = torch.from_numpy(
+#                 np.asarray(x_opt, dtype=np.float64)
+#             ).to(problem.device)
+#             xy_opt, u_opt = problem._split_param(opt_flat)
+#             c_opt = unpacker.unpack(xy_opt)
+#             traj.set_u_param(u_opt)
+#             path_opt = bezier.evaluate(c_opt, t).cpu().numpy()
+#             opt_sdf = sdf_interpolation_numpy(sdf, path_opt.reshape(-1, 2), world_size)
 
-    if cfg.bezier_free_end:
-        unpacker = BezierUnpacker2DFreeEnd(
-            nseg, p_start=waypoints[0], p_second=p_second, device=device,
-        )
-    else:
-        unpacker = BezierUnpacker2DFixEnd(
-            nseg,
-            p_start=waypoints[0],
-            p_second=p_second,
-            p_end=waypoints[-1],
-            device=device,
-        )
+#     plt.figure(figsize=(12, 10))
 
-    xy_param = unpacker.init_param(waypoints)
-    n_xy_vars = int(xy_param.shape[0])
+#     xd = np.linspace(0, world_size, dense_res)
+#     yd = np.linspace(0, world_size, dense_res)
+#     Xd, Yd = np.meshgrid(xd, yd)
+#     Zd = sdf_interpolation_numpy(
+#         sdf, np.stack([Xd.ravel(), Yd.ravel()], axis=1), world_size,
+#     ).reshape(dense_res, dense_res)
 
-    bezier = BezierCubic(device=device, lut_samples=cfg.bezier_lut_samples)
-    status_seq = torch.as_tensor(status_seq, dtype=torch.float64, device=device)
-    traj = Trajectory2(bezier, k=status_seq, cfg=cfg, device=device)
+#     H_v, W_v = sdf.shape
+#     x_v = np.linspace(0, world_size, W_v)
+#     y_v = np.linspace(0, world_size, H_v)
+#     Xv, Yv = np.meshgrid(x_v, y_v)
 
-    u_param = traj.init_u_param().detach().cpu().numpy().astype(xy_param.dtype)
+#     if opt_sdf is not None:
+#         vmin = min(Zd.min(), opt_sdf.min())
+#         vmax = max(Zd.max(), opt_sdf.max())
+#     else:
+#         vmin, vmax = Zd.min(), Zd.max()
 
-    param_flat = np.concatenate(
-        [xy_param.reshape(-1), u_param.reshape(-1)],
-    ).astype(xy_param.dtype)
+#     im = plt.pcolormesh(Xd, Yd, Zd, cmap='RdBu',
+#                         vmin=vmin, vmax=vmax, alpha=0.5, shading='auto')
+#     plt.colorbar(im, label='SDF Value (Dynamic Sync)')
+#     plt.scatter(Xv, Yv, c=sdf, cmap='RdBu',
+#                 vmin=vmin, vmax=vmax, s=10, edgecolors='k', linewidths=0.1)
+#     plt.contour(Xd, Yd, Zd, levels=[0], colors='black', linewidths=1.5)
+#     plt.gca().set_aspect('equal')
 
-    problem = BezierTrajectoryProblem(
-        unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=cfg, target=end,
-    )
-    return problem, param_flat, waypoints
+#     plt.plot(waypoints[:, 0], waypoints[:, 1], 'o--', color='g',
+#              markersize=1, label='waypoints')
+#     for i in range(nseg):
+#         plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5,
+#                  label='Initial trajectory' if i == 0 else "")
+#         if path_opt is not None:
+#             plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'b--', linewidth=2,
+#                      label='Optimized trajectory' if i == 0 else "")
 
+#     c_init_ = c_init.reshape(-1, 2).cpu().numpy()
+#     plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, c='r', marker='o',
+#                 label="Initial control points")
+#     if c_opt is not None:
+#         c_opt_ = c_opt.reshape(-1, 2).cpu().numpy()
+#         plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, c='b', marker='x',
+#                     label="Optimized control points")
 
-def plot_single_agent(problem, waypoints, sdf, param_init_np,
-                      x_opt=None, world_size=30.0, dense_res=100, show=True):
-    """Render initial trajectory + SDF background for a single agent.
+#         tttt = torch.linspace(0, 15, 15, device=problem.device)
+#         xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2).cpu().numpy()
+#         plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c='g', marker='o')
 
-    If `x_opt` (flat optimized param vector) is provided, also overlay the
-    optimized trajectory, optimized control points, and the LUT sample
-    scatter. Pass `x_opt=None` to plot only the initial state for debugging.
-    """
-    unpacker = problem.unpacker
-    bezier = problem.traj.bezier
-    traj = problem.traj
-    nseg = len(waypoints) - 1
-
-    with torch.no_grad():
-        init_flat = torch.from_numpy(
-            np.asarray(param_init_np, dtype=np.float64)
-        ).to(problem.device)
-        xy_init, _ = problem._split_param(init_flat)
-        c_init = unpacker.unpack(xy_init)
-        t = torch.linspace(0, 1, 50, device=problem.device).view(-1, 1)
-        path_init = bezier.evaluate(c_init, t).cpu().numpy()  # (nseg, 50, 2)
-
-        c_opt = None
-        path_opt = None
-        opt_sdf = None
-        if x_opt is not None:
-            opt_flat = torch.from_numpy(
-                np.asarray(x_opt, dtype=np.float64)
-            ).to(problem.device)
-            xy_opt, u_opt = problem._split_param(opt_flat)
-            c_opt = unpacker.unpack(xy_opt)
-            traj.set_u_param(u_opt)
-            path_opt = bezier.evaluate(c_opt, t).cpu().numpy()
-            opt_sdf = sdf_interpolation_numpy(sdf, path_opt.reshape(-1, 2), world_size)
-
-    plt.figure(figsize=(12, 10))
-
-    xd = np.linspace(0, world_size, dense_res)
-    yd = np.linspace(0, world_size, dense_res)
-    Xd, Yd = np.meshgrid(xd, yd)
-    Zd = sdf_interpolation_numpy(
-        sdf, np.stack([Xd.ravel(), Yd.ravel()], axis=1), world_size,
-    ).reshape(dense_res, dense_res)
-
-    H_v, W_v = sdf.shape
-    x_v = np.linspace(0, world_size, W_v)
-    y_v = np.linspace(0, world_size, H_v)
-    Xv, Yv = np.meshgrid(x_v, y_v)
-
-    if opt_sdf is not None:
-        vmin = min(Zd.min(), opt_sdf.min())
-        vmax = max(Zd.max(), opt_sdf.max())
-    else:
-        vmin, vmax = Zd.min(), Zd.max()
-
-    im = plt.pcolormesh(Xd, Yd, Zd, cmap='RdBu',
-                        vmin=vmin, vmax=vmax, alpha=0.5, shading='auto')
-    plt.colorbar(im, label='SDF Value (Dynamic Sync)')
-    plt.scatter(Xv, Yv, c=sdf, cmap='RdBu',
-                vmin=vmin, vmax=vmax, s=10, edgecolors='k', linewidths=0.1)
-    plt.contour(Xd, Yd, Zd, levels=[0], colors='black', linewidths=1.5)
-    plt.gca().set_aspect('equal')
-
-    plt.plot(waypoints[:, 0], waypoints[:, 1], 'o--', color='g',
-             markersize=1, label='waypoints')
-    for i in range(nseg):
-        plt.plot(path_init[i, :, 0], path_init[i, :, 1], 'r--', alpha=0.5,
-                 label='Initial trajectory' if i == 0 else "")
-        if path_opt is not None:
-            plt.plot(path_opt[i, :, 0], path_opt[i, :, 1], 'b--', linewidth=2,
-                     label='Optimized trajectory' if i == 0 else "")
-
-    c_init_ = c_init.reshape(-1, 2).cpu().numpy()
-    plt.scatter(c_init_[:, 0], c_init_[:, 1], s=20, c='r', marker='o',
-                label="Initial control points")
-    if c_opt is not None:
-        c_opt_ = c_opt.reshape(-1, 2).cpu().numpy()
-        plt.scatter(c_opt_[:, 0], c_opt_[:, 1], s=20, c='b', marker='x',
-                    label="Optimized control points")
-
-        tttt = torch.linspace(0, 15, 15, device=problem.device)
-        xxx = traj.evaluate_batch(c_opt, tttt).reshape(-1, 2).cpu().numpy()
-        plt.scatter(xxx[:, 0], xxx[:, 1], s=30, c='g', marker='o')
-
-    plt.legend()
-    plt.tight_layout()
-    if show:
-        plt.show()
+#     plt.legend()
+#     plt.tight_layout()
+#     if show:
+#         plt.show()
 
 
-if __name__ == "__main__":
-    DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print("Using device:", DEVICE)
+# if __name__ == "__main__":
+#     DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+#     print("Using device:", DEVICE)
 
-    # Set to False to skip optimization and inspect only the initial state
-    # (A* waypoints + BezierUnpacker2DFixEnd.init_param) -- useful for debugging
-    # start/end placement or initial feasibility.
-    RUN_OPTIMIZE = True
-    PLOT_WORLD_SIZE = 30.0
-    PLOT_DENSE_RES = 100
+#     # Set to False to skip optimization and inspect only the initial state
+#     # (A* waypoints + BezierUnpacker2DFixEnd.init_param) -- useful for debugging
+#     # start/end placement or initial feasibility.
+#     RUN_OPTIMIZE = True
+#     PLOT_WORLD_SIZE = 30.0
+#     PLOT_DENSE_RES = 100
 
-    # Per-agent inputs (rounded to nearest grid cell inside the planner).
-    start_xy = (2.0, 13.0)
-    end_xy = (24.0, 17.0)
-    status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
+#     # Per-agent inputs (rounded to nearest grid cell inside the planner).
+#     start_xy = (2.0, 13.0)
+#     end_xy = (24.0, 17.0)
+#     status_seq = torch.tensor([1.0] * 15, dtype=torch.float64, device=DEVICE)
 
-    # Single source of truth for every algorithmic hyperparameter.
-    # Loaded from JSON; override individual fields by mutating `cfg` here.
-    CONFIG_JSON = './files/trajopt_config.json'
-    cfg = TrajOptConfig.from_json(CONFIG_JSON)
-    cfg.weights = [1.0, 0.001, 1.0, 1.0, 0.0]   # single-agent ignores idx 0 / 4
+#     # Single source of truth for every algorithmic hyperparameter.
+#     # Loaded from JSON; override individual fields by mutating `cfg` here.
+#     CONFIG_JSON = './files/trajopt_config.json'
+#     cfg = TrajOptConfig.from_json(CONFIG_JSON)
+#     cfg.weights = [1.0, 0.001, 1.0, 1.0, 0.0]   # single-agent ignores idx 0 / 4
 
-    gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
-    sdf = build_vertex_sdf(gridnp_binary)
-    print("SDF shape:", sdf.shape)
+#     gridnp, gridnp_binary = readfile('./files/museum2_map1.txt')
+#     sdf = build_vertex_sdf(gridnp_binary)
+#     print("SDF shape:", sdf.shape)
 
-    problem, param, waypoints = make_single_agent_problem(
-        gridnp, sdf, cfg, start_xy, end_xy, status_seq,
-        device=DEVICE,
-    )
-    param_init_np = param.copy()
-    print("Waypoints:", waypoints.shape, " total vars:", param_init_np.size)
+#     problem, param, waypoints = make_single_agent_problem(
+#         gridnp, sdf, cfg, start_xy, end_xy, status_seq,
+#         device=DEVICE,
+#     )
+#     param_init_np = param.copy()
+#     print("Waypoints:", waypoints.shape, " total vars:", param_init_np.size)
 
-    x_opt = None
-    if RUN_OPTIMIZE:
-        print("Starting polysolve optimization...")
-        x_opt, _ = polysolve.minimize(
-            problem,
-            param_init_np.flatten(),
-            {
-                "solver": "L-BFGS",
-                "max_iterations": 200,
-                "grad_norm_tol": 1e-4,
-                "advanced": {
-                    "gradient_fd_eps": 1e-2,
-                },
-                "allow_out_of_iterations": True,
-            },
-            {},
-            log_level=polysolve.LogLevel.debug,
-        )
-        print("x_opt shape:", np.asarray(x_opt).shape)
-    else:
-        print("RUN_OPTIMIZE=False -- plotting initial trajectory only.")
+#     x_opt = None
+#     if RUN_OPTIMIZE:
+#         print("Starting polysolve optimization...")
+#         x_opt, _ = polysolve.minimize(
+#             problem,
+#             param_init_np.flatten(),
+#             {
+#                 "solver": "L-BFGS",
+#                 "max_iterations": 200,
+#                 "grad_norm_tol": 1e-4,
+#                 "advanced": {
+#                     "gradient_fd_eps": 1e-2,
+#                 },
+#                 "allow_out_of_iterations": True,
+#             },
+#             {},
+#             log_level=polysolve.LogLevel.debug,
+#         )
+#         print("x_opt shape:", np.asarray(x_opt).shape)
+#     else:
+#         print("RUN_OPTIMIZE=False -- plotting initial trajectory only.")
 
-    plot_single_agent(
-        problem, waypoints, sdf, param_init_np, x_opt=x_opt,
-        world_size=PLOT_WORLD_SIZE, dense_res=PLOT_DENSE_RES,
-    )
+#     plot_single_agent(
+#         problem, waypoints, sdf, param_init_np, x_opt=x_opt,
+#         world_size=PLOT_WORLD_SIZE, dense_res=PLOT_DENSE_RES,
+#     )

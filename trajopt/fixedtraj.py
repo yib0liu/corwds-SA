@@ -22,7 +22,7 @@ class FixedUnpacker:
 		self.device = device
 
 	def unpack(self, param):
-		return None
+		return torch.zeros(0, dtype=torch.float64, device=self.device)
 
 	def init_param(self, waypoints):
 		return np.array([], dtype=np.float64)
@@ -30,6 +30,7 @@ class FixedUnpacker:
 class FixedTrajectory():
 	def __init__(self , pt):
 		self.pt = torch.as_tensor(pt, dtype=torch.float64).reshape(2)
+		self.bezier = FakeBezier()
 
 	def set_u_param(self, u_flat):
 		pass
@@ -48,3 +49,24 @@ class FixedTrajectory():
 		return torch.zeros(
 			(T, 2), dtype=self.pt.dtype, device=self.pt.device,
 		)
+
+	def init_u_param(self):
+		return torch.zeros(0, dtype=torch.float64)
+
+	def reparameterize(self, t):
+		return t
+
+
+class FakeBezier():
+	def __init__(self) -> None:
+		pass
+
+	def build_LUT_hp(self, c):
+		pass
+
+	def s2frac(self, s):
+		return 1.0
+
+	def frac2s(self, frac):
+		return frac
+	

@@ -2,7 +2,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import polysolve
-from opt_single import make_single_agent_problem
 from fixedtraj import FixedProblem, FixedUnpacker, FixedTrajectory
 
 DEVICE = "cpu"
@@ -240,38 +239,6 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         b = self.smooth_hinge_beta
         excess = F.softplus(b * (d - thres)) / b
         return zero + (excess ** 2).mean()  # TODO: mean vs sum/shape0?
-
-def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None, fixed=[]):
-    all_params = []
-    problems_list  = []
-    waypoints_list = []
-
-    n = len(starts)
-    for i in range(n):
-        if fixed[i]:
-            prob = FixedProblem(starts[i])
-            problems_list.append(prob)
-            waypoints_list.append([])
-        else:
-            status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
-            p_second_i = None if p_second is None else p_second[i]
-            prob, p, wps = make_single_agent_problem(
-                gridnp, sdf, cfg, start=starts[i], end=ends[i],
-                status_seq=status_seq, p_second=p_second_i
-                )
-            all_params.append(p)
-            problems_list.append(prob)
-            waypoints_list.append(wps)
-
-    param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
-    multi = MultiAgentBezierTrajectoryProblem(
-        problems=problems_list,
-        cfg=cfg,
-        opt_time=opt_time,
-        attract=attract
-    )
-
-    return multi, param_init_flat_np, waypoints_list
 
 def optimize_multi(multi, param_init_flat_np,cfg):
     param_opt = None
