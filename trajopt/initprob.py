@@ -213,11 +213,13 @@ def warm_start(multi, gridnp, t, param_old, starts, p_seconds, ends, ends_prev, 
     problems_list = []
     for i, prob in enumerate(multi.probs):
         if fixed[i]:
+            print(f"[debug][init] agent {i} fixed")
             problems_list.append(FixedProblem(starts[i]))
             all_params.append(np.array([], dtype=np.float64))
         else:  # stop at target
             waypoints = plan_path(gridnp, starts[i], ends[i])
             if len(waypoints) == 1:
+                print(f"[debug][init] agent {i} start==end -> fixed")
                 problems_list.append(FixedProblem(starts[i]))
                 all_params.append(np.array([], dtype=np.float64))
             elif (ends[i] == ends_prev[i]).all():
