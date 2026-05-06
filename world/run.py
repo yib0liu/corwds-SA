@@ -200,8 +200,7 @@ if __name__ == "__main__":
 
     starts = pos[0]
     v_meet = vel[0]                                       # (N, 2)
-    p_second = pos[0] + v_meet / np.maximum(
-        np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
+    p_second = pos[0] + v_meet
 
     export_opt.append(pos_v)
     export_t.append(elapsed)

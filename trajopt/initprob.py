@@ -73,7 +73,7 @@ def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attra
 			problems_list.append(prob)
 			waypoints_list.append([[starts[i], ends[i]]])
 		else:
-			status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
+			status_seq = torch.ones(int(round(opt_time/cfg.u_seg)), dtype=torch.float64)
 			p_second_i = None if p_second is None else p_second[i]
 			prob, p, wps = prepare_single(
 				gridnp, sdf, cfg, start=starts[i], end=ends[i],
@@ -142,16 +142,11 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
 	c = prob.traj.bezier.control_points  # (nseg, 4, 2) — set in get_seg_idx via build_LUT_hp
 
 	p0 = torch.as_tensor(starts[i], dtype=torch.float64, device=dev).reshape(2)
-	if p_seconds is not None:
-		p1 = torch.as_tensor(
-			np.asarray(p_seconds[i]), dtype=torch.float64, device=dev,
-		).reshape(2)
-	else:
-		# Same situation as prepare_multi(..., p_second=None): no velocity hint yet.
-		# Keep the incoming tangent of segment idx by shifting P1 with P0.
-		p1 = p0 + (c[idx, 1] - c[idx, 0])
+	p1 = torch.as_tensor(
+		np.asarray(p_seconds[i]), dtype=torch.float64, device=dev,
+	).reshape(2)
 
-	n_frames = int(round(opt_time))
+	n_frames = int(round(opt_time/tcfg.u_seg))
 	status_seq = torch.ones(n_frames, dtype=torch.float64, device=dev)
 
 	c_remain = c[idx + 1 :]
@@ -159,12 +154,15 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
 		# On the last XY segment: there is no segment ``idx+1`` to splice.
 		# One cubic from p0 to this segment's endpoint (same as _p2_chord init).
 		p3 = c[idx, 3]
-		alpha = 0.2
-		p2 = p3 - (p3 - p0) * alpha
+		p2 = c[idx, 2]
+		# alpha = 0.2
+		# p2 = p3 - (p3 - p0) * alpha
 		c_new = torch.stack([p0, p1, p2, p3], dim=0).unsqueeze(0)
 	else:
-		p3 = c_remain[0, 0]
-		p2 = 2 * c_remain[0, 0] - c_remain[0, 1]  # C1 join: p2'=2p0-p1
+		p3 = c[idx, 3]
+		p2 = c[idx, 2]
+		# p3 = c_remain[0, 0]
+		# p2 = 2 * c_remain[0, 0] - c_remain[0, 1]  # C1 join: p2'=2p0-p1
 		c_first = torch.stack([p0, p1, p2, p3], dim=0)
 		c_new = torch.cat([c_first.unsqueeze(0), c_remain], dim=0)
 
@@ -225,7 +223,7 @@ def warm_start(multi, gridnp, t, param_old, starts, p_seconds, ends, opt_time, t
 			problems_list.append(problem)
 		else:
 			print(f"[debug][init] agent {i} wp")
-			status_seq = torch.ones(int(round(opt_time)), dtype=torch.float64)
+			status_seq = torch.ones(int(round(opt_time/tcfg.u_seg)), dtype=torch.float64)
 			p_second_i = p_seconds[i]
 			problem, param_flat, wps = prepare_single(
 				gridnp, sdf, tcfg, start=starts[i], end=ends[i],

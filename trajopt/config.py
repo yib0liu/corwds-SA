@@ -44,6 +44,7 @@ class TrajOptConfig:
     slope_loss_samples_per_frame: int = 5  # u(t) slope-hinge samples per frame
     loss_fps: int = 10                     # mutual-collision, attraction, repulsion
     t_samples_per_range: int = 5           # samples per social `t_range` event
+    u_seg: int = 5
 
     # ---------- loss / constraint thresholds ----------
     d_wall: float = 1.0           # min agent-to-wall distance (used by wall barrier)
