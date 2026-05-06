@@ -206,30 +206,28 @@ class WorldState:
     def to_json(self):
         return json.dumps(vars(self))
 
-    @staticmethod
-    def _agent_field(v):
-        if isinstance(v, str):
-            return v
-        if isinstance(v, list) and v and isinstance(v[0], (list, tuple)) and len(v[0]) >= 2:
-            return "\n".join(f"{int(aid)}: {text}" for aid, text in v)
-        return v
+    # @staticmethod
+    # def _agent_field(v):
+    #     if isinstance(v, str):
+    #         return v
+    #     if isinstance(v, list) and v and isinstance(v[0], (list, tuple)) and len(v[0]) >= 2:
+    #         return "\n".join(f"{int(aid)}: {text}" for aid, text in v)
+    #     return v
 
     def retrive(self, ids):
         """Structured world view keyed by agent id (for prompts / logs). Returns a dict."""
         agents = []
         for i in ids:
-            pers = self.personality[i] if i < len(self.personality) else ""
-            goal = self.goal[i] if i < len(self.goal) else ""
-            dlg = self.dialog[i] if i < len(self.dialog) else ""
             agents.append({
                 "agent_id": int(i),
-                "personality": pers,
-                "goal": goal,
-                "dialog": self._agent_field(dlg),
+                "personality": self.personality[i],
+                "goal": self.goal[i],
+                "dialog": self.dialog[i],
+                "reached_goal": self.reach[i]
             })
         d = {
             "environment": self.environment,
-            "anchors": self.anchors,
+            "anchors": [k for k,v in self.anchors.items()],
             "agents": agents,
         }
         return json.dumps(d)
@@ -376,61 +374,63 @@ if __name__ == "__main__":
         # if dbg:
         #     groups=[]
         
-        time_step = 0.0
-
-        # next trigger window    
-        if groups  == []:
-            time_step = cfg.window             
+        time_step = 0.0  
 
         # add constraints           
-        else:
-            for group in groups:
-                # call llm
-                parsed = llm.llm_dialog(cfg, world, group, debug=dbg)
-                # involved=parsed["involved"]
-                dialog_raw = parsed["dialog"]
-                attract_raw = parsed["attract"]
-                goal_raw = parsed["goal"]
-                
-                # handle dialog
-                duration = [len(text.split(" "))*cfg.per_word for agent, text in dialog_raw]
-                start_t = random() * float(cfg.window)
-                end_t = start_t + sum(duration)
-                if dbg:
-                    print(
-                        f"[debug] UPDATING ONE GROUP: \ngroup={group!r} "
-                        f"dialog_lines={len(dialog_raw)} "
-                        f"start_t={start_t:.4f} end_t={end_t:.4f} sum(duration)={sum(duration):.4f}s "
-                        f"goal_raw={goal_raw!r}"
-                        f"attract_raw={attract_raw!r}"
-                    )
-                attract.append([group, [start_t, end_t]])
-                export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
-                dialogs.append(dialog_raw)
-                export_dialog.append([elapsed+start_t, dialog_raw])
-                for a in group:
-                    world.dialog[a] = dialog_raw
+        for group in groups:
+            # call llm
+            parsed = llm.llm_dialog(world.retrive(group), group, debug=dbg)
+            # involved=parsed["involved"]
+            dialog_raw = parsed["dialog"]
+            attract_raw = parsed["attract"]
+            goal_raw = parsed["goal"]
 
-                # apply goal and attract
-                for i, anchor_name in goal_raw:
-                    ends[i] = world.anchors[anchor_name]
-                    world.goal[i] = anchor_name
+            if dialog_raw == []:
+                continue
+            
+            # handle dialog
+            duration = [len(text.split(" "))*cfg.per_word for agent, text in dialog_raw]
+            start_t = random() * float(cfg.window)
+            end_t = start_t + sum(duration)
+            if dbg:
+                print(
+                    f"[debug] UPDATING ONE GROUP: \ngroup={group!r} "
+                    f"dialog_lines={len(dialog_raw)} "
+                    f"start_t={start_t:.4f} end_t={end_t:.4f} sum(duration)={sum(duration):.4f}s "
+                    f"goal_raw={goal_raw!r}"
+                    f"attract_raw={attract_raw!r}"
+                )
+            attract.append([group, [start_t, end_t]])
+            export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
+            dialogs.append(dialog_raw)
+            export_dialog.append([elapsed+start_t, dialog_raw])
+            for a in group:
+                world.dialog[a] = dialog_raw
 
-                for g in attract_raw:
-                    if end_t < cfg.sim_time-elapsed:
-                        attract.append((g,[end_t, cfg.sim_time-elapsed]))  # TODO it can be abandoned in the future
-                        tmp.append((end_t,g))
+            # apply goal and attract
+            for i, anchor_name in goal_raw:
+                ends[i] = world.anchors[anchor_name]
+                world.goal[i] = anchor_name
 
-                if dbg:
-                    print(
-                        f"[debug] append queues: "
-                        f"attract+={[group, [start_t, end_t]]!r} "
-                        f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
-                    )
+            for g in attract_raw:
+                if end_t < cfg.sim_time-elapsed:
+                    attract.append((g,[end_t, cfg.sim_time-elapsed]))  # TODO it can be abandoned in the future
+                    tmp.append((end_t,g))
 
-                if end_t > time_step:
-                    time_step = end_t
+            if dbg:
+                print(
+                    f"[debug] append queues: "
+                    f"attract+={[group, [start_t, end_t]]!r} "
+                    f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
+                )
 
+            if end_t > time_step:
+                time_step = end_t
+
+        # next trigger window    
+        if time_step == 0.0:
+            time_step = cfg.window           
+        
         time_step = min(time_step, cfg.sim_time - elapsed)
         # optimize traj at t
         # multi, param_init, waypoints_list = opt_multi.prepare_multi(

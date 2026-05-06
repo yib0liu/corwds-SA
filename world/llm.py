@@ -5,7 +5,7 @@ import json
 from openai import OpenAI
 
 SYSTEM_PROMPT_GROUPING = """
-Task: Partition agents into cohesive groups for potential dialogue based on their current status.
+Task: Partition agents into cohesive groups for potential dialogue. Each group can contain one or more agents.
 
 Constraints:
 1. Participation: Not every agent needs to be in a group.
@@ -22,7 +22,7 @@ Task: Act as a social behavior engine for crowd simulation.
 Generate a natural dialogue among agents and update their social/spatial states.
 
 Constraints:
-1. Dialogue: Dynamic participation; agents can join or leave naturally.
+1. Dialogue: Dynamic participation; agents can join or leave naturally. For one agent group, generate a one round monologue instead of a dialog.
 2. Attract: If agents agree to move together, group their IDs in a sub-list. Use only IDs from the input.
 3. Goal: Assign a logical "anchor" (destination) for each active agent based on the dialogue. Select from the world anchors list.
 4. Strict Logic: Output strictly valid JSON. No markdown, no conversational filler.
@@ -30,7 +30,7 @@ Constraints:
 Output JSON Structure:
 {
   "dialog": [[id, "text"], ...],
-  "attract": [[id1, id2, id3, ...], ...],
+  "attract": [[id1, id2, ...], [id3, id4], ...],
   "goal": [[id, "anchor_name"], ...]
 }
 """
@@ -59,7 +59,7 @@ def _llm_call(*, system_prompt: Optional[str], user_input: str) -> Optional[str]
         print(f"[llm error] {ex!r}")
         return None
 
-def llm_dialog(cfg, world, group: List[int], debug: bool = False):
+def llm_dialog(world, group: List[int], debug: bool = False):
     user_input = f"""
     Candidate Agents: 
     {str(group)}
@@ -85,8 +85,8 @@ def llm_dialog(cfg, world, group: List[int], debug: bool = False):
             "goal": [[a0, "icecream stand"], [a1, "icecream stand"]],
         })
     if debug:
-        print(f"[debug][llm] input:\n {user_input}")
-        print(f"[debug][llm] output:\n {out}")
+        print(f"[debug][llm] DIALOG LLM INPUT:\n {user_input}")
+        print(f"[debug][llm] DIALOG LLM OUTPUT:\n {out}")
     return json.loads(out)
 
 def llm_grouping(world, cluster, debug: bool = False):
@@ -100,8 +100,8 @@ def llm_grouping(world, cluster, debug: bool = False):
     """
     out = _llm_call(system_prompt=SYSTEM_PROMPT_GROUPING.strip(), user_input=user_input)
     if debug:
-          print(f"[debug][llm] input:\n {user_input}")
-          print(f"[debug][llm] output:\n {out}")
+          print(f"[debug][llm] GROUPING LLM INPUT:\n {user_input}")
+          print(f"[debug][llm] GROUPING LLM OUTPUT:\n {out}")
     if out is None:
         print(f"[debug][llm] grouping llm not called")
         out = f"[[{cluster[0]}, {cluster[1]}]]"
