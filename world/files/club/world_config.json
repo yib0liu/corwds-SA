@@ -13,10 +13,10 @@
   "window": 5, 
   "t_thres": 0.5,
 
-  "map_path": "map.txt",
+  "map_path": "map1.txt",
   "anchors_path": "anchors.json",
   "agents_path": "agents.json",
-  "prompt_path": "prompt.txt",
+  "env_path": "env.txt",
 
   "per_word": 0.3,
 
@@ -46,9 +46,9 @@
       "0.0": [0.01, 0.1]
     },
 
-    "weights": [100.0, 2.0, 0.0, 10.0, 2.0, 10.0],
+    "weights": [100.0, 1.5, 0.0, 10.0, 5.0, 10.0],
 
-    "max_iter": 10,
+    "max_iter": 100,
     "max_step_num_checks": 5,
     "max_step_num_iters": 20,
 
