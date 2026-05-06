@@ -162,7 +162,7 @@ if __name__ == "__main__":
     starts = np.array([a["start"] for a in agents])
     ends = np.array([a["end"] for a in agents])
     p_second = None
-    ends_prev = ends.copy()
+    goal_prev = ["" for _ in range(n_agents)]
 
     # local time
     attract = []
@@ -240,8 +240,8 @@ if __name__ == "__main__":
         for cluster in clusters:
             groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
         if dbg: print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
-        # if dbg:
-        #     groups=[]
+        if dbg:
+            groups=[]
         
         time_step = 0.0  
 
@@ -304,7 +304,7 @@ if __name__ == "__main__":
 
         # warm start
         multi, param_init = warm_start(
-            multi, gridnp, time_step, param_opt, starts, p_second, ends, ends_prev, opt_time, tcfg, attract, sdf, world.fixed
+            multi, gridnp, time_step, param_opt, starts, p_second, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
         )
 
         param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
@@ -358,7 +358,7 @@ if __name__ == "__main__":
         v_meet = vel[tsf]                                       # (N, 2)
         p_second = pos[tsf] + v_meet / np.maximum(
             np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
-        ends_prev = ends.copy()
+        goal_prev = world.goal
 
         dialogs = []
         attract = []
