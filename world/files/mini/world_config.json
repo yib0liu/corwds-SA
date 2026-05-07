@@ -10,7 +10,7 @@
   "social_thres": 5,
   "p1_scale": 1.0,
   "agent_radius": 0.5,
-  "window": 30, 
+  "window": 25, 
   "t_thres": 0.5,
 
   "map_path": "map1.txt",
@@ -18,10 +18,11 @@
   "agents_path": "agents.json",
   "env_path": "env.txt",
 
-  "per_word": 0.3,
+  "per_word": 0.2,
 
   "log_root": "../../logs",
   "enable_llm": false,
+  "warm_start": false,
 
   "trajopt": {
     "wp_seg": 10,
@@ -35,23 +36,23 @@
     "t_samples_per_range": 5,
 	"u_seg": 1,
 
-    "d_wall": 0.01,
+    "d_wall": 0.1,
     "wall_barrier_x0": 0.05,
-    "d_mutual": 0.5,
-    "d_attract": 1.5,
+    "d_mutual": 0.2,
+    "d_attract": 0.5,
 
     "slope_loss_softplus_beta": 32.0,
     "smooth_hinge_beta": 32.0,
 
     "slope_ranges_by_status": {
-      "1.0": [0.0, 2.0],
+      "1.0": [0.0, 1.5],
       "0.0": [0.01, 0.1]
     },
 
 	"dummy": ["# [mutual_collision, length, acceleration, u_slope,social_attract, soft target]"],
-    "weights": [100.0, 2.0, 0.0, 10.0, 5.0, 10.0],
+    "weights": [10.0, 1.0, 0.0, 20.0, 10.0, 20.0],
 
-    "max_iter": 100,
+    "max_iter": 300,
     "max_step_num_checks": 5,
     "max_step_num_iters": 20,
 

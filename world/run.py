@@ -293,14 +293,14 @@ if __name__ == "__main__":
 		
 		time_step = min(time_step, cfg.sim_time - elapsed)
 
-		# # warm start
-		# multi, param_init = warm_start(
-		# 	multi, gridnp, time_step, param_opt, starts, p_second, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
-		# )
-
-		multi, param_init, waypoints_list = prepare_multi(
-			gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract, fixed=world.fixed
-		)
+		if cfg.warm_start:
+			multi, param_init = warm_start(
+				multi, gridnp, time_step, param_opt, starts, p_second, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
+			)
+		else:
+			multi, param_init, waypoints_list = prepare_multi(
+				gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract, fixed=world.fixed
+			)
 		param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 					
 		# reach goal
