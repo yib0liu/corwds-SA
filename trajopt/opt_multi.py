@@ -294,7 +294,7 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         thres = self.d_mutual + 2 * self.agent_r
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (thres - d_pruned)) / b
-        return zero + (deficit ** 2).sum() / float(pos_tn.shape[0])  # TODO: correct?
+        return zero + (deficit ** 2).sum() # / float(pos_tn.shape[0])  # TODO: correct?
 
     def _attraction_loss(self, pos_tn):
         zero = pos_tn.sum() * 0.0
