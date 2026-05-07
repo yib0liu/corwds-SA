@@ -68,9 +68,7 @@ class TrajOptConfig:
     })
 
     # ---------- loss weights ----------
-    # [mutual_collision, length, acceleration, u_slope,
-    #  social_attract, soft target]
-    # opt_single uses index 5 as endpoint soft weight; ignores 0 (mutual), 4 (social).
+    # [mutual_collision, length, acceleration, u_slope,social_attract, soft target]
     weights: list = field(default_factory=lambda: [100.0, 1.0, 0.0, 10.0, 1.0, 0.0])
 
     # ---------- solver / step validity / line search ----------

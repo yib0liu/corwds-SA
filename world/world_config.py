@@ -79,6 +79,8 @@ class WorldConfig:
     # llm
     per_word: float = 0.3  # speech speed, sec per word
 
+    enable_llm: bool = True
+
     # ---------------- nested ----------------
     trajopt: TrajOptConfig = field(default_factory=TrajOptConfig)
 
