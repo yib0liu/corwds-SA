@@ -23,6 +23,9 @@ def prepare_single(gridnp, sdf, cfg, start, end, status_seq,
 	waypoints[-1] = np.asarray(end, dtype=np.float64)  # exact end
 
 	nseg = len(waypoints) - 1
+	if nseg == 1:
+		waypoints.append(waypoints[0])  # end
+		p_second = waypoints[0]
 
 	if p_second is not None:
 		p_second = np.asarray(p_second, dtype=np.float64).reshape(2)
