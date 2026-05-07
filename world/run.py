@@ -336,8 +336,7 @@ if __name__ == "__main__":
 
 		starts = pos[tsf]
 		v_meet = vel[tsf]                                       # (N, 2)
-		p_second = pos[tsf] + v_meet / np.maximum(
-			np.linalg.norm(v_meet, axis=-1, keepdims=True), 1e-12)
+		p_second = pos[tsf] + v_meet
 		goal_prev = world.goal
 
 		dialogs = []
