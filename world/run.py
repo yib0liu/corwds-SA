@@ -201,7 +201,12 @@ if __name__ == "__main__":
 		save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
 		show=True
 	)
-	plot_loss_curves(multi,show=True)
+	plot_loss_curves(
+		multi,
+		show=True,
+		save_path=os.path.join(log_dir, f"loss_iter_{it:03d}.png"),
+		grad_save_path=os.path.join(log_dir, f"loss_grad_iter_{it:03d}.png"),
+	)
 
 	while elapsed < cfg.sim_time:
 	# while it < 1:
@@ -350,7 +355,12 @@ if __name__ == "__main__":
 			save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
 			show=True
 		)
-		plot_loss_curves(multi,show=True)
+		plot_loss_curves(
+			multi,
+			show=True,
+			save_path=os.path.join(log_dir, f"loss_iter_{it:03d}.png"),
+			grad_save_path=os.path.join(log_dir, f"loss_grad_iter_{it:03d}.png"),
+		)
 
 		it+=1
 

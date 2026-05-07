@@ -543,7 +543,7 @@ def plot_multi_agent(multi, waypoints_list, sdf, radii,
 		plt.show()
 	return plt.gcf(), ani
 
-def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True):
+def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True, save_path=None, grad_save_path=None):
 	"""Plot per-iteration loss history collected during optimization.
 
 	Row 0       : multi-agent totals (`total`, `single`, `mutual`, …).
@@ -632,37 +632,46 @@ def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True):
 			label=f'mean.{key}',
 			alpha=0.95,
 		)
+	fig_grad = None
 	if vis_grad:
-		# Minimal extra: averaged gradient split (all losses combined) for XY/U blocks.
-		gxy_keys = ['g_hull_xy', 'g_len_xy', 'g_slope_xy', 'g_target_xy']
-		gu_keys = ['g_hull_u', 'g_len_u', 'g_slope_u', 'g_target_u']
-
-		def _mean_over_agents_sum(keys):
+		# Separate figure: per-sub-loss grad norms, mean over agents.
+		def _mean_over_agents_key(key):
 			stacks = []
 			for prob in multi.probs:
 				ph = getattr(prob, 'loss_history', None) or {}
-				curves = []
-				for k in keys:
-					arr = ph.get(k) if isinstance(ph, dict) else None
-					if arr and len(arr) > 0:
-						curves.append(np.asarray(arr, dtype=np.float64))
-				if not curves:
-					continue
-				L = min(len(c) for c in curves)
-				curves = [c[:L] for c in curves]
-				stacks.append(np.sum(np.stack(curves, axis=0), axis=0))
+				arr = ph.get(key) if isinstance(ph, dict) else None
+				if arr and len(arr) > 0:
+					stacks.append(np.asarray(arr, dtype=np.float64))
 			if not stacks:
 				return None
 			L = min(len(s) for s in stacks)
 			mat = np.stack([s[:L] for s in stacks], axis=0)
 			return np.mean(mat, axis=0)
 
-		gxy_mean = _mean_over_agents_sum(gxy_keys)
-		gu_mean = _mean_over_agents_sum(gu_keys)
-		if gxy_mean is not None:
-			ax_mean.plot(gxy_mean, color='black', linestyle='-', linewidth=1.6, label='mean.grad_xy(sum losses)')
-		if gu_mean is not None:
-			ax_mean.plot(gu_mean, color='black', linestyle='--', linewidth=1.6, label='mean.grad_u(sum losses)')
+		grad_specs = [
+			('hull', 'g_hull_xy', 'g_hull_u'),
+			('len', 'g_len_xy', 'g_len_u'),
+			('slope', 'g_slope_xy', 'g_slope_u'),
+			('target', 'g_target_xy', 'g_target_u'),
+		]
+		fig_grad, grad_axes = plt.subplots(2, 2, figsize=(11, 7), sharex=True)
+		grad_axes = grad_axes.reshape(-1)
+		for axg, (name, kxy, ku) in zip(grad_axes, grad_specs):
+			gxy_mean = _mean_over_agents_key(kxy)
+			gu_mean = _mean_over_agents_key(ku)
+			if gxy_mean is not None:
+				axg.plot(gxy_mean, color='C0', linestyle='-', linewidth=1.6, label='mean.grad_xy')
+			if gu_mean is not None:
+				axg.plot(gu_mean, color='C1', linestyle='--', linewidth=1.6, label='mean.grad_u')
+			axg.set_title(f'Grad norm split: {name}')
+			axg.set_ylabel('||grad||')
+			if log_y:
+				axg.set_yscale('symlog', linthresh=1e-6)
+			axg.grid(True, alpha=0.3)
+			axg.legend(fontsize=8)
+		for axg in grad_axes[-2:]:
+			axg.set_xlabel('iteration (forward call)')
+		fig_grad.tight_layout()
 	ax_mean.set_title('Mean per-agent losses (agents with data; truncated to common length)')
 	ax_mean.set_xlabel('iteration (forward call)')
 	ax_mean.set_ylabel('loss')
@@ -672,6 +681,12 @@ def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True):
 	ax_mean.legend(fontsize=7, ncol=3)
 
 	plt.tight_layout()
+	if save_path is not None:
+		fig.savefig(save_path, dpi=60)
 	if show:
 		plt.show()
+	if fig_grad is not None and grad_save_path is not None:
+		fig_grad.savefig(grad_save_path, dpi=60)
+	# Keep API backward-compatible (still returns main fig) while exposing grad fig.
+	fig.grad_fig = fig_grad
 	return fig
