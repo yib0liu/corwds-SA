@@ -62,8 +62,14 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         # self.w_slope = weights[3]
         self.w_attract = weights[4]
 
-        self.loss_history = {'total': [], 'single': [], 'mutual': [],
-                             'attract': [], 'position': [], 'grad_norm': []}
+        self.loss_history = {
+            'total': [], 'single': [], 'mutual': [],
+            'attract': [], 'position': [], 'grad_norm': [],
+            # Per multi-objective term: ||grad|| w.r.t. stacked xy vs u blocks.
+            'g_multi_single_xy': [], 'g_multi_single_u': [],
+            'g_multi_mutual_xy': [], 'g_multi_mutual_u': [],
+            'g_multi_attract_xy': [], 'g_multi_attract_u': [],
+        }
 
     # ---------- polysolve API ----------
 
@@ -96,8 +102,14 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return alpha
 
     def post_step(self, iter_num, solver_info, x, grad):
-        param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
-        self._compute_loss(param,True)
+        # Per-subloss g_* in each prob._compute_loss(..., poststep=True) uses
+        # torch.autograd.grad; slices p_flat = param[s:e] inherit requires_grad
+        # from param. Must match single-agent post_step when vis_grad is on.
+        if getattr(self.cfg, "vis_grad", False):
+            param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(True)
+        else:
+            param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
+        self._compute_loss(param, True)
         self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
     # ---------- custom API ----------
@@ -154,7 +166,34 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         return positions_tn
 
     # ---------- internals ----------
-    
+
+    def _xy_u_grad_norms_from_full_grad(self, g):
+        """L2 norms of gradient subvectors: all agents' xy blocks vs all u blocks."""
+        if g is None:
+            return 0.0, 0.0
+        xy_parts, u_parts = [], []
+        for i, prob in enumerate(self.probs):
+            s, e = self.slices[i]
+            if e <= s:
+                continue
+            split = 2 * int(prob.n_xy_vars)
+            gi = g[s:e]
+            xy_parts.append(gi[:split].reshape(-1))
+            u_parts.append(gi[split:].reshape(-1))
+        if not xy_parts:
+            return 0.0, 0.0
+        n_xy = torch.norm(torch.cat(xy_parts))
+        n_u = torch.norm(torch.cat(u_parts))
+        return float(n_xy.item()), float(n_u.item())
+
+    def _multi_term_grad_xy_u(self, loss_term, param, retain_graph):
+        if loss_term is None or not getattr(loss_term, 'requires_grad', False):
+            return 0.0, 0.0
+        g = torch.autograd.grad(
+            loss_term, param, retain_graph=retain_graph, allow_unused=True,
+        )[0]
+        return self._xy_u_grad_norms_from_full_grad(g)
+
     def _compute_loss(self, param, poststep=False):
         single_total = 0.0
 
@@ -207,6 +246,31 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
         self.loss_history['single'].append(float(single_avg.item()))
         self.loss_history['mutual'].append(float(mutual_loss.item()))
         self.loss_history['attract'].append(float(attract_loss.item()))
+
+        if getattr(self.cfg, 'vis_grad', False):
+            if param.requires_grad:
+                g_s_xy, g_s_u = self._multi_term_grad_xy_u(
+                    single_avg, param, retain_graph=True,
+                )
+                g_m_xy, g_m_u = self._multi_term_grad_xy_u(
+                    mutual_loss, param, retain_graph=True,
+                )
+                g_a_xy, g_a_u = self._multi_term_grad_xy_u(
+                    attract_loss, param, retain_graph=False,
+                )
+                self.loss_history['g_multi_single_xy'].append(g_s_xy)
+                self.loss_history['g_multi_single_u'].append(g_s_u)
+                self.loss_history['g_multi_mutual_xy'].append(g_m_xy)
+                self.loss_history['g_multi_mutual_u'].append(g_m_u)
+                self.loss_history['g_multi_attract_xy'].append(g_a_xy)
+                self.loss_history['g_multi_attract_u'].append(g_a_u)
+            else:
+                for k in (
+                    'g_multi_single_xy', 'g_multi_single_u',
+                    'g_multi_mutual_xy', 'g_multi_mutual_u',
+                    'g_multi_attract_xy', 'g_multi_attract_u',
+                ):
+                    self.loss_history[k].append(0.0)
 
         return total
 

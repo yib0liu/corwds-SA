@@ -549,6 +549,10 @@ def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True, save_path=None
 	Row 0       : multi-agent totals (`total`, `single`, `mutual`, …).
 	Rows 1..N   : one subplot per agent (`total`, `hull`, `len`, `slope`, `target`).
 	Row N+1     : mean of each per-agent component (aligned to shortest series length).
+
+	When ``vis_grad`` and ``grad_save_path`` are set: saves per-agent sub-loss grad figure
+	to ``grad_save_path``, and multi-term (single / mutual / attract) xy-vs-u grad figure
+	to the same path with ``_multi`` inserted before the extension (e.g. ``*_grad_multi.png``).
 	"""
 	N = len(multi.probs)
 	n_rows = 2 #+ N  # multi + N agents + mean row
@@ -633,6 +637,7 @@ def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True, save_path=None
 			alpha=0.95,
 		)
 	fig_grad = None
+	fig_multi_grad = None
 	if vis_grad:
 		# Separate figure: per-sub-loss grad norms, mean over agents.
 		def _mean_over_agents_key(key):
@@ -672,7 +677,33 @@ def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True, save_path=None
 		for axg in grad_axes[-2:]:
 			axg.set_xlabel('iteration (forward call)')
 		fig_grad.tight_layout()
-	ax_mean.set_title('Mean per-agent losses (agents with data; truncated to common length)')
+
+		# Separate figure: multi-objective terms (single / mutual / attract),
+		# gradient norm w.r.t. stacked xy vs u across all agents.
+		multi_specs = [
+			('multi.single (avg)', 'g_multi_single_xy', 'g_multi_single_u'),
+			('multi.mutual', 'g_multi_mutual_xy', 'g_multi_mutual_u'),
+			('multi.attract', 'g_multi_attract_xy', 'g_multi_attract_u'),
+		]
+		has_multi_grad = any(h.get(kx) for _, kx, _ in multi_specs)
+		if has_multi_grad:
+			fig_multi_grad, mx_axes = plt.subplots(3, 1, figsize=(10, 7.5), sharex=True)
+			for axm, (title, kx, ku) in zip(mx_axes, multi_specs):
+				sx, su = h.get(kx) or [], h.get(ku) or []
+				if sx:
+					axm.plot(sx, color='C0', linestyle='-', linewidth=1.6, label='||grad|| xy')
+				if su:
+					axm.plot(su, color='C1', linestyle='--', linewidth=1.6, label='||grad|| u')
+				axm.set_title(title)
+				axm.set_ylabel('||grad||')
+				if log_y:
+					axm.set_yscale('symlog', linthresh=1e-6)
+				axm.grid(True, alpha=0.3)
+				axm.legend(fontsize=8)
+			mx_axes[-1].set_xlabel('iteration (forward call)')
+			fig_multi_grad.suptitle('Multi-agent loss terms: grad norm (xy vs u)', y=1.01, fontsize=11)
+			fig_multi_grad.tight_layout()
+	ax_mean.set_title('Mean per-agent losses')
 	ax_mean.set_xlabel('iteration (forward call)')
 	ax_mean.set_ylabel('loss')
 	if log_y:
@@ -687,6 +718,10 @@ def plot_loss_curves(multi, show=True, log_y=True, vis_grad=True, save_path=None
 		plt.show()
 	if fig_grad is not None and grad_save_path is not None:
 		fig_grad.savefig(grad_save_path, dpi=60)
+	if fig_multi_grad is not None and grad_save_path is not None:
+		root, ext = os.path.splitext(grad_save_path)
+		fig_multi_grad.savefig(f'{root}_multi{ext}', dpi=60)
 	# Keep API backward-compatible (still returns main fig) while exposing grad fig.
 	fig.grad_fig = fig_grad
+	fig.multi_grad_fig = fig_multi_grad
 	return fig
