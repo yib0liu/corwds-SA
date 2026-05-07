@@ -72,19 +72,14 @@ class WorldState:
 		"""Structured world view keyed by agent id (for prompts / logs). Returns a dict."""
 		agents = []
 		for i in ids:
-			agents.append(
-				"Your agent id is: " + str(i) + "\n" +  
-				"Your personality is: " + self.personality[i] + "\n" +
-				"Your reached your goal " if self.reach[i] else "You are walking to your goal " + self.goal[i] + "\n" +
-				"You just had the dialog: " + self.dialog[i] + "\n"
-				# {
-				# "agent_id": int(i),
-				# "personality": self.personality[i],
-				# "goal": self.goal[i],
-				# "reached_goal": self.reach[i],
-				# "dialog": self.dialog[i]
-				# }
+			status_msg = "Your reached your goal " if self.reach[i] else f"You are walking to your goal {self.goal[i]}"
+			s = (
+				f"Your agent id is: {i}\n"
+				f"Your personality is: {self.personality[i]}\n"
+				f"{status_msg}\n"
+				f"You just had the dialog: {self.dialog[i]}\n"
 			)
+			agents.append(s)
 		d = {
 			"environment": self.environment,
 			"anchors": [k for k,v in self.anchors.items()],
@@ -107,7 +102,7 @@ if __name__ == "__main__":
 	parser = argparse.ArgumentParser()
 	parser.add_argument(
 		"--config", "-c",
-		default="/home/liuyibo/myrepo/crowds-llm/crowds-SA/world/files/club/world_config.json"
+		default="/home/liuyibo/myrepo/crowds-llm/crowds-SA/world/files/mini/world_config.json"
 	)
 	parser.add_argument(
 		"--debug",
@@ -223,6 +218,9 @@ if __name__ == "__main__":
 		)
 		if dbg: print(f"[debug] CLUSTERING: \nclusters: {clusters!r}\n")
 		
+		if cfg.enable_llm is False:
+			clusters=[]
+
 		# trigger dialog
 		groups = []
 		tmp = []
@@ -230,9 +228,7 @@ if __name__ == "__main__":
 		for cluster in clusters:
 			groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
 		if dbg: print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
-		if dbg:
-			groups=[]
-		
+
 		time_step = 0.0  
 
 		# add constraints           
