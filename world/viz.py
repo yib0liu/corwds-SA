@@ -62,7 +62,7 @@ TRAJ_OPT_LINEWIDTH = 2.2
 
 CURVE_FPS = 60.0
 TRAJ_SAMPLE_INTERVAL_S = 0.5
-OPT_TRAJ_SAMPLE_S = 6.0
+OPT_TRAJ_SAMPLE_S = 30.0
 OPT_TRAJ_SAMPLE_ALPHA = 0.9
 OPT_TRAJ_SAMPLE_ZORDER = 4.0
 
@@ -180,23 +180,23 @@ def draw_traj_polylines(
         )
 
 
-def draw_traj_samples_same_color(
-    ax,
-    pos_tn: np.ndarray,
-    colors: np.ndarray,
-    stride: int,
-) -> None:
-    step = max(1, int(stride))
-    mi = slice(0, None, step)
-    pos_tn = np.asarray(pos_tn, dtype=np.float64)
-    _, n, _ = pos_tn.shape
-    for a in range(n):
-        c = colors[a % len(colors)]
-        pm = pos_tn[mi, a, :]
-        ax.scatter(
-            pm[:, 0], pm[:, 1], s=OPT_TRAJ_SAMPLE_S, color=c, alpha=OPT_TRAJ_SAMPLE_ALPHA,
-            edgecolors="none", linewidths=0, zorder=OPT_TRAJ_SAMPLE_ZORDER,
-        )
+# def draw_traj_samples_same_color(
+#     ax,
+#     pos_tn: np.ndarray,
+#     colors: np.ndarray,
+#     stride: int,
+# ) -> None:
+#     step = 1# max(1, int(stride))
+#     mi = slice(0, None, step)
+#     pos_tn = np.asarray(pos_tn, dtype=np.float64)
+#     _, n, _ = pos_tn.shape
+#     for a in range(n):
+#         c = colors[a % len(colors)]
+#         pm = pos_tn[mi, a, :]
+#         ax.scatter(
+#             pm[:, 0], pm[:, 1], s=OPT_TRAJ_SAMPLE_S, color="r", alpha=OPT_TRAJ_SAMPLE_ALPHA,
+#             edgecolors="none", linewidths=0, zorder=OPT_TRAJ_SAMPLE_ZORDER,
+#         )
 
 
 def xy_bezier_control_points_per_agent(multi: Any, param_flat: np.ndarray) -> list[np.ndarray]:
@@ -299,20 +299,27 @@ def viz_one_step(
     p1 = np.asarray(param_opt, dtype=np.float64).ravel()
 
     with torch.no_grad():
+        pos_i2 = multi.eval_pos(p0, 0.0, opt_time, 1).cpu().numpy()
+        pos_c2 = multi.eval_pos(p1, 0.0, opt_time, 1).cpu().numpy()
         pos_i = multi.eval_pos_geo(p0, 0.0, 1.0, CURVE_FPS).cpu().numpy()
         pos_c = multi.eval_pos_geo(p1, 0.0, 1.0, CURVE_FPS).cpu().numpy()
-
-    draw_traj_polylines(ax, pos_i, colors, "init")
-    draw_traj_polylines(ax, pos_c, colors, "opt")
+    # draw_traj_polylines(ax, pos_i, colors, "init")
+    # draw_traj_polylines(ax, pos_c, colors, "opt")
 
     # dt = 1.0 / float(CURVE_FPS)
     # stride = max(1, int(round(TRAJ_SAMPLE_INTERVAL_S / dt)))
-    # draw_traj_samples_same_color(ax, pos_c, colors, stride)
+    # draw_traj_samples_same_color(ax, pos_c2, colors, stride)
+    # ax.plot(pos_i2[:,0],pos_i2[:,1],'s')
+    for i in range(pos_c2.shape[1]):
+        ax.plot(pos_c2[:,i,0],pos_c2[:,i,1],c=colors[i],marker='*')
+        ax.plot(pos_i2[:,i,0],pos_i2[:,i,1],c=colors[i],marker='*',alpha=0.6)
+        # ax.plot(pos_c[:,i,0],pos_c[:,i,1],c=colors[i],linestyle="-")
+
 
     cp0 = xy_bezier_control_points_per_agent(multi, p0)
     cp1 = xy_bezier_control_points_per_agent(multi, p1)
-    draw_xy_control_points(ax, cp0, colors, "init")
-    draw_xy_control_points(ax, cp1, colors, "opt")
+    # draw_xy_control_points(ax, cp0, colors, "init")
+    # draw_xy_control_points(ax, cp1, colors, "opt")
 
     add_traj_legend(ax)
     ax.set_title(title)

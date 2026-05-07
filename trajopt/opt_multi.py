@@ -254,8 +254,8 @@ def optimize_multi(multi, param_init_flat_np,cfg):
                 #     "gradient_fd_eps": 1e-2,
                 # },
                 "allow_out_of_iterations": True,
-                "advanced":
-                {"f_delta_tol":1e-5}
+                # "advanced":
+                # {"f_delta_tol":1e-5}
             },
             {},
             log_level=polysolve.LogLevel.debug,

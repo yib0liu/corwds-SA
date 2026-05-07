@@ -158,13 +158,9 @@ class Trajectory2():
 
 		The caller multiplies by its own weight.
 		"""
-		samples_per_frame = int(self.cfg.slope_loss_samples_per_frame) if samples_per_frame is None else int(samples_per_frame)
-		softplus_beta = float(self.cfg.slope_loss_softplus_beta) if softplus_beta is None else float(softplus_beta)
-		u_cps = self._current_u_cps()
-		taus = torch.linspace(
-			0.0, 1.0 - 1.0 / samples_per_frame, samples_per_frame,
-			device=u_cps.device,
-		)
+		samples_per_frame = int(self.cfg.slope_loss_samples_per_frame)
+		softplus_beta = float(self.cfg.slope_loss_softplus_beta)
+		taus = torch.linspace(0.0, 1.0 - 1.0 / samples_per_frame, samples_per_frame)
 		ts = [i * self.dt + taus * self.dt for i in range(self.n_frames)]
 		phys_t = torch.cat(ts, dim=0)
 
@@ -172,12 +168,12 @@ class Trajectory2():
 		k_min_rep = self.k_min.repeat_interleave(samples_per_frame)
 		k_max_rep = self.k_max.repeat_interleave(samples_per_frame)
 
-		# viol_lo = torch.clamp(k_min_rep - du_dt, min=0.0)
+		viol_lo = torch.clamp(k_min_rep - du_dt, min=0.0)
 		# viol_hi = torch.clamp(du_dt - k_max_rep, min=0.0)
 
 		b = float(softplus_beta)
 		# Scaled softplus: converges to relu; derivative = sigmoid(βx), never discontinuous
-		viol_lo = F.softplus(b * (k_min_rep - du_dt)) / b
+		# viol_lo = F.softplus(b * (k_min_rep - du_dt)) / b
 		viol_hi = F.softplus(b * (du_dt - k_max_rep)) / b
 		return (viol_lo ** 2 + viol_hi ** 2).mean()
 
