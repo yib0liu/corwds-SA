@@ -9,145 +9,181 @@ torch.set_default_dtype(torch.float64)
 torch.set_default_device("cpu")
 
 class BezierTrajectoryProblem(polysolve.Problem):
-    """Per-agent problem. Its flat parameter vector concatenates the XY
-    control-point variables (2D) with the u(t) control-point variables
-    (1D, one cubic Bezier segment per frame).
+	"""Per-agent problem. Its flat parameter vector concatenates the XY
+	control-point variables (2D) with the u(t) control-point variables
+	(1D, one cubic Bezier segment per frame).
 
-        flat param layout = [ xy_flat (2 * n_xy_vars scalars),
-                              u_flat  (n_u_vars scalars) ]
-    """
+		flat param layout = [ xy_flat (2 * n_xy_vars scalars),
+							  u_flat  (n_u_vars scalars) ]
+	"""
 
-    def __init__(self, unpacker, trajectory, sdf, n_xy_vars, cfg, target):
-        """Args:
-            unpacker: `BezierUnpacker2DFixEnd` for the XY curve.
-            trajectory: `Trajectory2` driving the u(t) reparam.
-            sdf: vertex SDF tensor / array of the map.
-            n_xy_vars: number of XY free-variable rows.
-            cfg: `TrajOptConfig` -- reads `d_wall`, `v_max`, `a_max`,
-                `weights`, `bezier_eval_samples`, `wall_barrier_x0`,
-                `max_step_num_checks`, `max_step_num_iters`.
-        """
-        super().__init__()
-        self.fixed = False
-        
-        self.cfg = cfg
-        self.unpacker = unpacker
-        self.traj = trajectory
-        self.device = torch.device(trajectory.device)
-        self.sdf = torch.as_tensor(sdf, device=self.device, dtype=torch.float64)
+	def __init__(self, unpacker, trajectory, sdf, n_xy_vars, cfg, target):
+		"""Args:
+			unpacker: `BezierUnpacker2DFixEnd` for the XY curve.
+			trajectory: `Trajectory2` driving the u(t) reparam.
+			sdf: vertex SDF tensor / array of the map.
+			n_xy_vars: number of XY free-variable rows.
+			cfg: `TrajOptConfig` -- reads `d_wall`, `v_max`, `a_max`,
+				`weights`, `bezier_eval_samples`, `wall_barrier_x0`,
+				`max_step_num_checks`, `max_step_num_iters`.
+		"""
+		super().__init__()
+		self.fixed = False
+		
+		self.cfg = cfg
+		self.unpacker = unpacker
+		self.traj = trajectory
+		self.device = torch.device(trajectory.device)
+		self.sdf = torch.as_tensor(sdf, device=self.device, dtype=torch.float64)
 
-        # Cached for hot-path access (avoid attribute walks per loss call).
-        self.d0 = float(cfg.d_wall)
-        self.a0 = float(cfg.a_max)
-        self.n_samples = int(cfg.bezier_eval_samples)
-        self.wall_barrier_x0 = float(cfg.wall_barrier_x0)
-        self.target = torch.as_tensor(target, device=self.device, dtype=torch.float64).view(2)
-        self.max_step_num_checks = int(cfg.max_step_num_checks)
-        self.max_step_num_iters = int(cfg.max_step_num_iters)
+		# Cached for hot-path access (avoid attribute walks per loss call).
+		self.d0 = float(cfg.d_wall)
+		self.a0 = float(cfg.a_max)
+		self.n_samples = int(cfg.bezier_eval_samples)
+		self.wall_barrier_x0 = float(cfg.wall_barrier_x0)
+		self.target = torch.as_tensor(target, device=self.device, dtype=torch.float64).view(2)
+		self.max_step_num_checks = int(cfg.max_step_num_checks)
+		self.max_step_num_iters = int(cfg.max_step_num_iters)
 
-        self.n_xy_vars = int(n_xy_vars)                  # rows of xy param (2D)
-        self.n_u_vars = int(trajectory.n_u_vars)         # scalars of u param
-        self.n_vars = 2 * self.n_xy_vars + self.n_u_vars
+		self.n_xy_vars = int(n_xy_vars)                  # rows of xy param (2D)
+		self.n_u_vars = int(trajectory.n_u_vars)         # scalars of u param
+		self.n_vars = 2 * self.n_xy_vars + self.n_u_vars
 
-        weights = cfg.weights
-        self.w_len = weights[1]
-        self.w_acc = weights[2]
-        self.w_slope = weights[3] if len(weights) > 3 else 1.0
-        self.w_target = weights[5]
+		weights = cfg.weights
+		self.w_len = weights[1]
+		self.w_acc = weights[2]
+		self.w_slope = weights[3] if len(weights) > 3 else 1.0
+		self.w_target = weights[5]
 
-        self.loss_history = {
-            'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': [],
-            'slope': [], 'target': [],
-        }
+		self.loss_history = {
+			'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': [],
+			'slope': [], 'target': [],
+			# Per-loss grad norms split by parameter block.
+			'g_hull_xy': [], 'g_hull_u': [],
+			'g_len_xy': [], 'g_len_u': [],
+			'g_slope_xy': [], 'g_slope_u': [],
+			'g_target_xy': [], 'g_target_u': [],
+		}
 
-    def _split_param(self, param_flat_1d):
-        """Returns (xy_flat (N_xy, 2), u_flat (N_u,))."""
-        split = 2 * self.n_xy_vars
-        xy_flat = param_flat_1d[:split].view(-1, 2)
-        u_flat = param_flat_1d[split:]
-        return xy_flat, u_flat
+	def _split_param(self, param_flat_1d):
+		"""Returns (xy_flat (N_xy, 2), u_flat (N_u,))."""
+		split = 2 * self.n_xy_vars
+		xy_flat = param_flat_1d[:split].view(-1, 2)
+		u_flat = param_flat_1d[split:]
+		return xy_flat, u_flat
 
-    def _compute_loss(self, param, poststep=False):
-        xy_flat, u_flat = self._split_param(param)
-        c = self.unpacker.unpack(xy_flat)
-        self.traj.set_u_param(u_flat)
+	def _compute_loss(self, param, poststep=False):
+		xy_flat, u_flat = self._split_param(param)
+		c = self.unpacker.unpack(xy_flat)
+		self.traj.set_u_param(u_flat)
 
-        t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
-        x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
-        # acc = self.traj.bezier.second_derivative(c, t0).reshape(-1, 2)
+		t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
+		x0 = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+		# acc = self.traj.bezier.second_derivative(c, t0).reshape(-1, 2)
 
-        d = sdf_interpolation_torch(self.sdf, x0)
-        loss1 = clog(d - self.d0, x0=self.wall_barrier_x0).mean()           # wall distance
-        # loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc                  # accel smoothness
-        loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * self.w_len      # length
-        loss5 = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
-        loss6 = torch.norm(x0[-1] - self.target).sum() *  self.w_target
+		d = sdf_interpolation_torch(self.sdf, x0)
+		loss1 = clog(d - self.d0, x0=self.wall_barrier_x0).mean()           # wall distance
+		# loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc                  # accel smoothness
+		loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * self.w_len      # length
+		loss5 = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
+		loss6 = torch.norm(x0[-1] - self.target).sum() *  self.w_target
 
-        total_loss = loss1 + loss4 + loss5 + loss6
+		total_loss = loss1 + loss4 + loss5 + loss6
 
-        if not poststep:
-            return total_loss
+		if not poststep:
+			return total_loss
 
-        self.loss_history['total'].append(total_loss.item())
-        self.loss_history['hull'].append(loss1.item())
-        self.loss_history['len'].append(loss4.item())
-        self.loss_history['slope'].append(loss5.item())
-        self.loss_history['target'].append(loss6.item())
+		self.loss_history['total'].append(total_loss.item())
+		self.loss_history['hull'].append(loss1.item())
+		self.loss_history['len'].append(loss4.item())
+		self.loss_history['slope'].append(loss5.item())
+		self.loss_history['target'].append(loss6.item())
+		if self.cfg.vis_grad:
+			if param.requires_grad:
+				split = 2 * self.n_xy_vars
 
-        return total_loss
+				def _append_grad_norm(loss_term, key_xy, key_u, retain_graph=True):
+					g = torch.autograd.grad(
+						loss_term, param, retain_graph=retain_graph, allow_unused=True
+					)[0]
+					if g is None:
+						self.loss_history[key_xy].append(0.0)
+						self.loss_history[key_u].append(0.0)
+						return
+					g_xy = g[:split]
+					g_u = g[split:]
+					self.loss_history[key_xy].append(float(torch.norm(g_xy).item()))
+					self.loss_history[key_u].append(float(torch.norm(g_u).item()))
 
-    def post_step(self, iter_num, solver_info, x, grad):
-        param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
-        self._compute_loss(param, True)
+				_append_grad_norm(loss1, 'g_hull_xy', 'g_hull_u', retain_graph=True)
+				_append_grad_norm(loss4, 'g_len_xy', 'g_len_u', retain_graph=True)
+				_append_grad_norm(loss5, 'g_slope_xy', 'g_slope_u', retain_graph=True)
+				_append_grad_norm(loss6, 'g_target_xy', 'g_target_u', retain_graph=True)
+			else:
+				# Keep history lengths aligned even if called without grad tracking.
+				for k in (
+					'g_hull_xy', 'g_hull_u', 'g_len_xy', 'g_len_u',
+					'g_slope_xy', 'g_slope_u', 'g_target_xy', 'g_target_u',
+				):
+					self.loss_history[k].append(0.0)
 
-    def value(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(False)
-        loss = self._compute_loss(param)
-        return float(loss.item())
+		return total_loss
 
-    def gradient(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(True)
-        loss = self._compute_loss(param)
-        loss.backward()
-        return param.grad.cpu().numpy().flatten().astype(np.float64)
+	def post_step(self, iter_num, solver_info, x, grad):
+		if self.cfg.vis_grad:
+			param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(True)
+		else:
+			param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
+		self._compute_loss(param, True)
 
-    def max_step_size(self, x0, x1):
-        p0 = torch.from_numpy(x0).to(self.device, dtype=torch.float64)
-        p1 = torch.from_numpy(x1).to(self.device, dtype=torch.float64)
+	def value(self, x_np):
+		param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(False)
+		loss = self._compute_loss(param)
+		return float(loss.item())
 
-        t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
-        xy0, _ = self._split_param(p0)
-        c = self.unpacker.unpack(xy0)
-        x0_curve = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+	def gradient(self, x_np):
+		param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(True)
+		loss = self._compute_loss(param)
+		loss.backward()
+		return param.grad.cpu().numpy().flatten().astype(np.float64)
 
-        num_checks = self.max_step_num_checks
-        num_iters = self.max_step_num_iters
-        alpha = 1
+	def max_step_size(self, x0, x1):
+		p0 = torch.from_numpy(x0).to(self.device, dtype=torch.float64)
+		p1 = torch.from_numpy(x1).to(self.device, dtype=torch.float64)
 
-        with torch.no_grad():
-            for _ in range(num_iters):
-                end = alpha * p1 + (1 - alpha) * p0
-                xy_e, _ = self._split_param(end)
-                c = self.unpacker.unpack(xy_e)
-                x = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+		t0 = torch.linspace(0, 1, self.n_samples, device=self.device).view(-1, 1)
+		xy0, _ = self._split_param(p0)
+		c = self.unpacker.unpack(xy0)
+		x0_curve = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
 
-                found = False
-                for t in range(1, num_checks + 1):
-                    xt = t / num_checks * x0_curve + (1 - t / num_checks) * x
-                    d = sdf_interpolation_torch(self.sdf, xt)
-                    if torch.any(d <= 1e-5):
-                    # if torch.any(d <= self.d0 + 1e-5):
-                        found = True
-                        alpha /= 2
-                        break
+		num_checks = self.max_step_num_checks
+		num_iters = self.max_step_num_iters
+		alpha = 1
 
-                if not found:
-                    return alpha
-        # Do not return exact zero: polysolve's CCD line search stalls if every
-        # blend still clips the SDF gate (common when the start iterate is deep
-        # in penalty but clog still provides gradients). A tiny step keeps the
-        # linesearch alive; clog remains the actual wall penalty.
-        return max(float(alpha), 1e-10)
+		with torch.no_grad():
+			for _ in range(num_iters):
+				end = alpha * p1 + (1 - alpha) * p0
+				xy_e, _ = self._split_param(end)
+				c = self.unpacker.unpack(xy_e)
+				x = self.traj.bezier.evaluate(c, t0).reshape(-1, 2)
+
+				found = False
+				for t in range(1, num_checks + 1):
+					xt = t / num_checks * x0_curve + (1 - t / num_checks) * x
+					d = sdf_interpolation_torch(self.sdf, xt)
+					if torch.any(d <= 1e-5):
+					# if torch.any(d <= self.d0 + 1e-5):
+						found = True
+						alpha /= 2
+						break
+
+				if not found:
+					return alpha
+		# Do not return exact zero: polysolve's CCD line search stalls if every
+		# blend still clips the SDF gate (common when the start iterate is deep
+		# in penalty but clog still provides gradients). A tiny step keeps the
+		# linesearch alive; clog remains the actual wall penalty.
+		return max(float(alpha), 1e-10)
 
 
 # def plot_single_agent(problem, waypoints, sdf, param_init_np,

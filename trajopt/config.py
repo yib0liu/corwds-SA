@@ -82,6 +82,8 @@ class TrajOptConfig:
     anim_interval_ms: int = 100
     export_fps: int = 60
 
+    vis_grad: bool = True
+
     # ------------------------------------------------------------------
     # JSON / dict (de)serialization helpers
     # ------------------------------------------------------------------
