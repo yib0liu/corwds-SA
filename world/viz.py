@@ -312,7 +312,7 @@ def viz_one_step(
     # ax.plot(pos_i2[:,0],pos_i2[:,1],'s')
     for i in range(pos_c2.shape[1]):
         ax.plot(pos_c2[:,i,0],pos_c2[:,i,1],c=colors[i],marker='*')
-        ax.plot(pos_i2[:,i,0],pos_i2[:,i,1],c=colors[i],marker='*',alpha=0.6)
+        ax.plot(pos_i2[:,i,0],pos_i2[:,i,1],c=colors[i],marker='*',alpha=0.4)
         # ax.plot(pos_c[:,i,0],pos_c[:,i,1],c=colors[i],linestyle="-")
 
 
