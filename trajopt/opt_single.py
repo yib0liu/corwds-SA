@@ -83,8 +83,9 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 		d = sdf_interpolation_torch(self.sdf, x0)
 		loss1 = clog(d - self.d0, x0=self.wall_barrier_x0).mean()           # wall distance
-		# loss3 = acc.pow(2).sum(dim=-1).mean() * self.w_acc                  # accel smoothness
-		loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum() * self.w_len      # length
+		displacement = torch.norm(x0[-1] - x0[0])
+		# loss4 = torch.relu((torch.norm(x0[1:] - x0[:-1], dim=1).sum() - displacement) / (displacement + 1e-8)) * self.w_len      # length
+		loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum()  * self.w_len      # length
 		loss5 = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
 		loss6 = torch.norm(x0[-1] - self.target).sum() *  self.w_target
 
