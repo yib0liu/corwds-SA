@@ -282,19 +282,20 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
         thres = self.d_mutual + 2 * self.agent_r
         with torch.no_grad():
-            t_idx, i_idx, j_idx = dist_close(pos_tn, thres)
+            t_idx, i_idx, j_idx = dist_close(pos_tn, thres*2)
 
         p_i = pos_tn[t_idx, i_idx]
         p_j = pos_tn[t_idx, j_idx]
-        d_pruned = torch.norm(p_i - p_j, dim=-1) + 1e-8  # (T_pruned, N_pruned)
+        d_pruned = torch.sum((p_i - p_j)**2, dim=-1) + 1e-8  # (T_pruned, N_pruned)
+        # d_pruned = torch.norm(p_i - p_j, dim=-1) + 1e-8  # (T_pruned, N_pruned)
 
         if d_pruned.numel() == 0:
             return pos_tn.sum() * 0.0  # graph-connected zero. TODO: why sum?
 
         thres = self.d_mutual + 2 * self.agent_r
         b = self.smooth_hinge_beta
-        deficit = F.softplus(b * (thres - d_pruned)) / b
-        return zero + (deficit ** 2).sum() # / float(pos_tn.shape[0])  # TODO: correct?
+        deficit = F.softplus(b * (thres**2 - d_pruned)) / b
+        return zero + (deficit).sum() # / float(pos_tn.shape[0])  # TODO: correct?
 
     def _attraction_loss(self, pos_tn):
         zero = pos_tn.sum() * 0.0

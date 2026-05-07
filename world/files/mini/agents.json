@@ -1,0 +1,26 @@
+[
+	{
+	  "start": [
+		10.0,
+		15.1
+	  ],
+	  "end": [
+		22.0,
+		15.0
+	  ],
+	  "fixed": false,
+	  "personality": "Name is Bob."
+  },
+	{
+	  "start": [
+		20.0,
+		15.0
+	  ],
+	  "end": [
+		11.0,
+		15.0
+	  ],
+	  "fixed": false,
+	  "personality": "Name is Alice."
+	}
+  ]

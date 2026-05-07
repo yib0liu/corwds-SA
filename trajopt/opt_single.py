@@ -55,6 +55,8 @@ class BezierTrajectoryProblem(polysolve.Problem):
 		self.w_slope = weights[3] if len(weights) > 3 else 1.0
 		self.w_target = weights[5]
 
+		self._len = None
+
 		self.loss_history = {
 			'total': [], 'hull': [], 'vel': [], 'accel': [], 'len': [],
 			'slope': [], 'target': [],
@@ -83,13 +85,21 @@ class BezierTrajectoryProblem(polysolve.Problem):
 
 		d = sdf_interpolation_torch(self.sdf, x0)
 		loss1 = clog(d - self.d0, x0=self.wall_barrier_x0).mean()           # wall distance
-		displacement = torch.norm(x0[-1] - x0[0])
-		loss4 = torch.norm(torch.relu((torch.norm(x0[1:] - x0[:-1], dim=1).sum() - displacement) / (displacement + 1e-8))) * self.w_len      # length
-		# loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).sum()  * self.w_len      # length
-		loss5 = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
-		loss6 = torch.norm(x0[-1] - self.target).sum() *  self.w_target
+		with torch.no_grad():
+			if not self._len:
+				self._len = torch.norm(x0[-1] - x0[0])**2
 
-		total_loss = loss1 + loss4 + loss5 + loss6
+		displacement = self._len
+		
+		# loss4 = torch.norm(torch.relu((torch.norm(x0[1:] - x0[:-1], dim=1).sum() - displacement) / (displacement + 1e-8))) * self.w_len      # length
+	
+		loss4 = torch.sum((x0[1:, :] - x0[:-1, :])**2, dim=1).sum() / (displacement + 1e-8) * self.w_len      # length
+		# loss4 = torch.norm(x0[1:] - x0[:-1], dim=1).pow(2).sum() / (displacement + 1e-8) * self.w_len      # length
+		loss5 = self.traj.slope_range_loss() * self.w_slope            # u slope hinge
+		# loss6 = torch.sum((x0[-1] - self.target)**2).sum()  *  self.w_target
+		loss6 = torch.sum((c[-1,-1,:] - self.target)**2).sum()  *  self.w_target
+
+		total_loss = loss1 + loss4 + loss6 + loss5 #loss1 + loss4 + loss5 + loss6
 
 		if not poststep:
 			return total_loss
