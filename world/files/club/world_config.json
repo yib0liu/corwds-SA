@@ -21,6 +21,7 @@
   "per_word": 0.3,
 
   "log_root": "../../logs",
+  "enable_llm": true,
 
   "trajopt": {
     "wp_seg": 10,
