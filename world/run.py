@@ -27,7 +27,7 @@ from sdf_utils import build_vertex_sdf
 from world_config import WorldConfig
 import llm
 from grouping import temporal_spatial_clusters
-from initprob import prepare_multi, warm_start, unpack
+from initprob import prepare_multi, warm_start, unpack, get_seg_idx
 
 
 class WorldState:
@@ -59,14 +59,6 @@ class WorldState:
 
 	def to_json(self):
 		return json.dumps(vars(self))
-
-	# @staticmethod
-	# def _agent_field(v):
-	#     if isinstance(v, str):
-	#         return v
-	#     if isinstance(v, list) and v and isinstance(v[0], (list, tuple)) and len(v[0]) >= 2:
-	#         return "\n".join(f"{int(aid)}: {text}" for aid, text in v)
-	#     return v
 
 	def retrive(self, ids):
 		"""Structured world view keyed by agent id (for prompts / logs). Returns a dict."""
@@ -157,7 +149,6 @@ if __name__ == "__main__":
 
 	starts = np.array([a["start"] for a in agents])
 	ends = np.array([a["end"] for a in agents])
-	p_second = None
 	goal_prev = ["" for _ in range(n_agents)]
 
 	# local time
@@ -173,7 +164,7 @@ if __name__ == "__main__":
 	export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
 
 	multi, param_init, waypoints_list = prepare_multi(
-		gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract, fixed=world.fixed
+		gridnp, sdf, tcfg, opt_time, starts, ends, cpnews=None, attract=attract, fixed=world.fixed
 	)
 
 	param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
@@ -184,6 +175,18 @@ if __name__ == "__main__":
 
 	starts = pos[0]
 
+	cpnews=[]
+	for i in range(n_agents):
+		c = unpack(multi, i, param_opt)
+		prob = multi.probs[i]
+		t_phys = torch.as_tensor(float(0.0), dtype=torch.float64, device=prob.device).view(1)
+		four = prob.traj.split(c, t_phys[0])
+		cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
+		cpnews.append(cpnew)
+	seg_idx_list = []
+	for i in range(n_agents):
+		seg_idx_list.append(get_seg_idx(0.0, param_opt, multi, i))
+		
 	export_opt.append(pos_v)
 	export_t.append(elapsed)
 
@@ -195,7 +198,7 @@ if __name__ == "__main__":
 		sdf=sdf,
 		anchors=anchors,
 		opt_time=float(opt_time),
-		save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+		save_path=os.path.join(log_dir, f"viz_multi_opt_init.png"),
 		show=True
 	)
 	plot_loss_curves(
@@ -208,7 +211,11 @@ if __name__ == "__main__":
 	while elapsed < cfg.sim_time:
 	# while it < 1:
 		print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
-		
+
+		# if elapsed > 4.0 and elapsed <11.0:
+		# 	attract = [[[0,1],[0.0,3.0]]]
+		# 	export_attract.append([[0,1],[elapsed, elapsed+3.0]]) 
+
 		# find t
 		clusters = temporal_spatial_clusters(
 			pos,
@@ -288,26 +295,15 @@ if __name__ == "__main__":
 		if time_step == 0.0:
 			time_step = cfg.window           
 		
-		time_step = min(time_step, cfg.sim_time - elapsed)
+		time_step = min(time_step, cfg.sim_time - elapsed)		
 
-		p1all = []
-		for i in range(n_agents):
-			c = unpack(multi, i, param_opt)
-			prob = multi.probs[i]
-			t_phys = torch.as_tensor(float(time_step), dtype=torch.float64, device=prob.device).view(1)
-			four = prob.traj.split(c, t_phys[0])
-			cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
-			p1all.append(cpnew[1])
-		p_second = torch.stack(p1all, dim=0).detach().cpu().numpy()
-		
-		
 		if cfg.warm_start:
 			multi, param_init = warm_start(
-				multi, gridnp, time_step, param_opt, starts, p_second, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
+				multi, gridnp, seg_idx_list, cpnews, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
 			)
 		else:
 			multi, param_init, waypoints_list = prepare_multi(
-				gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract, fixed=world.fixed
+				gridnp, sdf, tcfg, opt_time, starts, ends, cpnews, attract=attract, fixed=world.fixed
 			)
 		param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 					
@@ -348,6 +344,19 @@ if __name__ == "__main__":
 
 		dialogs = []
 		attract = []
+
+		cpnews=[]
+		for i in range(n_agents):
+			c = unpack(multi, i, param_opt)
+			prob = multi.probs[i]
+			t_phys = torch.as_tensor(float(time_step), dtype=torch.float64, device=prob.device).view(1)
+			four = prob.traj.split(c, t_phys[0])
+			cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
+			cpnews.append(cpnew)
+
+		seg_idx_list = []
+		for i in range(n_agents):
+			seg_idx_list.append(get_seg_idx(time_step, param_opt, multi, i))
 
 		viz.viz_one_step(
 			multi=multi,

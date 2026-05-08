@@ -64,7 +64,7 @@ def prepare_single(gridnp, sdf, cfg, start, end, status_seq,
 	return problem, param_flat, waypoints
 
 
-def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None, fixed=[]):
+def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, cpnews=None, attract=None, fixed=[]):
 	all_params = []
 	problems_list  = []
 	waypoints_list = []
@@ -77,7 +77,7 @@ def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attra
 			waypoints_list.append([[starts[i], ends[i]]])
 		else:
 			status_seq = torch.ones(int(round(opt_time/cfg.u_seg)), dtype=torch.float64)
-			p_second_i = None if p_second is None else p_second[i]
+			p_second_i = None if cpnews is None else cpnews[i][1]
 			prob, p, wps = prepare_single(
 				gridnp, sdf, cfg, start=starts[i], end=ends[i],
 				status_seq=status_seq, p_second=p_second_i
@@ -178,38 +178,23 @@ def _u_flat_warm_start_from_old(old_traj, t_cut, n_frames_new, tcfg, new_u_unpac
 	return sol.detach().cpu().numpy().astype(np.float64)
 
 
-def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, tcfg, sdf):
-	idx = get_seg_idx(t, param_old, multi, i)
+def warm_start_one(multi,i, idx, cpnew, targets, opt_time, tcfg, sdf, last_ts):
 	prob = multi.probs[i]
 	dev = prob.device
 	c = prob.traj.bezier.control_points  # (nseg, 4, 2) — set in get_seg_idx via build_LUT_hp
 
-	# p0 = torch.as_tensor(starts[i], dtype=torch.float64, device=dev).reshape(2)
-	# p1 = torch.as_tensor(
-	# 	np.asarray(p_seconds[i]), dtype=torch.float64, device=dev,
-	# ).reshape(2)
-
 	n_frames = int(round(opt_time/tcfg.u_seg))
 	status_seq = torch.ones(n_frames, dtype=torch.float64, device=dev)
-	# After get_seg_idx, ``prob.traj`` still holds old u from ``param_old`` (via unpack).
-	old_traj = prob.traj
 
-	t_phys = torch.as_tensor(float(t), device=dev, dtype=torch.float64).view(1)
-	four = prob.traj.split(c, t_phys[0])
-	cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
+	p0=cpnew[0]
+	p1=cpnew[1]
+	p2=cpnew[2]
+	p3=cpnew[3]
 
 	c_remain = c[idx + 1 :]
 	if c_remain.shape[0] == 0:
-		p0=cpnew[0]
-		p1=cpnew[1]
-		p2=cpnew[2]
-		p3=cpnew[3]
 		c_new = torch.stack([p0, p1, p2, p3], dim=0).unsqueeze(0)
 	else:
-		p0=cpnew[0]
-		p1=cpnew[1]
-		p2=cpnew[2]
-		p3=cpnew[3]
 		c_first = torch.stack([p0, p1, p2, p3], dim=0)
 		c_new = torch.cat([c_first.unsqueeze(0), c_remain], dim=0)
 
@@ -246,7 +231,7 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
 	bezier = BezierCubic(device=dev, lut_samples=tcfg.bezier_lut_samples)
 	traj = Trajectory2(bezier, k=status_seq, cfg=tcfg, device=dev)
 	# u_param = _u_flat_warm_start_from_old(
-	# 	old_traj, float(t), n_frames, tcfg, traj.u_unpacker, dev,
+	# 	prob.traj, float(last_ts), n_frames, tcfg, traj.u_unpacker, dev,
 	# )
 	u_param = None
 	if u_param is None:
@@ -258,28 +243,27 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
 	)
 	return problem, param_flat
 
-def warm_start(multi, gridnp, t, param_old, starts, p_seconds, ends, opt_time, tcfg, attract, sdf, fixed, goal, goal_prev):
+def warm_start(multi, gridnp, seg_idx_list, cpnews, ends, opt_time, tcfg, attract, sdf, fixed, goal, goal_prev, last_ts=None):
 	all_params = []
 	problems_list = []
 	for i, prob in enumerate(multi.probs):
 		if fixed[i]:
 			print(f"[debug][init] agent {i} fixed")
-			problems_list.append(FixedProblem(starts[i]))
+			problems_list.append(FixedProblem(cpnews[i][0]))
 			all_params.append(np.array([], dtype=np.float64))
 		elif goal[i] == goal_prev[i]:
 			print(f"[debug][init] agent {i} warm start")
 			problem, param_flat = warm_start_one(
-				multi, i, t, param_old, starts, p_seconds, ends, opt_time, tcfg, sdf
+				multi, i, seg_idx_list[i], cpnews[i], ends, opt_time, tcfg, sdf, last_ts
 			)
 			all_params.append(param_flat)
 			problems_list.append(problem)
 		else:
 			print(f"[debug][init] agent {i} wp")
 			status_seq = torch.ones(int(round(opt_time/tcfg.u_seg)), dtype=torch.float64)
-			p_second_i = p_seconds[i]
 			problem, param_flat, wps = prepare_single(
-				gridnp, sdf, tcfg, start=starts[i], end=ends[i],
-				status_seq=status_seq, p_second=p_second_i,
+				gridnp, sdf, tcfg, start=cpnews[i][0], end=ends[i],
+				status_seq=status_seq, p_second=cpnews[i][1],
 			)
 			all_params.append(param_flat)
 			problems_list.append(problem)

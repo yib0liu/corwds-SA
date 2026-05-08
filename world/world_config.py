@@ -46,7 +46,7 @@ _PATH_FIELDS = (
 	"anchors_path",
 	"agents_path",
 	"env_path",
-	"log_root",
+	"log_root"
 )
 
 
