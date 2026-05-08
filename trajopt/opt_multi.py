@@ -2,7 +2,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import polysolve
-from fixedtraj import FixedProblem, FixedUnpacker, FixedTrajectory
 
 DEVICE = "cpu"
 torch.set_default_dtype(torch.float64)

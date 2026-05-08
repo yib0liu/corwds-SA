@@ -5,7 +5,6 @@ from bezier_curve import BezierCubic
 from bezier_unpacker import BezierUnpacker2DFixEnd, BezierUnpacker2DFreeEnd
 
 from trajectory import Trajectory2
-from fixedtraj import FixedProblem
 from utils import plan_path
 
 torch.set_default_dtype(torch.float64)
@@ -64,29 +63,22 @@ def prepare_single(gridnp, sdf, cfg, start, end, status_seq,
 	return problem, param_flat, waypoints
 
 
-def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, cpnews=None, attract=None, fixed=[]):
+def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None):
 	all_params = []
 	problems_list  = []
 	waypoints_list = []
 
 	n = len(starts)
 	for i in range(n):
-		if fixed[i]:
-			prob = FixedProblem(starts[i])
-			problems_list.append(prob)
-			# One point only: fixed agents do not follow ends[i]; drawing start→end
-			# would be a bogus diagonal in viz_one_step (draw_waypoints).
-			waypoints_list.append(np.asarray([starts[i]], dtype=np.float64))
-		else:
-			status_seq = torch.ones(int(round(opt_time/cfg.u_seg)), dtype=torch.float64)
-			p_second_i = None if cpnews is None else cpnews[i][1]
-			prob, p, wps = prepare_single(
-				gridnp, sdf, cfg, start=starts[i], end=ends[i],
-				status_seq=status_seq, p_second=p_second_i
-				)
-			all_params.append(p)
-			problems_list.append(prob)
-			waypoints_list.append(wps)
+		status_seq = torch.ones(int(round(opt_time/cfg.u_seg)), dtype=torch.float64)
+		p_second_i = None if p_second is None else p_second[i]
+		prob, p, wps = prepare_single(
+			gridnp, sdf, cfg, start=starts[i], end=ends[i],
+			status_seq=status_seq, p_second=p_second_i
+			)
+		all_params.append(p)
+		problems_list.append(prob)
+		waypoints_list.append(wps)
 
 	param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
 	multi = MultiAgentBezierTrajectoryProblem(
@@ -180,10 +172,12 @@ def _u_flat_warm_start_from_old(old_traj, t_cut, n_frames_new, tcfg, new_u_unpac
 	return sol.detach().cpu().numpy().astype(np.float64)
 
 
-def warm_start_one(multi,i, idx, cpnew, targets, opt_time, tcfg, sdf, last_ts):
-	prob = multi.probs[i]
-	dev = prob.device
-	c = prob.traj.bezier.control_points  # (nseg, 4, 2) — set in get_seg_idx via build_LUT_hp
+def warm_start_one(multi,i, target, opt_time, tcfg, sdf, last_ts, last_param,cpnew):
+	dev = "cpu"
+
+	c=unpack(multi,i,last_param)
+
+	idx = get_seg_idx(last_ts, last_param, multi,i)
 
 	n_frames = int(round(opt_time/tcfg.u_seg))
 	status_seq = torch.ones(n_frames, dtype=torch.float64, device=dev)
@@ -241,22 +235,23 @@ def warm_start_one(multi,i, idx, cpnew, targets, opt_time, tcfg, sdf, last_ts):
 
 	param_flat = np.concatenate([xy_param.reshape(-1), u_param.reshape(-1)]).astype(np.float64)
 	problem = BezierTrajectoryProblem(
-		unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=tcfg, target=targets[i],
+		unpacker, traj, sdf, n_xy_vars=n_xy_vars, cfg=tcfg, target=target,
 	)
 	return problem, param_flat
 
-def warm_start(multi, gridnp, seg_idx_list, cpnews, ends, opt_time, tcfg, attract, sdf, fixed, goal, goal_prev, last_ts=None):
+def warm_start(multi, gridnp, starts, ends, opt_time, tcfg, attract, sdf, goal, goal_prev, last_ts, last_param):
 	all_params = []
 	problems_list = []
 	for i, prob in enumerate(multi.probs):
-		if fixed[i]:
-			print(f"[debug][init] agent {i} fixed")
-			problems_list.append(FixedProblem(cpnews[i][0]))
-			all_params.append(np.array([], dtype=np.float64))
-		elif goal[i] == goal_prev[i]:
+		c=unpack(multi,i,last_param)
+		t_phys = torch.as_tensor(float(last_ts), dtype=torch.float64).view(1)
+		four = prob.traj.split(c, t_phys[0])
+		cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
+
+		if goal[i] == goal_prev[i]:
 			print(f"[debug][init] agent {i} warm start")
 			problem, param_flat = warm_start_one(
-				multi, i, seg_idx_list[i], cpnews[i], ends, opt_time, tcfg, sdf, last_ts
+				multi,i, ends[i], opt_time, tcfg, sdf, last_ts, last_param,cpnew
 			)
 			all_params.append(param_flat)
 			problems_list.append(problem)
@@ -264,8 +259,8 @@ def warm_start(multi, gridnp, seg_idx_list, cpnews, ends, opt_time, tcfg, attrac
 			print(f"[debug][init] agent {i} wp")
 			status_seq = torch.ones(int(round(opt_time/tcfg.u_seg)), dtype=torch.float64)
 			problem, param_flat, wps = prepare_single(
-				gridnp, sdf, tcfg, start=cpnews[i][0], end=ends[i],
-				status_seq=status_seq, p_second=cpnews[i][1],
+				gridnp, sdf, tcfg, start=starts[i], end=ends[i],
+				status_seq=status_seq, p_second=cpnew[1],
 			)
 			all_params.append(param_flat)
 			problems_list.append(problem)

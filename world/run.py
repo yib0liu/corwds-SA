@@ -43,7 +43,7 @@ class WorldState:
 		attract:# [([agent1,agent2,agent3], [t0,t1])]
 		'''
 		##### state for each iter!
-		# fixed, llm need
+		# llm need
 		self.num = num
 		self.environment = ""
 		self.anchors = []
@@ -54,8 +54,6 @@ class WorldState:
 		self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
 		self.dialog = ["" for _ in range(num)] 
 		self.reach = [False for _ in range(num)] 
-
-		self.fixed =  [False for _ in range(num)] 
 
 	def to_json(self):
 		return json.dumps(vars(self))
@@ -140,13 +138,12 @@ if __name__ == "__main__":
 		if "goal" in a.keys():
 			world.goal[i] = a["goal"]
 			a["end"] = anchors[a["goal"]]
-		if a["fixed"] == True:
-			world.fixed[i] = True
 
 	# sim start
 	elapsed = 0.0
 	it=0
 	last_ts =0.0
+	last_parma=None
 
 	starts = np.array([a["start"] for a in agents])
 	ends = np.array([a["end"] for a in agents])
@@ -165,35 +162,16 @@ if __name__ == "__main__":
 	export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
 
 	multi, param_init, waypoints_list = prepare_multi(
-		gridnp, sdf, tcfg, opt_time, starts, ends, cpnews=None, attract=attract, fixed=world.fixed
+		gridnp, sdf, tcfg, opt_time, starts, ends, p_second=None, attract=attract
 	)
 
 	param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
-	# param_opt = param_init.copy()
+	last_param = param_opt
 
 	pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
 	pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
 
 	starts = pos[0]
-
-	cpnews=[]
-	for i in range(n_agents):
-		if world.fixed[i]:
-			pt = torch.as_tensor(starts[i], dtype=torch.float64).reshape(1, 2)
-			cpnews.append(torch.cat([pt, pt, pt, pt], dim=0))
-			continue
-		c = unpack(multi, i, param_opt)
-		prob = multi.probs[i]
-		t_phys = torch.as_tensor(float(0.0), dtype=torch.float64, device=prob.device).view(1)
-		four = prob.traj.split(c, t_phys[0])
-		cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
-		cpnews.append(cpnew)
-	seg_idx_list = []
-	for i in range(n_agents):
-		if world.fixed[i]:
-			seg_idx_list.append(0)
-		else:
-			seg_idx_list.append(get_seg_idx(0.0, param_opt, multi, i))
 		
 	export_opt.append(pos_v)
 	export_t.append(elapsed)
@@ -252,7 +230,6 @@ if __name__ == "__main__":
 		for group in groups:
 			# call llm
 			parsed = llm.llm_dialog(world.retrive(group), group, debug=dbg)
-			# involved=parsed["involved"]
 			dialog_raw = parsed["dialog"]
 			attract_raw = parsed["attract"]
 			goal_raw = parsed["goal"]
@@ -307,28 +284,25 @@ if __name__ == "__main__":
 
 		if cfg.warm_start:
 			multi, param_init = warm_start(
-				multi, gridnp, seg_idx_list, cpnews, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
+				multi, gridnp, starts, ends, opt_time, tcfg, attract, sdf, world.goal, goal_prev, last_ts, last_param
 			)
-			waypoints_list = [
-				(
-					np.asarray([starts[i]], dtype=np.float64)
-					if world.fixed[i]
-					else np.asarray([starts[i], ends[i]], dtype=np.float64)
-				)
-				for i in range(n_agents)
-			]
 		else:
+			p_second = []
+			for i in range(len(multi.probs)):
+				c=unpack(multi,i,last_param)
+				t_phys = torch.as_tensor(float(last_ts), dtype=torch.float64).view(1)
+				four = prob.traj.split(c, t_phys[0])
+				cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
+				p_second.append(cpnew[1])
+
 			multi, param_init, waypoints_list = prepare_multi(
-				gridnp, sdf, tcfg, opt_time, starts, ends, cpnews, attract=attract, fixed=world.fixed
+				gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract
 			)
 		param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 					
 		# reach goal
 		for i in range(n_agents):
 			prob = multi.probs[i]
-			if getattr(prob, "fixed", False):
-				world.reach[i] = True
-				continue
 			c = unpack(multi, i, param_opt)
 			t = torch.tensor([float(time_step)], dtype=torch.float64, device=prob.device)
 			with torch.no_grad():
@@ -364,25 +338,8 @@ if __name__ == "__main__":
 		dialogs = []
 		attract = []
 
-		cpnews=[]
-		for i in range(n_agents):
-			if world.fixed[i]:
-				pt = torch.as_tensor(starts[i], dtype=torch.float64, device=multi.probs[i].device).reshape(1, 2)
-				cpnews.append(torch.cat([pt, pt, pt, pt], dim=0))
-				continue
-			c = unpack(multi, i, param_opt)
-			prob = multi.probs[i]
-			t_phys = torch.as_tensor(float(time_step), dtype=torch.float64, device=prob.device).view(1)
-			four = prob.traj.split(c, t_phys[0])
-			cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
-			cpnews.append(cpnew)
-
-		seg_idx_list = []
-		for i in range(n_agents):
-			if world.fixed[i]:
-				seg_idx_list.append(0)
-			else:
-				seg_idx_list.append(get_seg_idx(time_step, param_opt, multi, i))
+		last_ts = time_step
+		last_param = param_opt
 
 		viz.viz_one_step(
 			multi=multi,
