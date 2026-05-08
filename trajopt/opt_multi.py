@@ -229,7 +229,12 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 		single_avg = single_total / len(self.probs)
 		
 		positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
-
+		# Fixed agents contribute Python 0.0 from _compute_loss; if every agent is
+		# fixed, single_avg stays a float and .item() / autograd hooks break in post_step.
+		if not torch.is_tensor(single_avg):
+			single_avg = torch.zeros(
+				(), device=positions_tn.device, dtype=positions_tn.dtype,
+			)
 		# mutual collision
 		mutual_loss = self._collision_loss(positions_tn) * self.w_collision
 

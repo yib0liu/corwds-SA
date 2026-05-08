@@ -74,7 +74,9 @@ def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, cpnews=None, attract
 		if fixed[i]:
 			prob = FixedProblem(starts[i])
 			problems_list.append(prob)
-			waypoints_list.append([[starts[i], ends[i]]])
+			# One point only: fixed agents do not follow ends[i]; drawing start→end
+			# would be a bogus diagonal in viz_one_step (draw_waypoints).
+			waypoints_list.append(np.asarray([starts[i]], dtype=np.float64))
 		else:
 			status_seq = torch.ones(int(round(opt_time/cfg.u_seg)), dtype=torch.float64)
 			p_second_i = None if cpnews is None else cpnews[i][1]

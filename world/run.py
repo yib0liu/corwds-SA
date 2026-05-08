@@ -146,6 +146,7 @@ if __name__ == "__main__":
 	# sim start
 	elapsed = 0.0
 	it=0
+	last_ts =0.0
 
 	starts = np.array([a["start"] for a in agents])
 	ends = np.array([a["end"] for a in agents])
@@ -178,7 +179,7 @@ if __name__ == "__main__":
 	cpnews=[]
 	for i in range(n_agents):
 		if world.fixed[i]:
-			pt = torch.as_tensor(starts[i], dtype=torch.float64, device=multi.probs[i].device).reshape(1, 2)
+			pt = torch.as_tensor(starts[i], dtype=torch.float64).reshape(1, 2)
 			cpnews.append(torch.cat([pt, pt, pt, pt], dim=0))
 			continue
 		c = unpack(multi, i, param_opt)
@@ -309,7 +310,12 @@ if __name__ == "__main__":
 				multi, gridnp, seg_idx_list, cpnews, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
 			)
 			waypoints_list = [
-				np.asarray([starts[i], ends[i]], dtype=np.float64) for i in range(n_agents)
+				(
+					np.asarray([starts[i]], dtype=np.float64)
+					if world.fixed[i]
+					else np.asarray([starts[i], ends[i]], dtype=np.float64)
+				)
+				for i in range(n_agents)
 			]
 		else:
 			multi, param_init, waypoints_list = prepare_multi(
@@ -319,9 +325,12 @@ if __name__ == "__main__":
 					
 		# reach goal
 		for i in range(n_agents):
-			c = unpack(multi,i,param_opt)
 			prob = multi.probs[i]
-			t = torch.tensor([float(time_step)], dtype=torch.float64)
+			if getattr(prob, "fixed", False):
+				world.reach[i] = True
+				continue
+			c = unpack(multi, i, param_opt)
+			t = torch.tensor([float(time_step)], dtype=torch.float64, device=prob.device)
 			with torch.no_grad():
 				prob.traj.bezier.build_LUT_hp(c)
 			s=prob.traj.reparameterize(t)
