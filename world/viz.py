@@ -442,4 +442,6 @@ def anim(traj,opt,ts,dialog,attract, sdf, anchors,savefp,cfg):
 
     ani = animation.FuncAnimation(fig, update, frames=int(traj.shape[0]), blit=True, interval=int(1/cfg.vis_fps*1000))
     ani.save(savefp, writer='ffmpeg', fps=10)
-    plt.show()
+    if cfg.showplt:
+        plt.show()
+    plt.close(fig)

@@ -14,7 +14,7 @@ Constraints:
 
 Output Specification:
 - Return ONLY the nested list of IDs.
-- Strictly NO code blocks, NO markdown, and NO conversational filler.
+- Provide the result in a single line of raw JSON. No conversational filler, no Markdown, just the data.
 - Format: [[id1, id2, ...], [id3, id4, ...]]
 """
 
@@ -24,9 +24,10 @@ Generate a natural dialogue among agents and update their social/spatial states.
 
 Constraints:
 1. Dialogue: Dynamic participation; agents can join or leave naturally. For one agent group, generate a one round monologue instead of a dialog.
-2. Attract: If agents agree to move together, group their IDs in a sub-list. Use only IDs from the input.
+2. Attract: If agents agree to move together, group their IDs in a sub-list. Use only IDs from the input. 
 3. Goal: Assign a logical "anchor" (destination) for each active agent based on the dialogue. Select from the world anchors list.
-4. Strict Logic: Output strictly valid JSON. No markdown, no conversational filler.
+4. Content: Topic and decision can be diverse. One sentence for one round, each sentence within 10 words, total 2-4 rounds.
+5. Provide the result in a single line of raw JSON. No conversational filler, no Markdown, just the data.
 
 Output JSON Structure:
 {
@@ -39,71 +40,73 @@ Output JSON Structure:
 # ------------------------------ LLM glue ---------------------------------
 
 def _llm_call(*, system_prompt: Optional[str], user_input: str) -> Optional[str]:
-    """Optional OpenAI call; system vs user content are separate. Returns text or None."""
-    key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if not key:
-        return None
-    try:
-        client = OpenAI(api_key=key)
-        msgs: list[dict[str, str]] = []
-        if system_prompt and system_prompt.strip():
-            msgs.append({"role": "system", "content": system_prompt.strip()})
-        msgs.append({"role": "user", "content": user_input})
-        resp = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=msgs,
-            temperature=0.7,
-            max_tokens=400,
-        )
-        return (resp.choices[0].message.content or "").strip()
-    except Exception as ex:
-        print(f"[llm error] {ex!r}")
-        return None
+	"""Optional OpenAI call; system vs user content are separate. Returns text or None."""
+	key = os.environ.get("OPENAI_API_KEY", "").strip()
+	if not key:
+		return None
+	try:
+		client = OpenAI(api_key=key)
+		msgs: list[dict[str, str]] = []
+		if system_prompt and system_prompt.strip():
+			msgs.append({"role": "system", "content": system_prompt.strip()})
+		msgs.append({"role": "user", "content": user_input})
+		resp = client.chat.completions.create(
+			model="gpt-4o",
+			messages=msgs,
+			temperature=0.7,
+			max_tokens=400,
+		)
+		return (resp.choices[0].message.content or "").strip()
+	except Exception as ex:
+		print(f"[llm error] {ex!r}")
+		return None
 
 def llm_dialog(world, group: List[int], debug: bool = False):
-    user_input = f"""
-    Candidate Agents: 
-    {str(group)}
+	user_input = f"""
+	Candidate Agents: 
+	{str(group)}
 
-    World Context: 
-    {world}
-    """
+	World Context: 
+	{world}
+	"""
 
-    out = _llm_call(
-        system_prompt=SYSTEM_PROMPT_DIALOG.strip(),
-        user_input=user_input,
-    )
-    if out is None:
-        print(f"[debug][llm] dialog llm not called")
-        a0, a1 = int(group[0]), int(group[1])
-        out = json.dumps({
-            "dialog": [
-                [a0, "Hi, where are you heading to?"],
-                [a1, "Ice cream stand, wanna join?"],
-                [a0, "Sure!"],
-            ],
-            "attarct": [[a0, a1]],
-            "goal": [[a0, "icecream stand"], [a1, "icecream stand"]],
-        })
-    if debug:
-        print(f"[debug][llm] DIALOG LLM INPUT:\n {user_input}")
-        print(f"[debug][llm] DIALOG LLM OUTPUT:\n {out}")
-    return json.loads(out)
+	out = _llm_call(
+		system_prompt=SYSTEM_PROMPT_DIALOG.strip(),
+		user_input=user_input,
+	)
+	if out is None:
+		print(f"[debug][llm] dialog llm not called")
+		a0, a1 = int(group[0]), int(group[1])
+		out = out.replace("```json","").replace("```","")
+		out = json.dumps({
+			"dialog": [
+				[a0, "Hi, where are you heading to?"],
+				[a1, "Ice cream stand, wanna join?"],
+				[a0, "Sure!"],
+			],
+			"attarct": [[a0, a1]],
+			"goal": [[a0, "icecream stand"], [a1, "icecream stand"]],
+		})
+	if debug:
+		print(f"[debug][llm] DIALOG LLM INPUT:\n {user_input}")
+		print(f"[debug][llm] DIALOG LLM OUTPUT:\n {out}")
+	return json.loads(out)
 
 def llm_grouping(world, cluster, debug: bool = False):
-    # cluster: list of agent ids
-    user_input = f"""
-    Candidate Agents: 
-    {str(cluster)}
+	# cluster: list of agent ids
+	user_input = f"""
+	Candidate Agents: 
+	{str(cluster)}
 
-    World Context: 
-    {world}
-    """
-    out = _llm_call(system_prompt=SYSTEM_PROMPT_GROUPING.strip(), user_input=user_input)
-    if debug:
-          print(f"[debug][llm] GROUPING LLM INPUT:\n {user_input}")
-          print(f"[debug][llm] GROUPING LLM OUTPUT:\n {out}")
-    if out is None:
-        print(f"[debug][llm] grouping llm not called")
-        out = f"[[{cluster[0]}, {cluster[1]}]]"
-    return json.loads(out)
+	World Context: 
+	{world}
+	"""
+	out = _llm_call(system_prompt=SYSTEM_PROMPT_GROUPING.strip(), user_input=user_input)
+	out = out.replace("```json","").replace("```","")
+	if debug:
+		print(f"[debug][llm] GROUPING LLM INPUT:\n {user_input}")
+		print(f"[debug][llm] GROUPING LLM OUTPUT:\n {out}")
+	if out is None:
+		print(f"[debug][llm] grouping llm not called")
+		out = f"[[{cluster[0]}, {cluster[1]}]]"
+	return json.loads(out)

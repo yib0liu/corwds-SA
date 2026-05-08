@@ -320,7 +320,8 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 		thres = self.d_attract + 2 * self.agent_r
 		b = self.smooth_hinge_beta
 		excess = F.softplus(b * (d**2 - thres**2)) / b
-		return zero + (excess).sum()  # TODO: mean vs sum/shape0?
+		return zero + (excess).sum() / pos_tn.shape[0]
+		  # TODO: mean vs sum/shape0?
 
 def optimize_multi(multi, param_init_flat_np,cfg):
 	param_opt = None

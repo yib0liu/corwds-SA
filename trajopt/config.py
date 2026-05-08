@@ -81,6 +81,8 @@ class TrajOptConfig:
     export_fps: int = 60
 
     vis_grad: bool = True
+    showplt: bool = True
+
 
     # ------------------------------------------------------------------
     # JSON / dict (de)serialization helpers

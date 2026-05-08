@@ -30,8 +30,22 @@ from grouping import temporal_spatial_clusters
 from initprob import prepare_multi, warm_start, unpack, get_seg_idx
 
 
+class Tee:
+	def __init__(self, *streams):
+		self.streams = streams
+
+	def write(self, data):
+		for s in self.streams:
+			s.write(data)
+			s.flush()
+
+	def flush(self):
+		for s in self.streams:
+			s.flush()
+
+
 class WorldState:
-	def __init__(self, num):
+	def __init__(self, num,num_npc=0):
 		'''
 		dialog: all dialog groups at the same time
 		dialog_history: for one agent, dialogs in time series
@@ -45,6 +59,8 @@ class WorldState:
 		##### state for each iter!
 		# llm need
 		self.num = num
+		self.num_npc = num_npc
+		self.num_tot=num+num_npc
 		self.environment = ""
 		self.anchors = []
 
@@ -113,6 +129,9 @@ if __name__ == "__main__":
 		f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
 	)
 	os.makedirs(log_dir, exist_ok=True)
+	terminal_log_fp = open(os.path.join(log_dir, "terminal.log"), "a", encoding="utf-8")
+	sys.stdout = Tee(sys.__stdout__, terminal_log_fp)
+	sys.stderr = Tee(sys.__stderr__, terminal_log_fp)
 	print(f"[run] logs -> {log_dir}")
 	try:
 		cfg.to_json(os.path.join(log_dir, "world_config.json"))
@@ -185,22 +204,22 @@ if __name__ == "__main__":
 		anchors=anchors,
 		opt_time=float(opt_time),
 		save_path=os.path.join(log_dir, f"viz_multi_opt_init.png"),
-		show=True
+		show=cfg.showplt
 	)
 	plot_loss_curves(
 		multi,
-		show=True,
-		save_path=os.path.join(log_dir, f"loss_iter_{it:03d}.png"),
-		grad_save_path=os.path.join(log_dir, f"loss_grad_iter_{it:03d}.png"),
+		show=cfg.showplt,
+		save_path=os.path.join(log_dir, f"loss_iter_init.png"),
+		grad_save_path=os.path.join(log_dir, f"loss_grad_iter_init.png"),
 	)
 
 	while elapsed < cfg.sim_time:
 	# while it < 1:
 		print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
-		# if elapsed > 4.0 and elapsed <11.0:
-		# 	attract = [[[0,1],[0.0,3.0]]]
-		# 	export_attract.append([[0,1],[elapsed, elapsed+3.0]]) 
+		if elapsed > 4.0 and elapsed <6.0:
+			attract = [[[0,1],[0.0,5.0]]]
+			export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
 
 		# find t
 		clusters = temporal_spatial_clusters(
@@ -291,7 +310,7 @@ if __name__ == "__main__":
 			for i in range(len(multi.probs)):
 				c=unpack(multi,i,last_param)
 				t_phys = torch.as_tensor(float(last_ts), dtype=torch.float64).view(1)
-				four = prob.traj.split(c, t_phys[0])
+				four = multi.probs[i].traj.split(c, t_phys[0])
 				cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
 				p_second.append(cpnew[1])
 
@@ -351,11 +370,11 @@ if __name__ == "__main__":
 			opt_time=float(opt_time),
 			title=f"iter {it}",
 			save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
-			show=True
+			show=cfg.showplt
 		)
 		plot_loss_curves(
 			multi,
-			show=True,
+			show=cfg.showplt,
 			save_path=os.path.join(log_dir, f"loss_iter_{it:03d}.png"),
 			grad_save_path=os.path.join(log_dir, f"loss_grad_iter_{it:03d}.png"),
 		)
