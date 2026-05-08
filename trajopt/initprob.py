@@ -24,7 +24,7 @@ def prepare_single(gridnp, sdf, cfg, start, end, status_seq,
 
 	nseg = len(waypoints) - 1
 	if nseg == 1:
-		waypoints.append(waypoints[0])  # end
+		waypoints=np.concatenate((waypoints,waypoints),axis=0)  # end
 		p_second = waypoints[0]
 
 	if p_second is not None:
@@ -184,30 +184,32 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
 	dev = prob.device
 	c = prob.traj.bezier.control_points  # (nseg, 4, 2) — set in get_seg_idx via build_LUT_hp
 
-	p0 = torch.as_tensor(starts[i], dtype=torch.float64, device=dev).reshape(2)
-	p1 = torch.as_tensor(
-		np.asarray(p_seconds[i]), dtype=torch.float64, device=dev,
-	).reshape(2)
+	# p0 = torch.as_tensor(starts[i], dtype=torch.float64, device=dev).reshape(2)
+	# p1 = torch.as_tensor(
+	# 	np.asarray(p_seconds[i]), dtype=torch.float64, device=dev,
+	# ).reshape(2)
 
 	n_frames = int(round(opt_time/tcfg.u_seg))
 	status_seq = torch.ones(n_frames, dtype=torch.float64, device=dev)
 	# After get_seg_idx, ``prob.traj`` still holds old u from ``param_old`` (via unpack).
 	old_traj = prob.traj
 
+	t_phys = torch.as_tensor(float(t), device=dev, dtype=torch.float64).view(1)
+	four = prob.traj.split(c, t_phys[0])
+	cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
+
 	c_remain = c[idx + 1 :]
 	if c_remain.shape[0] == 0:
-		# On the last XY segment: there is no segment ``idx+1`` to splice.
-		# One cubic from p0 to this segment's endpoint (same as _p2_chord init).
-		p3 = c[idx, 3]
-		p2 = c[idx, 2]
-		# alpha = 0.2
-		# p2 = p3 - (p3 - p0) * alpha
+		p0=cpnew[0]
+		p1=cpnew[1]
+		p2=cpnew[2]
+		p3=cpnew[3]
 		c_new = torch.stack([p0, p1, p2, p3], dim=0).unsqueeze(0)
 	else:
-		p3 = c[idx, 3]
-		p2 = c[idx, 2]
-		# p3 = c_remain[0, 0]
-		# p2 = 2 * c_remain[0, 0] - c_remain[0, 1]  # C1 join: p2'=2p0-p1
+		p0=cpnew[0]
+		p1=cpnew[1]
+		p2=cpnew[2]
+		p3=cpnew[3]
 		c_first = torch.stack([p0, p1, p2, p3], dim=0)
 		c_new = torch.cat([c_first.unsqueeze(0), c_remain], dim=0)
 
@@ -243,9 +245,10 @@ def warm_start_one(multi,i, t, param_old, starts, p_seconds, targets, opt_time, 
 
 	bezier = BezierCubic(device=dev, lut_samples=tcfg.bezier_lut_samples)
 	traj = Trajectory2(bezier, k=status_seq, cfg=tcfg, device=dev)
-	u_param = _u_flat_warm_start_from_old(
-		old_traj, float(t), n_frames, tcfg, traj.u_unpacker, dev,
-	)
+	# u_param = _u_flat_warm_start_from_old(
+	# 	old_traj, float(t), n_frames, tcfg, traj.u_unpacker, dev,
+	# )
+	u_param = None
 	if u_param is None:
 		u_param = traj.init_u_param().detach().cpu().numpy().astype(np.float64)
 

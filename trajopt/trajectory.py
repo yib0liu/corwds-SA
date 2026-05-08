@@ -214,3 +214,10 @@ class Trajectory2():
 		s = self.reparameterize(t)
 		frac = self.bezier.s2frac(s)
 		return self.bezier.evaluate_hp_deriv(frac)
+
+	def split(self,c,t):
+		with torch.no_grad():
+			self.bezier.build_LUT_hp(c)
+		s = self.reparameterize(t)
+		frac = self.bezier.s2frac(s)
+		return self.bezier.split(frac)

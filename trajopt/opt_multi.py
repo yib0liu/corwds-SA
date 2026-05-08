@@ -9,336 +9,349 @@ torch.set_default_dtype(torch.float64)
 torch.set_default_device("cpu")
 
 def d_triu(pos_tn):
-    N = pos_tn.shape[1]
-    tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
-    diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
-    d = torch.norm(diff, dim=-1)
-    m = tri_mask.unsqueeze(0).to(dtype=d.dtype)
-    d_triu = d * m
-    return d_triu
+	N = pos_tn.shape[1]
+	tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
+	diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
+	d = torch.norm(diff, dim=-1)
+	m = tri_mask.unsqueeze(0).to(dtype=d.dtype)
+	d_triu = d * m
+	return d_triu
 
 def dist_close(pos_tn, thres):
-    # pt shape: t, n, 2
-    # return shape: t_pruned, n_pruned
+	# pt shape: t, n, 2
+	# return shape: t_pruned, n_pruned
 
-    # broadphase pruning, no grad!
-    # with torch.no_grad():
-    N = pos_tn.shape[1]
-    tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
-    diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
-    d = torch.norm(diff, dim=-1)               # (T, N, N)
-    close = (d < thres) & tri_mask.unsqueeze(0)
-    t_idx, i_idx, j_idx = torch.where(close)
-    
-    return t_idx, i_idx, j_idx
+	# broadphase pruning, no grad!
+	# with torch.no_grad():
+	N = pos_tn.shape[1]
+	tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
+	diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
+	d = torch.norm(diff, dim=-1)               # (T, N, N)
+	close = (d < thres) & tri_mask.unsqueeze(0)
+	t_idx, i_idx, j_idx = torch.where(close)
+	
+	return t_idx, i_idx, j_idx
 
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
-    def __init__(self, problems, cfg, opt_time, attract=None):
-        super().__init__()
-        self.probs = list(problems)
-        self.cfg = cfg
-        self.device = torch.device(DEVICE)
+	def __init__(self, problems, cfg, opt_time, attract=None):
+		super().__init__()
+		self.probs = list(problems)
+		self.cfg = cfg
+		self.device = torch.device(DEVICE)
 
-        self.slices, offset = [], 0
-        for p in self.probs:
-            n = p.n_vars
-            self.slices.append((offset, offset + n))
-            offset += n
-        self.total_vars = offset
+		self.slices, offset = [], 0
+		for p in self.probs:
+			n = p.n_vars
+			self.slices.append((offset, offset + n))
+			offset += n
+		self.total_vars = offset
 
-        self.agent_r = float(cfg.agent_r)
-        self.d_mutual = float(cfg.d_mutual)
-        self.d_attract = float(cfg.d_attract)
-        self.smooth_hinge_beta = float(cfg.smooth_hinge_beta)
+		self.agent_r = float(cfg.agent_r)
+		self.d_mutual = float(cfg.d_mutual)
+		self.d_attract = float(cfg.d_attract)
+		self.smooth_hinge_beta = float(cfg.smooth_hinge_beta)
 
-        self.opt_time = opt_time
-        
-        self.attract = attract  # [([agent1,agent2,agent3], [t0,t1])]
+		self.opt_time = opt_time
+		
+		self.attract = attract  # [([agent1,agent2,agent3], [t0,t1])]
 
-        weights = cfg.weights
-        self.w_collision = weights[0]
-        # self.w_length = weights[1]
-        # self.w_accel = weights[2]
-        # self.w_slope = weights[3]
-        self.w_attract = weights[4]
+		weights = cfg.weights
+		self.w_collision = weights[0]
+		# self.w_length = weights[1]
+		# self.w_accel = weights[2]
+		# self.w_slope = weights[3]
+		self.w_attract = weights[4]
 
-        self.loss_history = {
-            'total': [], 'single': [], 'mutual': [],
-            'attract': [], 'position': [], 'grad_norm': [],
-            # Per multi-objective term: ||grad|| w.r.t. stacked xy vs u blocks.
-            'g_multi_single_xy': [], 'g_multi_single_u': [],
-            'g_multi_mutual_xy': [], 'g_multi_mutual_u': [],
-            'g_multi_attract_xy': [], 'g_multi_attract_u': [],
-        }
+		self.loss_history = {
+			'total': [], 'single': [], 'mutual': [],
+			'attract': [], 'position': [], 'grad_norm': [],
+			# Per multi-objective term: ||grad|| w.r.t. stacked xy vs u blocks.
+			'g_multi_single_xy': [], 'g_multi_single_u': [],
+			'g_multi_mutual_xy': [], 'g_multi_mutual_u': [],
+			'g_multi_attract_xy': [], 'g_multi_attract_u': [],
+		}
 
-    # ---------- polysolve API ----------
+	# ---------- polysolve API ----------
 
-    def value(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(False)
-        loss = self._compute_loss(param)
-        return float(loss.item())
+	def value(self, x_np):
+		param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(False)
+		loss = self._compute_loss(param)
+		return float(loss.item())
 
-    def gradient(self, x_np):
-        param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(True)
-        loss = self._compute_loss(param)
-        loss.backward()
-        return param.grad.cpu().numpy().flatten().astype(np.float64)
+	def gradient(self, x_np):
+		param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(True)
+		loss = self._compute_loss(param)
+		loss.backward()
+		return param.grad.cpu().numpy().flatten().astype(np.float64)
 
-    # def is_step_valid(self, x0_np, x1_np):
-    #     for i, prob in enumerate(self.probs):
-    #         s, e = self.slices[i]
-    #         if not prob.is_step_valid(x0_np[s:e], x1_np[s:e]):
-    #             return False
-    #     return True
+	# def is_step_valid(self, x0_np, x1_np):
+	#     for i, prob in enumerate(self.probs):
+	#         s, e = self.slices[i]
+	#         if not prob.is_step_valid(x0_np[s:e], x1_np[s:e]):
+	#             return False
+	#     return True
 
-    def max_step_size(self, x0_np, x1_np):
-        alpha = 1.0
-        for i, prob in enumerate(self.probs):
-            if prob.fixed:
-                continue
-            s, e = self.slices[i]
-            alpha_i = prob.max_step_size(x0_np[s:e], x1_np[s:e])
-            alpha = min(alpha, float(alpha_i))
-        return alpha
+	def max_step_size(self, x0_np, x1_np):
+		alpha = 1.0
+		for i, prob in enumerate(self.probs):
+			if prob.fixed:
+				continue
+			s, e = self.slices[i]
+			alpha_i = prob.max_step_size(x0_np[s:e], x1_np[s:e])
+			alpha = min(alpha, float(alpha_i))
+		return alpha
 
-    def post_step(self, iter_num, solver_info, x, grad):
-        # Per-subloss g_* in each prob._compute_loss(..., poststep=True) uses
-        # torch.autograd.grad; slices p_flat = param[s:e] inherit requires_grad
-        # from param. Must match single-agent post_step when vis_grad is on.
-        if getattr(self.cfg, "vis_grad", False):
-            param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(True)
-        else:
-            param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
-        self._compute_loss(param, True)
-        self.loss_history["grad_norm"].append(np.linalg.norm(grad))
+	def post_step(self, iter_num, solver_info, x, grad):
+		# Per-subloss g_* in each prob._compute_loss(..., poststep=True) uses
+		# torch.autograd.grad; slices p_flat = param[s:e] inherit requires_grad
+		# from param. Must match single-agent post_step when vis_grad is on.
+		if getattr(self.cfg, "vis_grad", False):
+			param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(True)
+		else:
+			param = torch.from_numpy(x).to(self.device, dtype=torch.float64).requires_grad_(False)
+		self._compute_loss(param, True)
+		self.loss_history["grad_norm"].append(np.linalg.norm(grad))
 
-    # ---------- custom API ----------
+	# ---------- custom API ----------
 
-    def eval_pos(self, param, t0, t1, fps):
-        if isinstance(param, np.ndarray):
-            param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
-        positions = []
-        t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
+	def eval_pos(self, param, t0, t1, fps):
+		if isinstance(param, np.ndarray):
+			param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
+		positions = []
+		t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
 
-        for i, prob in enumerate(self.probs):
-            s, e = self.slices[i]
-            p_flat = param[s:e]
-            xy_flat, u_flat = prob._split_param(p_flat)
-            c = prob.unpacker.unpack(xy_flat)
-            prob.traj.set_u_param(u_flat)
-            pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
-            positions.append(pos)
-        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
-        return positions_tn
+		for i, prob in enumerate(self.probs):
+			s, e = self.slices[i]
+			p_flat = param[s:e]
+			xy_flat, u_flat = prob._split_param(p_flat)
+			c = prob.unpacker.unpack(xy_flat)
+			prob.traj.set_u_param(u_flat)
+			pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
+			positions.append(pos)
+		positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+		return positions_tn
 
-    def eval_pos_geo(self, param, t0, t1, fps):
-        if isinstance(param, np.ndarray):
-            param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
-        positions = []
-        t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
+	def eval_pos_geo(self, param, t0, t1, fps):
+		if isinstance(param, np.ndarray):
+			param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
+		positions = []
+		t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
 
-        for i, prob in enumerate(self.probs):
-            s, e = self.slices[i]
-            p_flat = param[s:e]
-            xy_flat, u_flat = prob._split_param(p_flat)
-            c = prob.unpacker.unpack(xy_flat)
-            prob.traj.set_u_param(u_flat)
-            pos = prob.traj.evaluate_batch_geo(c, t_eval).reshape(-1, 2)
-            positions.append(pos)
-        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
-        return positions_tn
+		for i, prob in enumerate(self.probs):
+			s, e = self.slices[i]
+			p_flat = param[s:e]
+			xy_flat, u_flat = prob._split_param(p_flat)
+			c = prob.unpacker.unpack(xy_flat)
+			prob.traj.set_u_param(u_flat)
+			pos = prob.traj.evaluate_batch_geo(c, t_eval).reshape(-1, 2)
+			positions.append(pos)
+		positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+		return positions_tn
 
-    def eval_vel(self, param, t0, t1, fps):
-        if isinstance(param, np.ndarray):
-            param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
-        positions = []
-        t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
+	def eval_vel2(self, param, t0, t1, fps):
+		if isinstance(param, np.ndarray):
+			param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
+		positions = []
+		t_eval = torch.linspace(t0, t1, int((t1-t0) * fps + 1))
 
-        for i, prob in enumerate(self.probs):
-            s, e = self.slices[i]
-            p_flat = param[s:e]
-            xy_flat, u_flat = prob._split_param(p_flat)
-            c = prob.unpacker.unpack(xy_flat)
-            prob.traj.set_u_param(u_flat)
-            pos = prob.traj.evaluate_deriv(c, t_eval).reshape(-1, 2)
-            positions.append(pos)
-        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
-        return positions_tn
+		for i, prob in enumerate(self.probs):
+			s, e = self.slices[i]
+			p_flat = param[s:e]
+			xy_flat, u_flat = prob._split_param(p_flat)
+			c = prob.unpacker.unpack(xy_flat)
+			prob.traj.set_u_param(u_flat)
+			pos = prob.traj.evaluate_deriv(c, t_eval).reshape(-1, 2)
+			positions.append(pos)
+		positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+		return positions_tn
 
-    # ---------- internals ----------
+	def split_curve(self, param, t):
+		if isinstance(param, np.ndarray):
+			param = torch.from_numpy(param).to(self.device, dtype=torch.float64)
+		cps = []
+		for i, prob in enumerate(self.probs):
+			s, e = self.slices[i]
+			p_flat = param[s:e]
+			xy_flat, u_flat = prob._split_param(p_flat)
+			c = prob.unpacker.unpack(xy_flat)
+			prob.traj.set_u_param(u_flat)
+			cp = prob.traj.split(c, t)
+			cps.append(cp)
+		return cps # list of list
+	# ---------- internals ----------
 
-    def _xy_u_grad_norms_from_full_grad(self, g):
-        """L2 norms of gradient subvectors: all agents' xy blocks vs all u blocks."""
-        if g is None:
-            return 0.0, 0.0
-        xy_parts, u_parts = [], []
-        for i, prob in enumerate(self.probs):
-            s, e = self.slices[i]
-            if e <= s:
-                continue
-            split = 2 * int(prob.n_xy_vars)
-            gi = g[s:e]
-            xy_parts.append(gi[:split].reshape(-1))
-            u_parts.append(gi[split:].reshape(-1))
-        if not xy_parts:
-            return 0.0, 0.0
-        n_xy = torch.norm(torch.cat(xy_parts))
-        n_u = torch.norm(torch.cat(u_parts))
-        return float(n_xy.item()), float(n_u.item())
+	def _xy_u_grad_norms_from_full_grad(self, g):
+		"""L2 norms of gradient subvectors: all agents' xy blocks vs all u blocks."""
+		if g is None:
+			return 0.0, 0.0
+		xy_parts, u_parts = [], []
+		for i, prob in enumerate(self.probs):
+			s, e = self.slices[i]
+			if e <= s:
+				continue
+			split = 2 * int(prob.n_xy_vars)
+			gi = g[s:e]
+			xy_parts.append(gi[:split].reshape(-1))
+			u_parts.append(gi[split:].reshape(-1))
+		if not xy_parts:
+			return 0.0, 0.0
+		n_xy = torch.norm(torch.cat(xy_parts))
+		n_u = torch.norm(torch.cat(u_parts))
+		return float(n_xy.item()), float(n_u.item())
 
-    def _multi_term_grad_xy_u(self, loss_term, param, retain_graph):
-        if loss_term is None or not getattr(loss_term, 'requires_grad', False):
-            return 0.0, 0.0
-        g = torch.autograd.grad(
-            loss_term, param, retain_graph=retain_graph, allow_unused=True,
-        )[0]
-        return self._xy_u_grad_norms_from_full_grad(g)
+	def _multi_term_grad_xy_u(self, loss_term, param, retain_graph):
+		if loss_term is None or not getattr(loss_term, 'requires_grad', False):
+			return 0.0, 0.0
+		g = torch.autograd.grad(
+			loss_term, param, retain_graph=retain_graph, allow_unused=True,
+		)[0]
+		return self._xy_u_grad_norms_from_full_grad(g)
 
-    def _compute_loss(self, param, poststep=False):
-        single_total = 0.0
+	def _compute_loss(self, param, poststep=False):
+		single_total = 0.0
 
-        positions = []
-        t_eval = torch.linspace(0, self.opt_time, int(self.opt_time * self.cfg.loss_fps + 1))
+		positions = []
+		t_eval = torch.linspace(0, self.opt_time, int(self.opt_time * self.cfg.loss_fps + 1))
 
-        for i, prob in enumerate(self.probs):
-            s, e = self.slices[i]
-            p_flat = param[s:e]
+		for i, prob in enumerate(self.probs):
+			s, e = self.slices[i]
+			p_flat = param[s:e]
 
-            single_loss = prob._compute_loss(p_flat, poststep=poststep)
-            single_total = single_total + single_loss
+			single_loss = prob._compute_loss(p_flat, poststep=poststep)
+			single_total = single_total + single_loss
 
-            xy_flat, u_flat = prob._split_param(p_flat)
-            c = prob.unpacker.unpack(xy_flat)
-            prob.traj.set_u_param(u_flat)
-            pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
-            positions.append(pos)
+			xy_flat, u_flat = prob._split_param(p_flat)
+			c = prob.unpacker.unpack(xy_flat)
+			prob.traj.set_u_param(u_flat)
+			pos = prob.traj.evaluate_batch(c, t_eval).reshape(-1, 2)
+			positions.append(pos)
 
-        single_avg = single_total / len(self.probs)
-        
-        positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+		single_avg = single_total / len(self.probs)
+		
+		positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
 
-        # mutual collision
-        mutual_loss = self._collision_loss(positions_tn) * self.w_collision
+		# mutual collision
+		mutual_loss = self._collision_loss(positions_tn) * self.w_collision
 
-        # attraction
-        attract_loss = positions_tn.sum() * 0.0
-        for ev in self.attract:
-            agents = ev[0]
-            t_range = ev[1]
-            full = self.eval_pos(param, float(t_range[0]), float(t_range[1]),
-                                 self.cfg.loss_fps)
-            pos_tn = full[:, agents, :]
-            attract_loss += self._attraction_loss(pos_tn)
-        attract_loss = attract_loss * self.w_attract
+		# attraction
+		attract_loss = positions_tn.sum() * 0.0
+		for ev in self.attract:
+			agents = ev[0]
+			t_range = ev[1]
+			full = self.eval_pos(param, float(t_range[0]), float(t_range[1]),
+								 self.cfg.loss_fps)
+			pos_tn = full[:, agents, :]
+			attract_loss += self._attraction_loss(pos_tn)
+		attract_loss = attract_loss * self.w_attract
 
-        total = single_avg + mutual_loss + attract_loss
+		total = single_avg + mutual_loss + attract_loss
 
-        if not poststep:
-            if not getattr(self, "_printed_f0", False):
-                print(f"[debug f0] single_avg={float(single_avg):.4e}  "
-                      f"mutual={float(mutual_loss):.4e}  "
-                      f"attract={float(attract_loss):.4e}  "
-                      f"total={float(total):.4e}")
-                self._printed_f0 = True
-            return total
+		if not poststep:
+			if not getattr(self, "_printed_f0", False):
+				print(f"[debug f0] single_avg={float(single_avg):.4e}  "
+					  f"mutual={float(mutual_loss):.4e}  "
+					  f"attract={float(attract_loss):.4e}  "
+					  f"total={float(total):.4e}")
+				self._printed_f0 = True
+			return total
 
-        self.loss_history['total'].append(float(total.item()))
-        self.loss_history['single'].append(float(single_avg.item()))
-        self.loss_history['mutual'].append(float(mutual_loss.item()))
-        self.loss_history['attract'].append(float(attract_loss.item()))
+		self.loss_history['total'].append(float(total.item()))
+		self.loss_history['single'].append(float(single_avg.item()))
+		self.loss_history['mutual'].append(float(mutual_loss.item()))
+		self.loss_history['attract'].append(float(attract_loss.item()))
 
-        if getattr(self.cfg, 'vis_grad', False):
-            if param.requires_grad:
-                g_s_xy, g_s_u = self._multi_term_grad_xy_u(
-                    single_avg, param, retain_graph=True,
-                )
-                g_m_xy, g_m_u = self._multi_term_grad_xy_u(
-                    mutual_loss, param, retain_graph=True,
-                )
-                g_a_xy, g_a_u = self._multi_term_grad_xy_u(
-                    attract_loss, param, retain_graph=False,
-                )
-                self.loss_history['g_multi_single_xy'].append(g_s_xy)
-                self.loss_history['g_multi_single_u'].append(g_s_u)
-                self.loss_history['g_multi_mutual_xy'].append(g_m_xy)
-                self.loss_history['g_multi_mutual_u'].append(g_m_u)
-                self.loss_history['g_multi_attract_xy'].append(g_a_xy)
-                self.loss_history['g_multi_attract_u'].append(g_a_u)
-            else:
-                for k in (
-                    'g_multi_single_xy', 'g_multi_single_u',
-                    'g_multi_mutual_xy', 'g_multi_mutual_u',
-                    'g_multi_attract_xy', 'g_multi_attract_u',
-                ):
-                    self.loss_history[k].append(0.0)
+		if getattr(self.cfg, 'vis_grad', False):
+			if param.requires_grad:
+				g_s_xy, g_s_u = self._multi_term_grad_xy_u(
+					single_avg, param, retain_graph=True,
+				)
+				g_m_xy, g_m_u = self._multi_term_grad_xy_u(
+					mutual_loss, param, retain_graph=True,
+				)
+				g_a_xy, g_a_u = self._multi_term_grad_xy_u(
+					attract_loss, param, retain_graph=False,
+				)
+				self.loss_history['g_multi_single_xy'].append(g_s_xy)
+				self.loss_history['g_multi_single_u'].append(g_s_u)
+				self.loss_history['g_multi_mutual_xy'].append(g_m_xy)
+				self.loss_history['g_multi_mutual_u'].append(g_m_u)
+				self.loss_history['g_multi_attract_xy'].append(g_a_xy)
+				self.loss_history['g_multi_attract_u'].append(g_a_u)
+			else:
+				for k in (
+					'g_multi_single_xy', 'g_multi_single_u',
+					'g_multi_mutual_xy', 'g_multi_mutual_u',
+					'g_multi_attract_xy', 'g_multi_attract_u',
+				):
+					self.loss_history[k].append(0.0)
 
-        return total
+		return total
 
-    def _collision_loss(self, pos_tn):
-        # pt shape: t,n,2  
-        zero = pos_tn.sum() * 0.0
-        if pos_tn.shape[1] < 2:
-            return zero
+	def _collision_loss(self, pos_tn):
+		# pt shape: t,n,2  
+		zero = pos_tn.sum() * 0.0
+		if pos_tn.shape[1] < 2:
+			return zero
 
-        thres = self.d_mutual + 2 * self.agent_r
-        with torch.no_grad():
-            t_idx, i_idx, j_idx = dist_close(pos_tn, thres*2)
+		thres = self.d_mutual + 2 * self.agent_r
+		with torch.no_grad():
+			t_idx, i_idx, j_idx = dist_close(pos_tn, thres*2)
 
-        p_i = pos_tn[t_idx, i_idx]
-        p_j = pos_tn[t_idx, j_idx]
-        d_pruned = torch.sum((p_i - p_j)**2, dim=-1) + 1e-8  # (T_pruned, N_pruned)
-        # d_pruned = torch.norm(p_i - p_j, dim=-1) + 1e-8  # (T_pruned, N_pruned)
+		p_i = pos_tn[t_idx, i_idx]
+		p_j = pos_tn[t_idx, j_idx]
+		d_pruned = torch.sum((p_i - p_j)**2, dim=-1) + 1e-8  # (T_pruned, N_pruned)
+		# d_pruned = torch.norm(p_i - p_j, dim=-1) + 1e-8  # (T_pruned, N_pruned)
 
-        if d_pruned.numel() == 0:
-            return pos_tn.sum() * 0.0  # graph-connected zero. TODO: why sum?
+		if d_pruned.numel() == 0:
+			return pos_tn.sum() * 0.0  # graph-connected zero. TODO: why sum?
 
-        thres = self.d_mutual + 2 * self.agent_r
-        b = self.smooth_hinge_beta
-        deficit = F.softplus(b * (thres**2 - d_pruned)) / b
-        return zero + (deficit).sum() # / float(pos_tn.shape[0])  # TODO: correct?
+		thres = self.d_mutual + 2 * self.agent_r
+		b = self.smooth_hinge_beta
+		deficit = F.softplus(b * (thres**2 - d_pruned)) / b
+		return zero + (deficit).sum() # / float(pos_tn.shape[0])  # TODO: correct?
 
-    def _attraction_loss(self, pos_tn):
-        zero = pos_tn.sum() * 0.0
-        d = d_triu(pos_tn)
-        thres = self.d_attract + 2 * self.agent_r
-        b = self.smooth_hinge_beta
-        excess = F.softplus(b * (d - thres)) / b
-        return zero + (excess ** 2).mean()  # TODO: mean vs sum/shape0?
+	def _attraction_loss(self, pos_tn):
+		zero = pos_tn.sum() * 0.0
+		d = d_triu(pos_tn)
+		thres = self.d_attract + 2 * self.agent_r
+		b = self.smooth_hinge_beta
+		excess = F.softplus(b * (d - thres)) / b
+		return zero + (excess ** 2).mean()  # TODO: mean vs sum/shape0?
 
 def optimize_multi(multi, param_init_flat_np,cfg):
-    param_opt = None
-    try:
-        param_opt, _ = polysolve.minimize(
-            multi, param_init_flat_np,
-            {
-                "solver": "L-BFGS",
-                "max_iterations": cfg.max_iter,
-                # "newton_decrement_tol": 1e-4,
-                "grad_norm_tol": 1e-4,
-                # "advanced": {
-                #     "gradient_fd_eps": 1e-2,
-                # },
-                "allow_out_of_iterations": True,
-                # "advanced":
-                # {"f_delta_tol":1e-5}
-            },
-            {},
-            log_level=polysolve.LogLevel.debug,
-        )
-    except (Exception, KeyboardInterrupt) as e:
-        import traceback
-        opt_error = e
-        print("\n[optimization aborted]", type(e).__name__, ":", e)
-        traceback.print_exc()
-        print(f"collected {len(multi.loss_history['total'])} forward "
-                f"evaluations before the abort -- still plotting.")
+	param_opt = None
+	try:
+		param_opt, _ = polysolve.minimize(
+			multi, param_init_flat_np,
+			{
+				"solver": "L-BFGS",
+				"max_iterations": cfg.max_iter,
+				# "newton_decrement_tol": 1e-4,
+				"grad_norm_tol": 1e-4,
+				# "advanced": {
+				#     "gradient_fd_eps": 1e-2,
+				# },
+				"allow_out_of_iterations": True,
+				# "advanced":
+				# {"f_delta_tol":1e-5}
+			},
+			{},
+			log_level=polysolve.LogLevel.debug,
+		)
+	except (Exception, KeyboardInterrupt) as e:
+		import traceback
+		opt_error = e
+		print("\n[optimization aborted]", type(e).__name__, ":", e)
+		traceback.print_exc()
+		print(f"collected {len(multi.loss_history['total'])} forward "
+				f"evaluations before the abort -- still plotting.")
 
-    if param_opt is None:
-        print("[optimize_multi] fallback to initial params")
-        param_opt = param_init_flat_np
+	if param_opt is None:
+		print("[optimize_multi] fallback to initial params")
+		param_opt = param_init_flat_np
 
-    return param_opt
+	return param_opt
 
 
 if __name__ == "__main__":
-    pass
+	pass

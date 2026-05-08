@@ -75,7 +75,7 @@ class WorldState:
 			status_msg = "Your reached your goal " if self.reach[i] else f"You are walking to your goal {self.goal[i]}"
 			s = (
 				f"Your agent id is: {i}\n"
-				f"Your personality is: {self.personality[i]}\n"
+				f"Your description is: {self.personality[i]}\n"
 				f"{status_msg}\n"
 				f"You just had the dialog: {self.dialog[i]}\n"
 			)
@@ -180,12 +180,9 @@ if __name__ == "__main__":
 	# param_opt = param_init.copy()
 
 	pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
-	vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
 	pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
 
 	starts = pos[0]
-	v_meet = vel[0]                                       # (N, 2)
-	p_second = pos[0] + v_meet
 
 	export_opt.append(pos_v)
 	export_t.append(elapsed)
@@ -293,6 +290,17 @@ if __name__ == "__main__":
 		
 		time_step = min(time_step, cfg.sim_time - elapsed)
 
+		p1all = []
+		for i in range(n_agents):
+			c = unpack(multi, i, param_opt)
+			prob = multi.probs[i]
+			t_phys = torch.as_tensor(float(time_step), dtype=torch.float64, device=prob.device).view(1)
+			four = prob.traj.split(c, t_phys[0])
+			cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
+			p1all.append(cpnew[1])
+		p_second = torch.stack(p1all, dim=0).detach().cpu().numpy()
+		
+		
 		if cfg.warm_start:
 			multi, param_init = warm_start(
 				multi, gridnp, time_step, param_opt, starts, p_second, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
@@ -318,7 +326,6 @@ if __name__ == "__main__":
 				world.reach[i] = True
 		
 		pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
-		vel = multi.eval_vel(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
 		pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
 
 		# export t->t+1
@@ -337,8 +344,6 @@ if __name__ == "__main__":
 		elapsed += time_step
 
 		starts = pos[tsf]
-		v_meet = vel[tsf]                                       # (N, 2)
-		p_second = pos[tsf] + v_meet
 		goal_prev = world.goal
 
 		dialogs = []
