@@ -83,6 +83,9 @@ class WorldConfig:
 
 	warm_start: bool = False
 
+	showplt: bool = False
+
+
 	# ---------------- nested ----------------
 	trajopt: TrajOptConfig = field(default_factory=TrajOptConfig)
 

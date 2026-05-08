@@ -312,9 +312,9 @@ def viz_one_step(
     # ax.plot(pos_i2[:,0],pos_i2[:,1],'s')
     for i in range(pos_c2.shape[1]):
         ax.plot(pos_c2[:,i,0],pos_c2[:,i,1],c=colors[i],marker='*')
-        ax.plot(pos_i2[:,i,0],pos_i2[:,i,1],c=colors[i],marker='*',alpha=0.4)
-        # ax.plot(pos_c[:,i,0],pos_c[:,i,1],c=colors[i],linestyle="-")
-
+        ax.plot(pos_i2[:,i,0],pos_i2[:,i,1],c=colors[i],marker='*',alpha=0.3)
+        ax.plot(pos_c[:,i,0],pos_c[:,i,1],c=colors[i],alpha=0.3)
+        ax.plot(pos_i[:,i,0],pos_i[:,i,1],c=colors[i],alpha=0.3)
 
     cp0 = xy_bezier_control_points_per_agent(multi, p0)
     cp1 = xy_bezier_control_points_per_agent(multi, p1)
