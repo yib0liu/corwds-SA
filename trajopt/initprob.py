@@ -21,15 +21,16 @@ def prepare_single(gridnp, sdf, cfg, start, end, status_seq,
 	waypoints[0] = np.asarray(start, dtype=np.float64)  # exact start
 	waypoints[-1] = np.asarray(end, dtype=np.float64)  # exact end
 
-	nseg = len(waypoints) - 1
-	if nseg == 1:
-		waypoints=np.concatenate((waypoints,waypoints),axis=0)  # end
+	if len(waypoints)==1:
+		waypoints=np.array([waypoints[0],waypoints[0]])
 		p_second = waypoints[0]
 
 	if p_second is not None:
 		p_second = np.asarray(p_second, dtype=np.float64).reshape(2)
 	else:
 		p_second = waypoints[0] + 0.2 * (waypoints[1] - waypoints[0])
+
+	nseg = len(waypoints) - 1
 
 	if cfg.bezier_free_end:
 		unpacker = BezierUnpacker2DFreeEnd(
