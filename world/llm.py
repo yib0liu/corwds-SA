@@ -23,6 +23,7 @@ Task: Act as a social behavior engine for crowd simulation.
 Generate a natural dialogue among agents and update their social/spatial states.
 
 Constraints:
+0. According to the personality, Decide if generating a dialog for the given group or not, if not, return enpty list for each field.	
 1. Dialogue: Dynamic participation; agents can join or leave naturally. For one agent group, generate a one round monologue instead of a dialog.
 2. Attract: If agents agree to move together, group their IDs in a sub-list. Use only IDs from the input. 
 3. Goal: Assign a logical "anchor" (destination) for each active agent based on the dialogue. Select from the world anchors list.
