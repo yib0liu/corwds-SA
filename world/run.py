@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import argparse
+import subprocess
 from pathlib import Path
 from datetime import datetime
 from typing import Any
@@ -28,6 +29,7 @@ from world_config import WorldConfig
 import llm
 from grouping import temporal_spatial_clusters
 from initprob import prepare_multi, warm_start, unpack, get_seg_idx
+from post_run import snapshot_run_meta, run_motion_matching
 
 
 class Tee:
@@ -69,6 +71,7 @@ class WorldState:
 		# state, llm need
 		self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
 		self.dialog = ["" for _ in range(num)] 
+		self.diahist = [[] for _ in range(num)] 
 		self.reach = [False for _ in range(num)] 
 
 	def to_json(self):
@@ -79,11 +82,12 @@ class WorldState:
 		agents = []
 		for i in ids:
 			status_msg = "Your reached your goal " if self.reach[i] else f"You are walking to your goal {self.goal[i]}"
+			dh = "\n".join(self.diahist[i])
 			s = (
 				f"Your agent id is: {i}\n"
 				f"Your description is: {self.personality[i]}\n"
 				f"{status_msg}\n"
-				f"You just had the dialog: {self.dialog[i]}\n"
+				f"Your dialog history is: {dh}\n"
 			)
 			agents.append(s)
 		d = {
@@ -170,7 +174,7 @@ if __name__ == "__main__":
 
 	# local time
 	attract = []
-	dialogs = []
+	# dialogs = []
 
 	# global time
 	export_traj = []   # t,n,2 for mm
@@ -179,6 +183,7 @@ if __name__ == "__main__":
 	export_t = []
 	export_dialog = []  # [[elapsed, [[1,"xxx"],[2,"xxx"],[1,"xxx"]...]]], [elapsed,[[3,"xxx"],[4,"xxx"],[3,"xxx"]],...]]]
 	export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
+	export_geo = []
 
 	multi, param_init, waypoints_list = prepare_multi(
 		gridnp, sdf, tcfg, opt_time, starts, ends, p_second=None, attract=attract
@@ -189,11 +194,13 @@ if __name__ == "__main__":
 
 	pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
 	pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
+	geo = multi.eval_pos_geo(param_opt, 0, 1.0, cfg.sim_fps*20)
 
 	starts = pos[0]
 		
 	export_opt.append(pos_v)
 	export_t.append(elapsed)
+	export_geo.append(geo)
 
 	viz.viz_one_step(
 		multi=multi,
@@ -217,9 +224,9 @@ if __name__ == "__main__":
 	# while it < 1:
 		print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
-		if elapsed > 4.0 and elapsed <6.0:
-			attract = [[[0,1],[0.0,5.0]]]
-			export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
+		# if elapsed > 4.0 and elapsed <6.0:
+		# 	attract = [[[0,1],[0.0,5.0]]]
+		# 	export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
 
 		# find t
 		clusters = temporal_spatial_clusters(
@@ -270,10 +277,11 @@ if __name__ == "__main__":
 				)
 			attract.append([group, [start_t, end_t]])
 			export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
-			dialogs.append(dialog_raw)
+			# dialogs.append(dialog_raw)
 			export_dialog.append([elapsed+start_t, dialog_raw])
 			for a in group:
 				world.dialog[a] = dialog_raw
+				world.diahist[a].insert(0, dialog_raw)
 
 			# apply goal and attract
 			for i, anchor_name in goal_raw:
@@ -335,6 +343,7 @@ if __name__ == "__main__":
 		
 		pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
 		pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
+		geo = multi.eval_pos_geo(param_opt, 0, 1.0, cfg.sim_fps*20)
 
 		# export t->t+1
 		tsf = int(time_step*cfg.sim_fps)
@@ -344,6 +353,7 @@ if __name__ == "__main__":
 		export_traj_v.append(pos_v[:tsfv])  # t, n, 2
 		export_opt.append(pos_v)
 		export_t.append(elapsed)
+		export_geo.append(geo)
 		
 		for end_t,g in tmp:
 			export_attract.append([g,[elapsed+end_t,elapsed+time_step]])
@@ -354,7 +364,7 @@ if __name__ == "__main__":
 		starts = pos[tsf]
 		goal_prev = world.goal
 
-		dialogs = []
+		# dialogs = []
 		attract = []
 
 		last_ts = time_step
@@ -396,6 +406,17 @@ if __name__ == "__main__":
 
 		export_traj_v = np.concatenate(export_traj_v, axis=0)
 		
+		for i,one in enumerate(export_geo):
+			t_steps, n_ag, _ = one.shape
+			# wide table: frame index + x0,y0,x1,y1,... for pandas CSV
+			data = {"frame": np.arange(t_steps, dtype=np.int64)}
+			for a in range(n_ag):
+				data[f"x{a}"] = one[:, a, 0]
+				data[f"y{a}"] = one[:, a, 1]
+			pd.DataFrame(data).to_csv(
+				os.path.join(log_dir, f"geo_{i}.csv"), index=False,
+			)
+
 		t_steps, n_ag, _ = export_traj_v.shape
 		# wide table: frame index + x0,y0,x1,y1,... for pandas CSV
 		data = {"frame": np.arange(t_steps, dtype=np.int64)}
@@ -431,3 +452,18 @@ if __name__ == "__main__":
 			print(export_dialog)        
 			print(export_attract)        
 		viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)
+
+	# Snapshot world inputs after exports so meta copy cannot block or preempt CSV/anim writes.
+	try:
+		snapshot_run_meta(log_dir, cfg)
+		print(f"[run] meta -> {os.path.join(log_dir, 'meta')}")
+	except Exception as ex:
+		print(f"[run] warn: failed to snapshot meta inputs: {ex!r}")
+
+	if it > 0:
+		try:
+			run_motion_matching(log_dir, cfg.sim_fps)
+		except subprocess.CalledProcessError as ex:
+			print(f"[run] warn: mm failed (returncode={ex.returncode})")
+		except Exception as ex:
+			print(f"[run] warn: mm error: {ex!r}")
