@@ -177,6 +177,10 @@ if __name__ == "__main__":
 
 	cpnews=[]
 	for i in range(n_agents):
+		if world.fixed[i]:
+			pt = torch.as_tensor(starts[i], dtype=torch.float64, device=multi.probs[i].device).reshape(1, 2)
+			cpnews.append(torch.cat([pt, pt, pt, pt], dim=0))
+			continue
 		c = unpack(multi, i, param_opt)
 		prob = multi.probs[i]
 		t_phys = torch.as_tensor(float(0.0), dtype=torch.float64, device=prob.device).view(1)
@@ -185,7 +189,10 @@ if __name__ == "__main__":
 		cpnews.append(cpnew)
 	seg_idx_list = []
 	for i in range(n_agents):
-		seg_idx_list.append(get_seg_idx(0.0, param_opt, multi, i))
+		if world.fixed[i]:
+			seg_idx_list.append(0)
+		else:
+			seg_idx_list.append(get_seg_idx(0.0, param_opt, multi, i))
 		
 	export_opt.append(pos_v)
 	export_t.append(elapsed)
@@ -278,8 +285,8 @@ if __name__ == "__main__":
 
 			for g in attract_raw:
 				if end_t < cfg.sim_time-elapsed:
-					attract.append((g,[end_t, cfg.sim_time-elapsed]))  # TODO it can be abandoned in the future
-					tmp.append((end_t,g))
+					attract.append([g, [end_t, cfg.sim_time - elapsed]])
+					tmp.append((end_t, g))
 
 			if dbg:
 				print(
@@ -301,6 +308,9 @@ if __name__ == "__main__":
 			multi, param_init = warm_start(
 				multi, gridnp, seg_idx_list, cpnews, ends, opt_time, tcfg, attract, sdf, world.fixed, world.goal, goal_prev
 			)
+			waypoints_list = [
+				np.asarray([starts[i], ends[i]], dtype=np.float64) for i in range(n_agents)
+			]
 		else:
 			multi, param_init, waypoints_list = prepare_multi(
 				gridnp, sdf, tcfg, opt_time, starts, ends, cpnews, attract=attract, fixed=world.fixed
@@ -347,6 +357,10 @@ if __name__ == "__main__":
 
 		cpnews=[]
 		for i in range(n_agents):
+			if world.fixed[i]:
+				pt = torch.as_tensor(starts[i], dtype=torch.float64, device=multi.probs[i].device).reshape(1, 2)
+				cpnews.append(torch.cat([pt, pt, pt, pt], dim=0))
+				continue
 			c = unpack(multi, i, param_opt)
 			prob = multi.probs[i]
 			t_phys = torch.as_tensor(float(time_step), dtype=torch.float64, device=prob.device).view(1)
@@ -356,7 +370,10 @@ if __name__ == "__main__":
 
 		seg_idx_list = []
 		for i in range(n_agents):
-			seg_idx_list.append(get_seg_idx(time_step, param_opt, multi, i))
+			if world.fixed[i]:
+				seg_idx_list.append(0)
+			else:
+				seg_idx_list.append(get_seg_idx(time_step, param_opt, multi, i))
 
 		viz.viz_one_step(
 			multi=multi,
