@@ -1,8 +1,8 @@
 {
-    "biking club":   [5.0, 8.0],
-    "board game club":      [5.0, 22.0],
-    "photography club":      [15.0, 8.0],
-    "hiking club":      [15.0, 22.0],
-    "climbing club":      [26.0, 8.0],
-    "women's hockey club":      [26.0, 22.0]
+    "biking club":   [5.5, 8.0],
+    "board game club":      [5.5, 23.0],
+    "photography club":      [15.5, 8.0],
+    "hiking club":      [15.5, 23.0],
+    "climbing club":      [25.5, 8.0],
+    "women's hockey club":      [25.5, 23.0]
 }
