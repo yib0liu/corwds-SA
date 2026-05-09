@@ -32,6 +32,41 @@ from initprob import prepare_multi, warm_start, unpack, get_seg_idx
 from post_run import snapshot_run_meta, run_motion_matching
 
 
+def dialog_start_t_local(
+	group: list[int],
+	pos_tnk: np.ndarray,
+	window: float,
+	v_meet: float,
+) -> tuple[float, float, float]:
+	"""Pick local dialog start time within ``[0, window)``.
+
+	Uses max pairwise distance among ``group`` at ``pos_tnk[0]``; travel-time
+	lower bound ``t_meet = max_dist / v_meet``. Then sample
+	``start_t ~ Uniform(t_meet + eps, window - eps)`` when there is room;
+	otherwise fall back to ``Uniform(0, window)``.
+	"""
+	w = float(window)
+	v = float(v_meet)
+	n_ag = int(pos_tnk.shape[1])
+	ids = [int(i) for i in group if 0 <= int(i) < n_ag]
+	if len(ids) < 2:
+		max_dist = 0.0
+	else:
+		xy = pos_tnk[0, ids, :].astype(np.float64, copy=False)
+		d = np.linalg.norm(xy[:, None, :] - xy[None, :, :], axis=-1)
+		max_dist = float(d.max())
+	t_meet = max_dist / v if v > 1e-12 else 0.0
+	eps = 1e-6
+	if w <= eps:
+		return 0.0, max_dist, t_meet
+	if t_meet + eps >= w:
+		start_t = float(random() * w)
+	else:
+		t_lo = t_meet + eps
+		start_t = float(t_lo + random() * (w - t_lo))
+	return start_t, max_dist, t_meet
+
+
 class Tee:
 	def __init__(self, *streams):
 		self.streams = streams
@@ -280,12 +315,16 @@ if __name__ == "__main__":
 			
 			# handle dialog
 			duration = [len(text.split(" "))*cfg.per_word for agent, text in dialog_raw]
-			start_t = random() * float(cfg.window)
+			# start_t = random() * float(cfg.window)
+			start_t, _max_pair_d, t_meet_lb = dialog_start_t_local(
+				group, pos, cfg.window, tcfg.slop_range_by_status["1.0"][1],
+			)
 			end_t = start_t + sum(duration)
 			if dbg:
 				print(
 					f"[debug] UPDATING ONE GROUP: \ngroup={group!r} "
 					f"dialog_lines={len(dialog_raw)} "
+					f"max_pair_dist={_max_pair_d:.4f} t_meet_lb={t_meet_lb:.4f} "
 					f"start_t={start_t:.4f} end_t={end_t:.4f} sum(duration)={sum(duration):.4f}s "
 					f"goal_raw={goal_raw!r}"
 					f"attract_raw={attract_raw!r}"
