@@ -228,10 +228,10 @@ def warm_start_one(multi,i, target, opt_time, tcfg, sdf, last_ts, last_param,cpn
 
 	bezier = BezierCubic(device=dev, lut_samples=tcfg.bezier_lut_samples)
 	traj = Trajectory2(bezier, k=status_seq, cfg=tcfg, device=dev)
-	# u_param = _u_flat_warm_start_from_old(
-	# 	prob.traj, float(last_ts), n_frames, tcfg, traj.u_unpacker, dev,
-	# )
-	u_param = None
+	u_param = _u_flat_warm_start_from_old(
+		multi.probs[i].traj, float(last_ts), n_frames, tcfg, traj.u_unpacker, dev,
+	)
+	# u_param = None
 	if u_param is None:
 		u_param = traj.init_u_param().detach().cpu().numpy().astype(np.float64)
 

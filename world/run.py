@@ -326,7 +326,7 @@ if __name__ == "__main__":
 
 		if cfg.warm_start:
 			multi, param_init = warm_start(
-				multi, gridnp, starts, ends, opt_time, tcfg, attract, sdf, world.goal, goal_prev, last_ts, last_param
+				multi, gridnp, starts, ends, max(opt_time,time_step), tcfg, attract, sdf, world.goal, goal_prev, last_ts, last_param
 			)
 		else:
 			p_second = []
@@ -338,7 +338,7 @@ if __name__ == "__main__":
 				p_second.append(cpnew[1])
 
 			multi, param_init, waypoints_list = prepare_multi(
-				gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract,
+				gridnp, sdf, tcfg, max(opt_time,time_step), starts, ends, p_second=p_second, attract=attract,
 				static_positions=static_npc_xy,
 			)
 		param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
@@ -393,7 +393,7 @@ if __name__ == "__main__":
 			waypoints_list=waypoints_list,
 			sdf=sdf,
 			anchors=anchors,
-			opt_time=float(opt_time),
+			opt_time=float(max(opt_time,time_step)),
 			title=f"iter {it}",
 			save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
 			show=cfg.showplt
