@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from datetime import datetime
 from typing import Any
-
+import shutil
 import numpy as np
 import pandas as pd
 from random import random
@@ -177,6 +177,12 @@ if __name__ == "__main__":
 	except Exception as ex:
 		print(f"[run] warn: failed to snapshot world config: {ex!r}")
 
+	folder = os.path.dirname(args.config)
+	shutil.copy2(args.config, os.path.join(log_dir, "world_config.json"))
+	shutil.copy2(os.path.join(folder, "agents.json"), os.path.join(log_dir, "agents.json"))
+	shutil.copy2(os.path.join(folder, "map.txt"), os.path.join(log_dir, "map.json"))
+	shutil.copy2(os.path.join(folder, "anchors.json"), os.path.join(log_dir, "anchors.json"))
+	
 	# sim init
 	gridnp, gridnp_binary = utils.readfile(cfg.map_path)
 	sdf = build_vertex_sdf(gridnp_binary)
@@ -508,17 +514,5 @@ if __name__ == "__main__":
 			print(export_attract)        
 		viz.anim(export_traj_v, export_opt, export_t,export_dialog, export_attract,sdf,anchors,os.path.join(log_dir, f"anim.mp4"),cfg)
 
-	# Snapshot world inputs after exports so meta copy cannot block or preempt CSV/anim writes.
-	try:
-		snapshot_run_meta(log_dir, cfg)
-		print(f"[run] meta -> {os.path.join(log_dir, 'meta')}")
-	except Exception as ex:
-		print(f"[run] warn: failed to snapshot meta inputs: {ex!r}")
-
 	if it > 0:
-		try:
-			run_motion_matching(log_dir, cfg.sim_fps)
-		except subprocess.CalledProcessError as ex:
-			print(f"[run] warn: mm failed (returncode={ex.returncode})")
-		except Exception as ex:
-			print(f"[run] warn: mm error: {ex!r}")
+		run_motion_matching(log_dir, cfg.sim_fps)
