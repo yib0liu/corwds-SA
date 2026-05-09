@@ -64,7 +64,7 @@ def prepare_single(gridnp, sdf, cfg, start, end, status_seq,
 	return problem, param_flat, waypoints
 
 
-def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None):
+def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attract=None, static_positions=None):
 	all_params = []
 	problems_list  = []
 	waypoints_list = []
@@ -86,7 +86,8 @@ def prepare_multi(gridnp, sdf, cfg, opt_time, starts, ends, p_second=None, attra
 		problems=problems_list,
 		cfg=cfg,
 		opt_time=opt_time,
-		attract=attract
+		attract=attract,
+		static_positions=static_positions,
 	)
 
 	return multi, param_init_flat_np, waypoints_list
@@ -267,11 +268,15 @@ def warm_start(multi, gridnp, starts, ends, opt_time, tcfg, attract, sdf, goal, 
 			problems_list.append(problem)
 
 	param_init_flat_np = np.concatenate([p.flatten() for p in all_params]).astype(np.float64)
+	static_positions = None
+	if getattr(multi, "n_stat", 0) > 0:
+		static_positions = multi.static_xy.detach().cpu().numpy()
 	multi = MultiAgentBezierTrajectoryProblem(
 		problems=problems_list,
 		cfg=tcfg,
 		opt_time=opt_time,
 		attract=attract,
+		static_positions=static_positions,
 	)
 
 	return multi, param_init_flat_np

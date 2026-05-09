@@ -32,11 +32,23 @@ def dist_close(pos_tn, thres):
 	return t_idx, i_idx, j_idx
 
 class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
-	def __init__(self, problems, cfg, opt_time, attract=None):
+	def __init__(self, problems, cfg, opt_time, attract=None, static_positions=None):
 		super().__init__()
 		self.probs = list(problems)
 		self.cfg = cfg
 		self.device = torch.device(DEVICE)
+
+		# Optional fixed "NPC" disks: world indices are [0 .. n_opt-1] optimized,
+		# then [n_opt .. n_opt+n_stat-1] static. Used only for mutual collision /
+		# attraction pairwise distances (appended along the agent axis).
+		self.n_opt = len(self.probs)
+		if static_positions is not None:
+			sp = np.asarray(static_positions, dtype=np.float64).reshape(-1, 2)
+			self.n_stat = int(sp.shape[0])
+			self.static_xy = torch.as_tensor(sp, device=self.device, dtype=torch.float64)
+		else:
+			self.n_stat = 0
+			self.static_xy = None
 
 		self.slices, offset = [], 0
 		for p in self.probs:
@@ -179,6 +191,28 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 		return cps # list of list
 	# ---------- internals ----------
 
+	def _append_static_positions(self, positions_tn):
+		"""positions_tn: (T, n_opt, 2) -> (T, n_opt + n_stat, 2) if static NPCs exist."""
+		if self.n_stat == 0:
+			return positions_tn
+		t = positions_tn.shape[0]
+		stat = self.static_xy.unsqueeze(0).expand(t, -1, -1)
+		return torch.cat([positions_tn, stat], dim=1)
+
+	def _attract_positions(self, param, t0, t1, fps, agent_ids):
+		"""World-indexed agents: ids < n_opt from trajectories; else static NPC slot."""
+		moving = self.eval_pos(param, t0, t1, fps)
+		t_steps = moving.shape[0]
+		cols = []
+		for aid in agent_ids:
+			aid = int(aid)
+			if aid < self.n_opt:
+				cols.append(moving[:, aid, :])
+			else:
+				si = aid - self.n_opt
+				cols.append(self.static_xy[si].unsqueeze(0).expand(t_steps, -1))
+		return torch.stack(cols, dim=1)
+
 	def _xy_u_grad_norms_from_full_grad(self, g):
 		"""L2 norms of gradient subvectors: all agents' xy blocks vs all u blocks."""
 		if g is None:
@@ -227,24 +261,26 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
 		single_avg = single_total / len(self.probs)
 		
-		positions_tn = torch.stack(positions, dim=1)  # (T, N, 2)
+		positions_tn = torch.stack(positions, dim=1)  # (T, n_opt, 2)
 		# Fixed agents contribute Python 0.0 from _compute_loss; if every agent is
 		# fixed, single_avg stays a float and .item() / autograd hooks break in post_step.
 		if not torch.is_tensor(single_avg):
 			single_avg = torch.zeros(
 				(), device=positions_tn.device, dtype=positions_tn.dtype,
 			)
+		positions_all = self._append_static_positions(positions_tn)
 		# mutual collision
-		mutual_loss = self._collision_loss(positions_tn) * self.w_collision
+		mutual_loss = self._collision_loss(positions_all) * self.w_collision
 
 		# attraction
 		attract_loss = positions_tn.sum() * 0.0
 		for ev in self.attract:
 			agents = ev[0]
 			t_range = ev[1]
-			full = self.eval_pos(param, float(t_range[0]), float(t_range[1]),
-								 self.cfg.loss_fps)
-			pos_tn = full[:, agents, :]
+			pos_tn = self._attract_positions(
+				param, float(t_range[0]), float(t_range[1]),
+				self.cfg.loss_fps, agents,
+			)
 			attract_loss += self._attraction_loss(pos_tn)
 		attract_loss = attract_loss * self.w_attract
 

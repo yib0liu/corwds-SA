@@ -66,13 +66,13 @@ class WorldState:
 		self.environment = ""
 		self.anchors = []
 
-		self.personality = [""] * num
+		self.personality = [""] * self.num_tot
 
 		# state, llm need
-		self.goal = ["" for _ in range(num)] # ["anchor name" for all agents]
-		self.dialog = ["" for _ in range(num)] 
-		self.diahist = [[] for _ in range(num)] 
-		self.reach = [False for _ in range(num)] 
+		self.goal = ["" for _ in range(self.num_tot)] # ["anchor name" for all agents]
+		self.dialog = ["" for _ in range(self.num_tot)] 
+		self.diahist = [[] for _ in range(self.num_tot)] 
+		self.reach = [False for _ in range(self.num)]  + [True for _ in range(self.num_npc)]
 
 	def to_json(self):
 		return json.dumps(vars(self))
@@ -148,17 +148,28 @@ if __name__ == "__main__":
 	opt_time = cfg.opt_ahead   # long enough to have dialog
 
 	with open(cfg.agents_path, "r") as f:
-		agents = json.load(f)
-	n_agents = len(agents)
-	world = WorldState(n_agents)
+		agents_raw = json.load(f)
+	# Moving agents first (Bezier optimization); fixed NPCs last — world indices
+	# 0..n_agents-1 are optimized, n_agents..n_agents+n_npc-1 are static disks for
+	# collision / attraction distances only (no degenerate Bezier problems).
+	moving = [a for a in agents_raw if not a.get("fixed", False)]
+	npc = [a for a in agents_raw if a.get("fixed", False)]
+	agents = moving + npc
+	n_agents = len(moving)
+	n_npc = len(npc)
+	static_npc_xy = None
+	if n_npc > 0:
+		static_npc_xy = np.asarray([a["start"] for a in npc], dtype=np.float64)
+
+	world = WorldState(n_agents, n_npc)
 	with open(cfg.anchors_path, "r") as f:
 		anchors = json.load(f)
 	world.anchors = anchors
 	with open(cfg.env_path, "r") as f:
 		world.environment = f.read()
-	for i,a in enumerate(agents):
+	for i, a in enumerate(agents):
 		world.personality[i] = a["personality"]
-		if "goal" in a.keys():
+		if i < n_agents and "goal" in a:
 			world.goal[i] = a["goal"]
 			a["end"] = anchors[a["goal"]]
 
@@ -168,8 +179,11 @@ if __name__ == "__main__":
 	last_ts =0.0
 	last_parma=None
 
-	starts = np.array([a["start"] for a in agents])
-	ends = np.array([a["end"] for a in agents])
+	starts = np.asarray([agents[i]["start"] for i in range(n_agents)], dtype=np.float64)
+	ends = np.asarray(
+		[agents[i].get("end", agents[i]["start"]) for i in range(n_agents)],
+		dtype=np.float64,
+	)
 	goal_prev = ["" for _ in range(n_agents)]
 
 	# local time
@@ -186,7 +200,8 @@ if __name__ == "__main__":
 	export_geo = []
 
 	multi, param_init, waypoints_list = prepare_multi(
-		gridnp, sdf, tcfg, opt_time, starts, ends, p_second=None, attract=attract
+		gridnp, sdf, tcfg, opt_time, starts, ends, p_second=None, attract=attract,
+		static_positions=static_npc_xy,
 	)
 
 	param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
@@ -323,7 +338,8 @@ if __name__ == "__main__":
 				p_second.append(cpnew[1])
 
 			multi, param_init, waypoints_list = prepare_multi(
-				gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract
+				gridnp, sdf, tcfg, opt_time, starts, ends, p_second=p_second, attract=attract,
+				static_positions=static_npc_xy,
 			)
 		param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
 					
