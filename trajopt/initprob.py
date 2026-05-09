@@ -135,43 +135,43 @@ def get_seg_idx(t, param, multi, i):
 	return seg_indices[0]
 
 
-def _u_flat_warm_start_from_old(old_traj, t_cut, n_frames_new, tcfg, new_u_unpacker, device):
-	"""Build new u flat params by sampling old u(phys_t) on [t_cut, t_cut + n*dt], re-anchoring
-	u(0)=0, and fitting the 1D Bezier control points (same construction as ``init_param``).
+# def _u_flat_warm_start_from_old(old_traj, t_cut, n_frames_new, tcfg, new_u_unpacker, device):
+# 	"""Build new u flat params by sampling old u(phys_t) on [t_cut, t_cut + n*dt], re-anchoring
+# 	u(0)=0, and fitting the 1D Bezier control points (same construction as ``init_param``).
 
-	Note: arc-length values came from the *previous* XY curve; after XY splice they are only a
-	time-parameter warm start, not an exact match to the new geometry.
-	"""
-	dt = float(tcfg.frame_dt)
-	n = int(n_frames_new)
-	T_old = float(old_traj.n_frames) * dt
-	times = []
-	for i in range(n + 1):
-		tt = float(t_cut) + i * dt
-		if tt >= T_old:
-			tt = max(T_old - 1e-10, float(t_cut))
-		times.append(tt)
-	phys_t = torch.as_tensor(times, device=device, dtype=torch.float64)
-	s_vals = old_traj.reparameterize(phys_t).reshape(-1)
-	s_shifted = (s_vals - s_vals[0]).clone()
-	for j in range(1, s_shifted.shape[0]):
-		if s_shifted[j] < s_shifted[j - 1] + 1e-12:
-			s_shifted[j] = s_shifted[j - 1] + 1e-12
+# 	Note: arc-length values came from the *previous* XY curve; after XY splice they are only a
+# 	time-parameter warm start, not an exact match to the new geometry.
+# 	"""
+# 	dt = float(tcfg.frame_dt)
+# 	n = int(n_frames_new)
+# 	T_old = float(old_traj.n_frames) * dt
+# 	times = []
+# 	for i in range(n + 1):
+# 		tt = float(t_cut) + i * dt
+# 		if tt >= T_old:
+# 			tt = max(T_old - 1e-10, float(t_cut))
+# 		times.append(tt)
+# 	phys_t = torch.as_tensor(times, device=device, dtype=torch.float64)
+# 	s_vals = old_traj.reparameterize(phys_t).reshape(-1)
+# 	s_shifted = (s_vals - s_vals[0]).clone()
+# 	for j in range(1, s_shifted.shape[0]):
+# 		if s_shifted[j] < s_shifted[j - 1] + 1e-12:
+# 			s_shifted[j] = s_shifted[j - 1] + 1e-12
 
-	if float(s_shifted[-1].item()) < 1e-9:
-		return None
+# 	if float(s_shifted[-1].item()) < 1e-9:
+# 		return None
 
-	desired = torch.zeros(n * 4, device=device, dtype=torch.float64)
-	for i in range(n):
-		u0, u1 = s_shifted[i], s_shifted[i + 1]
-		desired[i * 4 + 0] = u0
-		desired[i * 4 + 1] = u0 + (u1 - u0) / 3.0
-		desired[i * 4 + 2] = u0 + 2.0 * (u1 - u0) / 3.0
-		desired[i * 4 + 3] = u1
-	B = new_u_unpacker.B.squeeze(-1)
-	rhs = (desired - B).unsqueeze(-1)
-	sol = torch.linalg.lstsq(new_u_unpacker.M, rhs).solution.squeeze(-1)
-	return sol.detach().cpu().numpy().astype(np.float64)
+# 	desired = torch.zeros(n * 4, device=device, dtype=torch.float64)
+# 	for i in range(n):
+# 		u0, u1 = s_shifted[i], s_shifted[i + 1]
+# 		desired[i * 4 + 0] = u0
+# 		desired[i * 4 + 1] = u0 + (u1 - u0) / 3.0
+# 		desired[i * 4 + 2] = u0 + 2.0 * (u1 - u0) / 3.0
+# 		desired[i * 4 + 3] = u1
+# 	B = new_u_unpacker.B.squeeze(-1)
+# 	rhs = (desired - B).unsqueeze(-1)
+# 	sol = torch.linalg.lstsq(new_u_unpacker.M, rhs).solution.squeeze(-1)
+# 	return sol.detach().cpu().numpy().astype(np.float64)
 
 
 def warm_start_one(multi,i, target, opt_time, tcfg, sdf, last_ts, last_param,cpnew):
@@ -228,10 +228,10 @@ def warm_start_one(multi,i, target, opt_time, tcfg, sdf, last_ts, last_param,cpn
 
 	bezier = BezierCubic(device=dev, lut_samples=tcfg.bezier_lut_samples)
 	traj = Trajectory2(bezier, k=status_seq, cfg=tcfg, device=dev)
-	u_param = _u_flat_warm_start_from_old(
-		multi.probs[i].traj, float(last_ts), n_frames, tcfg, traj.u_unpacker, dev,
-	)
-	# u_param = None
+	# u_param = _u_flat_warm_start_from_old(
+	# 	multi.probs[i].traj, float(last_ts), n_frames, tcfg, traj.u_unpacker, dev,
+	# )
+	u_param = None
 	if u_param is None:
 		u_param = traj.init_u_param().detach().cpu().numpy().astype(np.float64)
 
