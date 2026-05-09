@@ -21,8 +21,13 @@ def _proximity_groups(xy: np.ndarray, r: float) -> list[list[int]]:
         groups.append(g)
     return groups
 
-def _uf_disjoint_groups(n_agents: int, cliques: list[list[int]]) -> list[list[int]]:
-    """Union-find; each clique fully links its vertices. Return only |g|≥2, sorted."""
+def _uf_disjoint_groups(
+    n_agents: int,
+    cliques: list[list[int]],
+    min_size: int = 1,
+) -> list[list[int]]:
+    """Union-find; each clique fully links its vertices. Return groups of
+    size ≥ ``min_size`` (set ``min_size=1`` to also return singletons)."""
     parent = list(range(n_agents))
     size = [1] * n_agents
 
@@ -51,7 +56,7 @@ def _uf_disjoint_groups(n_agents: int, cliques: list[list[int]]) -> list[list[in
     for i in range(n_agents):
         r = find(i)
         buckets.setdefault(r, []).append(i)
-    out = [sorted(v) for v in buckets.values() if len(v) > 1]
+    out = [sorted(v) for v in buckets.values() if len(v) >= min_size]
     out.sort(key=lambda x: x[0])
     return out
 
@@ -63,6 +68,7 @@ def temporal_spatial_clusters(
     window: float,
     fps: float,
     *,
+    min_size: int = 1,
     debug: bool = False,
 ) -> list[list[int]]:
     T_all, n_ag, _ = pos.shape
@@ -71,14 +77,21 @@ def temporal_spatial_clusters(
     if debug:
         print(
             f"[st-clusters] shape=({T_all},{n_ag},2) r={r} t_thres={t_thres}s "
-            f"window={window}s fps={fps} -> w_fr={w_fr} min_run_fr={min_run}"
+            f"window={window}s fps={fps} -> w_fr={w_fr} min_run_fr={min_run} "
+            f"min_size={min_size}"
         )
-    if w_fr < min_run or n_ag < 2:
+    if n_ag < min_size:
+        if debug:
+            print(f"[st-clusters] early_out n_ag={n_ag} < min_size={min_size}")
+        return []
+    if w_fr < min_run:
+        # No frame survives temporal threshold; only singletons may remain.
         if debug:
             print(
-                f"[st-clusters] early_out w_fr={w_fr} (need>={min_run}) n_ag={n_ag}"
+                f"[st-clusters] early_out w_fr={w_fr} (need>={min_run}); "
+                f"returning UF-only result"
             )
-        return []
+        return _uf_disjoint_groups(n_ag, [], min_size=min_size)
 
     P = np.asarray(pos[:w_fr], dtype=np.float64)
     per_fr = [_proximity_groups(P[t], r) for t in range(w_fr)]
@@ -125,7 +138,7 @@ def temporal_spatial_clusters(
             + (f" ...+{len(run_log)-15}" if len(run_log) > 15 else "")
         )
 
-    merged = _uf_disjoint_groups(n_ag, cliques)
+    merged = _uf_disjoint_groups(n_ag, cliques, min_size=min_size)
     if debug:
         print(f"[st-clusters] merged clusters (UF): {merged}")
     return merged

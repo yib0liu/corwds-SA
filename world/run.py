@@ -82,7 +82,7 @@ class WorldState:
 		agents = []
 		for i in ids:
 			status_msg = "Your reached your goal " if self.reach[i] else f"You are walking to your goal {self.goal[i]}"
-			dh = "\n".join(self.diahist[i])
+			dh = json.dumps(self.diahist[i])
 			s = (
 				f"Your agent id is: {i}\n"
 				f"Your description is: {self.personality[i]}\n"
