@@ -1,164 +1,24 @@
 [
-  {
-    "start": [
-      4.0,
-      8.0
-    ],
-    "end": [
-      4.0,
-      8.0
-    ],
-    "fixed": true,
-    "personality": "You are an extrovert. You are a stuff at the biking club. You know that the climbing club is distributing free T-shirts for attracting new members."
-  },
-  {
-    "start": [
-      4.0,
-      22.0
-    ],
-    "end": [
-      4.0,
-      22.0
-    ],
-    "fixed": true,
-    "personality": "You are an extrovert. You are a stuff at the board game club. You know that the climbing club is distributing free T-shirts for attracting new members."
-  },
-  {
-    "start": [
-      14.0,
-      8.0
-    ],
-    "end": [
-      14.0,
-      8.0
-    ],
-    "fixed": true,
-    "personality": "You are an extrovert. You are a stuff at the photography club. You know that the climbing club is distributing free T-shirts for attracting new members."
-  },
-  {
-    "start": [
-      14.0,
-      22.0
-    ],
-    "end": [
-      14.0,
-      22.0
-    ],
-    "fixed": true,
-    "personality": "You are an extrovert. You are a stuff at the hiking club. You know that the climbing club is distributing free T-shirts for attracting new members."
-  },
-  {
-    "start": [
-      24.0,
-      8.0
-    ],
-    "end": [
-      24.0,
-      8.0
-    ],
-    "fixed": true,
-    "personality": "You are an extrovert. You are a stuff at the hiking club. You know that the climbing club is distributing free T-shirts for attracting new members."
-  },
-  {
-    "start": [
-      24.0,
-      22.0
-    ],
-    "end": [
-      24.0,
-      22.0
-    ],
-    "fixed": true,
-    "personality": "You are an extrovert. You are a stuff at the women's hockey club. You know that the climbing club is distributing free T-shirts for attracting new members."
-  },
-  {
-      "start": [
-        6.0,
-        13.0
-      ],
-      "goal": "hiking club",
-      "fixed": false,
-      "personality": "You are an extrovert."
-    },
-    {
-      "start": [
-        8.0, 
-        7.0
-      ],
-      "goal": "hiking club",
-      "fixed": false,
-      "personality": "You are an extrovert."
-    },
-    {
-      "start": [
-        10.0,
-        15.0
-      ],
-      "goal": "hiking club",
-      "fixed": false,
-      "personality": "You are an extrovert."
-    },
-    {
-      "start": [
-        10.0,
-        13.0
-      ],
-      "fixed": false,
-      "goal": "women's hockey club",
-      "personality": "You are an extrovert."
-    },
-    {
-      "start": [
-        20.0,
-        17.0
-      ],
-      "fixed": false,
-      "goal": "photography club",
-      "personality": "You are an introvert."
-    },
-    {
-      "start": [
-        22.0,
-        16.0
-      ],
-      "fixed": false,
-      "goal": "hiking club",
-      "personality": "You are an introvert."
-    },
-    {
-      "start": [
-        13.0,
-        17.0
-      ],
-      "fixed": false,
-      "goal": "climbing club",
-      "personality": "You are an extrovert."
-    },
-    {
-      "start": [
-        19.0,
-        20.0
-      ],
-      "fixed": false,
-      "goal": "board game club",
-      "personality": "You are an introvert."
-    },
-    {
-      "start": [
-        16.0,
-        12.0
-      ],
-      "fixed": false,
-      "goal": "climbing club",
-      "personality": "You are an extrovert."
-    },
-    {
-      "start": [
-        15.0,
-        16.0
-      ],
-      "fixed": false,
-      "goal": "photography club",
-      "personality": "You are an extrovert."
-    }
-  ]
+
+	  {
+		"start": [
+		  15.0,
+		  16.0
+		],
+		"fixed": false,
+		"goal": "biking club",
+		"personality": "You are an extrovert."
+	  }
+	  ,	{
+		"start": [
+		  5.5,
+		  8.0
+		],
+		"end": [
+		  5.5,
+		  8.0
+		],
+		"fixed": true,
+		"personality": "You are an extrovert. You are a stuff at the biking club. You never move or reset your goal."
+	}
+	]
