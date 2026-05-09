@@ -301,6 +301,8 @@ def viz_one_step(
     with torch.no_grad():
         pos_i2 = multi.eval_pos(p0, 0.0, opt_time, 1).cpu().numpy()
         pos_c2 = multi.eval_pos(p1, 0.0, opt_time, 1).cpu().numpy()
+        pos_c3 = multi.eval_pos(p1, 0.0, opt_time, CURVE_FPS).cpu().numpy()
+
         pos_i = multi.eval_pos_geo(p0, 0.0, 1.0, CURVE_FPS).cpu().numpy()
         pos_c = multi.eval_pos_geo(p1, 0.0, 1.0, CURVE_FPS).cpu().numpy()
     # draw_traj_polylines(ax, pos_i, colors, "init")
@@ -311,10 +313,11 @@ def viz_one_step(
     # draw_traj_samples_same_color(ax, pos_c2, colors, stride)
     # ax.plot(pos_i2[:,0],pos_i2[:,1],'s')
     for i in range(pos_c2.shape[1]):
-        ax.plot(pos_c2[:,i,0],pos_c2[:,i,1],c=colors[i],marker='*')
-        ax.plot(pos_i2[:,i,0],pos_i2[:,i,1],c=colors[i],marker='*',alpha=0.3)
-        ax.plot(pos_c[:,i,0],pos_c[:,i,1],c=colors[i],alpha=0.3)
-        ax.plot(pos_i[:,i,0],pos_i[:,i,1],c=colors[i],alpha=0.3)
+        ax.scatter(pos_c2[:,i,0],pos_c2[:,i,1],c=colors[i],marker='*') # opt time opt pt
+        ax.scatter(pos_i2[:,i,0],pos_i2[:,i,1],c=colors[i],marker='*',alpha=0.3)# opt time init pt
+        ax.plot(pos_c[:,i,0],pos_c[:,i,1],c=colors[i],alpha=0.3) # geo opt
+        ax.plot(pos_c3[:,i,0],pos_c3[:,i,1],c=colors[i]) # opt time opt curve
+        ax.plot(pos_i[:,i,0],pos_i[:,i,1],c=colors[i],alpha=0.3) # geo init
 
     cp0 = xy_bezier_control_points_per_agent(multi, p0)
     cp1 = xy_bezier_control_points_per_agent(multi, p1)
