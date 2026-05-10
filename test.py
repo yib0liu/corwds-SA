@@ -236,11 +236,11 @@ class Test(polysolve.Problem):
         """Optimize one or more compact C1 poly-Beziers.
 
         Args:
-            start: Fixed start point per curve, shape ``(num_curves, 2)``.
+            start: First two fixed controls per curve, shape ``(num_curves, 2, 2)``.
             target: One endpoint target per curve, shape ``(num_curves, 2)``.
             control_strides: Cumulative offsets into ``x.reshape(-1, 2)``. For
                 example, ``(0, 5, 14)`` means curve 0 has 5 free controls and
-                curve 1 has 9 free controls. Each fixed start is prepended.
+                curve 1 has 9 free controls. The two fixed starts are prepended.
             speed_control_strides: Cumulative offsets into the speed parameters
                 appended after the flattened curve controls in ``x``.
             num_samples: Number of samples per curve for the length energy.
@@ -256,8 +256,13 @@ class Test(polysolve.Problem):
         self.grads = []
         self.loss = []
 
-        if self.start.ndim != 2 or self.start.shape[1] != 2:
-            raise ValueError("start must have shape (num_curves, 2)")
+        if (
+            self.start.ndim != 3
+            or self.start.shape[1] != 2
+            or self.start.shape[2] != 2
+        ):
+            raise ValueError("start must have shape (num_curves, 2, 2)")
+
         if self.target.ndim != 2 or self.target.shape[1] != 2:
             raise ValueError("target must have shape (num_curves, 2)")
         if self.start.shape[0] != self.target.shape[0]:
@@ -280,7 +285,7 @@ class Test(polysolve.Problem):
         if any(b <= a for a, b in zip(self.control_strides, self.control_strides[1:])):
             raise ValueError("control_strides must be strictly increasing")
         for start_idx, stop_idx in zip(self.control_strides, self.control_strides[1:]):
-            _validate_compact_c1_control_count(stop_idx - start_idx + 1)
+            _validate_compact_c1_control_count(stop_idx - start_idx + 2)
 
         self.speed_control_strides = tuple(
             int(stride)
@@ -352,7 +357,7 @@ class Test(polysolve.Problem):
         """Rebuild per-curve controls from a flattened free-control vector.
 
         ``control_strides`` slice ``x.reshape(-1, 2)`` directly. Each curve
-        then gets its fixed start prepended.
+        prepends its two fixed controls from ``start``.
         """
 
         curve_x, _ = self._split_x(x)
@@ -371,7 +376,7 @@ class Test(polysolve.Problem):
         return [
             torch.cat(
                 (
-                    starts[curve_idx : curve_idx + 1],
+                    starts[curve_idx],
                     free_control_points[start_idx:stop_idx],
                 ),
                 dim=0,
@@ -697,31 +702,43 @@ def plot(x):
 if __name__ == "__main__":
     controls = torch.tensor(
         [
-            [0.0, 0.0],
-            [1.0, 0.0],
-            [1.0, 1.0],
-            [2.0, 1.0],
-            [3.0, 1.0],
-            [4.0, -1.0],
-            [0.0, 2.0],
-            [0.5, 2.5],
-            [1.0, 2.0],
-            [2.0, 3.5],
-            [2.0, 4.5],
-            [2.0, 5.5],
-            [2.0, 6.5],
-            [2.0, 7.5],
-            [2.0, 8.5],
-            [2.0, 9.5],
+		[ 6.0000, 11.0000],
+        [ 6.2000, 12.0000],
+        [ 6.8000, 14.0000],
+        [ 6.0000, 14.0000],
+		[ 5.0000, 12.0000],
+        [ 5.2000, 13.0000],
+        [ 5.8000, 14.0000],
+        [ 5.0000, 15.0000],
+		[ 6.0000, 16.0000],
+        [ 6.6000, 16.0000],
+        [ 8.4000, 16.0000],
+        [ 9.0000, 16.0000],
+        [11.4000, 16.0000],
+        [12.0000, 16.0000],
+        [13.6000, 14.4000],
+        [14.0000, 14.0000],
+        [15.6000, 12.4000],
+        [16.0000, 12.0000],
+        [18.4000, 12.0000],
+        [19.0000, 12.0000],
+        [20.6000, 10.4000],
+        [21.0000, 10.0000],
+        [22.6000,  8.4000],
+        [23.0000,  8.0000],
+        [25.0000,  8.0000],
+        [25.5000,  8.0000]
         ],
         dtype=torch.float64,
     )
-    # Cumulative offsets into the initial full control tensor.
-    full_control_strides = (0, 6, 16)
-    starts = controls[list(full_control_strides[:-1])]
+    full_control_strides = (0, 4, 8, 26)
+    starts = torch.stack(
+        [controls[s : s + 2] for s in full_control_strides[:-1]],
+        dim=0,
+    )
     free_controls = torch.cat(
         [
-            controls[start_idx + 1 : stop_idx]
+            controls[start_idx + 2 : stop_idx]
             for start_idx, stop_idx in zip(
                 full_control_strides,
                 full_control_strides[1:],
@@ -729,11 +746,10 @@ if __name__ == "__main__":
         ],
         dim=0,
     )
-    # Cumulative offsets into `free_controls` / `x.reshape(-1, 2)`.
-    control_strides = (0, 5, 14)
+    control_strides = (0, 2, 4, 20)
     # Cumulative offsets into speed controls appended after the curve controls.
     # This gives curve 0 four speed parameters and curve 1 six.
-    speed_control_strides = (0, 4, 10)
+    speed_control_strides = (0, 4, 8, 18)
     initial_speed_controls = inverse_softplus(
         torch.full((speed_control_strides[-1],), 1.0, dtype=torch.float64)
     )
@@ -751,25 +767,26 @@ if __name__ == "__main__":
         start=starts,
         target=torch.tensor(
             [
-                [4.0, -5.0],
-                [2.0, 5.0],
+                [25.5, 8.0],
+                [25.5, 8.0],
+                [25.5, 8.0]
             ],
             dtype=torch.float64,
         ),
         control_strides=control_strides,
         speed_control_strides=speed_control_strides,
-        target_weight=100.0,
-        speed_min=0.25,
-        speed_max=3.0,
-        speed_min_weight=100.0,
-        speed_max_weight=100.0,
+        target_weight=10.0,
+        speed_min=0.0,
+        speed_max=2.0,
+        speed_min_weight=1.0,
+        speed_max_weight=1.0,
         temporal_sample_count=40,
-        agent_r=0.1,
+        agent_r=0.5,
         d_mutual=0.2,
-        d_attract=4.0,
-        smooth_hinge_beta=10.0,
-        collision_weight=5.0,
-        attraction_weight=1.0,
+        d_attract=1.5,
+        smooth_hinge_beta=32.0,
+        collision_weight=1000.0,
+        attraction_weight=0.0,
     )
 
     plot(x0)
@@ -777,7 +794,7 @@ if __name__ == "__main__":
 
     x = x0
     result = None
-    for _ in range(3):
+    for _ in range(1):
         problem.update_lagged_arc_lengths(x)
         x, result = polysolve.minimize(
             problem,
