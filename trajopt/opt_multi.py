@@ -7,14 +7,15 @@ DEVICE = "cpu"
 torch.set_default_dtype(torch.float64)
 torch.set_default_device("cpu")
 
-def d_triu(pos_tn):
+def d_triu_sq(pos_tn):
+	"""Upper-triangular pairwise squared distances, shape (T, N, N)."""
+
 	N = pos_tn.shape[1]
 	tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
-	diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)   # (T, N, N, 2)
-	d = torch.norm(diff, dim=-1)
-	m = tri_mask.unsqueeze(0).to(dtype=d.dtype)
-	d_triu = d * m
-	return d_triu
+	diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)  # (T, N, N, 2)
+	d_sq = torch.sum(diff**2, dim=-1)
+	m = tri_mask.unsqueeze(0).to(dtype=d_sq.dtype)
+	return d_sq * m
 
 def dist_close(pos_tn, thres):
 	# pt shape: t, n, 2
@@ -352,11 +353,11 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
 	def _attraction_loss(self, pos_tn):
 		zero = pos_tn.sum() * 0.0
-		d = d_triu(pos_tn)
+		d_sq = d_triu_sq(pos_tn)
 		thres = self.d_attract + 2 * self.agent_r
 		b = self.smooth_hinge_beta
-		excess = F.softplus(b * (d**2 - thres**2)) / b
-		return zero + (excess).sum() / pos_tn.shape[0]
+		excess = F.softplus(b * (d_sq - thres**2)) / b
+		return zero + excess.sum() / pos_tn.shape[0]
 		  # TODO: mean vs sum/shape0?
 
 def optimize_multi(multi, param_init_flat_np,cfg):
