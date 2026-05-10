@@ -316,7 +316,7 @@ if __name__ == "__main__":
 		for group in groups:
 			# call llm
 			parsed, inputraw = llm.llm_dialog(world.retrive(group), group, debug=dbg)
-			export_llm.append({"type":"grouping", "in": inputraw, "out": json.dumps(parsed)})
+			export_llm.append({"type":"dialog", "in": inputraw, "out": json.dumps(parsed)})
 			dialog_raw = parsed["dialog"]
 			attract_raw = parsed["attract"]
 			goal_raw = parsed["goal"]
