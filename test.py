@@ -263,6 +263,32 @@ def approximate_poly_bezier_length(
     return torch.linalg.norm(points[1:] - points[:-1], dim=1).sum()
 
 
+def interp_monotone_table(
+    x_table: torch.Tensor,
+    y_table: torch.Tensor,
+    x: torch.Tensor,
+) -> torch.Tensor:
+    """Piecewise-linear inverse/lookup for a monotone 1D table."""
+
+    output_shape = x.shape
+    x = torch.clamp(x.reshape(-1), x_table[0], x_table[-1])
+
+    upper = torch.searchsorted(x_table, x, right=False)
+    upper = torch.clamp(upper, min=1, max=x_table.numel() - 1)
+    lower = upper - 1
+
+    x0 = x_table[lower]
+    x1 = x_table[upper]
+    y0 = y_table[lower]
+    y1 = y_table[upper]
+    alpha = torch.where(
+        x1 > x0,
+        (x - x0) / (x1 - x0),
+        torch.zeros_like(x),
+    )
+    return (y0 + alpha * (y1 - y0)).reshape(output_shape)
+
+
 def squared_polyline_length(points: torch.Tensor) -> torch.Tensor:
     """Squared polyline length energy for sampled curve points.
 
@@ -277,8 +303,8 @@ class Test(polysolve.Problem):
         self,
         start,
         target,
-        control_strides=None,
-        speed_control_strides=None,
+        control_strides,
+        speed_control_strides,
         num_samples: int = 300,
         target_weight: float | list[float] | tuple[float, ...] | torch.Tensor = 1.0,
         speed_min: float = 0.1,
@@ -287,13 +313,19 @@ class Test(polysolve.Problem):
         speed_max_weight: float = 1.0,
         speed_sample_count: int = 50,
         arc_length_num_samples: int = 1000,
+        temporal_sample_count: int = 50,
+        agent_r: float = 0.0,
+        d_mutual: float = 0.0,
+        d_attract: float = 1.0,
+        smooth_hinge_beta: float = 10.0,
+        collision_weight: float = 0.0,
+        attraction_weight: float = 0.0,
     ):
         """Optimize one or more compact C1 poly-Beziers.
 
         Args:
-            start: Fixed start point(s), shape ``(2,)`` or ``(num_curves, 2)``.
-            target: One endpoint target per curve, shape ``(2,)`` or
-                ``(num_curves, 2)``.
+            start: Fixed start point per curve, shape ``(num_curves, 2)``.
+            target: One endpoint target per curve, shape ``(num_curves, 2)``.
             control_strides: Cumulative offsets into ``x.reshape(-1, 2)``. For
                 example, ``(0, 5, 14)`` means curve 0 has 5 free controls and
                 curve 1 has 9 free controls. Each fixed start is prepended.
@@ -301,6 +333,8 @@ class Test(polysolve.Problem):
                 appended after the flattened curve controls in ``x``.
             num_samples: Number of samples per curve for the length energy.
             target_weight: Scalar target weight, or one weight per curve.
+            temporal_sample_count: Number of shared normalized-time samples for
+                collision and attraction penalties.
         """
 
         super().__init__()
@@ -310,62 +344,50 @@ class Test(polysolve.Problem):
         self.grads = []
         self.loss = []
 
-        if self.start.ndim == 1:
-            self.start = self.start.reshape(1, 2)
-        if self.target.ndim == 1:
-            self.target = self.target.reshape(1, 2)
         if self.start.ndim != 2 or self.start.shape[1] != 2:
-            raise ValueError("start must have shape (2,) or (num_curves, 2)")
+            raise ValueError("start must have shape (num_curves, 2)")
         if self.target.ndim != 2 or self.target.shape[1] != 2:
-            raise ValueError("target must have shape (2,) or (num_curves, 2)")
+            raise ValueError("target must have shape (num_curves, 2)")
         if self.start.shape[0] != self.target.shape[0]:
             raise ValueError("start and target must contain the same number of curves")
 
         self.num_curves = self.start.shape[0]
-        self.control_strides = None
-        if control_strides is not None:
-            self.control_strides = tuple(
-                int(stride)
-                for stride in torch.as_tensor(control_strides, dtype=torch.long)
-                .reshape(-1)
-                .tolist()
-            )
+        if self.num_curves < 2:
+            raise ValueError("Test expects at least two curves")
 
-            if len(self.control_strides) != self.num_curves + 1:
-                raise ValueError("control_strides must have num_curves + 1 entries")
-            if self.control_strides[0] != 0:
-                raise ValueError("control_strides must start at 0")
-            if any(b <= a for a, b in zip(self.control_strides, self.control_strides[1:])):
-                raise ValueError("control_strides must be strictly increasing")
-            for start_idx, stop_idx in zip(self.control_strides, self.control_strides[1:]):
-                _validate_compact_c1_control_count(stop_idx - start_idx + 1)
-        elif self.num_curves != 1:
-            raise ValueError("control_strides are required when optimizing multiple curves")
+        self.control_strides = tuple(
+            int(stride)
+            for stride in torch.as_tensor(control_strides, dtype=torch.long)
+            .reshape(-1)
+            .tolist()
+        )
+        if len(self.control_strides) != self.num_curves + 1:
+            raise ValueError("control_strides must have num_curves + 1 entries")
+        if self.control_strides[0] != 0:
+            raise ValueError("control_strides must start at 0")
+        if any(b <= a for a, b in zip(self.control_strides, self.control_strides[1:])):
+            raise ValueError("control_strides must be strictly increasing")
+        for start_idx, stop_idx in zip(self.control_strides, self.control_strides[1:]):
+            _validate_compact_c1_control_count(stop_idx - start_idx + 1)
 
-        self.speed_control_strides = None
-        if speed_control_strides is not None:
-            if self.control_strides is None:
-                raise ValueError("control_strides are required when optimizing speed")
-            self.speed_control_strides = tuple(
-                int(stride)
-                for stride in torch.as_tensor(speed_control_strides, dtype=torch.long)
-                .reshape(-1)
-                .tolist()
+        self.speed_control_strides = tuple(
+            int(stride)
+            for stride in torch.as_tensor(speed_control_strides, dtype=torch.long)
+            .reshape(-1)
+            .tolist()
+        )
+        if len(self.speed_control_strides) != self.num_curves + 1:
+            raise ValueError("speed_control_strides must have num_curves + 1 entries")
+        if self.speed_control_strides[0] != 0:
+            raise ValueError("speed_control_strides must start at 0")
+        if any(
+            b <= a
+            for a, b in zip(
+                self.speed_control_strides,
+                self.speed_control_strides[1:],
             )
-            if len(self.speed_control_strides) != self.num_curves + 1:
-                raise ValueError(
-                    "speed_control_strides must have num_curves + 1 entries"
-                )
-            if self.speed_control_strides[0] != 0:
-                raise ValueError("speed_control_strides must start at 0")
-            if any(
-                b <= a
-                for a, b in zip(
-                    self.speed_control_strides,
-                    self.speed_control_strides[1:],
-                )
-            ):
-                raise ValueError("speed_control_strides must be strictly increasing")
+        ):
+            raise ValueError("speed_control_strides must be strictly increasing")
 
         self.num_samples = num_samples
         self.target_weight = torch.as_tensor(target_weight, dtype=torch.float64)
@@ -375,31 +397,34 @@ class Test(polysolve.Problem):
         self.speed_max_weight = float(speed_max_weight)
         self.speed_sample_count = int(speed_sample_count)
         self.arc_length_num_samples = int(arc_length_num_samples)
+        self.temporal_sample_count = int(temporal_sample_count)
+        self.agent_r = float(agent_r)
+        self.d_mutual = float(d_mutual)
+        self.d_attract = float(d_attract)
+        self.smooth_hinge_beta = float(smooth_hinge_beta)
+        self.collision_weight = float(collision_weight)
+        self.attraction_weight = float(attraction_weight)
         self.lagged_speed_samples = None
         self.lagged_speed_weights = None
+        self.lagged_arc_q = None
+        self.lagged_arc_u = None
+        self.lagged_curve_lengths = None
 
         if self.speed_min >= self.speed_max:
             raise ValueError("speed_min must be less than speed_max")
         if self.speed_sample_count < 2:
             raise ValueError("speed_sample_count must be at least 2")
+        if self.temporal_sample_count < 2:
+            raise ValueError("temporal_sample_count must be at least 2")
 
         if self.target_weight.ndim > 1:
             raise ValueError("target_weight must be a scalar or one value per curve")
         if self.target_weight.ndim == 1 and self.target_weight.numel() != self.num_curves:
             raise ValueError("target_weight must be a scalar or one value per curve")
 
-    def _control_points_from_x(self, x: torch.Tensor) -> torch.Tensor:
-        curves = self.control_curves_from_x(x)
-        if len(curves) != 1:
-            raise ValueError("use control_curves_from_x for multiple curves")
-        return curves[0]
-
-    def _split_x(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
+    def _split_x(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         if x.ndim != 1:
             x = x.reshape(-1)
-
-        if self.speed_control_strides is None:
-            return x, None
 
         num_curve_values = 2 * self.control_strides[-1]
         num_speed_values = self.speed_control_strides[-1]
@@ -422,11 +447,6 @@ class Test(polysolve.Problem):
         if curve_x.numel() % 2 != 0:
             raise ValueError("x must contain flattened 2D free control points")
         free_control_points = curve_x.reshape(-1, 2)
-
-        if self.control_strides is None:
-            _validate_compact_c1_control_count(free_control_points.shape[0] + 1)
-            start = self.start.to(dtype=curve_x.dtype, device=curve_x.device)
-            return [torch.cat((start, free_control_points), dim=0)]
 
         if free_control_points.shape[0] != self.control_strides[-1]:
             raise ValueError(
@@ -451,9 +471,6 @@ class Test(polysolve.Problem):
 
     def speed_controls_from_x(self, x: torch.Tensor) -> list[torch.Tensor]:
         _, speed_x = self._split_x(x)
-        if self.speed_control_strides is None:
-            return []
-
         return [
             speed_x[start_idx:stop_idx]
             for start_idx, stop_idx in zip(
@@ -477,6 +494,9 @@ class Test(polysolve.Problem):
 
             self.lagged_speed_samples = []
             self.lagged_speed_weights = []
+            self.lagged_arc_q = []
+            self.lagged_arc_u = []
+            self.lagged_curve_lengths = []
             for control_points in curves:
                 q = torch.linspace(
                     0.0,
@@ -496,11 +516,69 @@ class Test(polysolve.Problem):
 
                 self.lagged_speed_samples.append(q.detach())
                 self.lagged_speed_weights.append(weights.detach())
+                self.lagged_curve_lengths.append(length.detach())
+
+                segments = poly_bezier_segments(control_points)
+                sample_u = torch.linspace(
+                    0.0,
+                    1.0,
+                    self.arc_length_num_samples,
+                    dtype=control_points.dtype,
+                    device=control_points.device,
+                )
+                segment_boundaries = torch.linspace(
+                    0.0,
+                    1.0,
+                    segments.shape[0] + 1,
+                    dtype=control_points.dtype,
+                    device=control_points.device,
+                )
+                sample_u = torch.unique(
+                    torch.cat((sample_u, segment_boundaries)),
+                    sorted=True,
+                )
+                sample_points = evaluate_poly_bezier_at(control_points, sample_u)
+                edge_lengths = torch.linalg.norm(
+                    sample_points[1:] - sample_points[:-1],
+                    dim=1,
+                )
+                cumulative_lengths = torch.cat(
+                    (edge_lengths.new_zeros(1), edge_lengths.cumsum(dim=0)),
+                    dim=0,
+                )
+                keep = torch.cat(
+                    (
+                        torch.ones(
+                            1,
+                            dtype=torch.bool,
+                            device=control_points.device,
+                        ),
+                        cumulative_lengths[1:] > cumulative_lengths[:-1],
+                    ),
+                    dim=0,
+                )
+                sample_u = sample_u[keep]
+                cumulative_lengths = cumulative_lengths[keep]
+
+                if cumulative_lengths.numel() == 1 or cumulative_lengths[-1] <= 0.0:
+                    arc_q = torch.tensor(
+                        [0.0, 1.0],
+                        dtype=control_points.dtype,
+                        device=control_points.device,
+                    )
+                    arc_u = torch.tensor(
+                        [0.0, 0.0],
+                        dtype=control_points.dtype,
+                        device=control_points.device,
+                    )
+                else:
+                    arc_q = cumulative_lengths / cumulative_lengths[-1]
+                    arc_u = sample_u
+
+                self.lagged_arc_q.append(arc_q.detach())
+                self.lagged_arc_u.append(arc_u.detach())
 
     def _speed_range_energy(self, x: torch.Tensor) -> torch.Tensor:
-        if self.speed_control_strides is None:
-            return x.new_zeros(())
-
         speed_controls = self.speed_controls_from_x(x)
         if self.lagged_speed_samples is None or self.lagged_speed_weights is None:
             self.update_lagged_arc_lengths(x.detach())
@@ -523,6 +601,110 @@ class Test(polysolve.Problem):
 
         return energy
 
+    def _temporal_arc_fractions(
+        self,
+        raw_speed_controls: torch.Tensor,
+        time_t: torch.Tensor,
+        curve_idx: int,
+    ) -> torch.Tensor:
+        q = self.lagged_speed_samples[curve_idx].to(
+            dtype=raw_speed_controls.dtype,
+            device=raw_speed_controls.device,
+        )
+        velocity = evaluate_speed_bezier(raw_speed_controls, q)
+        inv_velocity = 1.0 / (velocity + 1e-8)
+        dt = 0.5 * (inv_velocity[1:] + inv_velocity[:-1]) * (q[1:] - q[:-1])
+        cumulative_time = torch.cat(
+            (dt.new_zeros(1), dt.cumsum(dim=0)),
+            dim=0,
+        )
+
+        if cumulative_time[-1] <= 0.0:
+            return time_t
+
+        normalized_time = cumulative_time / cumulative_time[-1]
+        return interp_monotone_table(normalized_time, q, time_t)
+
+    def temporal_positions_from_x(self, x: torch.Tensor) -> torch.Tensor:
+        """Sample curve positions at shared normalized temporal samples.
+
+        Returns a tensor with shape ``(temporal_sample_count, num_curves, 2)``.
+        The speed Bezier maps normalized arc length to velocity. Each curve's
+        cumulative time map is built from the current speed controls over the
+        lagged arc-length samples, then inverted at shared normalized times.
+        """
+
+        x = torch.as_tensor(x, dtype=torch.float64) if not torch.is_tensor(x) else x
+        if (
+            self.lagged_arc_q is None
+            or self.lagged_arc_u is None
+            or self.lagged_speed_samples is None
+        ):
+            self.update_lagged_arc_lengths(x.detach())
+
+        curves = self.control_curves_from_x(x)
+        speed_controls = self.speed_controls_from_x(x)
+        time_t = torch.linspace(
+            0.0,
+            1.0,
+            self.temporal_sample_count,
+            dtype=x.dtype,
+            device=x.device,
+        )
+
+        positions = []
+        for curve_idx, control_points in enumerate(curves):
+            q_at_time = self._temporal_arc_fractions(
+                speed_controls[curve_idx],
+                time_t,
+                curve_idx,
+            )
+            arc_q = self.lagged_arc_q[curve_idx].to(dtype=x.dtype, device=x.device)
+            arc_u = self.lagged_arc_u[curve_idx].to(dtype=x.dtype, device=x.device)
+            u_at_time = interp_monotone_table(arc_q, arc_u, q_at_time)
+            positions.append(evaluate_poly_bezier_at(control_points, u_at_time))
+
+        return torch.stack(positions, dim=1)
+
+    def _temporal_pairwise_d2(self, pos_tn: torch.Tensor) -> torch.Tensor:
+        i_idx, j_idx = torch.triu_indices(
+            pos_tn.shape[1],
+            pos_tn.shape[1],
+            offset=1,
+            device=pos_tn.device,
+        )
+        return (pos_tn[:, i_idx] - pos_tn[:, j_idx]).square().sum(dim=-1) + 1e-8
+
+    def _collision_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
+        zero = pos_tn.sum() * 0.0
+        d2 = self._temporal_pairwise_d2(pos_tn)
+
+        thres = self.d_mutual + 2.0 * self.agent_r
+        b = self.smooth_hinge_beta
+        deficit = F.softplus(b * (thres**2 - d2)) / b
+        return zero + deficit.sum() / pos_tn.shape[0]
+
+    def _attraction_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
+        zero = pos_tn.sum() * 0.0
+        d2 = self._temporal_pairwise_d2(pos_tn)
+
+        thres = self.d_attract + 2.0 * self.agent_r
+        b = self.smooth_hinge_beta
+        excess = F.softplus(b * (d2 - thres**2)) / b
+        return zero + excess.sum() / pos_tn.shape[0]
+
+    def _temporal_interaction_energy(self, x: torch.Tensor) -> torch.Tensor:
+        if self.collision_weight == 0.0 and self.attraction_weight == 0.0:
+            return x.new_zeros(())
+
+        pos_tn = self.temporal_positions_from_x(x)
+        energy = x.new_zeros(())
+        if self.collision_weight != 0.0:
+            energy = energy + self.collision_weight * self._collision_loss(pos_tn)
+        if self.attraction_weight != 0.0:
+            energy = energy + self.attraction_weight * self._attraction_loss(pos_tn)
+        return energy
+
     def _eval(self, x):
         curves = self.control_curves_from_x(x)
         targets = self.target.to(dtype=x.dtype, device=x.device)
@@ -538,7 +720,11 @@ class Test(polysolve.Problem):
             )
             energy = energy + length + target_en
 
-        return energy + self._speed_range_energy(x)
+        return (
+            energy
+            + self._speed_range_energy(x)
+            + self._temporal_interaction_energy(x)
+        )
 
     def value(self, x):
         xt = torch.as_tensor(x, dtype=torch.float64)
@@ -665,6 +851,13 @@ if __name__ == "__main__":
         speed_max=3.0,
         speed_min_weight=100.0,
         speed_max_weight=100.0,
+        temporal_sample_count=40,
+        agent_r=0.1,
+        d_mutual=0.2,
+        d_attract=4.0,
+        smooth_hinge_beta=10.0,
+        collision_weight=5.0,
+        attraction_weight=1.0,
     )
 
     plot(x0)
@@ -680,7 +873,6 @@ if __name__ == "__main__":
             {
                 "solver": "Newton",
                 # "solver": "L-BFGS",
-                "line_search": {"method": "Backtracking"},
                 "max_iterations": 400,
                 "allow_out_of_iterations": True,
 
