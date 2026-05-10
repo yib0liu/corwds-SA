@@ -539,7 +539,7 @@ class Test(polysolve.Problem):
         if cumulative_time[-1] <= 0.0:
             return time_t
 
-        normalized_time = cumulative_time / cumulative_time[-1]
+        normalized_time = cumulative_time / cumulative_time[-1]  ######## rm norm
         return interp_monotone_table(normalized_time, q, time_t)
 
     def temporal_positions_from_x(self, x: torch.Tensor) -> torch.Tensor:
@@ -599,7 +599,7 @@ class Test(polysolve.Problem):
         thres = self.d_mutual + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (thres**2 - d2)) / b
-        return zero + deficit.sum() / pos_tn.shape[0]
+        return zero + deficit.sum() # / pos_tn.shape[0]
 
     def _attraction_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
         zero = pos_tn.sum() * 0.0
@@ -608,7 +608,7 @@ class Test(polysolve.Problem):
         thres = self.d_attract + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         excess = F.softplus(b * (d2 - thres**2)) / b
-        return zero + excess.sum() / pos_tn.shape[0]
+        return zero + excess.sum() # / pos_tn.shape[0]
 
     def _temporal_interaction_energy(self, x: torch.Tensor) -> torch.Tensor:
         if self.collision_weight == 0.0 and self.attraction_weight == 0.0:
