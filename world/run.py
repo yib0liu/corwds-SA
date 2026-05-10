@@ -36,7 +36,7 @@ def dialog_start_t_local(
 	group: list[int],
 	pos_tnk: np.ndarray,
 	window: float,
-	v_meet: float,
+	v_meet: float = 1.5,
 ) -> tuple[float, float, float]:
 	"""Pick local dialog start time within ``[0, window)``.
 
@@ -52,7 +52,11 @@ def dialog_start_t_local(
 	if len(ids) < 2:
 		max_dist = 0.0
 	else:
-		xy = pos_tnk[0, ids, :].astype(np.float64, copy=False)
+		slice0 = pos_tnk[0, ids, :]
+		if torch.is_tensor(slice0):
+			xy = slice0.detach().cpu().numpy().astype(np.float64, copy=False)
+		else:
+			xy = np.asarray(slice0, dtype=np.float64)
 		d = np.linalg.norm(xy[:, None, :] - xy[None, :, :], axis=-1)
 		max_dist = float(d.max())
 	t_meet = max_dist / v if v > 1e-12 else 0.0
@@ -323,7 +327,7 @@ if __name__ == "__main__":
 			duration = [len(text.split(" "))*cfg.per_word for agent, text in dialog_raw]
 			# start_t = random() * float(cfg.window)
 			start_t, _max_pair_d, t_meet_lb = dialog_start_t_local(
-				group, pos, cfg.window, tcfg.slop_range_by_status["1.0"][1],
+				group, pos, cfg.window
 			)
 			end_t = start_t + sum(duration)
 			if dbg:
