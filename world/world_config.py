@@ -15,6 +15,9 @@ JSON layout (see `world/files/club/world_config.json` for an example):
 	  "anchors_path": "anchors.json",
 	  ...
 	  "trajopt": {
+		  "d_wall": 1.0,
+		  "wall_barrier_x0": 0.05,
+		  "wall_weight": 1.0,
 		  "weights": [100.0, 0.9, 0.0, 10.0, 1.0, 1.0],
 		  ...
 	  }
