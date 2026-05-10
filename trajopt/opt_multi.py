@@ -2,7 +2,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import polysolve
-
+import scipy
 DEVICE = "cpu"
 torch.set_default_dtype(torch.float64)
 torch.set_default_device("cpu")
@@ -327,6 +327,15 @@ class MultiAgentBezierTrajectoryProblem(polysolve.Problem):
 
 		return total
 
+	def hessian(self, x):
+		xt = torch.as_tensor(x, dtype=torch.float64).clone().detach()
+
+		def eval_from_flat(flat_x):
+			return self.probs[0]._compute_loss(flat_x)
+
+		hess = torch.autograd.functional.hessian(eval_from_flat, xt)
+		return scipy.sparse.csc_matrix(hess.detach().cpu().numpy())
+
 	def _collision_loss(self, pos_tn):
 		# pt shape: t,n,2  
 		zero = pos_tn.sum() * 0.0
@@ -365,7 +374,8 @@ def optimize_multi(multi, param_init_flat_np,cfg):
 		param_opt, _ = polysolve.minimize(
 			multi, param_init_flat_np,
 			{
-				"solver": "L-BFGS",
+				"solver": "Newton",
+				# "solver": "L-BFGS",
 				"max_iterations": cfg.max_iter,
 				# "newton_decrement_tol": 1e-4,
 				"grad_norm_tol": 1e-4,

@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 import polysolve
-
+import scipy.sparse
 from sdf_utils import sdf_interpolation_torch
 from utils import clog
 
@@ -152,12 +152,23 @@ class BezierTrajectoryProblem(polysolve.Problem):
 		loss = self._compute_loss(param)
 		return float(loss.item())
 
-	def gradient(self, x_np):
-		param = torch.from_numpy(x_np).to(self.device, dtype=torch.float64).requires_grad_(True)
-		loss = self._compute_loss(param)
-		loss.backward()
-		return param.grad.cpu().numpy().flatten().astype(np.float64)
+	def gradient(self, x):
+		xt = torch.as_tensor(x, dtype=torch.float64).clone().detach()
+		xt.requires_grad_(True)
+		value = self._eval(xt)
+		(grad,) = torch.autograd.grad(value, xt)
+		return grad.detach().cpu().numpy()
 
+
+	def hessian(self, x):
+		xt = torch.as_tensor(x, dtype=torch.float64).clone().detach()
+
+		def eval_from_flat(flat_x):
+			return self._eval(flat_x)
+
+		hess = torch.autograd.functional.hessian(eval_from_flat, xt)
+		return scipy.sparse.csc_matrix(hess.detach().cpu().numpy())
+		
 	def max_step_size(self, x0, x1):
 		p0 = torch.from_numpy(x0).to(self.device, dtype=torch.float64)
 		p1 = torch.from_numpy(x1).to(self.device, dtype=torch.float64)
