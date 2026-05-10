@@ -53,10 +53,7 @@ def dialog_start_t_local(
 		max_dist = 0.0
 	else:
 		slice0 = pos_tnk[0, ids, :]
-		if torch.is_tensor(slice0):
-			xy = slice0.detach().cpu().numpy().astype(np.float64, copy=False)
-		else:
-			xy = np.asarray(slice0, dtype=np.float64)
+		xy = slice0.detach().cpu().numpy().astype(np.float64, copy=False)
 		d = np.linalg.norm(xy[:, None, :] - xy[None, :, :], axis=-1)
 		max_dist = float(d.max())
 	t_meet = max_dist / v if v > 1e-12 else 0.0
