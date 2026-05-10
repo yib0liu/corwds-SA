@@ -5,7 +5,7 @@ import argparse
 import subprocess
 from pathlib import Path
 from datetime import datetime
-from typing import Any
+from typing import Any, Union
 import shutil
 import numpy as np
 import pandas as pd
@@ -17,25 +17,38 @@ CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
 TRAJOPT_DIR = PARENT_DIR / "trajopt"
 
-for p in [str(CURRENT_DIR), str(TRAJOPT_DIR)]:
-	if p not in sys.path:
-		sys.path.insert(0, p)
+# ``world/`` must stay ahead of ``trajopt/``: both ship a ``test2.py``; the trajopt
+# one is legacy. Using insert(0) twice would put trajopt first and break ``import test2``.
+if str(CURRENT_DIR) not in sys.path:
+	sys.path.insert(0, str(CURRENT_DIR))
+if str(TRAJOPT_DIR) not in sys.path:
+	sys.path.append(str(TRAJOPT_DIR))
+
+import test2  # poly Test helpers (eval_pos, …); ``world/test2.py``
 
 import utils
-import opt_multi
 import viz
-from utils import plot_loss_curves
 from sdf_utils import build_vertex_sdf
 from world_config import WorldConfig
 import llm
 from grouping import temporal_spatial_clusters
-from initprob import prepare_multi, warm_start, unpack, get_seg_idx
+import initprob2
 from post_run import run_motion_matching
+
+
+def _waypoints_for_viz(gridnp, starts, ends, wp_seg) -> list[np.ndarray]:
+	out: list[np.ndarray] = []
+	for i in range(len(starts)):
+		wp = utils.plan_path(gridnp, starts[i], ends[i], wp_seg).astype(np.float64, copy=True)
+		wp[0] = np.asarray(starts[i], dtype=np.float64)
+		wp[-1] = np.asarray(ends[i], dtype=np.float64)
+		out.append(wp)
+	return out
 
 
 def dialog_start_t_local(
 	group: list[int],
-	pos_tnk: np.ndarray,
+	pos_tnk: Union[np.ndarray, torch.Tensor],
 	window: float,
 	v_meet: float = 1.5,
 ) -> tuple[float, float, float]:
@@ -54,7 +67,10 @@ def dialog_start_t_local(
 		max_dist = 0.0
 	else:
 		slice0 = pos_tnk[0, ids, :]
-		xy = slice0.detach().cpu().numpy().astype(np.float64, copy=False)
+		if torch.is_tensor(slice0):
+			xy = np.asarray(slice0.detach().cpu().numpy(), dtype=np.float64)
+		else:
+			xy = np.asarray(slice0, dtype=np.float64)
 		d = np.linalg.norm(xy[:, None, :] - xy[None, :, :], axis=-1)
 		max_dist = float(d.max())
 	t_meet = max_dist / v if v > 1e-12 else 0.0
@@ -162,6 +178,8 @@ if __name__ == "__main__":
 
 	cfg = WorldConfig.from_json(args.config)
 	tcfg = cfg.trajopt
+	walk_lo, walk_hi = tcfg.slope_ranges_by_status.get(1.0, (0.0, 2.0))
+	walk_lo, walk_hi = float(walk_lo), float(walk_hi)
 
 	# log setup
 	log_root = cfg.log_root
@@ -193,41 +211,35 @@ if __name__ == "__main__":
 	with open(cfg.agents_path, "r") as f:
 		agents_raw = json.load(f)
 	
-	n_agents=10
-	world = WorldState(n_agents, 0)
 	with open(cfg.anchors_path, "r") as f:
 		anchors = json.load(f)
 
-	anchor_keys = list(anchors.keys())
-	agents_raw = []
-	for i in range(n_agents):
-		g = anchor_keys[np.random.randint(len(anchor_keys))]
-		a = {
-			"start": [
-				float(np.random.uniform(8.0, 22.0)),
-				float(np.random.uniform(10.0, 20.0)),
-			],
-			"goal": g,
-			"end": np.asarray(anchors[g], dtype=np.float64).tolist(),
-			"fixed": False,
-			"personality": (
-				"Extrovert. You know that the climbing blub is distributing free T-shirt."
-				if i % 2 == 0
-				else "Extrovert."
-			),
-		}
-		agents_raw.append(a)
+	# anchor_keys = list(anchors.keys())
+	# agents_raw = []
+	# for i in range(n_agents):
+	# 	g = anchor_keys[np.random.randint(len(anchor_keys))]
+	# 	a = {
+	# 		"start": [
+	# 			float(np.random.uniform(8.0, 22.0)),
+	# 			float(np.random.uniform(10.0, 20.0)),
+	# 		],
+	# 		"goal": g,
+	# 		"end": np.asarray(anchors[g], dtype=np.float64).tolist(),
+	# 		"fixed": False,
+	# 		"personality": (
+	# 			"Extrovert. You know that the climbing blub is distributing free T-shirt."
+	# 			if i % 2 == 0
+	# 			else "Extrovert."
+	# 		),
+	# 	}
+	# 	agents_raw.append(a)
 
-	S,E=np.asarray([a["start"] for a in agents_raw],float),np.asarray([a["end"] for a in agents_raw],float); n=len(S); z=np.full(n,np.nan); plt.plot(np.c_[S[:,0],E[:,0],z].ravel(),np.c_[S[:,1],E[:,1],z].ravel(),"-",color="gray",lw=0.9,alpha=0.65); plt.scatter(*S.T); plt.scatter(*E.T,marker="s"); plt.axis("equal"); plt.savefig(os.path.join(log_dir,"agents_start_end.png"),dpi=120);plt.close()
+	# S,E=np.asarray([a["start"] for a in agents_raw],float),np.asarray([a["end"] for a in agents_raw],float); n=len(S); z=np.full(n,np.nan); plt.plot(np.c_[S[:,0],E[:,0],z].ravel(),np.c_[S[:,1],E[:,1],z].ravel(),"-",color="gray",lw=0.9,alpha=0.65); plt.scatter(*S.T); plt.scatter(*E.T,marker="s"); plt.axis("equal"); plt.savefig(os.path.join(log_dir,"agents_start_end.png"),dpi=120);plt.close()
 
-	moving = [a for a in agents_raw if not a.get("fixed", False)]
-	npc = [a for a in agents_raw if a.get("fixed", False)]
-	agents = moving + npc
-	n_agents = len(moving)
-	n_npc = len(npc)
-	static_npc_xy = None
-	if n_npc > 0:
-		static_npc_xy = np.asarray([a["start"] for a in npc], dtype=np.float64)
+	agents = [a for a in agents_raw if not a.get("fixed", False)]
+	n_agents = len(agents)
+
+	world = WorldState(n_agents, 0)
 
 	world.anchors = anchors
 	with open(cfg.env_path, "r") as f:
@@ -241,8 +253,7 @@ if __name__ == "__main__":
 	# sim start
 	elapsed = 0.0
 	it=0
-	last_ts =0.0
-	last_parma=None
+	last_ts = 0.0
 
 	starts = np.asarray([agents[i]["start"] for i in range(n_agents)], dtype=np.float64)
 	ends = np.asarray(
@@ -265,41 +276,49 @@ if __name__ == "__main__":
 	export_geo = []
 	export_llm=[]
 
-	multi, param_init, waypoints_list = prepare_multi(
-		gridnp, sdf, tcfg, opt_time, starts, ends, p_second=None, attract=attract,
-		static_positions=static_npc_xy,
+	controls0, strides0, ndc0 = initprob2.init_param(
+		gridnp, sdf, tcfg, opt_time, starts, ends, attract, mode=0,
 	)
-
-	param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
+	last_problem, param_opt, _opt_res0, _, _ = test2.optimize(
+		controls0,
+		strides0,
+		ndc0,
+		ends,
+		opt_time,
+		walk_lo,
+		walk_hi,
+		sdf=sdf,
+		cfg=tcfg,
+		attract_windows=list(attract) if attract else None,
+	)
 	last_param = param_opt
 
-	pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
-	pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
-	geo = multi.eval_pos_geo(param_opt, 0, 1.0, cfg.sim_fps*20)
-
-	starts = pos[0]
-		
-	export_opt.append(pos_v)
-	export_t.append(elapsed)
-	export_geo.append(geo)
-
+	x0_vis = test2.pack_initial_opt_vector(
+		controls0, strides0, ndc0, walk_lo, walk_hi, opt_time,
+	)
+	_viz_init_path = os.path.join(log_dir, "viz_multi_opt_init.png")
 	viz.viz_one_step(
-		multi=multi,
-		param_init=param_init,
+		problem=last_problem,
+		param_init=x0_vis,
 		param_opt=np.asarray(param_opt, dtype=np.float64),
-		waypoints_list=waypoints_list,
+		waypoints_list=_waypoints_for_viz(gridnp, starts, ends, tcfg.wp_seg),
 		sdf=sdf,
 		anchors=anchors,
 		opt_time=float(opt_time),
-		save_path=os.path.join(log_dir, f"viz_multi_opt_init.png"),
-		show=cfg.showplt
-	)
-	plot_loss_curves(
-		multi,
+		save_path=_viz_init_path,
 		show=cfg.showplt,
-		save_path=os.path.join(log_dir, f"loss_iter_init.png"),
-		grad_save_path=os.path.join(log_dir, f"loss_grad_iter_init.png"),
 	)
+	print(f"[viz] saved {_viz_init_path}")
+
+	pos = test2.eval_pos(last_problem, param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps).detach().cpu().numpy()
+	pos_v = test2.eval_pos(last_problem, param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps).detach().cpu().numpy()
+	geo = test2.eval_pos_geo(last_problem, param_opt, 0, 1.0, cfg.sim_fps * 20).detach().cpu().numpy()
+
+	starts = pos[0].copy()
+
+	export_opt.append(pos_v)
+	export_t.append(elapsed)
+	export_geo.append(geo)
 
 	while elapsed < cfg.sim_time:
 	# while it < 1:
@@ -326,6 +345,7 @@ if __name__ == "__main__":
 		# trigger dialog
 		groups = []
 		tmp = []
+		tmp2=[]
 
 		for cluster in clusters:
 			output,inputraw = llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg)
@@ -333,7 +353,7 @@ if __name__ == "__main__":
 			export_llm.append({"type":"grouping", "in": inputraw, "out": json.dumps(output)})
 		if dbg: print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
 
-		time_step = 0.0  
+		time_step = 0.0
 
 		# add constraints           
 		for group in groups:
@@ -376,10 +396,7 @@ if __name__ == "__main__":
 				world.dialog[a] = dialog_raw
 				world.diahist[a].insert(0, dialog_raw)
 
-			# # apply goal and attract
-			# for i, anchor_name in goal_raw:
-			# 	ends[i] = world.anchors[anchor_name]
-			# 	world.goal[i] = anchor_name
+			tmp2.append(goal_raw)
 
 			if end_t > time_step:
 				time_step = end_t
@@ -400,49 +417,74 @@ if __name__ == "__main__":
 		if time_step == 0.0:
 			time_step = cfg.window           
 		
-		time_step = min(time_step, cfg.sim_time - elapsed)		
+		time_step = min(time_step, cfg.sim_time - elapsed)
 
+		opt_horizon = max(opt_time, time_step)
 		if cfg.warm_start:
-			multi, param_init = warm_start(
-				multi, gridnp, starts, ends, max(opt_time,time_step), tcfg, attract, sdf, world.goal, goal_prev, last_ts, last_param
+			controls_r, strides_r, ndc_r = test2.build_controls_step(
+				last_problem,
+				last_param,
+				last_ts,
+				opt_horizon,
+				tcfg,
+				gridnp,
+				starts,
+				ends,
+				goal_prev,
+				world.goal[:n_agents],
+				warm=True,
 			)
 		else:
-			p_second = []
-			for i in range(len(multi.probs)):
-				c=unpack(multi,i,last_param)
-				t_phys = torch.as_tensor(float(last_ts), dtype=torch.float64).view(1)
-				four = multi.probs[i].traj.split(c, t_phys[0])
-				cpnew = torch.stack([p.reshape(2) for p in four], dim=0)
-				p_second.append(cpnew[1])
-
-			multi, param_init, waypoints_list = prepare_multi(
-				gridnp, sdf, tcfg, max(opt_time,time_step), starts, ends, p_second=p_second, attract=attract,
-				static_positions=static_npc_xy,
+			p01 = []
+			x_prev = torch.as_tensor(last_param, dtype=torch.float64)
+			for ai in range(n_agents):
+				uu = test2.u_at_phys_time(last_problem, last_param, ai, last_ts)
+				cp_i = last_problem.control_curves_from_x(x_prev)[ai]
+				four = test2.split_four(cp_i, uu)
+				p01.append(four[1].detach().cpu().numpy())
+			controls_r, strides_r, ndc_r = initprob2.init_param(
+				gridnp, sdf, tcfg, opt_horizon, starts, ends, attract, mode=1, p01=p01,
 			)
-		param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
-	
-		# apply goal and attract
-		for i, anchor_name in goal_raw:
-			ends[i] = world.anchors[anchor_name]
-			world.goal[i] = anchor_name
 
-		# reach goal
+		last_problem, param_opt, _opt_res_i, _, _ = test2.optimize(
+			controls_r,
+			strides_r,
+			ndc_r,
+			ends,
+			opt_horizon,
+			walk_lo,
+			walk_hi,
+			sdf=sdf,
+			cfg=tcfg,
+			attract_windows=list(attract) if attract else None,
+		)
+
+		x0_vis = test2.pack_initial_opt_vector(
+			controls_r, strides_r, ndc_r, walk_lo, walk_hi, opt_horizon,
+		)
+		_viz_iter_path = os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png")
+		viz.viz_one_step(
+			problem=last_problem,
+			param_init=x0_vis,
+			param_opt=np.asarray(param_opt, dtype=np.float64),
+			waypoints_list=_waypoints_for_viz(gridnp, starts, ends, tcfg.wp_seg),
+			sdf=sdf,
+			anchors=anchors,
+			opt_time=float(opt_horizon),
+			title=f"iter {it}",
+			save_path=_viz_iter_path,
+			show=cfg.showplt,
+		)
+		print(f"[viz] saved {_viz_iter_path}")
+
+		# reach goal (composite curve parameter u at end of this motion step)
 		for i in range(n_agents):
-			prob = multi.probs[i]
-			c = unpack(multi, i, param_opt)
-			t = torch.tensor([float(time_step)], dtype=torch.float64, device=prob.device)
-			with torch.no_grad():
-				prob.traj.bezier.build_LUT_hp(c)
-			s=prob.traj.reparameterize(t)
-			frac = prob.traj.bezier.s2frac(s)
-			if frac < 1.0 - 1e-4:
-				world.reach[i] = False
-			else:
-				world.reach[i] = True
-		
-		pos = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps) # t,n,2
-		pos_v = multi.eval_pos(param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps) # t,n,2
-		geo = multi.eval_pos_geo(param_opt, 0, 1.0, cfg.sim_fps*20)
+			u_end = test2.u_at_phys_time(last_problem, param_opt, i, float(time_step))
+			world.reach[i] = u_end >= 1.0 - 1e-4
+
+		pos = test2.eval_pos(last_problem, param_opt, 0, cfg.sim_time - elapsed, cfg.sim_fps).detach().cpu().numpy()
+		pos_v = test2.eval_pos(last_problem, param_opt, 0, cfg.sim_time - elapsed, cfg.vis_fps).detach().cpu().numpy()
+		geo = test2.eval_pos_geo(last_problem, param_opt, 0, 1.0, cfg.sim_fps * 20).detach().cpu().numpy()
 
 		# export t->t+1
 		tsf = int(time_step*cfg.sim_fps)
@@ -456,6 +498,11 @@ if __name__ == "__main__":
 		
 		for end_t,g in tmp:
 			export_attract.append([g,[elapsed+end_t,elapsed+time_step]])
+		for goal_raw in tmp2:
+			# # apply goal and attract
+			for i, anchor_name in goal_raw:
+				ends[i] = world.anchors[anchor_name]
+				world.goal[i] = anchor_name
 
 		# for t+1
 		elapsed += time_step
@@ -468,25 +515,6 @@ if __name__ == "__main__":
 
 		last_ts = time_step
 		last_param = param_opt
-
-		viz.viz_one_step(
-			multi=multi,
-			param_init=param_init,
-			param_opt=np.asarray(param_opt, dtype=np.float64),
-			waypoints_list=waypoints_list,
-			sdf=sdf,
-			anchors=anchors,
-			opt_time=float(max(opt_time,time_step)),
-			title=f"iter {it}",
-			save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
-			show=cfg.showplt
-		)
-		plot_loss_curves(
-			multi,
-			show=cfg.showplt,
-			save_path=os.path.join(log_dir, f"loss_iter_{it:03d}.png"),
-			grad_save_path=os.path.join(log_dir, f"loss_grad_iter_{it:03d}.png"),
-		)
 
 		with open(os.path.join(log_dir, f"llm_{it}.json"), "w") as f:
 			json.dump(export_llm, f,indent=4)

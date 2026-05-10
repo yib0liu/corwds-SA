@@ -49,6 +49,7 @@ class TrajOptConfig:
     # ---------- loss / constraint thresholds ----------
     d_wall: float = 1.0           # min agent-to-wall distance (used by wall barrier)
     wall_barrier_x0: float = 0.05 # `clog` smoothing width
+    wall_weight: float = 1.0      # SDF wall barrier scale (``world/test2.Test``); 0 disables
     a_max: float = 2.0            # currently unused in losses; reserved
     d_mutual: float = 0.5         # mutual disk-collision activation margin
     d_attract: float = 1.5        # social attraction target upper bound
