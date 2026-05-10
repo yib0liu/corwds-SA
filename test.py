@@ -121,94 +121,6 @@ def evaluate_poly_bezier_at(
     return (points, segments) if include_segments else points
 
 
-def evaluate_poly_bezier_arc_length(
-    control_points: torch.Tensor,
-    t: torch.Tensor,
-    num_samples: int,
-    *,
-    include_segments: bool = False,
-) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
-    """Evaluate a compact C1 poly-Bezier with normalized arc-length values.
-
-    ``t=0`` is the start of the full poly-Bezier and ``t=1`` is the end. The
-    arc-length map is approximated by sampling the curve uniformly, inserting
-    exact segment boundaries, measuring the cumulative polyline length, and
-    linearly interpolating inside that table.
-    """
-
-    if num_samples < 2:
-        raise ValueError("num_samples must be at least 2")
-
-    segments = poly_bezier_segments(control_points)
-    num_segments = segments.shape[0]
-    sample_u = torch.linspace(
-        0.0,
-        1.0,
-        num_samples,
-        dtype=control_points.dtype,
-        device=control_points.device,
-    )
-    segment_boundaries = torch.linspace(
-        0.0,
-        1.0,
-        num_segments + 1,
-        dtype=control_points.dtype,
-        device=control_points.device,
-    )
-    sample_u = torch.unique(torch.cat((sample_u, segment_boundaries)), sorted=True)
-    sample_points = evaluate_poly_bezier_at(control_points, sample_u)
-    edge_lengths = torch.linalg.norm(sample_points[1:] - sample_points[:-1], dim=1)
-    cumulative_lengths = torch.cat(
-        (edge_lengths.new_zeros(1), edge_lengths.cumsum(dim=0)),
-        dim=0,
-    )
-    keep = torch.cat(
-        (
-            torch.ones(1, dtype=torch.bool, device=control_points.device),
-            cumulative_lengths[1:] > cumulative_lengths[:-1],
-        ),
-        dim=0,
-    )
-    sample_u = sample_u[keep]
-    cumulative_lengths = cumulative_lengths[keep]
-
-    t = torch.as_tensor(
-        t,
-        dtype=control_points.dtype,
-        device=control_points.device,
-    )
-    output_shape = t.shape
-    if cumulative_lengths.numel() == 1 or cumulative_lengths[-1] <= 0.0:
-        return evaluate_poly_bezier_at(
-            control_points,
-            torch.zeros_like(t),
-            include_segments=include_segments,
-        )
-
-    target_lengths = torch.clamp(t.reshape(-1), 0.0, 1.0) * cumulative_lengths[-1]
-
-    upper = torch.searchsorted(cumulative_lengths, target_lengths, right=False)
-    upper = torch.clamp(upper, min=1, max=sample_u.numel() - 1)
-    lower = upper - 1
-
-    length0 = cumulative_lengths[lower]
-    length1 = cumulative_lengths[upper]
-    u0 = sample_u[lower]
-    u1 = sample_u[upper]
-    alpha = torch.where(
-        length1 > length0,
-        (target_lengths - length0) / (length1 - length0),
-        torch.zeros_like(target_lengths),
-    )
-    arc_length_u = (u0 + alpha * (u1 - u0)).reshape(output_shape)
-
-    return evaluate_poly_bezier_at(
-        control_points,
-        arc_length_u,
-        include_segments=include_segments,
-    )
-
-
 def evaluate_bezier_1d(control_values: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
     """Evaluate a 1D Bezier with arbitrary degree at normalized values."""
 
@@ -773,8 +685,8 @@ def plot(x):
         for segment in expanded:
             plt.plot(segment[:, 0], segment[:, 1], 'x--')
 
-        samples = evaluate_poly_bezier_arc_length(optimized_controls, t, num_samples=1000)
-        plt.plot(samples[:, 0], samples[:, 1], 'o', label=f'Arc-length samples {curve_idx}')
+        # samples = evaluate_poly_bezier_arc_length(optimized_controls, t, num_samples=1000)
+        # plt.plot(samples[:, 0], samples[:, 1], 'o', label=f'Arc-length samples {curve_idx}')
 
     plt.gca().set_aspect("equal", adjustable="box")
     plt.legend()
