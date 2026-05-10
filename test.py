@@ -696,6 +696,99 @@ class Test(polysolve.Problem):
         self.loss.append(self.value(x))
 
 
+def run_test_optimize(
+    controls: torch.Tensor,
+    full_control_strides: tuple[int, ...] | list[int],
+    num_distance_controls: int | list[int] | tuple[int, ...],
+    target: torch.Tensor,
+    *,
+    control_strides: tuple[int, ...] | list[int] | None = None,
+    duration: float = 5.0,
+    walk_speed_min: float = 0.0,
+    walk_speed_max: float = 2.0,
+    outer_iters: int = 3,
+    polysolve_solver_options: dict | None = None,
+    polysolve_linear_options: dict | None = None,
+    **test_kwargs,
+) -> tuple[Test, np.ndarray, object | None]:
+    """Wire ``init_opt_*`` + ``Test`` + ``polysolve.minimize`` (same loop as ``__main__``).
+
+    ``control_strides`` is normally inferred by ``init_opt_controls``; pass it only
+    to assert it matches (e.g. when strides are duplicated from a config file).
+
+    When importing from ``world/run.py``, load this module by file path
+    (``importlib.util.spec_from_file_location``), not ``import test`` (stdlib).
+    """
+    fcs = tuple(int(x) for x in full_control_strides)
+    n_seg = len(fcs) - 1
+    if isinstance(num_distance_controls, int):
+        ndc_list = [int(num_distance_controls)] * n_seg
+    else:
+        ndc_list = [int(x) for x in num_distance_controls]
+    assert len(ndc_list) == n_seg, "num_distance_controls must have one entry per curve"
+
+    controls = torch.as_tensor(controls, dtype=torch.float64)
+    target = torch.as_tensor(target, dtype=torch.float64)
+
+    fixed_controls, free_controls, cstr = init_opt_controls(controls, fcs)
+    if control_strides is not None:
+        exp = tuple(int(x) for x in control_strides)
+        assert exp == cstr, f"control_strides {exp!r} != inferred {cstr!r}"
+
+    initial_distance_controls, distance_control_strides = init_opt_distance_controls(
+        ndc_list, walk_speed_min, walk_speed_max, duration,
+    )
+    x0 = np.concatenate(
+        (
+            free_controls.detach().cpu().numpy().reshape(-1),
+            initial_distance_controls.numpy(),
+        )
+    )
+
+    defaults: dict = dict(
+        target_weight=10.0,
+        walk_speed_min=walk_speed_min,
+        walk_speed_max=walk_speed_max,
+        walk_speed_weight=100.0,
+        temporal_sample_count=40,
+        duration=duration,
+        agent_r=0.1,
+        d_mutual=0.2,
+        d_attract=4.0,
+        smooth_hinge_beta=10.0,
+        collision_weight=5.0,
+        attraction_weight=1.0,
+    )
+    defaults.update(test_kwargs)
+    problem = Test(
+        start=fixed_controls,
+        target=target,
+        control_strides=cstr,
+        distance_control_strides=distance_control_strides,
+        **defaults,
+    )
+
+    sol_opt = polysolve_solver_options or {
+        "solver": "Newton",
+        "max_iterations": 400,
+        "allow_out_of_iterations": True,
+    }
+    lin_opt = polysolve_linear_options or {"solver": "Eigen::SimplicialLDLT"}
+
+    x = x0
+    result = None
+    for _ in range(int(outer_iters)):
+        problem.update_arclength_tables(x)
+        x, result = polysolve.minimize(
+            problem,
+            x,
+            sol_opt,
+            lin_opt,
+            log_level=polysolve.LogLevel.debug,
+        )
+    return problem, x, result
+
+
 def plot(x):
     xt = torch.as_tensor(x, dtype=torch.float64)
     problem.update_arclength_tables(xt)
