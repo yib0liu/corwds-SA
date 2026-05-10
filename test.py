@@ -230,6 +230,54 @@ def uniform_distance_controls(
     return torch.tensor(values, dtype=dtype, device=device)
 
 
+def init_opt_controls(controls: torch.Tensor, full_control_strides: tuple[int, ...]) -> tuple[torch.Tensor, torch.Tensor, tuple[int, ...]]:
+    fixed_controls = torch.stack(
+        [
+            controls[start_idx : start_idx + 2]
+            for start_idx in full_control_strides[:-1]
+        ],
+        dim=0,
+    )
+    free_controls = torch.cat(
+        [
+            controls[start_idx + 2 : stop_idx]
+            for start_idx, stop_idx in zip(
+                full_control_strides,
+                full_control_strides[1:],
+            )
+        ],
+        dim=0,
+    )
+
+    free_control_counts = [
+        (stop_idx - start_idx) - 2
+        for start_idx, stop_idx in zip(
+            full_control_strides,
+            full_control_strides[1:],
+        )
+    ]
+    control_strides = tuple(np.cumsum([0] + free_control_counts).tolist())
+
+    return fixed_controls, free_controls, control_strides
+
+
+def init_opt_distance_controls(num_distance_controls: list[int], walk_speed_min: float, walk_speed_max: float, duration: float) -> tuple[torch.Tensor, tuple[int, ...]]:
+    distance_control_strides = tuple(np.cumsum([0] + num_distance_controls).tolist())
+    initial_distance_controls = torch.cat(
+        [
+            uniform_distance_controls(
+                num_controls,
+                (walk_speed_min + walk_speed_max) / 2.0 * duration,
+                dtype=torch.float64,
+            )
+            for num_controls in num_distance_controls
+        ],
+        dim=0,
+    )
+
+    return initial_distance_controls, distance_control_strides
+
+
 def arclength_table(
     control_points: torch.Tensor,
     num_samples: int,
@@ -752,44 +800,18 @@ if __name__ == "__main__":
         dtype=torch.float64,
     )
     full_control_strides = (0, 4, 8, 26)
-    fixed_controls = torch.stack(
-        [
-            controls[start_idx : start_idx + 2]
-            for start_idx in full_control_strides[:-1]
-        ],
-        dim=0,
-    )
-    free_controls = torch.cat(
-        [
-            controls[start_idx + 2 : stop_idx]
-            for start_idx, stop_idx in zip(
-                full_control_strides,
-                full_control_strides[1:],
-            )
-        ],
-        dim=0,
-    )
-    # Cumulative offsets into `free_controls` / `x.reshape(-1, 2)`.
-    # The first two controls of each curve are fixed in `fixed_controls`.
-    control_strides = (0, 2, 4, 20)
+
+    num_distance_controls = [4, 4, 6]
+
     duration = 5.0
     walk_speed_min = 0.0
     walk_speed_max = 2.0
-    # Cumulative offsets into distance controls appended after the curve controls.
-    # This gives curve 0 four distance controls and curve 1 six.
-    num_distance_controls = [4, 4, 6]
-    distance_control_strides = tuple(np.cumsum([0] + num_distance_controls).tolist())
-    initial_distance_controls = torch.cat(
-        [
-            uniform_distance_controls(
-                num_controls,
-                (walk_speed_min + walk_speed_max) / 2.0 * duration,
-                dtype=torch.float64,
-            )
-            for num_controls in num_distance_controls
-        ],
-        dim=0,
-    )
+
+
+    fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
+    initial_distance_controls, distance_control_strides = init_opt_distance_controls(num_distance_controls, walk_speed_min, walk_speed_max, duration)
+
+
     x0 = np.concatenate(
         (
             free_controls.numpy().reshape(-1),
