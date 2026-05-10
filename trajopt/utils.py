@@ -202,8 +202,8 @@ def plan_path(gridnp, start_xy, end_xy, wp_seg=5):
 		# Start cell == end cell -- duplicate the single waypoint so callers
 		# that expect at least one segment (Bezier nseg >= 1) still work.
 		path = np.vstack([path, path[-1:]])
-	# return simplify_grid_waypoints(path)
-	return resample_waypoints_max_segment_length(path, 5)
+	simplified_waypoints = simplify_grid_waypoints(path)
+	return resample_waypoints_max_segment_length(simplified_waypoints, wp_seg)
 
 def clog(x, x0=0.05):
 	"""Smoothed log barrier used as the wall-distance penalty. Returns
