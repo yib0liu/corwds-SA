@@ -29,7 +29,7 @@ from world_config import WorldConfig
 import llm
 from grouping import temporal_spatial_clusters
 from initprob import prepare_multi, warm_start, unpack, get_seg_idx
-from post_run import snapshot_run_meta, run_motion_matching
+from post_run import run_motion_matching
 
 
 def dialog_start_t_local(
