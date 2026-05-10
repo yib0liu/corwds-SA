@@ -574,34 +574,30 @@ class Test(polysolve.Problem):
         )
         return (pos_tn[:, i_idx] - pos_tn[:, j_idx]).square().sum(dim=-1) + 1e-8
 
-    def _collision_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
-        zero = pos_tn.sum() * 0.0
-        d2 = self._temporal_pairwise_d2(pos_tn)
-
+    def _collision_loss(self, d2: torch.Tensor) -> torch.Tensor:
         thres = self.d_mutual + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (thres**2 - d2)) / b
-        return zero + deficit.sum() / pos_tn.shape[0]
+        return deficit.sum() / d2.shape[0]
 
-    def _attraction_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
-        zero = pos_tn.sum() * 0.0
-        d2 = self._temporal_pairwise_d2(pos_tn)
-
+    def _attraction_loss(self, d2: torch.Tensor) -> torch.Tensor:
         thres = self.d_attract + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         excess = F.softplus(b * (d2 - thres**2)) / b
-        return zero + excess.sum() / pos_tn.shape[0]
+        return excess.sum() / d2.shape[0]
 
     def _temporal_interaction_energy(self, x: torch.Tensor) -> torch.Tensor:
         if self.collision_weight == 0.0 and self.attraction_weight == 0.0:
             return x.new_zeros(())
 
         pos_tn = self.temporal_positions_from_x(x)
+        d2 = self._temporal_pairwise_d2(pos_tn)
+
         energy = x.new_zeros(())
         if self.collision_weight != 0.0:
-            energy = energy + self.collision_weight * self._collision_loss(pos_tn)
+            energy = energy + self.collision_weight * self._collision_loss(d2)
         if self.attraction_weight != 0.0:
-            energy = energy + self.attraction_weight * self._attraction_loss(pos_tn)
+            energy = energy + self.attraction_weight * self._attraction_loss(d2)
         return energy
 
     def _eval(self, x):
@@ -800,9 +796,6 @@ if __name__ == "__main__":
             initial_distance_controls.numpy(),
         )
     )
-    # samples, expanded = evaluate_poly_bezier(controls, 300, include_segments=True)
-    # print(expanded)
-    # print(samples)
 
     problem = Test(
         start=fixed_controls,
@@ -855,21 +848,3 @@ if __name__ == "__main__":
     print(result)
 
     plot(x)
-
-
-    # plt.figure()
-    # plt.plot(problem.grads)
-    # plt.yscale("log")
-    # plt.xlabel("Iteration")
-    # plt.ylabel("Gradient Norm")
-    # plt.title("Gradient Norm over Iterations")
-    # plt.show()
-
-
-    # plt.figure()
-    # plt.plot(problem.loss)
-    # plt.yscale("log")
-    # plt.xlabel("Iteration")
-    # plt.ylabel("Loss")
-    # plt.title("Loss over Iterations")
-    # plt.show()
