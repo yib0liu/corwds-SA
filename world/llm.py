@@ -91,7 +91,7 @@ def llm_dialog(world, group: List[int], debug: bool = False):
 	if debug:
 		print(f"[debug][llm] DIALOG LLM INPUT:\n {user_input}")
 		print(f"[debug][llm] DIALOG LLM OUTPUT:\n {out}")
-	return json.loads(out)
+	return json.loads(out), user_input
 
 def llm_grouping(world, cluster, debug: bool = False):
 	# cluster: list of agent ids
@@ -110,4 +110,4 @@ def llm_grouping(world, cluster, debug: bool = False):
 	if out is None:
 		print(f"[debug][llm] grouping llm not called")
 		out = f"[[{cluster[0]}, {cluster[1]}]]"
-	return json.loads(out)
+	return json.loads(out), user_input

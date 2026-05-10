@@ -240,6 +240,7 @@ if __name__ == "__main__":
 	export_dialog = []  # [[elapsed, [[1,"xxx"],[2,"xxx"],[1,"xxx"]...]]], [elapsed,[[3,"xxx"],[4,"xxx"],[3,"xxx"]],...]]]
 	export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
 	export_geo = []
+	export_llm=[]
 
 	multi, param_init, waypoints_list = prepare_multi(
 		gridnp, sdf, tcfg, opt_time, starts, ends, p_second=None, attract=attract,
@@ -304,7 +305,9 @@ if __name__ == "__main__":
 		tmp = []
 
 		for cluster in clusters:
-			groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
+			output,inputraw = llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg)
+			groups.extend(output)
+			export_llm.append({"type":"grouping", "in": inputraw, "out": json.dumps(output)})
 		if dbg: print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
 
 		time_step = 0.0  
@@ -312,7 +315,8 @@ if __name__ == "__main__":
 		# add constraints           
 		for group in groups:
 			# call llm
-			parsed = llm.llm_dialog(world.retrive(group), group, debug=dbg)
+			parsed, inputraw = llm.llm_dialog(world.retrive(group), group, debug=dbg)
+			export_llm.append({"type":"grouping", "in": inputraw, "out": json.dumps(parsed)})
 			dialog_raw = parsed["dialog"]
 			attract_raw = parsed["attract"]
 			goal_raw = parsed["goal"]
@@ -338,7 +342,12 @@ if __name__ == "__main__":
 				)
 			attract.append([group, [start_t, end_t]])
 			export_attract.append([group, [elapsed+start_t, elapsed+end_t]])
-			# dialogs.append(dialog_raw)
+			if dbg:
+				print(
+					f"[debug] append queues: "
+					f"attract+={[group, [start_t, end_t]]!r} "
+					f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
+				)
 			export_dialog.append([elapsed+start_t, dialog_raw])
 			for a in group:
 				world.dialog[a] = dialog_raw
@@ -349,20 +358,20 @@ if __name__ == "__main__":
 				ends[i] = world.anchors[anchor_name]
 				world.goal[i] = anchor_name
 
+			if end_t > time_step:
+				time_step = end_t
+
 			for g in attract_raw:
 				if end_t < cfg.sim_time-elapsed:
 					attract.append([g, [end_t, cfg.sim_time - elapsed]])
+					# export_attract.append([g, [end_t, cfg.sim_time - elapsed]])
 					tmp.append((end_t, g))
-
-			if dbg:
-				print(
-					f"[debug] append queues: "
-					f"attract+={[group, [start_t, end_t]]!r} "
-					f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
-				)
-
-			if end_t > time_step:
-				time_step = end_t
+				if dbg:
+					print(
+						f"[debug] append queues: "
+						f"attract+={[g, [end_t, cfg.sim_time - elapsed]]!r} "
+						# f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
+					)
 
 		# next trigger window    
 		if time_step == 0.0:
@@ -450,6 +459,9 @@ if __name__ == "__main__":
 			save_path=os.path.join(log_dir, f"loss_iter_{it:03d}.png"),
 			grad_save_path=os.path.join(log_dir, f"loss_grad_iter_{it:03d}.png"),
 		)
+
+		with open(os.path.join(log_dir, f"llm_{it}.json"), "w") as f:
+			json.dump(export_llm, f,indent=4)
 
 		it+=1
 
