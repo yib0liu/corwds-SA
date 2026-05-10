@@ -243,6 +243,10 @@ def evaluate_bezier_1d(control_values: torch.Tensor, t: torch.Tensor) -> torch.T
     return (basis @ control_values).reshape(output_shape)
 
 
+def evaluate_speed_bezier(raw_speed_controls: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+    return F.softplus(evaluate_bezier_1d(raw_speed_controls, t))
+
+
 def inverse_softplus(x: torch.Tensor | float) -> torch.Tensor:
     x = torch.as_tensor(x, dtype=torch.float64)
     return x + torch.log(-torch.expm1(-x))
@@ -486,7 +490,7 @@ class Test(polysolve.Problem):
                     self.arc_length_num_samples,
                 )
                 weight = length / (self.speed_sample_count - 1)
-                weights = torch.full_like(q, weight)
+                weights = torch.ones_like(q) * weight
                 weights[0] *= 0.5
                 weights[-1] *= 0.5
 
@@ -511,7 +515,7 @@ class Test(polysolve.Problem):
                 dtype=x.dtype,
                 device=x.device,
             )
-            velocity = F.softplus(evaluate_bezier_1d(raw_speed_controls, q))
+            velocity = evaluate_speed_bezier(raw_speed_controls, q)
             lower = F.softplus(self.speed_min - velocity).square()
             upper = F.softplus(velocity - self.speed_max).square()
             energy = energy + self.speed_min_weight * (weights * lower).sum()
@@ -629,6 +633,18 @@ if __name__ == "__main__":
     )
     # Cumulative offsets into `free_controls` / `x.reshape(-1, 2)`.
     control_strides = (0, 5, 14)
+    # Cumulative offsets into speed controls appended after the curve controls.
+    # This gives curve 0 four speed parameters and curve 1 six.
+    speed_control_strides = (0, 4, 10)
+    initial_speed_controls = inverse_softplus(
+        torch.full((speed_control_strides[-1],), 1.0, dtype=torch.float64)
+    )
+    x0 = np.concatenate(
+        (
+            free_controls.numpy().reshape(-1),
+            initial_speed_controls.numpy(),
+        )
+    )
     # samples, expanded = evaluate_poly_bezier(controls, 300, include_segments=True)
     # print(expanded)
     # print(samples)
@@ -643,26 +659,35 @@ if __name__ == "__main__":
             dtype=torch.float64,
         ),
         control_strides=control_strides,
+        speed_control_strides=speed_control_strides,
         target_weight=100.0,
+        speed_min=0.25,
+        speed_max=3.0,
+        speed_min_weight=100.0,
+        speed_max_weight=100.0,
     )
 
-    plot(free_controls.numpy().reshape(-1))
+    plot(x0)
 
 
-    x, result = polysolve.minimize(
-        problem,
-        free_controls.numpy().reshape(-1),
-        {
-            "solver": "Newton",
-            # "solver": "L-BFGS",
-            "line_search": {"method": "Backtracking"},
-            "max_iterations": 400,
-            "allow_out_of_iterations": True,
+    x = x0
+    result = None
+    for _ in range(3):
+        problem.update_lagged_arc_lengths(x)
+        x, result = polysolve.minimize(
+            problem,
+            x,
+            {
+                "solver": "Newton",
+                # "solver": "L-BFGS",
+                "line_search": {"method": "Backtracking"},
+                "max_iterations": 400,
+                "allow_out_of_iterations": True,
 
-        },
-        {"solver": "Eigen::SimplicialLDLT"},
-        log_level=polysolve.LogLevel.debug,
-    )
+            },
+            {"solver": "Eigen::SimplicialLDLT"},
+            log_level=polysolve.LogLevel.debug,
+        )
 
     print(x)
     print(result)
