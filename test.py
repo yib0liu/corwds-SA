@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import torch
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
@@ -7,6 +10,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import scipy.sparse
 import polysolve
+
+_TRAJOPT_DIR = Path(__file__).resolve().parent / "trajopt"
+if _TRAJOPT_DIR.is_dir() and str(_TRAJOPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_TRAJOPT_DIR))
+from sdf_utils import sdf_interpolation_torch  # noqa: E402
+from utils import clog  # noqa: E402
 
 
 def _validate_compact_c1_control_count(n: int) -> None:
@@ -363,6 +372,12 @@ class Test(polysolve.Problem):
         smooth_hinge_beta: float = 10.0,
         collision_weight: float = 0.0,
         attraction_weight: float = 0.0,
+
+        sdf: torch.Tensor | np.ndarray | None = None,
+        d_wall: float = 0.1,
+        wall_barrier_x0: float = 0.05,
+        wall_weight: float = 1.0,
+        sdf_world_size: float = 30.0,
     ):
         """Optimize one or more compact C1 poly-Beziers.
 
@@ -380,6 +395,9 @@ class Test(polysolve.Problem):
             target_weight: Scalar target weight, or one weight per curve.
             temporal_sample_count: Number of shared normalized-time samples for
                 collision and attraction penalties.
+            sdf: Optional vertex SDF (same as ``BezierTrajectoryProblem``); when
+                set, adds ``optimize_single``-style ``clog(sdf - d_wall)`` on poly
+                samples (pass ``None`` to disable).
         """
 
         super().__init__()
@@ -456,6 +474,13 @@ class Test(polysolve.Problem):
         self.smooth_hinge_beta = float(smooth_hinge_beta)
         self.collision_weight = float(collision_weight)
         self.attraction_weight = float(attraction_weight)
+
+        self.sdf = None if sdf is None else torch.as_tensor(np.asarray(sdf), dtype=torch.float64)
+        self.d_wall = float(d_wall)
+        self.wall_barrier_x0 = float(wall_barrier_x0)
+        self.wall_weight = float(wall_weight)
+        self.sdf_world_size = float(sdf_world_size)
+
         self.distance_sample_t = None
         self.arclengths = None
 
@@ -653,6 +678,7 @@ class Test(polysolve.Problem):
         targets = self.target.to(dtype=x.dtype, device=x.device)
 
         energy = x.new_zeros(())
+        sdf_dev = self.sdf.to(device=x.device, dtype=x.dtype)
         for curve_idx, control_points in enumerate(curves):
             samples = evaluate_poly_bezier(control_points, self.num_samples)
             length = squared_polyline_length(samples)
@@ -662,6 +688,12 @@ class Test(polysolve.Problem):
                 * (control_points[-1, :] - targets[curve_idx]).square().sum()
             )
             energy = energy + length + target_en
+            d = sdf_interpolation_torch(
+                sdf_dev, samples, world_size=self.sdf_world_size
+            )
+            energy = energy + self.wall_weight * clog(
+                d - self.d_wall, x0=self.wall_barrier_x0
+            ).mean()
 
         return (
             energy
