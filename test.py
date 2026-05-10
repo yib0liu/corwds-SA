@@ -119,9 +119,12 @@ def evaluate_poly_bezier_at(
     return (points, segments) if include_segments else points
 
 
-def evaluate_bezier_1d(control_values: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+def evaluate_cubic_bezier_1d(
+    control_values: torch.Tensor,
+    t: torch.Tensor,
+) -> torch.Tensor:
     control_values = control_values.reshape(-1)
-    assert control_values.numel() >= 1, "Bezier curve needs at least one control"
+    assert control_values.numel() == 4, "cubic Bezier needs 4 controls"
     t = torch.as_tensor(
         t,
         dtype=control_values.dtype,
@@ -130,16 +133,47 @@ def evaluate_bezier_1d(control_values: torch.Tensor, t: torch.Tensor) -> torch.T
     output_shape = t.shape
     t = torch.clamp(t.reshape(-1), 0.0, 1.0)
 
-    values = control_values.expand(t.numel(), -1)
-    for degree in range(control_values.numel() - 1, 0, -1):
-        one_minus_t = (1.0 - t).unsqueeze(1)
-        tt = t.unsqueeze(1)
-        values = one_minus_t * values[:, :degree] + tt * values[:, 1 : degree + 1]
-    return values[:, 0].reshape(output_shape)
+    p0, p1, p2, p3 = control_values
+    one_minus_t = 1.0 - t
+    return (
+        one_minus_t.pow(3) * p0
+        + 3.0 * one_minus_t.pow(2) * t * p1
+        + 3.0 * one_minus_t * t.pow(2) * p2
+        + t.pow(3) * p3
+    ).reshape(output_shape)
 
 
 def evaluate_distance(control_values: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-    return evaluate_bezier_1d(control_values, t)
+    return evaluate_poly_bezier_1d_at(control_values, t)
+
+
+def evaluate_poly_bezier_1d_at(
+    control_values: torch.Tensor,
+    t: torch.Tensor,
+) -> torch.Tensor:
+    control_values = control_values.reshape(-1)
+    segments = poly_bezier_segments(control_values)
+    num_segments = segments.shape[0]
+
+    t = torch.as_tensor(t, dtype=control_values.dtype, device=control_values.device)
+    output_shape = t.shape
+    u = torch.clamp(t.reshape(-1), 0.0, 1.0)
+
+    scaled = u * num_segments
+    segment_ids = torch.clamp(scaled.floor().to(torch.long), max=num_segments - 1)
+    local_t = scaled - segment_ids.to(control_values.dtype)
+    local_t = torch.where(u == 1, torch.ones_like(local_t), local_t)
+
+    selected = segments[segment_ids]
+    p0, p1, p2, p3 = selected.unbind(dim=1)
+    one_minus_t = 1.0 - local_t
+    values = (
+        one_minus_t.pow(3) * p0
+        + 3.0 * one_minus_t.pow(2) * local_t * p1
+        + 3.0 * one_minus_t * local_t.pow(2) * p2
+        + local_t.pow(3) * p3
+    )
+    return values.reshape(output_shape)
 
 
 def evaluate_distance_velocity(
@@ -148,12 +182,52 @@ def evaluate_distance_velocity(
     duration: float,
 ) -> torch.Tensor:
     control_values = control_values.reshape(-1)
-    assert control_values.numel() >= 2, "velocity needs at least two distance controls"
-    t = torch.as_tensor(t, dtype=control_values.dtype, device=control_values.device)
+    segments = poly_bezier_segments(control_values)
+    num_segments = segments.shape[0]
 
-    degree = control_values.numel() - 1
-    derivative_controls = degree * (control_values[1:] - control_values[:-1])
-    return evaluate_bezier_1d(derivative_controls, t) / duration
+    t = torch.as_tensor(t, dtype=control_values.dtype, device=control_values.device)
+    output_shape = t.shape
+    u = torch.clamp(t.reshape(-1), 0.0, 1.0)
+
+    scaled = u * num_segments
+    segment_ids = torch.clamp(scaled.floor().to(torch.long), max=num_segments - 1)
+    local_t = scaled - segment_ids.to(control_values.dtype)
+    local_t = torch.where(u == 1, torch.ones_like(local_t), local_t)
+
+    selected = segments[segment_ids]
+    p0, p1, p2, p3 = selected.unbind(dim=1)
+    one_minus_t = 1.0 - local_t
+    local_derivative = (
+        3.0 * one_minus_t.pow(2) * (p1 - p0)
+        + 6.0 * one_minus_t * local_t * (p2 - p1)
+        + 3.0 * local_t.pow(2) * (p3 - p2)
+    )
+    return (num_segments * local_derivative / duration).reshape(output_shape)
+
+
+def uniform_distance_controls(
+    num_controls: int,
+    total_distance: float,
+    *,
+    dtype=torch.float64,
+    device=None,
+) -> torch.Tensor:
+    _validate_compact_c1_control_count(num_controls)
+
+    num_segments = (num_controls - 2) // 2
+    segment_distance = total_distance / num_segments
+    values = [0.0, segment_distance / 3.0, 2.0 * segment_distance / 3.0, segment_distance]
+
+    for segment_idx in range(1, num_segments):
+        start = segment_idx * segment_distance
+        values.extend(
+            (
+                start + 2.0 * segment_distance / 3.0,
+                start + segment_distance,
+            )
+        )
+
+    return torch.tensor(values, dtype=dtype, device=device)
 
 
 def arclength_table(
@@ -307,12 +381,17 @@ class Test(polysolve.Problem):
             )
         ), "distance_control_strides must be strictly increasing"
         assert all(
-            b - a >= 2
+            b - a >= 4
             for a, b in zip(
                 self.distance_control_strides,
                 self.distance_control_strides[1:],
             )
-        ), "each distance curve must have at least 2 controls"
+        ), "each distance curve must have at least 4 controls"
+        for start_idx, stop_idx in zip(
+            self.distance_control_strides,
+            self.distance_control_strides[1:],
+        ):
+            _validate_compact_c1_control_count(stop_idx - start_idx)
 
         self.num_samples = num_samples
         self.target_weight = torch.as_tensor(target_weight, dtype=torch.float64)
@@ -702,19 +781,16 @@ if __name__ == "__main__":
     walk_speed_max = 2.0
     # Cumulative offsets into distance controls appended after the curve controls.
     # This gives curve 0 four distance controls and curve 1 six.
-    distance_control_strides = (0, 4, 8, 18)
+    num_distance_controls = [4, 4, 6]
+    distance_control_strides = tuple(np.cumsum([0] + num_distance_controls).tolist())
     initial_distance_controls = torch.cat(
         [
-            torch.linspace(
-                0.0,
-                (walk_speed_min+walk_speed_max)/2 * duration,
-                stop_idx - start_idx,
+            uniform_distance_controls(
+                num_controls,
+                (walk_speed_min + walk_speed_max) / 2.0 * duration,
                 dtype=torch.float64,
             )
-            for start_idx, stop_idx in zip(
-                distance_control_strides,
-                distance_control_strides[1:],
-            )
+            for num_controls in num_distance_controls
         ],
         dim=0,
     )
