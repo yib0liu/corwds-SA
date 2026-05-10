@@ -213,6 +213,12 @@ def xy_bezier_control_points_per_agent(multi: Any, param_flat: np.ndarray) -> li
     return out
 
 
+def xy_compact_controls_per_agent_poly(problem: Any, param_flat: np.ndarray) -> list[np.ndarray]:
+    """Compact C1 poly-Bezier XY controls per curve (``test2.Test``), each ``(K, 2)`` numpy."""
+    xt = torch.as_tensor(np.asarray(param_flat, dtype=np.float64).ravel())
+    return [c.detach().cpu().numpy() for c in problem.control_curves_from_x(xt)]
+
+
 def draw_xy_control_points(
     ax,
     cp_per_agent: Sequence[np.ndarray],
@@ -274,7 +280,8 @@ def add_traj_legend(ax) -> None:
 
 def viz_one_step(
     *,
-    multi: Any,
+    multi: Any | None = None,
+    problem: Any | None = None,
     param_init: np.ndarray,
     param_opt: np.ndarray,
     waypoints_list: Sequence[np.ndarray],
@@ -285,7 +292,14 @@ def viz_one_step(
     save_path: str | Path | None = None,
     show: bool = False,
 ):
-    """SDF + anchors + waypoints + init/opt trajectories, opt-only samples, XY control points."""
+    """SDF + anchors + waypoints + init/opt trajectories, opt-only samples, XY control points.
+
+    Pass exactly one of ``multi`` (legacy stacked params) or ``problem`` (``test2.Test`` +
+    flattened ``x`` from ``test2.optimize``).
+    """
+    if (multi is None) == (problem is None):
+        raise ValueError("viz_one_step: pass exactly one of multi= or problem=")
+
     n_agents = len(waypoints_list)
     colors = plt.cm.tab10(np.linspace(0, 1, max(n_agents, 3)))
 
@@ -298,13 +312,30 @@ def viz_one_step(
     p0 = np.asarray(param_init, dtype=np.float64).ravel()
     p1 = np.asarray(param_opt, dtype=np.float64).ravel()
 
-    with torch.no_grad():
-        pos_i2 = multi.eval_pos(p0, 0.0, opt_time, 1).cpu().numpy()
-        pos_c2 = multi.eval_pos(p1, 0.0, opt_time, 1).cpu().numpy()
-        pos_c3 = multi.eval_pos(p1, 0.0, opt_time, CURVE_FPS).cpu().numpy()
+    if problem is not None:
+        # Deferred import: ``world/test2.py`` depends on polysolve; viz stays usable without it
+        # until this branch runs.
+        import test2 as _test2
 
-        pos_i = multi.eval_pos_geo(p0, 0.0, 1.0, CURVE_FPS).cpu().numpy()
-        pos_c = multi.eval_pos_geo(p1, 0.0, 1.0, CURVE_FPS).cpu().numpy()
+        def _eval_pos(p: np.ndarray, t0: float, t1: float, fps: float) -> torch.Tensor:
+            return _test2.eval_pos(problem, p, t0, t1, fps)
+
+        def _eval_pos_geo(p: np.ndarray, t0: float, t1: float, fps: float) -> torch.Tensor:
+            return _test2.eval_pos_geo(problem, p, t0, t1, fps)
+
+        _cp = lambda p: xy_compact_controls_per_agent_poly(problem, p)
+    else:
+        _eval_pos = lambda p, t0, t1, fps: multi.eval_pos(p, t0, t1, fps)
+        _eval_pos_geo = lambda p, t0, t1, fps: multi.eval_pos_geo(p, t0, t1, fps)
+        _cp = lambda p: xy_bezier_control_points_per_agent(multi, p)
+
+    with torch.no_grad():
+        pos_i2 = _eval_pos(p0, 0.0, opt_time, 1).cpu().numpy()
+        pos_c2 = _eval_pos(p1, 0.0, opt_time, 1).cpu().numpy()
+        pos_c3 = _eval_pos(p1, 0.0, opt_time, CURVE_FPS).cpu().numpy()
+
+        pos_i = _eval_pos_geo(p0, 0.0, 1.0, CURVE_FPS).cpu().numpy()
+        pos_c = _eval_pos_geo(p1, 0.0, 1.0, CURVE_FPS).cpu().numpy()
     # draw_traj_polylines(ax, pos_i, colors, "init")
     # draw_traj_polylines(ax, pos_c, colors, "opt")
 
@@ -319,8 +350,8 @@ def viz_one_step(
         ax.plot(pos_c3[:,i,0],pos_c3[:,i,1],c=colors[i]) # opt time opt curve
         ax.plot(pos_i[:,i,0],pos_i[:,i,1],c=colors[i],alpha=0.3) # geo init
 
-    cp0 = xy_bezier_control_points_per_agent(multi, p0)
-    cp1 = xy_bezier_control_points_per_agent(multi, p1)
+    cp0 = _cp(p0)
+    cp1 = _cp(p1)
     # draw_xy_control_points(ax, cp0, colors, "init")
     # draw_xy_control_points(ax, cp1, colors, "opt")
 
@@ -329,8 +360,9 @@ def viz_one_step(
     fig.tight_layout()
 
     if save_path is not None:
-        Path(save_path).parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(save_path, dpi=SAVE_DPI)
+        out = Path(save_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(out, dpi=SAVE_DPI, bbox_inches="tight")
     if show:
         plt.show()
     plt.close(fig)
