@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import torch
+import torch.nn.functional as F
 import matplotlib.pyplot as plt
 
 import numpy as np
@@ -65,10 +66,6 @@ def evaluate_poly_bezier(
         ``include_segments=True``, returns ``(points, segments)``.
     """
 
-    segments = poly_bezier_segments(control_points)
-    num_segments = segments.shape[0]
-
-
     u = torch.linspace(
         0.0,
         1.0,
@@ -76,26 +73,190 @@ def evaluate_poly_bezier(
         dtype=control_points.dtype,
         device=control_points.device,
     )
+    return evaluate_poly_bezier_at(
+        control_points,
+        u,
+        include_segments=include_segments,
+    )
+
+
+def evaluate_poly_bezier_at(
+    control_points: torch.Tensor,
+    t: torch.Tensor,
+    *,
+    include_segments: bool = False,
+) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+    """Evaluate a compact C1 poly-Bezier at normalized parameter values."""
+
+    segments = poly_bezier_segments(control_points)
+    num_segments = segments.shape[0]
+
+    t = torch.as_tensor(
+        t,
+        dtype=control_points.dtype,
+        device=control_points.device,
+    )
+    output_shape = t.shape
+    u = torch.clamp(t.reshape(-1), 0.0, 1.0)
 
     scaled = u * num_segments
     segment_ids = torch.clamp(scaled.floor().to(torch.long), max=num_segments - 1)
-    t = scaled - segment_ids.to(control_points.dtype)
-    t = torch.where(u == 1, torch.ones_like(t), t)
+    local_t = scaled - segment_ids.to(control_points.dtype)
+    local_t = torch.where(u == 1, torch.ones_like(local_t), local_t)
 
     selected = segments[segment_ids]
     p0, p1, p2, p3 = selected.unbind(dim=1)
 
-    one_minus_t = (1.0 - t).unsqueeze(1)
-    t = t.unsqueeze(1)
+    one_minus_t = (1.0 - local_t).unsqueeze(1)
+    local_t = local_t.unsqueeze(1)
 
     points = (
         one_minus_t.pow(3) * p0
-        + 3.0 * one_minus_t.pow(2) * t * p1
-        + 3.0 * one_minus_t * t.pow(2) * p2
-        + t.pow(3) * p3
+        + 3.0 * one_minus_t.pow(2) * local_t * p1
+        + 3.0 * one_minus_t * local_t.pow(2) * p2
+        + local_t.pow(3) * p3
     )
+    points = points.reshape(*output_shape, 2)
 
     return (points, segments) if include_segments else points
+
+
+def evaluate_poly_bezier_arc_length(
+    control_points: torch.Tensor,
+    t: torch.Tensor,
+    num_samples: int,
+    *,
+    include_segments: bool = False,
+) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+    """Evaluate a compact C1 poly-Bezier with normalized arc-length values.
+
+    ``t=0`` is the start of the full poly-Bezier and ``t=1`` is the end. The
+    arc-length map is approximated by sampling the curve uniformly, inserting
+    exact segment boundaries, measuring the cumulative polyline length, and
+    linearly interpolating inside that table.
+    """
+
+    if num_samples < 2:
+        raise ValueError("num_samples must be at least 2")
+
+    segments = poly_bezier_segments(control_points)
+    num_segments = segments.shape[0]
+    sample_u = torch.linspace(
+        0.0,
+        1.0,
+        num_samples,
+        dtype=control_points.dtype,
+        device=control_points.device,
+    )
+    segment_boundaries = torch.linspace(
+        0.0,
+        1.0,
+        num_segments + 1,
+        dtype=control_points.dtype,
+        device=control_points.device,
+    )
+    sample_u = torch.unique(torch.cat((sample_u, segment_boundaries)), sorted=True)
+    sample_points = evaluate_poly_bezier_at(control_points, sample_u)
+    edge_lengths = torch.linalg.norm(sample_points[1:] - sample_points[:-1], dim=1)
+    cumulative_lengths = torch.cat(
+        (edge_lengths.new_zeros(1), edge_lengths.cumsum(dim=0)),
+        dim=0,
+    )
+    keep = torch.cat(
+        (
+            torch.ones(1, dtype=torch.bool, device=control_points.device),
+            cumulative_lengths[1:] > cumulative_lengths[:-1],
+        ),
+        dim=0,
+    )
+    sample_u = sample_u[keep]
+    cumulative_lengths = cumulative_lengths[keep]
+
+    t = torch.as_tensor(
+        t,
+        dtype=control_points.dtype,
+        device=control_points.device,
+    )
+    output_shape = t.shape
+    if cumulative_lengths.numel() == 1 or cumulative_lengths[-1] <= 0.0:
+        return evaluate_poly_bezier_at(
+            control_points,
+            torch.zeros_like(t),
+            include_segments=include_segments,
+        )
+
+    target_lengths = torch.clamp(t.reshape(-1), 0.0, 1.0) * cumulative_lengths[-1]
+
+    upper = torch.searchsorted(cumulative_lengths, target_lengths, right=False)
+    upper = torch.clamp(upper, min=1, max=sample_u.numel() - 1)
+    lower = upper - 1
+
+    length0 = cumulative_lengths[lower]
+    length1 = cumulative_lengths[upper]
+    u0 = sample_u[lower]
+    u1 = sample_u[upper]
+    alpha = torch.where(
+        length1 > length0,
+        (target_lengths - length0) / (length1 - length0),
+        torch.zeros_like(target_lengths),
+    )
+    arc_length_u = (u0 + alpha * (u1 - u0)).reshape(output_shape)
+
+    return evaluate_poly_bezier_at(
+        control_points,
+        arc_length_u,
+        include_segments=include_segments,
+    )
+
+
+def evaluate_bezier_1d(control_values: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
+    """Evaluate a 1D Bezier with arbitrary degree at normalized values."""
+
+    control_values = control_values.reshape(-1)
+    t = torch.as_tensor(
+        t,
+        dtype=control_values.dtype,
+        device=control_values.device,
+    )
+    output_shape = t.shape
+    t = torch.clamp(t.reshape(-1), 0.0, 1.0)
+
+    degree = control_values.numel() - 1
+    if degree == 0:
+        return control_values[0].expand(output_shape)
+
+    i = torch.arange(
+        degree + 1,
+        dtype=control_values.dtype,
+        device=control_values.device,
+    )
+    log_binomial = (
+        torch.lgamma(torch.tensor(degree + 1.0, dtype=control_values.dtype, device=control_values.device))
+        - torch.lgamma(i + 1.0)
+        - torch.lgamma(degree - i + 1.0)
+    )
+    basis = (
+        torch.exp(log_binomial).unsqueeze(0)
+        * (1.0 - t).unsqueeze(1).pow(degree - i)
+        * t.unsqueeze(1).pow(i)
+    )
+    return (basis @ control_values).reshape(output_shape)
+
+
+def inverse_softplus(x: torch.Tensor | float) -> torch.Tensor:
+    x = torch.as_tensor(x, dtype=torch.float64)
+    return x + torch.log(-torch.expm1(-x))
+
+
+def approximate_poly_bezier_length(
+    control_points: torch.Tensor,
+    num_samples: int,
+) -> torch.Tensor:
+    if num_samples < 2:
+        raise ValueError("num_samples must be at least 2")
+
+    points = evaluate_poly_bezier(control_points, num_samples)
+    return torch.linalg.norm(points[1:] - points[:-1], dim=1).sum()
 
 
 def squared_polyline_length(points: torch.Tensor) -> torch.Tensor:
@@ -113,8 +274,15 @@ class Test(polysolve.Problem):
         start,
         target,
         control_strides=None,
+        speed_control_strides=None,
         num_samples: int = 300,
         target_weight: float | list[float] | tuple[float, ...] | torch.Tensor = 1.0,
+        speed_min: float = 0.1,
+        speed_max: float = 10.0,
+        speed_min_weight: float = 1.0,
+        speed_max_weight: float = 1.0,
+        speed_sample_count: int = 50,
+        arc_length_num_samples: int = 1000,
     ):
         """Optimize one or more compact C1 poly-Beziers.
 
@@ -125,6 +293,8 @@ class Test(polysolve.Problem):
             control_strides: Cumulative offsets into ``x.reshape(-1, 2)``. For
                 example, ``(0, 5, 14)`` means curve 0 has 5 free controls and
                 curve 1 has 9 free controls. Each fixed start is prepended.
+            speed_control_strides: Cumulative offsets into the speed parameters
+                appended after the flattened curve controls in ``x``.
             num_samples: Number of samples per curve for the length energy.
             target_weight: Scalar target weight, or one weight per curve.
         """
@@ -168,8 +338,46 @@ class Test(polysolve.Problem):
         elif self.num_curves != 1:
             raise ValueError("control_strides are required when optimizing multiple curves")
 
+        self.speed_control_strides = None
+        if speed_control_strides is not None:
+            if self.control_strides is None:
+                raise ValueError("control_strides are required when optimizing speed")
+            self.speed_control_strides = tuple(
+                int(stride)
+                for stride in torch.as_tensor(speed_control_strides, dtype=torch.long)
+                .reshape(-1)
+                .tolist()
+            )
+            if len(self.speed_control_strides) != self.num_curves + 1:
+                raise ValueError(
+                    "speed_control_strides must have num_curves + 1 entries"
+                )
+            if self.speed_control_strides[0] != 0:
+                raise ValueError("speed_control_strides must start at 0")
+            if any(
+                b <= a
+                for a, b in zip(
+                    self.speed_control_strides,
+                    self.speed_control_strides[1:],
+                )
+            ):
+                raise ValueError("speed_control_strides must be strictly increasing")
+
         self.num_samples = num_samples
         self.target_weight = torch.as_tensor(target_weight, dtype=torch.float64)
+        self.speed_min = float(speed_min)
+        self.speed_max = float(speed_max)
+        self.speed_min_weight = float(speed_min_weight)
+        self.speed_max_weight = float(speed_max_weight)
+        self.speed_sample_count = int(speed_sample_count)
+        self.arc_length_num_samples = int(arc_length_num_samples)
+        self.lagged_speed_samples = None
+        self.lagged_speed_weights = None
+
+        if self.speed_min >= self.speed_max:
+            raise ValueError("speed_min must be less than speed_max")
+        if self.speed_sample_count < 2:
+            raise ValueError("speed_sample_count must be at least 2")
 
         if self.target_weight.ndim > 1:
             raise ValueError("target_weight must be a scalar or one value per curve")
@@ -182,6 +390,23 @@ class Test(polysolve.Problem):
             raise ValueError("use control_curves_from_x for multiple curves")
         return curves[0]
 
+    def _split_x(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if x.ndim != 1:
+            x = x.reshape(-1)
+
+        if self.speed_control_strides is None:
+            return x, None
+
+        num_curve_values = 2 * self.control_strides[-1]
+        num_speed_values = self.speed_control_strides[-1]
+        expected = num_curve_values + num_speed_values
+        if x.numel() != expected:
+            raise ValueError(
+                f"x has {x.numel()} values, expected {expected}: "
+                f"{num_curve_values} curve values and {num_speed_values} speed values"
+            )
+        return x[:num_curve_values], x[num_curve_values:]
+
     def control_curves_from_x(self, x: torch.Tensor) -> list[torch.Tensor]:
         """Rebuild per-curve controls from a flattened free-control vector.
 
@@ -189,15 +414,14 @@ class Test(polysolve.Problem):
         then gets its fixed start prepended.
         """
 
-        if x.ndim != 1:
-            x = x.reshape(-1)
-        if x.numel() % 2 != 0:
+        curve_x, _ = self._split_x(x)
+        if curve_x.numel() % 2 != 0:
             raise ValueError("x must contain flattened 2D free control points")
-        free_control_points = x.reshape(-1, 2)
+        free_control_points = curve_x.reshape(-1, 2)
 
         if self.control_strides is None:
             _validate_compact_c1_control_count(free_control_points.shape[0] + 1)
-            start = self.start.to(dtype=x.dtype, device=x.device)
+            start = self.start.to(dtype=curve_x.dtype, device=curve_x.device)
             return [torch.cat((start, free_control_points), dim=0)]
 
         if free_control_points.shape[0] != self.control_strides[-1]:
@@ -207,7 +431,7 @@ class Test(polysolve.Problem):
                 f"{free_control_points.shape[0]}"
             )
 
-        starts = self.start.to(dtype=x.dtype, device=x.device)
+        starts = self.start.to(dtype=curve_x.dtype, device=curve_x.device)
         return [
             torch.cat(
                 (
@@ -221,11 +445,79 @@ class Test(polysolve.Problem):
             )
         ]
 
+    def speed_controls_from_x(self, x: torch.Tensor) -> list[torch.Tensor]:
+        _, speed_x = self._split_x(x)
+        if self.speed_control_strides is None:
+            return []
+
+        return [
+            speed_x[start_idx:stop_idx]
+            for start_idx, stop_idx in zip(
+                self.speed_control_strides,
+                self.speed_control_strides[1:],
+            )
+        ]
+
     def _target_weight_for_curve(self, curve_idx: int, x: torch.Tensor) -> torch.Tensor:
         target_weight = self.target_weight.to(dtype=x.dtype, device=x.device)
         if target_weight.ndim == 0:
             return target_weight
         return target_weight[curve_idx]
+
+    def update_lagged_arc_lengths(self, x) -> None:
+        """Freeze arc-length quadrature weights for the current curve controls."""
+
+        with torch.no_grad():
+            xt = torch.as_tensor(x, dtype=torch.float64)
+            curves = self.control_curves_from_x(xt)
+
+            self.lagged_speed_samples = []
+            self.lagged_speed_weights = []
+            for control_points in curves:
+                q = torch.linspace(
+                    0.0,
+                    1.0,
+                    self.speed_sample_count,
+                    dtype=control_points.dtype,
+                    device=control_points.device,
+                )
+                length = approximate_poly_bezier_length(
+                    control_points,
+                    self.arc_length_num_samples,
+                )
+                weight = length / (self.speed_sample_count - 1)
+                weights = torch.full_like(q, weight)
+                weights[0] *= 0.5
+                weights[-1] *= 0.5
+
+                self.lagged_speed_samples.append(q.detach())
+                self.lagged_speed_weights.append(weights.detach())
+
+    def _speed_range_energy(self, x: torch.Tensor) -> torch.Tensor:
+        if self.speed_control_strides is None:
+            return x.new_zeros(())
+
+        speed_controls = self.speed_controls_from_x(x)
+        if self.lagged_speed_samples is None or self.lagged_speed_weights is None:
+            self.update_lagged_arc_lengths(x.detach())
+
+        energy = x.new_zeros(())
+        for curve_idx, raw_speed_controls in enumerate(speed_controls):
+            q = self.lagged_speed_samples[curve_idx].to(
+                dtype=x.dtype,
+                device=x.device,
+            )
+            weights = self.lagged_speed_weights[curve_idx].to(
+                dtype=x.dtype,
+                device=x.device,
+            )
+            velocity = F.softplus(evaluate_bezier_1d(raw_speed_controls, q))
+            lower = F.softplus(self.speed_min - velocity).square()
+            upper = F.softplus(velocity - self.speed_max).square()
+            energy = energy + self.speed_min_weight * (weights * lower).sum()
+            energy = energy + self.speed_max_weight * (weights * upper).sum()
+
+        return energy
 
     def _eval(self, x):
         curves = self.control_curves_from_x(x)
@@ -240,9 +532,9 @@ class Test(polysolve.Problem):
                 self._target_weight_for_curve(curve_idx, x)
                 * (control_points[-1, :] - targets[curve_idx]).square().sum()
             )
-            energy = energy + length + target_en 
+            energy = energy + length + target_en
 
-        return energy
+        return energy + self._speed_range_energy(x)
 
     def value(self, x):
         xt = torch.as_tensor(x, dtype=torch.float64)
@@ -276,6 +568,9 @@ def plot(x):
         torch.as_tensor(x, dtype=torch.float64)
     )
 
+    t = torch.linspace(0.0, 1.0, 10, dtype=torch.float64)
+
+
     # Plot the results
     plt.figure()
     for curve_idx, optimized_controls in enumerate(optimized_curves):
@@ -287,6 +582,11 @@ def plot(x):
         plt.plot(samples[:, 0], samples[:, 1], '-', label=f'Curve {curve_idx}')
         for segment in expanded:
             plt.plot(segment[:, 0], segment[:, 1], 'x--')
+
+        samples = evaluate_poly_bezier_arc_length(optimized_controls, t, num_samples=1000)
+        plt.plot(samples[:, 0], samples[:, 1], 'o', label=f'Arc-length samples {curve_idx}')
+
+    plt.gca().set_aspect("equal", adjustable="box")
     plt.legend()
     plt.show()
 
@@ -304,13 +604,13 @@ if __name__ == "__main__":
             [0.0, 2.0],
             [0.5, 2.5],
             [1.0, 2.0],
-            [2.0, 2.5],
-            [2.0, 2.5],
-            [2.0, 2.5],
-            [2.0, 2.5],
-            [2.0, 2.5],
-            [2.0, 2.5],
-            [2.0, 2.5],
+            [2.0, 3.5],
+            [2.0, 4.5],
+            [2.0, 5.5],
+            [2.0, 6.5],
+            [2.0, 7.5],
+            [2.0, 8.5],
+            [2.0, 9.5],
         ],
         dtype=torch.float64,
     )
@@ -348,6 +648,7 @@ if __name__ == "__main__":
 
     plot(free_controls.numpy().reshape(-1))
 
+
     x, result = polysolve.minimize(
         problem,
         free_controls.numpy().reshape(-1),
@@ -369,19 +670,19 @@ if __name__ == "__main__":
     plot(x)
 
 
-    plt.figure()
-    plt.plot(problem.grads)
-    plt.yscale("log")
-    plt.xlabel("Iteration")
-    plt.ylabel("Gradient Norm")
-    plt.title("Gradient Norm over Iterations")
-    plt.show()
+    # plt.figure()
+    # plt.plot(problem.grads)
+    # plt.yscale("log")
+    # plt.xlabel("Iteration")
+    # plt.ylabel("Gradient Norm")
+    # plt.title("Gradient Norm over Iterations")
+    # plt.show()
 
 
-    plt.figure()
-    plt.plot(problem.loss)
-    plt.yscale("log")
-    plt.xlabel("Iteration")
-    plt.ylabel("Loss")
-    plt.title("Loss over Iterations")
-    plt.show()
+    # plt.figure()
+    # plt.plot(problem.loss)
+    # plt.yscale("log")
+    # plt.xlabel("Iteration")
+    # plt.ylabel("Loss")
+    # plt.title("Loss over Iterations")
+    # plt.show()
