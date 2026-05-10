@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from random import random
 import torch
+import matplotlib.pyplot as plt
 
 CURRENT_DIR = Path(__file__).resolve().parent
 PARENT_DIR = CURRENT_DIR.parent
@@ -191,9 +192,34 @@ if __name__ == "__main__":
 
 	with open(cfg.agents_path, "r") as f:
 		agents_raw = json.load(f)
-	# Moving agents first (Bezier optimization); fixed NPCs last — world indices
-	# 0..n_agents-1 are optimized, n_agents..n_agents+n_npc-1 are static disks for
-	# collision / attraction distances only (no degenerate Bezier problems).
+	
+	n_agents=10
+	world = WorldState(n_agents, 0)
+	with open(cfg.anchors_path, "r") as f:
+		anchors = json.load(f)
+
+	anchor_keys = list(anchors.keys())
+	agents_raw = []
+	for i in range(n_agents):
+		g = anchor_keys[np.random.randint(len(anchor_keys))]
+		a = {
+			"start": [
+				float(np.random.uniform(8.0, 22.0)),
+				float(np.random.uniform(10.0, 20.0)),
+			],
+			"goal": g,
+			"end": np.asarray(anchors[g], dtype=np.float64).tolist(),
+			"fixed": False,
+			"personality": (
+				"Extrovert. You know that the climbing blub is distributing free T-shirt."
+				if i % 2 == 0
+				else "Extrovert."
+			),
+		}
+		agents_raw.append(a)
+
+	S,E=np.asarray([a["start"] for a in agents_raw],float),np.asarray([a["end"] for a in agents_raw],float); n=len(S); z=np.full(n,np.nan); plt.plot(np.c_[S[:,0],E[:,0],z].ravel(),np.c_[S[:,1],E[:,1],z].ravel(),"-",color="gray",lw=0.9,alpha=0.65); plt.scatter(*S.T); plt.scatter(*E.T,marker="s"); plt.axis("equal"); plt.savefig(os.path.join(log_dir,"agents_start_end.png"),dpi=120);plt.close()
+
 	moving = [a for a in agents_raw if not a.get("fixed", False)]
 	npc = [a for a in agents_raw if a.get("fixed", False)]
 	agents = moving + npc
@@ -203,9 +229,6 @@ if __name__ == "__main__":
 	if n_npc > 0:
 		static_npc_xy = np.asarray([a["start"] for a in npc], dtype=np.float64)
 
-	world = WorldState(n_agents, n_npc)
-	with open(cfg.anchors_path, "r") as f:
-		anchors = json.load(f)
 	world.anchors = anchors
 	with open(cfg.env_path, "r") as f:
 		world.environment = f.read()
@@ -353,10 +376,10 @@ if __name__ == "__main__":
 				world.dialog[a] = dialog_raw
 				world.diahist[a].insert(0, dialog_raw)
 
-			# apply goal and attract
-			for i, anchor_name in goal_raw:
-				ends[i] = world.anchors[anchor_name]
-				world.goal[i] = anchor_name
+			# # apply goal and attract
+			# for i, anchor_name in goal_raw:
+			# 	ends[i] = world.anchors[anchor_name]
+			# 	world.goal[i] = anchor_name
 
 			if end_t > time_step:
 				time_step = end_t
@@ -397,7 +420,12 @@ if __name__ == "__main__":
 				static_positions=static_npc_xy,
 			)
 		param_opt = opt_multi.optimize_multi(multi, param_init, tcfg)
-					
+	
+		# apply goal and attract
+		for i, anchor_name in goal_raw:
+			ends[i] = world.anchors[anchor_name]
+			world.goal[i] = anchor_name
+
 		# reach goal
 		for i in range(n_agents):
 			prob = multi.probs[i]

@@ -25,10 +25,11 @@ Generate a natural dialogue among agents and update their social/spatial states.
 Constraints:
 0. According to the personality, Decide if generating a dialog for the given group or not, if not, return enpty list for each field.	
 1. Dialogue: Dynamic participation; agents can join or leave naturally. For one agent group, generate a one round monologue instead of a dialog.
-2. Attract: If agents agree to move together, group their IDs in a sub-list. Use only IDs from the input. 
-3. Goal: Assign a logical "anchor" (destination) for each active agent based on the dialogue. Select from the world anchors list.
-4. Content: Topic and decision can be diverse. One sentence for one round, each sentence within 10 words, total 2-4 rounds.
-5. Provide the result in a single line of raw JSON. No conversational filler, no Markdown, just the data.
+2. Dialogue content: Continue from dialogue history, but do not repeat the same sentence, hallucinate about the next content.
+3. Attract: If agents agree to move together, group their IDs in a sub-list. Use only IDs from the input. 
+4. Goal: Assign a logical "anchor" (destination) for each active agent based on the dialogue. Select from the world anchors list.
+5. Content: Topic and decision can be diverse. One sentence for one round, each sentence within 10 words, total 2-4 rounds.
+6. Provide the result in a single line of raw JSON. No conversational filler, no Markdown, just the data.
 
 Output JSON Structure:
 {
