@@ -230,6 +230,54 @@ def uniform_distance_controls(
     return torch.tensor(values, dtype=dtype, device=device)
 
 
+def init_opt_controls(controls: torch.Tensor, full_control_strides: tuple[int, ...]) -> tuple[torch.Tensor, torch.Tensor, tuple[int, ...]]:
+    fixed_controls = torch.stack(
+        [
+            controls[start_idx : start_idx + 2]
+            for start_idx in full_control_strides[:-1]
+        ],
+        dim=0,
+    )
+    free_controls = torch.cat(
+        [
+            controls[start_idx + 2 : stop_idx]
+            for start_idx, stop_idx in zip(
+                full_control_strides,
+                full_control_strides[1:],
+            )
+        ],
+        dim=0,
+    )
+
+    free_control_counts = [
+        (stop_idx - start_idx) - 2
+        for start_idx, stop_idx in zip(
+            full_control_strides,
+            full_control_strides[1:],
+        )
+    ]
+    control_strides = tuple(np.cumsum([0] + free_control_counts).tolist())
+
+    return fixed_controls, free_controls, control_strides
+
+
+def init_opt_distance_controls(num_distance_controls: list[int], walk_speed_min: float, walk_speed_max: float, duration: float) -> tuple[torch.Tensor, tuple[int, ...]]:
+    distance_control_strides = tuple(np.cumsum([0] + num_distance_controls).tolist())
+    initial_distance_controls = torch.cat(
+        [
+            uniform_distance_controls(
+                num_controls,
+                (walk_speed_min + walk_speed_max) / 2.0 * duration,
+                dtype=torch.float64,
+            )
+            for num_controls in num_distance_controls
+        ],
+        dim=0,
+    )
+
+    return initial_distance_controls, distance_control_strides
+
+
 def arclength_table(
     control_points: torch.Tensor,
     num_samples: int,
@@ -574,34 +622,30 @@ class Test(polysolve.Problem):
         )
         return (pos_tn[:, i_idx] - pos_tn[:, j_idx]).square().sum(dim=-1) + 1e-8
 
-    def _collision_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
-        zero = pos_tn.sum() * 0.0
-        d2 = self._temporal_pairwise_d2(pos_tn)
-
+    def _collision_loss(self, d2: torch.Tensor) -> torch.Tensor:
         thres = self.d_mutual + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (thres**2 - d2)) / b
-        return zero + deficit.sum() / pos_tn.shape[0]
+        return deficit.sum() / d2.shape[0]
 
-    def _attraction_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
-        zero = pos_tn.sum() * 0.0
-        d2 = self._temporal_pairwise_d2(pos_tn)
-
+    def _attraction_loss(self, d2: torch.Tensor) -> torch.Tensor:
         thres = self.d_attract + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         excess = F.softplus(b * (d2 - thres**2)) / b
-        return zero + excess.sum() / pos_tn.shape[0]
+        return excess.sum() / d2.shape[0]
 
     def _temporal_interaction_energy(self, x: torch.Tensor) -> torch.Tensor:
         if self.collision_weight == 0.0 and self.attraction_weight == 0.0:
             return x.new_zeros(())
 
         pos_tn = self.temporal_positions_from_x(x)
+        d2 = self._temporal_pairwise_d2(pos_tn)
+
         energy = x.new_zeros(())
         if self.collision_weight != 0.0:
-            energy = energy + self.collision_weight * self._collision_loss(pos_tn)
+            energy = energy + self.collision_weight * self._collision_loss(d2)
         if self.attraction_weight != 0.0:
-            energy = energy + self.attraction_weight * self._attraction_loss(pos_tn)
+            energy = energy + self.attraction_weight * self._attraction_loss(d2)
         return energy
 
     def _eval(self, x):
@@ -756,53 +800,24 @@ if __name__ == "__main__":
         dtype=torch.float64,
     )
     full_control_strides = (0, 4, 8, 26)
-    fixed_controls = torch.stack(
-        [
-            controls[start_idx : start_idx + 2]
-            for start_idx in full_control_strides[:-1]
-        ],
-        dim=0,
-    )
-    free_controls = torch.cat(
-        [
-            controls[start_idx + 2 : stop_idx]
-            for start_idx, stop_idx in zip(
-                full_control_strides,
-                full_control_strides[1:],
-            )
-        ],
-        dim=0,
-    )
-    # Cumulative offsets into `free_controls` / `x.reshape(-1, 2)`.
-    # The first two controls of each curve are fixed in `fixed_controls`.
-    control_strides = (0, 2, 4, 20)
+
+    num_distance_controls = [4, 4, 6]
+
     duration = 5.0
     walk_speed_min = 0.0
     walk_speed_max = 2.0
-    # Cumulative offsets into distance controls appended after the curve controls.
-    # This gives curve 0 four distance controls and curve 1 six.
-    num_distance_controls = [4, 4, 6]
-    distance_control_strides = tuple(np.cumsum([0] + num_distance_controls).tolist())
-    initial_distance_controls = torch.cat(
-        [
-            uniform_distance_controls(
-                num_controls,
-                (walk_speed_min + walk_speed_max) / 2.0 * duration,
-                dtype=torch.float64,
-            )
-            for num_controls in num_distance_controls
-        ],
-        dim=0,
-    )
+
+
+    fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
+    initial_distance_controls, distance_control_strides = init_opt_distance_controls(num_distance_controls, walk_speed_min, walk_speed_max, duration)
+
+
     x0 = np.concatenate(
         (
             free_controls.numpy().reshape(-1),
             initial_distance_controls.numpy(),
         )
     )
-    # samples, expanded = evaluate_poly_bezier(controls, 300, include_segments=True)
-    # print(expanded)
-    # print(samples)
 
     problem = Test(
         start=fixed_controls,
@@ -855,21 +870,3 @@ if __name__ == "__main__":
     print(result)
 
     plot(x)
-
-
-    # plt.figure()
-    # plt.plot(problem.grads)
-    # plt.yscale("log")
-    # plt.xlabel("Iteration")
-    # plt.ylabel("Gradient Norm")
-    # plt.title("Gradient Norm over Iterations")
-    # plt.show()
-
-
-    # plt.figure()
-    # plt.plot(problem.loss)
-    # plt.yscale("log")
-    # plt.xlabel("Iteration")
-    # plt.ylabel("Loss")
-    # plt.title("Loss over Iterations")
-    # plt.show()
