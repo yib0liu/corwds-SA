@@ -410,6 +410,7 @@ if __name__ == "__main__":
         controls, full_control_strides, targets,
         initial_distance_controls, distance_control_strides,
         duration, walk_speed_min, walk_speed_max, attract,
+        sdf=sdf,
         target_weight=tcfg.weights[5],
         walk_speed_weight=tcfg.weights[3],
         temporal_sample_count=40,
@@ -418,7 +419,10 @@ if __name__ == "__main__":
         d_attract=tcfg.d_attract,
         smooth_hinge_beta=tcfg.smooth_hinge_beta,
         collision_weight=tcfg.weights[0],
-        attraction_weight=tcfg.weights[4]
+        attraction_weight=tcfg.weights[4],
+        d_wall=tcfg.d_wall,
+        wall_barrier_x0=tcfg.wall_barrier_x0,
+        wall_weight=1.0,
         )
 
     pos = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.sim_fps)
@@ -460,7 +464,7 @@ if __name__ == "__main__":
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
-        attract = [[[0,1],[0.0,5.0]]]
+        attract = [[[2,1],[0.0,5.0]]]
         export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
 
         # find t
@@ -603,6 +607,7 @@ if __name__ == "__main__":
             controls, full_control_strides, targets,
             initial_distance_controls, distance_control_strides,
             duration, walk_speed_min, walk_speed_max, attract,
+            sdf=sdf,
             target_weight=tcfg.weights[5],
             walk_speed_weight=tcfg.weights[3],
             temporal_sample_count=40,
@@ -612,6 +617,9 @@ if __name__ == "__main__":
             smooth_hinge_beta=tcfg.smooth_hinge_beta,
             collision_weight=tcfg.weights[0],
             attraction_weight=tcfg.weights[4],
+            d_wall=tcfg.d_wall,
+            wall_barrier_x0=tcfg.wall_barrier_x0,
+            wall_weight=1.0,
         )
 
 

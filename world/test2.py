@@ -566,7 +566,7 @@ class Test(polysolve.Problem):
 
         super().__init__()
         
-        self.sdf = torch.as_tensor(np.asarray(sdf), dtype=torch.float64)
+        self.sdf = torch.as_tensor(sdf, dtype=torch.float64)
         self.d_wall = float(d_wall)
         self.wall_barrier_x0 = float(wall_barrier_x0)
         self.wall_weight = float(wall_weight)
@@ -871,13 +871,29 @@ class Test(polysolve.Problem):
         deficit = F.softplus(b * (thres**2 - d2)) / b
         return deficit.sum() # / d2.shape[0]
 
-    def _attraction_loss(self, d2: torch.Tensor) -> torch.Tensor:
-        if d2.numel() == 0:
-            return d2.sum()
-        thres = self.d_attract + 2.0 * self.agent_r
+    def d_triu_sq(self, pos_tn):
+        """returns Upper-triangular pairwise squared distances, shape (T, N, N)."""
+
+        N = pos_tn.shape[1]
+        tri_mask = torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)
+        diff = pos_tn.unsqueeze(2) - pos_tn.unsqueeze(1)  # (T, N, N, 2)
+        d_sq = torch.sum(diff**2, dim=-1)
+        m = tri_mask.unsqueeze(0).to(dtype=d_sq.dtype)
+        return d_sq * m
+
+    def _attraction_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
+        zero = pos_tn.sum() * 0.0
+        d_sq = self.d_triu_sq(pos_tn)
+        thres = self.d_attract + 2 * self.agent_r
         b = self.smooth_hinge_beta
-        excess = F.softplus(b * (d2 - thres**2)) / b
-        return excess.sum() # / d2.shape[0]
+        excess = F.softplus(b * (d_sq - thres**2)) / b
+        return zero + excess.sum() # / pos_tn.shape[0]
+        # if d2.numel() == 0:
+        #     return d2.sum()
+        # thres = self.d_attract + 2.0 * self.agent_r
+        # b = self.smooth_hinge_beta
+        # excess = F.softplus(b * (d2 - thres**2)) / b
+        # return excess.sum() # / d2.shape[0]
 
     def _temporal_interaction_energy(self, x: torch.Tensor) -> torch.Tensor:
         if self.collision_weight == 0.0 and self.attraction_weight == 0.0:
@@ -894,7 +910,7 @@ class Test(polysolve.Problem):
             for att in self.attract:
                 alist,(t0,t1)=att
                 pos_tn = self.temporal_positions_from_x2(x, alist, t0,t1)
-                d2 = self._temporal_pairwise_d2(pos_tn)                
+                # d2 = self._temporal_pairwise_d2(pos_tn)
                 e = self._attraction_loss(pos_tn)
                 att_energy = att_energy + e
             energy = energy + self.attraction_weight * att_energy
@@ -916,7 +932,8 @@ class Test(polysolve.Problem):
 
             # wall collision
             d = sdf_interpolation_torch(self.sdf, samples, world_size=self.sdf_world_size)
-            wall_energy = self.wall_weight * clog( d - self.d_wall, x0=self.wall_barrier_x0)
+            wall_energy = self.wall_weight * clog(d - self.d_wall, x0=self.wall_barrier_x0).mean()
+            # clog(d - self.d0, x0=self.wall_barrier_x0).mean()   
 
             energy = energy + length + target_en + wall_energy
 
@@ -974,10 +991,16 @@ class Test(polysolve.Problem):
             self.collision_weight * self._collision_loss(self._temporal_pairwise_d2(pos_tn))
             if self.collision_weight != 0.0 else z
         )
-        attr_e = (
-            self.attraction_weight * self._attraction_loss(pos_tn)
-            if self.attraction_weight != 0.0 else z
-        )
+        if self.attraction_weight != 0.0 and len(self.attract) > 0:
+            attr_acc = x.new_zeros(())
+            for att in self.attract:
+                alist, (t0, t1) = att
+                pos_att = self.temporal_positions_from_x2(x, alist, t0, t1)
+                d2_att = self._temporal_pairwise_d2(pos_att)
+                attr_acc = attr_acc + self._attraction_loss(d2_att)
+            attr_e = self.attraction_weight * attr_acc
+        else:
+            attr_e = z
 
         terms = {
             "length": length_e,
@@ -1204,6 +1227,7 @@ def opt_one(
     walk_speed_min,
     walk_speed_max,
     attract,
+    sdf,
     target_weight,
     walk_speed_weight,
     temporal_sample_count,
@@ -1212,7 +1236,10 @@ def opt_one(
     d_attract,
     smooth_hinge_beta,
     collision_weight,
-    attraction_weight
+    attraction_weight,
+    d_wall,
+    wall_barrier_x0,
+    wall_weight,
 ):
     # attact: [[1,2],[t0,t1]]
     fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
@@ -1230,6 +1257,8 @@ def opt_one(
         f"T_samples={temporal_sample_count} agent_r={agent_r} "
         f"d_mutual={d_mutual} d_attract={d_attract} beta={smooth_hinge_beta} "
         f"coll_w={collision_weight} attr_w={attraction_weight} "
+        f"d_wall={d_wall} wall_x0={wall_barrier_x0} wall_w={wall_weight} "
+        f"sdf={'None' if sdf is None else getattr(sdf, 'shape', type(sdf).__name__)} "
         f"attract={attract}"
     )
     problem = Test(
@@ -1250,6 +1279,10 @@ def opt_one(
         smooth_hinge_beta=smooth_hinge_beta,
         collision_weight=collision_weight,
         attraction_weight=attraction_weight,
+        sdf=sdf,
+        d_wall=d_wall,
+        wall_barrier_x0=wall_barrier_x0,
+        wall_weight=wall_weight,
     )
 
     x = x0
