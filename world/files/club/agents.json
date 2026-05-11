@@ -2,23 +2,31 @@
 
 	  {
 		"start": [
-		  15.0,
-		  16.0
+            6.0000, 11.0000
 		],
 		"fixed": false,
-		"goal": "biking club",
+		"goal": "climbing club",
 		"personality": "You are an extrovert."
 	  }
 	  ,	{
 		"start": [
-		  5.5,
-		  8.0
+             5.0000, 12.0000
 		],
 		"end": [
 		  5.5,
 		  8.0
 		],
+		"goal": "climbing club",
 		"fixed": true,
-		"personality": "You are an extrovert. You are a stuff at the biking club. You never move or reset your goal."
+		"personality": "You are an extrovert. You are a stuff at the climbing club. You never move or reset your goal."
+	},{
+		"start": [ 6.0000, 16.0000],
+
+		"end":         [ 6.0000, 16.0000],
+
+		"goal": "climbing club",
+		"fixed": true,
+		"personality": "You are an extrovert. You are a stuff at the climbing club. You never move or reset your goal."
 	}
+
 	]
