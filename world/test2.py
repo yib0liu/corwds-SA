@@ -1162,7 +1162,26 @@ def plot(
     plt.show()
 
 
-def opt_one(controls, full_control_strides, targets, initial_distance_controls, distance_control_strides, duration, walk_speed_min, walk_speed_max, attract):
+def opt_one(
+    controls,
+    full_control_strides,
+    targets,
+    initial_distance_controls,
+    distance_control_strides,
+    duration,
+    walk_speed_min,
+    walk_speed_max,
+    attract,
+    target_weight,
+    walk_speed_weight,
+    temporal_sample_count,
+    agent_r,
+    d_mutual,
+    d_attract,
+    smooth_hinge_beta,
+    collision_weight,
+    attraction_weight
+):
     # attact: [[1,2],[t0,t1]]
     fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
 
@@ -1178,19 +1197,19 @@ def opt_one(controls, full_control_strides, targets, initial_distance_controls, 
         target=targets,
         control_strides=control_strides,
         distance_control_strides=distance_control_strides,
-        target_weight=10.0,
         walk_speed_min=walk_speed_min,
         walk_speed_max=walk_speed_max,
-        walk_speed_weight=100.0,
-        temporal_sample_count=40,
         duration=duration,
-        agent_r=0.1,
-        d_mutual=0.2,
-        d_attract=4.0,
-        smooth_hinge_beta=10.0,
-        collision_weight=5.0,
-        attraction_weight=1.0,
-        attract=attract
+        attract=attract,
+        target_weight=target_weight,
+        walk_speed_weight=walk_speed_weight,
+        temporal_sample_count=temporal_sample_count,
+        agent_r=agent_r,
+        d_mutual=d_mutual,
+        d_attract=d_attract,
+        smooth_hinge_beta=smooth_hinge_beta,
+        collision_weight=collision_weight,
+        attraction_weight=attraction_weight,
     )
 
     x = x0
@@ -1366,7 +1385,7 @@ if __name__ == "__main__":
             walk_speed_max,
             []
         )
-        advance_time = 0.1 + random() * (duration - 0.2)
+        advance_time = 9.0 #0.1 + random() * (duration - 0.2)
         old_curves, new_curves, old_distances, new_distances = advance_horizon(
             optimized_curves,
             optimized_distance_controls,

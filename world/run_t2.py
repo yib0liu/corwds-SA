@@ -323,12 +323,8 @@ if __name__ == "__main__":
             world.goal[i] = a["goal"]
             a["end"] = anchors[a["goal"]]
 
-    # walk-speed range (test2 needs scalar bounds)
-    sr = tcfg.slope_ranges_by_status
-    walk_lo, walk_hi = sr.get(1.0, sr.get("1.0", (0.0, 2.0)))
-    walk_speed_min = float(walk_lo)
-    walk_speed_max = float(walk_hi)
-    print(walk_speed_min,walk_speed_max)
+    walk_speed_min = tcfg.walk_speed_min
+    walk_speed_max = tcfg.walk_speed_max
     duration = float(cfg.opt_ahead)
 
     # sim start
@@ -414,7 +410,16 @@ if __name__ == "__main__":
         controls, full_control_strides, targets,
         initial_distance_controls, distance_control_strides,
         duration, walk_speed_min, walk_speed_max, attract,
-    )
+        target_weight=tcfg.weights[5],
+        walk_speed_weight=tcfg.weights[3],
+        temporal_sample_count=40,
+        agent_r=tcfg.agent_r,
+        d_mutual=tcfg.d_mutual,
+        d_attract=tcfg.d_attract,
+        smooth_hinge_beta=tcfg.smooth_hinge_beta,
+        collision_weight=tcfg.weights[0],
+        attraction_weight=tcfg.weights[4]
+        )
 
     pos = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.sim_fps)
     pos_v = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.vis_fps)
@@ -455,9 +460,9 @@ if __name__ == "__main__":
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
-        # if elapsed > 4.0 and elapsed <6.0:
-        # 	attract = [[[0,1],[0.0,5.0]]]
-        # 	export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
+        if elapsed > 4.0 and elapsed <6.0:
+            attract = [[[0,1],[0.0,5.0]]]
+            export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
 
         # find t
         clusters = temporal_spatial_clusters(
@@ -599,6 +604,15 @@ if __name__ == "__main__":
             controls, full_control_strides, targets,
             initial_distance_controls, distance_control_strides,
             duration, walk_speed_min, walk_speed_max, attract,
+            target_weight=tcfg.weights[5],
+            walk_speed_weight=tcfg.weights[3],
+            temporal_sample_count=40,
+            agent_r=tcfg.agent_r,
+            d_mutual=tcfg.d_mutual,
+            d_attract=tcfg.d_attract,
+            smooth_hinge_beta=tcfg.smooth_hinge_beta,
+            collision_weight=tcfg.weights[0],
+            attraction_weight=tcfg.weights[4],
         )
 
 
