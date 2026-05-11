@@ -1,9 +1,11 @@
 from __future__ import annotations
+from random import random
 from time import time
 
 import torch
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
+import matplotlib.colors as mcolors
 
 import numpy as np
 import scipy.sparse
@@ -231,6 +233,112 @@ def uniform_distance_controls(
     return torch.tensor(values, dtype=dtype, device=device)
 
 
+def split_cubic_bezier(control_points: torch.Tensor, t: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    t = torch.as_tensor(t, dtype=control_points.dtype, device=control_points.device)
+    p0, p1, p2, p3 = control_points.unbind(dim=0)
+
+    p01 = (1.0 - t) * p0 + t * p1
+    p12 = (1.0 - t) * p1 + t * p2
+    p23 = (1.0 - t) * p2 + t * p3
+    p012 = (1.0 - t) * p01 + t * p12
+    p123 = (1.0 - t) * p12 + t * p23
+    p0123 = (1.0 - t) * p012 + t * p123
+
+    left = torch.stack((p0, p01, p012, p0123), dim=0)
+    right = torch.stack((p0123, p123, p23, p3), dim=0)
+    return left, right
+
+
+def compact_controls_from_segments(segments: list[torch.Tensor]) -> torch.Tensor:
+    assert len(segments) >= 1, "at least one segment is required"
+    controls = [segments[0][0], segments[0][1], segments[0][2], segments[0][3]]
+    for segment in segments[1:]:
+        controls.extend((segment[2], segment[3]))
+    return torch.stack(controls, dim=0)
+
+
+def split_compact_poly_bezier(control_points: torch.Tensor, t: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    segments = poly_bezier_segments(control_points)
+    num_segments = segments.shape[0]
+
+    t = torch.as_tensor(t, dtype=control_points.dtype, device=control_points.device)
+    t = torch.clamp(t.reshape(()), 0.0, 1.0)
+    scaled = t * num_segments
+    segment_idx = int(torch.clamp(scaled.floor().to(torch.long), max=num_segments - 1).item())
+    local_t = scaled - torch.as_tensor(segment_idx, dtype=control_points.dtype, device=control_points.device)
+    local_t = torch.where(t == 1, torch.ones_like(local_t), local_t)
+
+    left_split, right_split = split_cubic_bezier(segments[segment_idx], local_t)
+    left_segments = [segments[i] for i in range(segment_idx)] + [left_split]
+    right_segments = [right_split] + [segments[i] for i in range(segment_idx + 1, num_segments)]
+
+    return (
+        compact_controls_from_segments(left_segments),
+        compact_controls_from_segments(right_segments),
+    )
+
+
+def pack_control_curves(curves: list[torch.Tensor]) -> tuple[torch.Tensor, tuple[int, ...]]:
+    control_strides = tuple(np.cumsum([0] + [curve.shape[0] for curve in curves]).tolist())
+    return torch.cat(curves, dim=0), control_strides
+
+
+def pack_distance_controls(distance_controls: list[torch.Tensor]) -> tuple[torch.Tensor, tuple[int, ...]]:
+    distance_control_strides = tuple(
+        np.cumsum([0] + [distance_control.numel() for distance_control in distance_controls]).tolist()
+    )
+    return torch.cat(distance_controls, dim=0), distance_control_strides
+
+
+def advance_horizon(
+    curves: list[torch.Tensor],
+    distance_controls: list[torch.Tensor],
+    advance_time: float,
+    duration: float,
+    walk_speed_min: float,
+    walk_speed_max: float,
+    *,
+    arc_length_num_samples: int = 1000,
+) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], list[torch.Tensor]]:
+    assert 0.0 < advance_time < duration, "advance_time must be inside the horizon"
+    tau = advance_time / duration
+    average_speed = (walk_speed_min + walk_speed_max) / 2.0
+
+    old_curves = []
+    new_curves = []
+    old_distance_controls = []
+    new_distance_controls = []
+    for curve, distance_control in zip(curves, distance_controls):
+        lengths = arclength_table(curve, arc_length_num_samples)
+        walked_distance = evaluate_distance(
+            distance_control,
+            torch.tensor(tau, dtype=distance_control.dtype, device=distance_control.device),
+        )
+        split_u = arclength_to_u(lengths, walked_distance)
+        old_curve, new_curve = split_compact_poly_bezier(curve, split_u)
+
+        old_distance_control, split_distance_control = split_compact_poly_bezier(
+            distance_control,
+            torch.tensor(tau, dtype=distance_control.dtype, device=distance_control.device),
+        )
+        new_distance_control = uniform_distance_controls(
+            distance_control.numel(),
+            average_speed * duration,
+            dtype=distance_control.dtype,
+            device=distance_control.device,
+        )
+        new_distance_control[1] = new_distance_control[0] + (
+            split_distance_control[1] - split_distance_control[0]
+        )
+
+        old_curves.append(old_curve)
+        new_curves.append(new_curve)
+        old_distance_controls.append(old_distance_control)
+        new_distance_controls.append(new_distance_control)
+
+    return old_curves, new_curves, old_distance_controls, new_distance_controls
+
+
 def init_opt_controls(controls: torch.Tensor, full_control_strides: tuple[int, ...]) -> tuple[torch.Tensor, torch.Tensor, tuple[int, ...]]:
     fixed_controls = torch.stack(
         [
@@ -356,6 +464,42 @@ def evaluate_at_time(
     return evaluate_poly_bezier_at(control_points, u)
 
 
+def time_samples(duration: float, dt: float) -> torch.Tensor:
+    assert duration >= 0.0, "duration must be non-negative"
+    assert dt > 0.0, "dt must be positive"
+    sample_count = max(2, int(np.floor(duration / dt)) + 1)
+    samples = torch.arange(sample_count, dtype=torch.float64) * dt
+    if samples[-1] < duration:
+        samples = torch.cat((samples, torch.tensor([duration], dtype=torch.float64)))
+    else:
+        samples[-1] = duration
+    return samples
+
+
+def local_time_samples(global_start: float, duration: float, dt: float) -> torch.Tensor:
+    assert duration >= 0.0, "duration must be non-negative"
+    assert dt > 0.0, "dt must be positive"
+    global_end = global_start + duration
+    first_sample = np.ceil(global_start / dt) * dt
+    if first_sample > global_end:
+        return torch.empty(0, dtype=torch.float64)
+
+    global_samples = torch.arange(
+        first_sample,
+        global_end + 0.5 * dt,
+        dt,
+        dtype=torch.float64,
+    )
+    global_samples = global_samples[global_samples <= global_end + 1e-12]
+    return global_samples - global_start
+
+
+def history_color(curve_idx: int, history_idx: int):
+    base = np.array(mcolors.to_rgb(f"C{curve_idx}"))
+    mix = 0.25 if history_idx % 2 == 0 else 0.55
+    return tuple((1.0 - mix) * base + mix * np.ones(3))
+
+
 class Test(polysolve.Problem):
     def __init__(
         self,
@@ -474,7 +618,7 @@ class Test(polysolve.Problem):
         self.distance_sample_t = None
         self.arclengths = None
 
-        assert self.walk_speed_min >= 0.0, "walk_speed_min must be non-negative"
+        # assert self.walk_speed_min >= -0.1, "walk_speed_min must be >= -0.1"
         assert self.walk_speed_min <= self.walk_speed_max, "walk_speed_min must be <= walk_speed_max"
         assert self.walk_speed_sample_count >= 2, "walk_speed_sample_count must be at least 2"
         assert self.temporal_sample_count >= 2, "temporal_sample_count must be at least 2"
@@ -721,27 +865,61 @@ def plot(
     duration: float,
     walk_speed_min: float,
     walk_speed_max: float,
-    temporal_sample_count: int,
+    temporal_sample_dt: float,
     arc_length_num_samples: int = 1000,
+    history_curves: list[list[torch.Tensor]] | None = None,
+    history_distance_controls: list[list[torch.Tensor]] | None = None,
+    history_durations: list[float] | None = None,
 ):
-    time = torch.linspace(
-        0.0,
-        duration,
-        temporal_sample_count,
-        dtype=torch.float64,
-    )
+    history_curves = [] if history_curves is None else history_curves
+    history_distance_controls = [] if history_distance_controls is None else history_distance_controls
+    history_durations = [] if history_durations is None else history_durations
+    assert len(history_curves) == len(history_distance_controls) == len(history_durations)
+
+    history_start_times = np.cumsum([0.0] + history_durations[:-1]).tolist()
+    current_start_time = sum(history_durations)
+    time = local_time_samples(current_start_time, duration, temporal_sample_dt)
 
     plt.figure()
     plt.title("Curves")
+    for history_idx, (history_curve_set, history_distance_set, history_duration, history_start_time) in enumerate(
+        zip(history_curves, history_distance_controls, history_durations, history_start_times)
+    ):
+        history_time = local_time_samples(
+            history_start_time,
+            history_duration,
+            temporal_sample_dt,
+        )
+        for curve_idx, history_controls in enumerate(history_curve_set):
+            color = history_color(curve_idx, history_idx)
+            samples = evaluate_poly_bezier(history_controls, 300)
+            plt.plot(
+                samples[:, 0],
+                samples[:, 1],
+                "-",
+                color=color,
+                alpha=0.75,
+                label=f"History {curve_idx}" if history_idx == 0 else None,
+            )
+            distance_samples = evaluate_at_time(
+                history_controls,
+                history_distance_set[curve_idx],
+                history_time,
+                duration=history_duration,
+                arc_length_num_samples=arc_length_num_samples,
+            )
+            plt.plot(distance_samples[:, 0], distance_samples[:, 1], "o", color=color, alpha=0.75)
+
     for curve_idx, optimized_controls in enumerate(curves):
+        color = f"C{curve_idx}"
         samples, expanded = evaluate_poly_bezier(
             optimized_controls,
             300,
             include_segments=True,
         )
-        plt.plot(samples[:, 0], samples[:, 1], '-', label=f'Curve {curve_idx}')
+        plt.plot(samples[:, 0], samples[:, 1], '--', color=color, label=f'Current {curve_idx}')
         for segment in expanded:
-            plt.plot(segment[:, 0], segment[:, 1], 'x--')
+            plt.plot(segment[:, 0], segment[:, 1], 'x:', color=color, alpha=0.7)
 
         distance_samples = evaluate_at_time(
             optimized_controls,
@@ -753,8 +931,9 @@ def plot(
         plt.plot(
             distance_samples[:, 0],
             distance_samples[:, 1],
-            'o',
-            label=f'Distance samples {curve_idx}',
+            '*',
+            color=color,
+            label=f'Current samples {curve_idx}',
         )
 
     plt.gca().set_aspect("equal", adjustable="box")
@@ -763,22 +942,65 @@ def plot(
     plt.figure()
     plt.title("Distance reparameterization")
     dense_time = torch.linspace(0.0, duration, 200, dtype=torch.float64)
+    distance_offsets = [0.0 for _ in curves]
+    for history_idx, (history_curve_set, history_distance_set, history_duration, history_start_time) in enumerate(
+        zip(history_curves, history_distance_controls, history_durations, history_start_times)
+    ):
+        history_dense_time = torch.linspace(0.0, history_duration, 200, dtype=torch.float64)
+        history_time = local_time_samples(
+            history_start_time,
+            history_duration,
+            temporal_sample_dt,
+        )
+        for curve_idx, distance_control in enumerate(history_distance_set):
+            color = history_color(curve_idx, history_idx)
+            distance = evaluate_distance(distance_control, history_dense_time / history_duration)
+            distance_at_time = evaluate_distance(distance_control, history_time / history_duration)
+            plt.plot(
+                history_start_time + history_dense_time,
+                distance_offsets[curve_idx] + distance,
+                "-",
+                color=color,
+                alpha=0.75,
+            )
+            plt.plot(
+                history_start_time + history_time,
+                distance_offsets[curve_idx] + distance_at_time,
+                "o",
+                color=color,
+                alpha=0.75,
+            )
+            distance_offsets[curve_idx] += float(distance[-1])
+
     for curve_idx, distance_control in enumerate(distance_controls):
+        color = f"C{curve_idx}"
         distance = evaluate_distance(distance_control, dense_time / duration)
         distance_at_time = evaluate_distance(distance_control, time / duration)
-        plt.plot(dense_time, distance, '-', label=f'Curve {curve_idx}')
-        plt.plot(time, distance_at_time, 'o')
+        plt.plot(
+            current_start_time + dense_time,
+            distance_offsets[curve_idx] + distance,
+            '--',
+            color=color,
+            label=f'Current {curve_idx}',
+        )
+        plt.plot(
+            current_start_time + time,
+            distance_offsets[curve_idx] + distance_at_time,
+            '*',
+            color=color,
+        )
+    reference_time = torch.linspace(0.0, current_start_time + duration, 200, dtype=torch.float64)
     plt.plot(
-        dense_time,
-        walk_speed_min * dense_time,
+        reference_time,
+        walk_speed_min * reference_time,
         'k--',
         alpha=0.4,
         label=f'{walk_speed_min:g} unit/s',
     )
     if walk_speed_max != walk_speed_min:
         plt.plot(
-            dense_time,
-            walk_speed_max * dense_time,
+            reference_time,
+            walk_speed_max * reference_time,
             'k--',
             alpha=0.4,
             label=f'{walk_speed_max:g} unit/s',
@@ -789,9 +1011,8 @@ def plot(
     plt.show()
 
 
-def opt_one(controls, full_control_strides, targets, num_distance_controls, duration, walk_speed_min, walk_speed_max):
+def opt_one(controls, full_control_strides, targets, initial_distance_controls, distance_control_strides, duration, walk_speed_min, walk_speed_max):
     fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
-    initial_distance_controls, distance_control_strides = init_opt_distance_controls(num_distance_controls, walk_speed_min, walk_speed_max, duration)
 
     x0 = np.concatenate(
         (
@@ -818,19 +1039,6 @@ def opt_one(controls, full_control_strides, targets, num_distance_controls, dura
         collision_weight=5.0,
         attraction_weight=1.0,
     )
-
-    initial_curves = problem.control_curves_from_x(torch.as_tensor(x0, dtype=torch.float64))
-    initial_distance_control_curves = problem.distance_controls_from_x(torch.as_tensor(x0, dtype=torch.float64))
-    plot(
-        initial_curves,
-        initial_distance_control_curves,
-        duration=duration,
-        walk_speed_min=walk_speed_min,
-        walk_speed_max=walk_speed_max,
-        temporal_sample_count=problem.temporal_sample_count,
-        arc_length_num_samples=problem.arc_length_num_samples,
-    )
-
 
     x = x0
     result = None
@@ -860,20 +1068,15 @@ def opt_one(controls, full_control_strides, targets, num_distance_controls, dura
     xt = torch.as_tensor(x, dtype=torch.float64)
     optimized_curves = problem.control_curves_from_x(xt)
     optimized_distance_controls = problem.distance_controls_from_x(xt)
-    plot(
-        optimized_curves,
-        optimized_distance_controls,
-        duration=duration,
-        walk_speed_min=walk_speed_min,
-        walk_speed_max=walk_speed_max,
-        temporal_sample_count=problem.temporal_sample_count,
-        arc_length_num_samples=problem.arc_length_num_samples,
-    )
 
     return optimized_curves, optimized_distance_controls, result
 
 
 if __name__ == "__main__":
+    duration = 10.0
+    walk_speed_min = -0.1
+    walk_speed_max = 2.1
+
     controls = torch.tensor(
         [
         [ 6.0000, 11.0000],
@@ -908,6 +1111,7 @@ if __name__ == "__main__":
     full_control_strides = (0, 4, 8, 26)
 
     num_distance_controls = [4, 4, 6]
+    initial_distance_controls, distance_control_strides = init_opt_distance_controls(num_distance_controls, walk_speed_min, walk_speed_max, duration)
 
     targets = torch.tensor(
         [
@@ -918,8 +1122,47 @@ if __name__ == "__main__":
         dtype=torch.float64,
     )
 
-    duration = 5.0
-    walk_speed_min = 0.0
-    walk_speed_max = 2.0
 
-    opt_one(controls, full_control_strides, targets, num_distance_controls, duration, walk_speed_min, walk_speed_max)
+    t = 0.0
+    old_control_points = []
+    old_distance_control_points = []
+    old_durations = []
+    for i in range(10):
+        optimized_curves, optimized_distance_controls, result = opt_one(
+            controls,
+            full_control_strides,
+            targets,
+            initial_distance_controls,
+            distance_control_strides,
+            duration,
+            walk_speed_min,
+            walk_speed_max,
+        )
+        advance_time = 0.1 + random() * (duration - 0.2)
+        old_curves, new_curves, old_distances, new_distances = advance_horizon(
+            optimized_curves,
+            optimized_distance_controls,
+            advance_time,
+            duration,
+            walk_speed_min,
+            walk_speed_max,
+        )
+        plot(
+            new_curves,
+            new_distances,
+            duration=duration,
+            walk_speed_min=walk_speed_min,
+            walk_speed_max=walk_speed_max,
+            temporal_sample_dt=0.5,
+            history_curves=old_control_points + [old_curves],
+            history_distance_controls=old_distance_control_points + [old_distances],
+            history_durations=old_durations + [advance_time],
+        )
+        old_control_points.append(old_curves)
+        old_distance_control_points.append(old_distances)
+        old_durations.append(advance_time)
+
+        controls, full_control_strides = pack_control_curves(new_curves)
+        initial_distance_controls, distance_control_strides = pack_distance_controls(new_distances)
+        t += advance_time
+        print(f"advanced to t={t:.3f}")
