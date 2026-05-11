@@ -532,6 +532,14 @@ if __name__ == "__main__":
             time_step = cfg.window
         time_step = min(time_step, cfg.sim_time - elapsed)
 
+        if time_step <= 0.0:
+            if dbg:
+                print(
+                    f"[debug] stopping: elapsed={elapsed:.6f} "
+                    f"time_step={time_step:.6f}"
+                )
+            break
+
         # ------------------------------ trajopt (test2) ------------------------------
         advance_time = time_step
 
@@ -556,6 +564,8 @@ if __name__ == "__main__":
             if world.goal[i] != goal_prev[i]:
                 # last segment's p2 / p3 in compact C1 form are the last two
                 # control points of `optimized_curves[i]` (shape (4+2k, 2)).
+                if dbg:
+                    print(f"agent {i} wp")
                 p2 = optimized_curves[i][-2]
                 p3 = optimized_curves[i][-1]
                 p01 = (2 * p3 - p2).detach().cpu().numpy()
@@ -568,6 +578,8 @@ if __name__ == "__main__":
                 new_curve_i = controls_i.clone()
                 new_distance_i = initial_distance_controls_i.clone()
             else:
+                if dbg:
+                    print(f"agent {i} warm start")
                 new_curve_i = _new_curves_i[0].clone()
                 new_distance_i = _new_distances_i[0].clone()
             new_curves.append(new_curve_i)
