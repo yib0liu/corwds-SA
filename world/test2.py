@@ -761,7 +761,7 @@ class Test(polysolve.Problem):
                 self.distance_sample_t.append(t.detach())
                 self.arclengths.append(lengths.detach())
 
-                self.weight_for_length[cidx] = self.weight_for_length_global/self.arclengths[-1][-1]**2
+                self.weight_for_length[cidx] = self.weight_for_length_global/ (self.arclengths[-1][-1]**2 + 1e-3)
 
 
     def _walk_speed_energy(self, x: torch.Tensor) -> torch.Tensor:
@@ -975,6 +975,40 @@ class Test(polysolve.Problem):
         return scipy.sparse.csc_matrix(hess.detach().cpu().numpy())
         # return hess.detach().cpu().numpy()
 
+    # def max_step_size(self, x0, x1):
+    #     p0 = torch.as_tensor(x0, dtype=torch.float64)
+    #     p1 = torch.as_tensor(x1, dtype=torch.float64)
+
+    #     def _samples(p):
+    #         return torch.cat(
+    #             [evaluate_poly_bezier(c, self.num_samples) for c in self.control_curves_from_x(p)],
+    #             dim=0,
+    #         )
+
+    #     s0 = _samples(p0)
+    #     num_checks = 5
+    #     num_iters = 20
+    #     alpha = 1.0
+
+    #     with torch.no_grad():
+    #         for _ in range(num_iters):
+    #             s = _samples(alpha * p1 + (1 - alpha) * p0)
+    #             hit = False
+    #             for t in range(1, num_checks + 1):
+    #                 w = t / num_checks
+    #                 xt = w * s0 + (1 - w) * s
+    #                 d = sdf_interpolation_torch(self.sdf, xt, world_size=self.sdf_world_size)
+    #                 if torch.any(d <= 1e-5):
+    #                     hit = True
+    #                     alpha /= 2
+    #                     break
+    #             if not hit:
+    #                 return alpha
+    #     # Do not return exact zero: polysolve's CCD line search stalls if every
+    #     # blend still clips the SDF gate; a tiny step keeps it alive (clog is
+    #     # the actual wall penalty).
+    #     return max(float(alpha), 1e-10)
+        
     LOSS_TERMS = ("length", "target", "walk_speed", "collision", "attraction")
 
     def _eval_terms(self, x: torch.Tensor) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
@@ -1350,44 +1384,55 @@ def plot_loss_curves(
 ):
     """Plot ``problem.loss_history`` collected via the ``post_step`` hook.
 
-    Top: ``total`` + per-term loss. Bottom: ``‖∇L_k‖`` split into curve vs
-    distance blocks (left/right columns), plus the total ``grad_norm`` curve.
+    Top row : ``total`` + per-term losses (one line per ``Test.LOSS_TERMS``)
+              plus the total ``grad_norm``.
+    Grid    : one subplot per loss term in ``Test.LOSS_TERMS`` plus an
+              ``overall`` panel; each subplot draws two lines:
+              ``‖∇L_k‖`` over the curve (xy / geometry) block vs over the
+              distance (u / walk-speed) block.
     """
     h = problem.loss_history
     if not h["total"]:
         return None
 
-    fig = plt.figure(figsize=(11, 8))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.2])
-    ax_loss = fig.add_subplot(gs[0, :])
-    ax_gc = fig.add_subplot(gs[1, 0])
-    ax_gd = fig.add_subplot(gs[1, 1])
+    terms = Test.LOSS_TERMS
+    panels = list(terms) + ["overall"]
+    n_cols = 3
+    n_rows_grid = -(-len(panels) // n_cols)  # ceil
 
-    for key in ("total",) + Test.LOSS_TERMS:
+    fig = plt.figure(figsize=(4 * n_cols, 3.0 + 2.4 * n_rows_grid))
+    gs = fig.add_gridspec(
+        1 + n_rows_grid,
+        n_cols,
+        height_ratios=[1.6] + [1.0] * n_rows_grid,
+    )
+
+    ax_loss = fig.add_subplot(gs[0, :])
+    for key in ("total",) + terms:
         ax_loss.plot(h[key], label=key, linewidth=2.0 if key == "total" else 1.25)
     ax_loss.plot(h["grad_norm"], label="grad_norm", color="k", linestyle="--", linewidth=1.0)
     ax_loss.set_ylabel("loss")
     ax_loss.set_title("opt_one loss history")
     ax_loss.grid(True, alpha=0.3)
-    ax_loss.legend(fontsize=8)
+    ax_loss.legend(fontsize=8, ncol=3)
     if log_y:
         ax_loss.set_yscale("symlog", linthresh=1e-3)
 
-    for i, name in enumerate(Test.LOSS_TERMS):
-        color = f"C{i}"
-        ax_gc.plot(h[f"grad_norm_curve_{name}"], color=color, label=name, linewidth=1.35)
-        ax_gd.plot(h[f"grad_norm_distance_{name}"], color=color, label=name, linewidth=1.35)
-    ax_gc.plot(h["grad_norm_curve"], color="k", linestyle="--", linewidth=1.0, label="grad_norm_curve")
-    ax_gd.plot(h["grad_norm_distance"], color="k", linestyle="--", linewidth=1.0, label="grad_norm_distance")
-    for ax, ylabel, title in (
-        (ax_gc, "‖∇_{xy} L_k‖", "curve (xy) block"),
-        (ax_gd, "‖∇_{dist} L_k‖", "distance block"),
-    ):
+    for i, name in enumerate(panels):
+        r = 1 + i // n_cols
+        c = i % n_cols
+        ax = fig.add_subplot(gs[r, c])
+        if name == "overall":
+            gc_key, gd_key = "grad_norm_curve", "grad_norm_distance"
+        else:
+            gc_key, gd_key = f"grad_norm_curve_{name}", f"grad_norm_distance_{name}"
+        ax.plot(h[gc_key], color="C0", linestyle="-",  linewidth=1.6, label="curve (xy)")
+        ax.plot(h[gd_key], color="C1", linestyle="--", linewidth=1.6, label="distance (u)")
+        ax.set_title(name)
+        ax.set_ylabel("‖grad‖")
         ax.set_xlabel("Newton step")
-        ax.set_ylabel(ylabel)
-        ax.set_title(title)
         ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=7, ncol=2)
+        ax.legend(fontsize=7)
         if log_y:
             ax.set_yscale("symlog", linthresh=1e-8)
 
