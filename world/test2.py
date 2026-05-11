@@ -300,8 +300,12 @@ def advance_horizon(
     *,
     arc_length_num_samples: int = 1000,
 ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], list[torch.Tensor]]:
-    assert 0.0 < advance_time < duration, "advance_time must be inside the horizon"
-    tau = advance_time / duration
+    assert advance_time > 0.0, "advance_time must be positive"
+    # Allow `advance_time >= duration`: clamp tau into (0, 1] so the whole
+    # current horizon is consumed (old_* == full curve, new_* degenerate at
+    # the endpoint). Downstream lookups (evaluate_*, evaluate_table,
+    # split_compact_poly_bezier) already clamp t/u into their valid ranges.
+    tau = min(advance_time / duration, 1.0)
     average_speed = (walk_speed_min + walk_speed_max) / 2.0
 
     old_curves = []
@@ -1051,21 +1055,34 @@ def opt_one(controls, full_control_strides, targets, initial_distance_controls, 
     max_range = 5
     for it in range(max_range):
         problem.update_arclength_tables(x)
-        x, result = polysolve.minimize(
-            problem,
-            x,
-            {
-                "solver": "Newton",
-                # "solver": "DenseNewton",
-                # "solver": "L-BFGS",
-                "max_iterations": 5 if it < max_range - 1 else 100,
-                "allow_out_of_iterations": True,
+        x_before = np.copy(x)
+        try:
+            x, result = polysolve.minimize(
+                problem,
+                x,
+                {
+                    "solver": "Newton",
+                    # "solver": "DenseNewton",
+                    # "solver": "L-BFGS",
+                    "max_iterations": 5 if it < max_range - 1 else 100,
+                    "allow_out_of_iterations": True,
 
-            },
-            {"solver": "Eigen::SimplicialLDLT"},
-            # {"solver": "Eigen::PartialPivLU"},
-            log_level=polysolve.LogLevel.debug,
-        )
+                },
+                {"solver": "Eigen::SimplicialLDLT"},
+                # {"solver": "Eigen::PartialPivLU"},
+                log_level=polysolve.LogLevel.debug,
+            )
+        except RuntimeError as e:
+            # polysolve aborts (e.g. NaN/Inf gradient) instead of returning a flag.
+            msg = str(e).lower()
+            if "nan" in msg or "inf" in msg:
+                print(
+                    f"[test2.opt_one] polysolve stopped ({e!r}); "
+                    f"keeping pre-step x (outer iter {it})."
+                )
+                x = x_before
+                break
+            raise
         print(result)
     end = time()
     print(f"Optimization took {end - start:.2f} seconds")
