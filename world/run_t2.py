@@ -460,9 +460,8 @@ if __name__ == "__main__":
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
-        if elapsed > 4.0 and elapsed <6.0:
-            attract = [[[0,1],[0.0,5.0]]]
-            export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
+        attract = [[[0,1],[0.0,5.0]]]
+        export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
 
         # find t
         clusters = temporal_spatial_clusters(

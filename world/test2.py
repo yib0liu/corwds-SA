@@ -799,6 +799,42 @@ class Test(polysolve.Problem):
 
         return torch.stack(positions, dim=1)
 
+    def temporal_positions_from_x2(self, x: torch.Tensor, alist,t0,t1) -> torch.Tensor:
+        """Sample curve positions at shared normalized temporal samples.
+
+        Returns a tensor with shape ``(temporal_sample_count, num_curves, 2)``.
+        Each 1D cubic maps elapsed time to physical distance along its curve.
+        """
+
+        x = torch.as_tensor(x, dtype=torch.float64) if not torch.is_tensor(x) else x
+        assert self.arclengths is not None, "call update_arclength_tables before evaluating"
+
+        curves = self.control_curves_from_x(x)
+        distance_controls = self.distance_controls_from_x(x)
+        time = torch.linspace(
+            t0,
+            t1,
+            self.temporal_sample_count,
+            dtype=x.dtype,
+            device=x.device,
+        )
+
+        positions = []
+        distances_at_time = [
+            self.distance_from_time(distance_control, time)
+            for distance_control in distance_controls
+        ]
+
+        for curve_idx, control_points in enumerate(curves):
+            if curve_idx not in alist:
+                continue
+            lengths = self.arclengths[curve_idx].to(dtype=x.dtype, device=x.device)
+            u_at_time = arclength_to_u(lengths, distances_at_time[curve_idx])
+
+            positions.append(evaluate_poly_bezier_at(control_points, u_at_time))
+
+        return torch.stack(positions, dim=1)
+
     def _temporal_pairwise_d2(self, pos_tn: torch.Tensor) -> torch.Tensor:
         i_idx, j_idx = torch.triu_indices(
             pos_tn.shape[1],
@@ -812,70 +848,35 @@ class Test(polysolve.Problem):
         thres = self.d_mutual + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (thres**2 - d2)) / b
-        return deficit.sum() / d2.shape[0]
+        return deficit.sum() # / d2.shape[0]
 
-    def _attraction_loss(self, pos_tn: torch.Tensor) -> torch.Tensor:
-        """Attraction over selected ``(t, i, j)`` entries.
-
-        Each constraint is ``[group, [t0, t1]]``: all unordered pairs among
-        ``group`` contribute during times in ``[t0, t1]`` (physical seconds,
-        same clock as ``temporal_positions_from_x``).
-
-        Internally builds a dense ``(T, N, N)`` distance-squared tensor and
-        indexes it directly as ``d2[t_mask][:, ids][:, :, ids]``.
-        """
-
-        if not self.attract:
-            # Must depend on ``pos_tn`` (hence on ``x``) for ``autograd.grad``.
-            return (pos_tn * 0).sum()
-
+    def _attraction_loss(self, d2: torch.Tensor) -> torch.Tensor:
+        if d2.numel() == 0:
+            return d2.sum()
         thres = self.d_attract + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
-        t_rows = pos_tn.shape[0]
-        n = pos_tn.shape[1]
-
-        diff = pos_tn[:, :, None, :] - pos_tn[:, None, :, :]
-        d2 = diff.square().sum(dim=-1) + 1e-8  # (T, N, N)
-
-        time = torch.linspace(
-            0.0,
-            self.duration,
-            t_rows,
-            dtype=pos_tn.dtype,
-            device=pos_tn.device,
-        )
-
-        energy = (pos_tn * 0).sum()
-        for group, (t0, t1) in self.attract:
-            time_mask = (time >= float(t0)) & (time <= float(t1))
-            if not bool(time_mask.any()):
-                continue
-            ids = sorted({int(a) for a in group if 0 <= int(a) < n})
-            if len(ids) < 2:
-                continue
-            ids_t = torch.tensor(ids, dtype=torch.long, device=pos_tn.device)
-            # (T_sel, K, K)
-            sub = d2[time_mask][:, ids_t][:, :, ids_t]
-            # upper triangle of the K-by-K block (unordered pairs)
-            iu, ju = torch.triu_indices(len(ids), len(ids), offset=1, device=pos_tn.device)
-            pair_d2 = sub[:, iu, ju]
-            excess = F.softplus(b * (pair_d2 - thres**2)) / b
-            energy = energy + excess.sum() / t_rows
-
-        return energy
+        excess = F.softplus(b * (d2 - thres**2)) / b
+        return excess.sum() # / d2.shape[0]
 
     def _temporal_interaction_energy(self, x: torch.Tensor) -> torch.Tensor:
         if self.collision_weight == 0.0 and self.attraction_weight == 0.0:
             return x.new_zeros(())
 
-        pos_tn = self.temporal_positions_from_x(x)
-
         energy = x.new_zeros(())
         if self.collision_weight != 0.0:
+            pos_tn = self.temporal_positions_from_x(x)
             d2 = self._temporal_pairwise_d2(pos_tn)
             energy = energy + self.collision_weight * self._collision_loss(d2)
+        
+        att_energy=x.new_zeros(())
         if self.attraction_weight != 0.0:
-            energy = energy + self.attraction_weight * self._attraction_loss(pos_tn)
+            for att in self.attract:
+                alist,(t0,t1)=att
+                pos_tn = self.temporal_positions_from_x2(x, alist, t0,t1)
+                d2 = self._temporal_pairwise_d2(pos_tn)                
+                e = self._attraction_loss(pos_tn)
+                att_energy = att_energy + e
+            energy = energy + self.attraction_weight * att_energy
         return energy
 
     def _eval(self, x):
