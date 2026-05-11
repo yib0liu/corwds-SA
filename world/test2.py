@@ -522,6 +522,7 @@ class Test(polysolve.Problem):
         smooth_hinge_beta: float = 10.0,
         collision_weight: float = 0.0,
         attraction_weight: float = 0.0,
+        attract: list = []
     ):
         """Optimize one or more compact C1 poly-Beziers.
 
@@ -617,6 +618,7 @@ class Test(polysolve.Problem):
         self.attraction_weight = float(attraction_weight)
         self.distance_sample_t = None
         self.arclengths = None
+        self.attract = attract
 
         # assert self.walk_speed_min >= -0.1, "walk_speed_min must be >= -0.1"
         assert self.walk_speed_min <= self.walk_speed_max, "walk_speed_min must be <= walk_speed_max"
@@ -790,6 +792,7 @@ class Test(polysolve.Problem):
         return deficit.sum() / d2.shape[0]
 
     def _attraction_loss(self, d2: torch.Tensor) -> torch.Tensor:
+        # TODO select rows and cols according to attract
         thres = self.d_attract + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         excess = F.softplus(b * (d2 - thres**2)) / b
@@ -1011,7 +1014,8 @@ def plot(
     plt.show()
 
 
-def opt_one(controls, full_control_strides, targets, initial_distance_controls, distance_control_strides, duration, walk_speed_min, walk_speed_max):
+def opt_one(controls, full_control_strides, targets, initial_distance_controls, distance_control_strides, duration, walk_speed_min, walk_speed_max, attract):
+    # attact: [[1,2],[t0,t1]]
     fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
 
     x0 = np.concatenate(
@@ -1038,6 +1042,7 @@ def opt_one(controls, full_control_strides, targets, initial_distance_controls, 
         smooth_hinge_beta=10.0,
         collision_weight=5.0,
         attraction_weight=1.0,
+        attract=attract
     )
 
     x = x0
@@ -1112,7 +1117,8 @@ if __name__ == "__main__":
 
     num_distance_controls = [4, 4, 6]
     initial_distance_controls, distance_control_strides = init_opt_distance_controls(num_distance_controls, walk_speed_min, walk_speed_max, duration)
-
+    # print(initial_distance_controls)
+    # print(distance_control_strides)
     targets = torch.tensor(
         [
             [25.5, 8.0],
@@ -1137,6 +1143,7 @@ if __name__ == "__main__":
             duration,
             walk_speed_min,
             walk_speed_max,
+            []
         )
         advance_time = 0.1 + random() * (duration - 0.2)
         old_curves, new_curves, old_distances, new_distances = advance_horizon(
@@ -1147,6 +1154,8 @@ if __name__ == "__main__":
             walk_speed_min,
             walk_speed_max,
         )
+        # print(new_curves)
+        # print(new_distances)
         plot(
             new_curves,
             new_distances,

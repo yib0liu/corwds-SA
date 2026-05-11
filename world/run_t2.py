@@ -67,7 +67,7 @@ def init_cp_wp(gridnp, tcfg, starts, ends, p01=None):
         if len(waypoints) == 1:
             controls.extend([waypoints[0], waypoints[0], waypoints[0], waypoints[0]])
         else:
-            p01_i = p01 if p01 is not None else waypoints[0] + (waypoints[1] - waypoints[0]) * 0.2
+            p01_i = p01[i] if p01 is not None else waypoints[0] + (waypoints[1] - waypoints[0]) * 0.2
             controls.append(start)
             controls.append(p01_i)
             for j in range(1, len(waypoints)):
@@ -358,39 +358,39 @@ if __name__ == "__main__":
         gridnp, tcfg, starts, ends, None
     )
 
-    controls = torch.tensor(
-        [
-        [ 6.0000, 11.0000],
-        [ 6.2000, 12.0000],
-        [ 6.8000, 14.0000],
-        [ 6.0000, 14.0000],
-        [ 5.0000, 12.0000],
-        [ 5.2000, 13.0000],
-        [ 5.8000, 14.0000],
-        [ 5.0000, 15.0000],
-        [ 6.0000, 16.0000],
-        [ 6.6000, 16.0000],
-        [ 8.4000, 16.0000],
-        [ 9.0000, 16.0000],
-        [11.4000, 16.0000],
-        [12.0000, 16.0000],
-        [13.6000, 14.4000],
-        [14.0000, 14.0000],
-        [15.6000, 12.4000],
-        [16.0000, 12.0000],
-        [18.4000, 12.0000],
-        [19.0000, 12.0000],
-        [20.6000, 10.4000],
-        [21.0000, 10.0000],
-        [22.6000,  8.4000],
-        [23.0000,  8.0000],
-        [25.0000,  8.0000],
-        [25.5000,  8.0000]
-        ],
-        dtype=torch.float64,
-    )
-    full_control_strides = (0, 4, 8, 26)
-    num_distance_controls = [4, 4, 6]
+    # controls = torch.tensor(
+    #     [
+    #     [ 6.0000, 11.0000],
+    #     [ 6.2000, 12.0000],
+    #     [ 6.8000, 14.0000],
+    #     [ 6.0000, 14.0000],
+    #     [ 5.0000, 12.0000],
+    #     [ 5.2000, 13.0000],
+    #     [ 5.8000, 14.0000],
+    #     [ 5.0000, 15.0000],
+    #     [ 6.0000, 16.0000],
+    #     [ 6.6000, 16.0000],
+    #     [ 8.4000, 16.0000],
+    #     [ 9.0000, 16.0000],
+    #     [11.4000, 16.0000],
+    #     [12.0000, 16.0000],
+    #     [13.6000, 14.4000],
+    #     [14.0000, 14.0000],
+    #     [15.6000, 12.4000],
+    #     [16.0000, 12.0000],
+    #     [18.4000, 12.0000],
+    #     [19.0000, 12.0000],
+    #     [20.6000, 10.4000],
+    #     [21.0000, 10.0000],
+    #     [22.6000,  8.4000],
+    #     [23.0000,  8.0000],
+    #     [25.0000,  8.0000],
+    #     [25.5000,  8.0000]
+    #     ],
+    #     dtype=torch.float64,
+    # )
+    # full_control_strides = (0, 4, 8, 26)
+    # num_distance_controls = [4, 4, 6]
 
     initial_distance_controls, distance_control_strides = t2.init_opt_distance_controls(
         num_distance_controls, walk_speed_min, walk_speed_max, duration,
@@ -554,11 +554,13 @@ if __name__ == "__main__":
             old_distances.append(_old_distances_i[0].clone())
 
             if world.goal[i] != goal_prev[i]:
-                p2 = optimized_curves[i][-1,2]
-                p3 = optimized_curves[i][-1,3]
-                p01=2*p3-p2
+                # last segment's p2 / p3 in compact C1 form are the last two
+                # control points of `optimized_curves[i]` (shape (4+2k, 2)).
+                p2 = optimized_curves[i][-2]
+                p3 = optimized_curves[i][-1]
+                p01 = (2 * p3 - p2).detach().cpu().numpy()
                 controls_i, _strides_i, num_distance_controls_i = init_cp_wp(
-                    gridnp, cfg, [starts[i]], [ends[i]], [p01]
+                    gridnp, tcfg, [starts[i]], [ends[i]], [p01]
                 )
                 initial_distance_controls_i, _dc_strides_i = t2.init_opt_distance_controls(
                     num_distance_controls_i, walk_speed_min, walk_speed_max, duration,
@@ -621,20 +623,20 @@ if __name__ == "__main__":
             [new_curves[i][0].detach().cpu().numpy() for i in range(n_agents)],
             dtype=np.float64,
         )
-        # _viz_one_step(
-        #     curves_init=new_curves,
-        #     dc_init=new_distances,
-        #     curves_opt=optimized_curves,
-        #     dc_opt=optimized_distance_controls,
-        #     duration=duration,
-        #     starts=starts_xy_for_viz,
-        #     ends=ends,
-        #     sdf=sdf,
-        #     anchors=anchors,
-        #     title=f"iter {it}",
-        #     save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
-        #     show=cfg.showplt,
-        # )
+        _viz_one_step(
+            curves_init=new_curves,
+            dc_init=new_distances,
+            curves_opt=optimized_curves,
+            dc_opt=optimized_distance_controls,
+            duration=duration,
+            starts=starts_xy_for_viz,
+            ends=ends,
+            sdf=sdf,
+            anchors=anchors,
+            title=f"iter {it}",
+            save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+            show=cfg.showplt,
+        )
 
         t2.plot(
             new_curves,
