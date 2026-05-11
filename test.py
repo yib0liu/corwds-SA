@@ -1,5 +1,5 @@
 from __future__ import annotations
-from time import perf_counter, time
+from time import time
 
 import torch
 import torch.nn.functional as F
@@ -364,7 +364,6 @@ class Test(polysolve.Problem):
         smooth_hinge_beta: float = 10.0,
         collision_weight: float = 0.0,
         attraction_weight: float = 0.0,
-        profile: bool = False,
     ):
         """Optimize one or more compact C1 poly-Beziers.
 
@@ -460,9 +459,6 @@ class Test(polysolve.Problem):
         self.attraction_weight = float(attraction_weight)
         self.distance_sample_t = None
         self.arclengths = None
-        self.profile = bool(profile)
-        self.profile_times = {}
-        self.profile_counts = {}
 
         assert self.walk_speed_min >= 0.0, "walk_speed_min must be non-negative"
         assert self.walk_speed_min <= self.walk_speed_max, "walk_speed_min must be <= walk_speed_max"
@@ -472,33 +468,6 @@ class Test(polysolve.Problem):
 
         assert self.target_weight.ndim <= 1, "target_weight must be a scalar or one value per curve"
         assert self.target_weight.ndim == 0 or self.target_weight.numel() == self.num_curves, "target_weight must be a scalar or one value per curve"
-
-    def _profile_start(self):
-        if not self.profile:
-            return None
-        return perf_counter()
-
-    def _profile_stop(self, name: str, start_time) -> None:
-        if start_time is None:
-            return
-        self.profile_times[name] = self.profile_times.get(name, 0.0) + perf_counter() - start_time
-        self.profile_counts[name] = self.profile_counts.get(name, 0) + 1
-
-    def reset_profile(self) -> None:
-        self.profile_times.clear()
-        self.profile_counts.clear()
-
-    def print_profile(self, *, reset: bool = False) -> None:
-        if not self.profile_times:
-            return
-
-        print("Profile:")
-        for name, total in sorted(self.profile_times.items(), key=lambda item: item[1], reverse=True):
-            count = self.profile_counts[name]
-            print(f"  {name:28s} {total:9.4f}s  {count:6d} calls  {total / count:9.6f}s/call")
-
-        if reset:
-            self.reset_profile()
 
     def _split_x(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         if x.ndim != 1:
@@ -561,7 +530,6 @@ class Test(polysolve.Problem):
         return target_weight[curve_idx]
 
     def update_arclength_tables(self, x) -> None:
-        timer = self._profile_start()
         with torch.no_grad():
             xt = torch.as_tensor(x, dtype=torch.float64)
             curves = self.control_curves_from_x(xt)
@@ -582,10 +550,8 @@ class Test(polysolve.Problem):
                 )
                 self.distance_sample_t.append(t.detach())
                 self.arclengths.append(lengths.detach())
-        self._profile_stop("update_arclength_tables", timer)
 
     def _walk_speed_energy(self, x: torch.Tensor) -> torch.Tensor:
-        timer = self._profile_start()
         distance_controls = self.distance_controls_from_x(x)
         assert self.distance_sample_t is not None, "call update_arclength_tables before evaluating"
 
@@ -602,7 +568,6 @@ class Test(polysolve.Problem):
             upper = (F.softplus(b * (velocity - self.walk_speed_max)) / b).square()
             energy = energy + self.walk_speed_weight * (lower + upper).mean()
 
-        self._profile_stop("walk_speed_energy", timer)
         return energy
 
     def distance_from_time(
@@ -618,7 +583,6 @@ class Test(polysolve.Problem):
         return evaluate_distance(distance_control, time / self.duration)
 
     def temporal_positions_from_x(self, x: torch.Tensor) -> torch.Tensor:
-        timer = self._profile_start()
         """Sample curve positions at shared normalized temporal samples.
 
         Returns a tensor with shape ``(temporal_sample_count, num_curves, 2)``.
@@ -639,63 +603,43 @@ class Test(polysolve.Problem):
         )
 
         positions = []
-        distance_timer = self._profile_start()
         distances_at_time = [
             self.distance_from_time(distance_control, time)
             for distance_control in distance_controls
         ]
-        self._profile_stop("temporal_distance_eval", distance_timer)
 
         for curve_idx, control_points in enumerate(curves):
-            u_timer = self._profile_start()
             lengths = self.arclengths[curve_idx].to(dtype=x.dtype, device=x.device)
             u_at_time = arclength_to_u(lengths, distances_at_time[curve_idx])
-            self._profile_stop("temporal_arclength_to_u", u_timer)
 
-            eval_timer = self._profile_start()
             positions.append(evaluate_poly_bezier_at(control_points, u_at_time))
-            self._profile_stop("temporal_curve_eval", eval_timer)
 
-        result = torch.stack(positions, dim=1)
-        self._profile_stop("temporal_positions", timer)
-        return result
+        return torch.stack(positions, dim=1)
 
     def _temporal_pairwise_d2(self, pos_tn: torch.Tensor) -> torch.Tensor:
-        timer = self._profile_start()
         i_idx, j_idx = torch.triu_indices(
             pos_tn.shape[1],
             pos_tn.shape[1],
             offset=1,
             device=pos_tn.device,
         )
-        result = (pos_tn[:, i_idx] - pos_tn[:, j_idx]).square().sum(dim=-1) + 1e-8
-        self._profile_stop("temporal_pairwise_d2", timer)
-        return result
+        return (pos_tn[:, i_idx] - pos_tn[:, j_idx]).square().sum(dim=-1) + 1e-8
 
     def _collision_loss(self, d2: torch.Tensor) -> torch.Tensor:
-        timer = self._profile_start()
         thres = self.d_mutual + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (thres**2 - d2)) / b
-        result = deficit.sum() / d2.shape[0]
-        self._profile_stop("collision_loss", timer)
-        return result
+        return deficit.sum() / d2.shape[0]
 
     def _attraction_loss(self, d2: torch.Tensor) -> torch.Tensor:
-        timer = self._profile_start()
         thres = self.d_attract + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         excess = F.softplus(b * (d2 - thres**2)) / b
-        result = excess.sum() / d2.shape[0]
-        self._profile_stop("attraction_loss", timer)
-        return result
+        return excess.sum() / d2.shape[0]
 
     def _temporal_interaction_energy(self, x: torch.Tensor) -> torch.Tensor:
-        timer = self._profile_start()
         if self.collision_weight == 0.0 and self.attraction_weight == 0.0:
-            result = x.new_zeros(())
-            self._profile_stop("temporal_interaction_energy", timer)
-            return result
+            return x.new_zeros(())
 
         pos_tn = self.temporal_positions_from_x(x)
         d2 = self._temporal_pairwise_d2(pos_tn)
@@ -705,16 +649,13 @@ class Test(polysolve.Problem):
             energy = energy + self.collision_weight * self._collision_loss(d2)
         if self.attraction_weight != 0.0:
             energy = energy + self.attraction_weight * self._attraction_loss(d2)
-        self._profile_stop("temporal_interaction_energy", timer)
         return energy
 
     def _eval(self, x):
-        timer = self._profile_start()
         curves = self.control_curves_from_x(x)
         targets = self.target.to(dtype=x.dtype, device=x.device)
 
         energy = x.new_zeros(())
-        length_timer = self._profile_start()
         for curve_idx, control_points in enumerate(curves):
             samples = evaluate_poly_bezier(control_points, self.num_samples)
             length = squared_polyline_length(samples)
@@ -724,46 +665,34 @@ class Test(polysolve.Problem):
                 * (control_points[-1, :] - targets[curve_idx]).square().sum()
             )
             energy = energy + length + target_en
-        self._profile_stop("length_target_energy", length_timer)
 
-        result = (
+        return (
             energy
             + self._walk_speed_energy(x)
             + self._temporal_interaction_energy(x)
         )
-        self._profile_stop("eval_total", timer)
-        return result
 
     def value(self, x):
-        timer = self._profile_start()
         xt = torch.as_tensor(x, dtype=torch.float64)
         with torch.no_grad():
-            result = float(self._eval(xt).item())
-        self._profile_stop("value", timer)
-        return result
+            return float(self._eval(xt).item())
 
     def gradient(self, x):
-        timer = self._profile_start()
         xt = torch.as_tensor(x, dtype=torch.float64).clone().detach()
         xt.requires_grad_(True)
 
         value = self._eval(xt)
         (grad,) = torch.autograd.grad(value, xt)
-        result = grad.detach().cpu().numpy()
-        self._profile_stop("gradient", timer)
-        return result
+        return grad.detach().cpu().numpy()
 
     def hessian(self, x):
-        timer = self._profile_start()
         xt = torch.as_tensor(x, dtype=torch.float64).clone().detach()
 
         def eval_from_flat(flat_x):
             return self._eval(flat_x)
 
         hess = torch.autograd.functional.hessian(eval_from_flat, xt)
-        result = scipy.sparse.csc_matrix(hess.detach().cpu().numpy())
-        self._profile_stop("hessian", timer)
-        return result
+        return scipy.sparse.csc_matrix(hess.detach().cpu().numpy())
         # return hess.detach().cpu().numpy()
 
     # def post_step(self, iter_num, solver_info, x, grad):
@@ -918,7 +847,6 @@ if __name__ == "__main__":
         smooth_hinge_beta=10.0,
         collision_weight=5.0,
         attraction_weight=1.0,
-        profile=True,
     )
 
     plot(x0)
@@ -946,7 +874,6 @@ if __name__ == "__main__":
             log_level=polysolve.LogLevel.debug,
         )
         print(result)
-        problem.print_profile(reset=True)
     end = time()
     print(f"Optimization took {end - start:.2f} seconds")
 
