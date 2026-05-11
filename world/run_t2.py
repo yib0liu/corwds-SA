@@ -1,0 +1,717 @@
+"""Merged runner: keeps run.py's loop/log/LLM, swaps trajopt to test2.
+
+- Loop structure, world state, logging, LLM grouping/dialog, and animation /
+  CSV exports are kept verbatim from `world/run.py`.
+- Trajectory optimisation is entirely replaced by `world/test2.py`:
+  initial curves are compact C1 cubic poly-Beziers, optimised with
+  `test2.opt_one`, then rolled forward each iter with `test2.advance_horizon`.
+- Per-iter snapshot uses a local `_viz_one_step` that mirrors
+  `viz.viz_one_step` but takes raw `(curves, dc)` pairs; `plot_loss_curves`
+  is dropped since test2's `polysolve` calls don't expose the same
+  `loss_history` as `MultiAgentBezierTrajectoryProblem`.
+"""
+
+import math
+import os
+import sys
+import json
+import argparse
+import shutil
+from pathlib import Path
+from datetime import datetime
+from random import random
+
+import numpy as np
+import pandas as pd
+import torch
+
+CURRENT_DIR = Path(__file__).resolve().parent
+PARENT_DIR = CURRENT_DIR.parent
+TRAJOPT_DIR = PARENT_DIR / "trajopt"
+
+for p in [str(CURRENT_DIR), str(TRAJOPT_DIR)]:
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import utils  # noqa: E402
+import viz  # noqa: E402
+from sdf_utils import build_vertex_sdf  # noqa: E402
+from world_config import WorldConfig  # noqa: E402
+import llm  # noqa: E402
+from grouping import temporal_spatial_clusters  # noqa: E402
+from post_run import run_motion_matching  # noqa: E402
+from utils import plan_path
+
+import test2 as t2  # noqa: E402
+
+
+# --------------------------------------------------------------------------
+# helpers copied/adapted from run.py
+# --------------------------------------------------------------------------
+def init_cp_wp(gridnp, tcfg, starts, ends, p01=None):
+    """Build stacked compact-C1 XY controls from grid waypoints.
+
+    Returns ``(controls, full_control_strides, num_distance_controls)`` shaped
+    for ``test2.init_opt_controls`` / ``opt_one``.
+    """
+    controls = []
+    full_control_strides = [0]
+    for i in range(len(starts)):
+        start = starts[i]
+        end = ends[i]
+        waypoints = plan_path(gridnp, start, end, tcfg.wp_seg)
+        waypoints = waypoints.astype(np.float64, copy=True)
+        waypoints[0] = np.asarray(start, dtype=np.float64)
+        waypoints[-1] = np.asarray(end, dtype=np.float64)
+
+        if len(waypoints) == 1:
+            controls.extend([waypoints[0], waypoints[0], waypoints[0], waypoints[0]])
+        else:
+            p01_i = p01 if p01 is not None else waypoints[0] + (waypoints[1] - waypoints[0]) * 0.2
+            controls.append(start)
+            controls.append(p01_i)
+            for j in range(1, len(waypoints)):
+                p2 = waypoints[j] - 0.2 * (waypoints[j] - waypoints[j - 1])
+                p3 = waypoints[j]
+                controls.append(p2)
+                controls.append(p3)
+        full_control_strides.append(len(controls))
+
+    num_distance_controls = [8 for _ in range(len(starts))]
+    controls = torch.stack(
+        [
+            torch.as_tensor(np.asarray(p, dtype=np.float64), dtype=torch.float64)
+            for p in controls
+        ],
+        dim=0,
+    )
+    return controls, tuple(full_control_strides), num_distance_controls
+
+class Tee:
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, data):
+        for s in self.streams:
+            s.write(data)
+            s.flush()
+
+    def flush(self):
+        for s in self.streams:
+            s.flush()
+
+
+class WorldState:
+    def __init__(self, num,num_npc=0):
+        '''
+        dialog: all dialog groups at the same time
+        dialog_history: for one agent, dialogs in time series
+            [
+                [(id3, "text1"), (id1, "text2"), (id3, "text3"), ...],
+                [(id2, "text1"), (id4, "text2"), (id5, "text3"), ...],
+                ...
+            ]
+        attract:# [([agent1,agent2,agent3], [t0,t1])]
+        '''
+        ##### state for each iter!
+        # llm need
+        self.num = num
+        self.environment = ""
+        self.anchors = []
+        self.personality = [""] * self.num
+        self.goal = ["" for _ in range(self.num)]
+        self.dialog = ["" for _ in range(self.num)]
+        self.diahist = [[] for _ in range(self.num)]
+        self.reach = [False for _ in range(self.num)]
+
+    def to_json(self):
+        return json.dumps(vars(self))
+
+    def retrive(self, ids):
+        agents = []
+        for i in ids:
+            status_msg = (
+                "Your reached your goal "
+                if self.reach[i]
+                else f"You are walking to your goal {self.goal[i]}"
+            )
+            dh = json.dumps(self.diahist[i])
+            s = (
+                f"Your agent id is: {i}\n"
+                f"Your description is: {self.personality[i]}\n"
+                f"{status_msg}\n"
+                f"Your dialog history is: {dh}\n"
+            )
+            agents.append(s)
+        d = {
+            "environment": self.environment,
+            "anchors": [k for k, v in self.anchors.items()],
+            "agents": agents,
+        }
+        return json.dumps(d)
+
+
+# --------------------------------------------------------------------------
+# trajopt glue (test2)
+# --------------------------------------------------------------------------
+def _eval_pos(
+    curves: list[torch.Tensor],
+    distance_controls: list[torch.Tensor],
+    duration: float,
+    t0: float,
+    t1: float,
+    fps: float,
+) -> np.ndarray:
+    """Return (T, n_agents, 2) positions for physical time in [t0, t1] at given fps."""
+    n_steps = max(int((float(t1) - float(t0)) * float(fps)) + 1, 2)
+    times = torch.linspace(float(t0), float(t1), n_steps, dtype=torch.float64)
+    cols = []
+    for cp, dc in zip(curves, distance_controls):
+        positions = t2.evaluate_at_time(cp, dc, times, duration)
+        cols.append(positions.detach())
+    return torch.stack(cols, dim=1).cpu().numpy()
+
+
+def _eval_geo(
+    curves: list[torch.Tensor],
+    u0: float,
+    u1: float,
+    num_samples: int,
+) -> np.ndarray:
+    """Return geometric samples for u in [u0, u1]: shape (num_samples, n_agents, 2)."""
+    u = torch.linspace(float(u0), float(u1), int(num_samples), dtype=torch.float64)
+    cols = []
+    for cp in curves:
+        samples = t2.evaluate_poly_bezier_at(cp, u)
+        cols.append(samples.detach())
+    return torch.stack(cols, dim=1).cpu().numpy()
+
+
+def _viz_one_step(
+    *,
+    curves_init: list[torch.Tensor],
+    dc_init: list[torch.Tensor],
+    curves_opt: list[torch.Tensor],
+    dc_opt: list[torch.Tensor],
+    duration: float,
+    starts: np.ndarray,
+    ends: np.ndarray,
+    sdf: np.ndarray,
+    anchors,
+    title: str = "",
+    save_path=None,
+    show: bool = False,
+):
+    """test2-flavoured replacement for viz.viz_one_step.
+
+    Mirrors the old composition (SDF + anchors + waypoints + init/opt curves
+    + opt-time sample stars) but takes raw `(curves, dc)` pairs instead of a
+    `multi`/`param` object, since test2's optimisation produces compact C1
+    poly-Bezier control sets directly.
+    """
+    import matplotlib.pyplot as plt
+
+    n_agents = len(curves_opt)
+    colors = plt.cm.tab10(np.linspace(0, 1, max(n_agents, 3)))
+    waypoints_list = [
+        np.stack([np.asarray(starts[i], dtype=np.float64),
+                  np.asarray(ends[i], dtype=np.float64)], axis=0)
+        for i in range(n_agents)
+    ]
+
+    fig, ax = plt.subplots(figsize=viz.FIGSIZE)
+    viz.draw_sdf_background(ax, sdf)
+    viz.draw_anchors(ax, anchors)
+    viz.draw_waypoints(ax, waypoints_list, colors)
+    viz.draw_agent_terminals(ax, waypoints_list, colors)
+
+    curve_fps = float(viz.CURVE_FPS)
+    pos_i2 = _eval_pos(curves_init, dc_init, duration, 0.0, duration, 1.0)
+    pos_c2 = _eval_pos(curves_opt, dc_opt, duration, 0.0, duration, 1.0)
+    pos_c3 = _eval_pos(curves_opt, dc_opt, duration, 0.0, duration, curve_fps)
+    geo_samples = int(curve_fps) + 1
+    pos_i = _eval_geo(curves_init, 0.0, 1.0, geo_samples)
+    pos_c = _eval_geo(curves_opt, 0.0, 1.0, geo_samples)
+
+    for i in range(n_agents):
+        ax.scatter(pos_c2[:, i, 0], pos_c2[:, i, 1], c=[colors[i]], marker='*')
+        ax.scatter(pos_i2[:, i, 0], pos_i2[:, i, 1], c=[colors[i]], marker='*', alpha=0.3)
+        ax.plot(pos_c[:, i, 0], pos_c[:, i, 1], c=colors[i], alpha=0.3)
+        ax.plot(pos_c3[:, i, 0], pos_c3[:, i, 1], c=colors[i])
+        ax.plot(pos_i[:, i, 0], pos_i[:, i, 1], c=colors[i], alpha=0.3)
+
+    viz.add_traj_legend(ax)
+    ax.set_title(title)
+    fig.tight_layout()
+
+    if save_path is not None:
+        Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(save_path, dpi=viz.SAVE_DPI)
+    if show:
+        plt.show()
+    plt.close(fig)
+
+
+# --------------------------------- main -----------------------------------
+
+if __name__ == "__main__":
+    DEVICE = "cpu"
+
+    # api
+    with open("apikey.txt", "r") as f:
+        apikey = f.read()
+        os.environ["OPENAI_API_KEY"] = apikey
+
+    # config
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--config", "-c",
+        default="/home/liuyibo/myrepo/crowds-llm/crowds-SA/world/files/mini/world_config.json",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print dialog/attract/export diagnostics each iter",
+    )
+    args = parser.parse_args()
+    dbg = args.debug
+    print(f"[run_t2] config -> {args.config}")
+
+    cfg = WorldConfig.from_json(args.config)
+    tcfg = cfg.trajopt
+
+    # log setup
+    log_root = cfg.log_root
+    log_dir = os.path.join(
+        log_root,
+        f"run_t2_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+    )
+    os.makedirs(log_dir, exist_ok=True)
+    terminal_log_fp = open(os.path.join(log_dir, "terminal.log"), "a", encoding="utf-8")
+    sys.stdout = Tee(sys.__stdout__, terminal_log_fp)
+    sys.stderr = Tee(sys.__stderr__, terminal_log_fp)
+    print(f"[run_t2] logs -> {log_dir}")
+    try:
+        cfg.to_json(os.path.join(log_dir, "world_config.json"))
+    except Exception as ex:
+        print(f"[run_t2] warn: failed to snapshot world config: {ex!r}")
+
+    folder = os.path.dirname(args.config)
+    shutil.copy2(args.config, os.path.join(log_dir, "world_config.json"))
+    shutil.copy2(os.path.join(folder, "agents.json"), os.path.join(log_dir, "agents.json"))
+    shutil.copy2(os.path.join(folder, "map.txt"), os.path.join(log_dir, "map.json"))
+    shutil.copy2(os.path.join(folder, "anchors.json"), os.path.join(log_dir, "anchors.json"))
+
+    # sim init
+    gridnp, gridnp_binary = utils.readfile(cfg.map_path)
+    sdf = build_vertex_sdf(gridnp_binary)
+
+    with open(cfg.agents_path, "r") as f:
+        agents = json.load(f)
+    n_agents = len(agents)
+
+    world = WorldState(n_agents)
+    with open(cfg.anchors_path, "r") as f:
+        anchors = json.load(f)
+    world.anchors = anchors
+    with open(cfg.env_path, "r") as f:
+        world.environment = f.read()
+    for i, a in enumerate(agents):
+        world.personality[i] = a["personality"]
+        if "goal" in a:
+            world.goal[i] = a["goal"]
+            a["end"] = anchors[a["goal"]]
+
+    # walk-speed range (test2 needs scalar bounds)
+    sr = tcfg.slope_ranges_by_status
+    walk_lo, walk_hi = sr.get(1.0, sr.get("1.0", (0.0, 2.0)))
+    walk_speed_min = float(walk_lo)
+    walk_speed_max = float(walk_hi)
+    print(walk_speed_min,walk_speed_max)
+    duration = float(cfg.opt_ahead)
+
+    # sim start
+    elapsed = 0.0
+    it = 0
+
+    starts = np.asarray([agents[i]["start"] for i in range(n_agents)], dtype=np.float64)
+    ends = np.asarray(
+        [anchors[agents[i]["goal"]] for i in range(n_agents)],
+        dtype=np.float64,
+    )
+    goal_prev = ["" for _ in range(n_agents)]
+
+    # local time
+    attract = []
+
+    # global time
+    export_traj = []   # t,n,2 for mm
+    export_traj_v = []  # t,n,2 for vis only
+    export_opt = []  # iter, t, n, 2 for vis only 
+    export_t = []
+    export_dialog = []  # [[elapsed, [[1,"xxx"],[2,"xxx"],[1,"xxx"]...]]], [elapsed,[[3,"xxx"],[4,"xxx"],[3,"xxx"]],...]]]
+    export_attract = []  # [[elapsed, [[1,2],[3,4]...]]]
+    export_geo = []
+
+    # initial curves + distance controls (per agent)
+    controls, full_control_strides, num_distance_controls = init_cp_wp(
+        gridnp, tcfg, starts, ends, None
+    )
+
+    controls = torch.tensor(
+        [
+        [ 6.0000, 11.0000],
+        [ 6.2000, 12.0000],
+        [ 6.8000, 14.0000],
+        [ 6.0000, 14.0000],
+        [ 5.0000, 12.0000],
+        [ 5.2000, 13.0000],
+        [ 5.8000, 14.0000],
+        [ 5.0000, 15.0000],
+        [ 6.0000, 16.0000],
+        [ 6.6000, 16.0000],
+        [ 8.4000, 16.0000],
+        [ 9.0000, 16.0000],
+        [11.4000, 16.0000],
+        [12.0000, 16.0000],
+        [13.6000, 14.4000],
+        [14.0000, 14.0000],
+        [15.6000, 12.4000],
+        [16.0000, 12.0000],
+        [18.4000, 12.0000],
+        [19.0000, 12.0000],
+        [20.6000, 10.4000],
+        [21.0000, 10.0000],
+        [22.6000,  8.4000],
+        [23.0000,  8.0000],
+        [25.0000,  8.0000],
+        [25.5000,  8.0000]
+        ],
+        dtype=torch.float64,
+    )
+    full_control_strides = (0, 4, 8, 26)
+    num_distance_controls = [4, 4, 6]
+
+    initial_distance_controls, distance_control_strides = t2.init_opt_distance_controls(
+        num_distance_controls, walk_speed_min, walk_speed_max, duration,
+    )
+
+    new_curves = [
+        controls[full_control_strides[i] : full_control_strides[i + 1]].clone()
+        for i in range(n_agents)
+    ]
+    new_distances = [
+        initial_distance_controls[
+            distance_control_strides[i] : distance_control_strides[i + 1]
+        ].clone()
+        for i in range(n_agents)
+    ]
+
+    targets = torch.as_tensor(ends, dtype=torch.float64)
+
+    optimized_curves, optimized_distance_controls, result = t2.opt_one(
+        controls, full_control_strides, targets,
+        initial_distance_controls, distance_control_strides,
+        duration, walk_speed_min, walk_speed_max, attract,
+    )
+
+    pos = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.sim_fps)
+    pos_v = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.vis_fps)
+    geo = _eval_geo(optimized_curves, 0.0, 1.0, int(cfg.sim_fps * 20))
+
+    starts_xy_for_viz = np.asarray([agents[i]["start"] for i in range(n_agents)], dtype=np.float64)
+    starts = pos[0]
+
+    export_opt.append(pos_v)
+    export_t.append(elapsed)
+    export_geo.append(geo)
+
+    _viz_one_step(
+        curves_init=new_curves,
+        dc_init=new_distances,
+        curves_opt=optimized_curves,
+        dc_opt=optimized_distance_controls,
+        duration=duration,
+        starts=starts_xy_for_viz,
+        ends=ends,
+        sdf=sdf,
+        anchors=anchors,
+        save_path=os.path.join(log_dir, "viz_multi_opt_init.png"),
+        show=cfg.showplt,
+    )
+
+    # accumulators for t2.plot history view: each entry is a per-iter list of
+    # n_agents Tensors representing the segment consumed during that iter.
+    old_control_points: list[list[torch.Tensor]] = []
+    old_distance_control_points: list[list[torch.Tensor]] = []
+    old_durations: list[float] = []
+
+    while elapsed < cfg.sim_time:
+        print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
+
+        # if elapsed > 4.0 and elapsed <6.0:
+        # 	attract = [[[0,1],[0.0,5.0]]]
+        # 	export_attract.append([[0,1],[elapsed+0.0, elapsed+5.0]]) 
+
+        # find t
+        clusters = temporal_spatial_clusters(
+            pos,
+            cfg.social_thres + 2 * cfg.agent_r,
+            cfg.t_thres,
+            cfg.window,
+            cfg.sim_fps,
+            debug=False,
+        )
+        if dbg:
+            print(f"[debug] CLUSTERING: \nclusters: {clusters!r}\n")
+
+        if cfg.enable_llm is False:
+            clusters = []
+
+        # trigger dialog
+        groups = []
+        tmp = []
+
+        for cluster in clusters:
+            groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
+        if dbg:
+            print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
+
+        time_step = 0.0
+
+        # add constraints
+        for group in groups:
+            parsed = llm.llm_dialog(world.retrive(group), group, debug=dbg)
+            dialog_raw = parsed["dialog"]
+            attract_raw = parsed["attract"]
+            goal_raw = parsed["goal"]
+
+            if dialog_raw == []:
+                continue
+
+            duration_lines = [len(text.split(" ")) * cfg.per_word for agent, text in dialog_raw]
+            start_t = random() * float(cfg.window)
+            end_t = start_t + sum(duration_lines)
+            if dbg:
+                print(
+                    f"[debug] UPDATING ONE GROUP: \ngroup={group!r} "
+                    f"dialog_lines={len(dialog_raw)} "
+                    f"start_t={start_t:.4f} end_t={end_t:.4f} sum(duration)={sum(duration_lines):.4f}s "
+                    f"goal_raw={goal_raw!r}"
+                    f"attract_raw={attract_raw!r}"
+                )
+            attract.append([group, [start_t, end_t]])
+            export_attract.append([group, [elapsed + start_t, elapsed + end_t]])
+            export_dialog.append([elapsed + start_t, dialog_raw])
+            for a in group:
+                world.dialog[a] = dialog_raw
+                world.diahist[a].insert(0, dialog_raw)
+
+            # apply goal and attract
+            for i, anchor_name in goal_raw:
+                ends[i] = world.anchors[anchor_name]
+                world.goal[i] = anchor_name
+
+            for g in attract_raw:
+                if end_t < cfg.sim_time - elapsed:
+                    attract.append([g, [end_t, cfg.sim_time - elapsed]])
+                    tmp.append((end_t, g))
+
+            if dbg:
+                print(
+                    f"[debug] append queues: "
+                    f"attract+={[group, [start_t, end_t]]!r} "
+                    f"export_attract+={[group, [elapsed + start_t, elapsed + end_t]]!r} "
+                )
+
+            if end_t > time_step:
+                time_step = end_t
+
+        # next trigger window
+        if time_step == 0.0:
+            time_step = cfg.window
+        time_step = min(time_step, cfg.sim_time - elapsed)
+
+        # ------------------------------ trajopt (test2) ------------------------------
+        advance_time = time_step
+
+        old_curves: list[torch.Tensor] = []
+        old_distances: list[torch.Tensor] = []
+        new_curves = []
+        new_distances = []
+        for i in range(n_agents):
+            # always extract the consumed segment so per-iter history has one
+            # entry per agent, even when the agent's goal changed.
+            _old_curves_i, _new_curves_i, _old_distances_i, _new_distances_i = t2.advance_horizon(
+                [optimized_curves[i]],
+                [optimized_distance_controls[i]],
+                advance_time,
+                duration,
+                walk_speed_min,
+                walk_speed_max,
+            )
+            old_curves.append(_old_curves_i[0].clone())
+            old_distances.append(_old_distances_i[0].clone())
+
+            if world.goal[i] != goal_prev[i]:
+                p2 = optimized_curves[i][-1,2]
+                p3 = optimized_curves[i][-1,3]
+                p01=2*p3-p2
+                controls_i, _strides_i, num_distance_controls_i = init_cp_wp(
+                    gridnp, cfg, [starts[i]], [ends[i]], [p01]
+                )
+                initial_distance_controls_i, _dc_strides_i = t2.init_opt_distance_controls(
+                    num_distance_controls_i, walk_speed_min, walk_speed_max, duration,
+                )
+                new_curve_i = controls_i.clone()
+                new_distance_i = initial_distance_controls_i.clone()
+            else:
+                new_curve_i = _new_curves_i[0].clone()
+                new_distance_i = _new_distances_i[0].clone()
+            new_curves.append(new_curve_i)
+            new_distances.append(new_distance_i)
+
+        controls, full_control_strides = t2.pack_control_curves(new_curves)
+        initial_distance_controls, distance_control_strides = t2.pack_distance_controls(new_distances)
+
+        targets = torch.as_tensor(ends, dtype=torch.float64)
+        optimized_curves, optimized_distance_controls, result = t2.opt_one(
+            controls, full_control_strides, targets,
+            initial_distance_controls, distance_control_strides,
+            duration, walk_speed_min, walk_speed_max, attract,
+        )
+
+
+        t_phys = torch.tensor(time_step / duration, dtype=torch.float64)
+        for i in range(n_agents):
+            lengths = t2.arclength_table(optimized_curves[i], 1000)
+            walked = t2.evaluate_distance(optimized_distance_controls[i], t_phys)
+            u = t2.arclength_to_u(lengths, walked)
+            world.reach[i] = bool(float(u) >= 1.0)
+
+        pos = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.sim_fps)
+        pos_v = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.vis_fps)
+        geo = _eval_geo(optimized_curves, 0.0, 1.0, int(cfg.sim_fps * 20))
+        # -----------------------------------------------------------------------------
+
+        # export t->t+1
+        tsf = int(time_step * cfg.sim_fps)
+        tsfv = int(time_step * cfg.vis_fps)
+
+        export_traj.append(pos[:tsf])
+        export_traj_v.append(pos_v[:tsfv])
+        export_opt.append(pos_v)
+        export_t.append(elapsed)
+        export_geo.append(geo)
+
+        for end_t, g in tmp:
+            export_attract.append([g, [elapsed + end_t, elapsed + time_step]])
+
+        # for t+1
+        elapsed += time_step
+
+        starts = pos[tsf]
+        goal_prev = world.goal
+
+        attract = []
+
+        # starts before `advance_horizon` are the curve heads; use the post-advance
+        # heads (control point 0 of the warm-started curves) for the viz waypoint line.
+        starts_xy_for_viz = np.asarray(
+            [new_curves[i][0].detach().cpu().numpy() for i in range(n_agents)],
+            dtype=np.float64,
+        )
+        # _viz_one_step(
+        #     curves_init=new_curves,
+        #     dc_init=new_distances,
+        #     curves_opt=optimized_curves,
+        #     dc_opt=optimized_distance_controls,
+        #     duration=duration,
+        #     starts=starts_xy_for_viz,
+        #     ends=ends,
+        #     sdf=sdf,
+        #     anchors=anchors,
+        #     title=f"iter {it}",
+        #     save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+        #     show=cfg.showplt,
+        # )
+
+        t2.plot(
+            new_curves,
+            new_distances,
+            duration=duration,
+            walk_speed_min=walk_speed_min,
+            walk_speed_max=walk_speed_max,
+            temporal_sample_dt=0.5,
+            history_curves=old_control_points + [old_curves],
+            history_distance_controls=old_distance_control_points + [old_distances],
+            history_durations=old_durations + [advance_time],
+        )
+
+        old_control_points.append(old_curves)
+        old_distance_control_points.append(old_distances)
+        old_durations.append(advance_time)
+
+        it += 1
+
+    if it > 0:
+        export_traj = np.concatenate(export_traj, axis=0)
+        t_steps, n_ag, _ = export_traj.shape
+        data = {"frame": np.arange(t_steps, dtype=np.int64)}
+        for a in range(n_ag):
+            data[f"x{a}"] = export_traj[:, a, 0]
+            data[f"y{a}"] = export_traj[:, a, 1]
+        pd.DataFrame(data).to_csv(
+            os.path.join(log_dir, "trajectory.csv"), index=False,
+        )
+
+        export_traj_v = np.concatenate(export_traj_v, axis=0)
+
+        for i, one in enumerate(export_geo):
+            t_steps, n_ag, _ = one.shape
+            data = {"frame": np.arange(t_steps, dtype=np.int64)}
+            for a in range(n_ag):
+                data[f"x{a}"] = one[:, a, 0]
+                data[f"y{a}"] = one[:, a, 1]
+            pd.DataFrame(data).to_csv(
+                os.path.join(log_dir, f"geo_{i}.csv"), index=False,
+            )
+
+        t_steps, n_ag, _ = export_traj_v.shape
+        data = {"frame": np.arange(t_steps, dtype=np.int64)}
+        for a in range(n_ag):
+            data[f"x{a}"] = export_traj_v[:, a, 0]
+            data[f"y{a}"] = export_traj_v[:, a, 1]
+        pd.DataFrame(data).to_csv(
+            os.path.join(log_dir, "trajectory_v.csv"), index=False,
+        )
+
+        for i, one in enumerate(export_opt):
+            t_steps, n_ag, _ = one.shape
+            data = {"frame": np.arange(t_steps, dtype=np.int64)}
+            for a in range(n_ag):
+                data[f"x{a}"] = one[:, a, 0]
+                data[f"y{a}"] = one[:, a, 1]
+            pd.DataFrame(data).to_csv(
+                os.path.join(log_dir, f"opt_{i}.csv"), index=False,
+            )
+
+        with open(os.path.join(log_dir, "elapsed.json"), "w") as f:
+            json.dump(export_t, f)
+
+        with open(os.path.join(log_dir, "dialog.json"), "w") as f:
+            json.dump(export_dialog, f)
+
+        with open(os.path.join(log_dir, "attarct.json"), "w") as f:
+            json.dump(export_attract, f)
+
+        if dbg:
+            print(export_dialog)
+            print(export_attract)
+        viz.anim(
+            export_traj_v, export_opt, export_t, export_dialog, export_attract,
+            sdf, anchors, os.path.join(log_dir, "anim.mp4"), cfg,
+        )
+
+    if it > 0:
+        run_motion_matching(log_dir, cfg.sim_fps)
