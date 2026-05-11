@@ -440,8 +440,8 @@ if __name__ == "__main__":
 			for ai in range(n_agents):
 				uu = test2.u_at_phys_time(last_problem, last_param, ai, last_ts)
 				cp_i = last_problem.control_curves_from_x(x_prev)[ai]
-				four = test2.split_four(cp_i, uu)
-				p01.append(four[1].detach().cpu().numpy())
+				_, p1t = test2.leading_p01_after_phys_cut(cp_i, uu)
+				p01.append(p1t.detach().cpu().numpy())
 			controls_r, strides_r, ndc_r = initprob2.init_param(
 				gridnp, sdf, tcfg, opt_horizon, starts, ends, attract, mode=1, p01=p01,
 			)

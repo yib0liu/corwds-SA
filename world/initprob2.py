@@ -18,7 +18,7 @@ def _num_distance_controls(opt_time: float, u_seg: float) -> int:
 
 
 def init_param(gridnp, sdf, tcfg, opt_time, starts, ends, attract, mode, p01=None, param_last=None):
-    del sdf, attract, param_last  # reserved for API parity with trajopt init helpers
+    del sdf, attract, param_last
 
     ndc_i = _num_distance_controls(opt_time, tcfg.u_seg)
     num_distance_controls = [ndc_i for _ in range(len(starts))]

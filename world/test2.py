@@ -871,6 +871,25 @@ def split_four(cp, u_cut):
     return right
 
 
+_U_AT_END_EPS = 1e-9
+
+
+def leading_p01_from_last_segment_p2p3(cp: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    p2 = cp[-2]
+    p3 = cp[-1]
+    p0 = p3
+    p1 = p3 + (p3 - p2)
+    return p0, p1
+
+
+def leading_p01_after_phys_cut(cp: torch.Tensor, u_cut: float) -> tuple[torch.Tensor, torch.Tensor]:
+    uc = float(np.clip(float(u_cut), 0.0, 1.0))
+    if uc >= 1.0 - _U_AT_END_EPS:
+        return leading_p01_from_last_segment_p2p3(cp)
+    four = split_four(cp, uc)
+    return four[0], four[1]
+
+
 def compact_tail_from_u(cp, u_cut):
     uc = float(np.clip(float(u_cut), 0.0, 1.0))
     if uc >= 1.0 - 1e-14:
@@ -911,16 +930,17 @@ def build_controls_step(problem, param, last_ts, opt_horizon, tcfg, gridnp, star
         if warm and same:
             tail = compact_tail_from_u(cp_i, uu)
         else:
-            four = split_four(cp_i, uu)
-            p1v = four[1].detach().cpu().numpy()
+            p0t, p1t = leading_p01_after_phys_cut(cp_i, uu)
+            p0v = p0t.detach().cpu().numpy()
+            p1v = p1t.detach().cpu().numpy()
             waypoints = plan_path(gridnp, starts[i], ends[i], tcfg.wp_seg).astype(np.float64, copy=True)
-            waypoints[0] = np.asarray(starts[i], dtype=np.float64)
+            waypoints[0] = np.asarray(p0v, dtype=np.float64)
             waypoints[-1] = np.asarray(ends[i], dtype=np.float64)
             cp = []
             if len(waypoints) == 1:
                 cp = [waypoints[0], waypoints[0], waypoints[0], waypoints[0]]
             else:
-                cp.extend([starts[i], p1v])
+                cp.extend([p0v, p1v])
                 for j in range(1, len(waypoints)):
                     p2 = waypoints[j] - 0.2 * (waypoints[j] - waypoints[j - 1])
                     p3 = waypoints[j]
@@ -1045,6 +1065,7 @@ def optimize(
                 "solver": "Newton",
                 "max_iterations": 300,
                 "allow_out_of_iterations": True,
+                "max_iterations": 10,
             }
     lin_opt = {"solver": "Eigen::SimplicialLDLT"}
 
@@ -1090,10 +1111,10 @@ def optimize(
     xt = torch.as_tensor(x, dtype=torch.float64)
     problem.update_arclength_tables(xt)
     curves = problem.control_curves_from_x(xt)
-    p_penultimate = torch.stack([c[-2] for c in curves]).detach().cpu().numpy()
-    p_last = torch.stack([c[-1] for c in curves]).detach().cpu().numpy()
-    
-    return problem, x, result, p_penultimate, p_last
+    p2_last = torch.stack([c[-2] for c in curves]).detach().cpu().numpy()
+    p3_last = torch.stack([c[-1] for c in curves]).detach().cpu().numpy()
+
+    return problem, x, result, p2_last, p3_last
 
 
 def plot(x):
@@ -1262,7 +1283,7 @@ if __name__ == "__main__":
                 "allow_out_of_iterations": True,
 
             },
-            {"solver": "Eigen::SimplicialLDLT"},
+            {"solver": "Eigen::PardisoLDLT"},
             log_level=polysolve.LogLevel.debug,
         )
 
