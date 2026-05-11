@@ -685,6 +685,8 @@ if __name__ == "__main__":
             history_curves=old_control_points + [old_curves],
             history_distance_controls=old_distance_control_points + [old_distances],
             history_durations=old_durations + [advance_time],
+            show=cfg.showplt,
+            save_path=os.path.join(log_dir, f"plot_iter_{it:03d}.png"),
         )
 
         old_control_points.append(old_curves)

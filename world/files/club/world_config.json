@@ -24,7 +24,7 @@
 	"enable_llm": false,
 	"warm_start": true,
   
-	"showplt": true,
+	"showplt": false,
   
 	"trajopt": {
 	  "wp_seg": 10,
@@ -50,7 +50,10 @@
 		"1.0": [0.0, 1.5],
 		"0.0": [0.01, 0.1]
 	  },
-  
+
+      "walk_speed_min": -0.1,
+      "walk_speed_max": 1.8,
+
 	  "dummy": ["# [mutual_collision, length, acceleration, u_slope,social_attract, soft target]"],
 	  "weights": [20.0, 20.0, 20.0, 20.0, 20.0, 20.0],
   

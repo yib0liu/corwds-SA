@@ -66,7 +66,8 @@ class TrajOptConfig:
         1.0: (0.1, 2.0),   # walk
         0.0: (0.01, 0.1),  # stop / idle
     })
-
+    walk_speed_min: float = -0.1
+    walk_speed_max: float =1.5
     # ---------- loss weights ----------
     # [mutual_collision, length, acceleration, u_slope,social_attract, soft target]
     weights: list = field(default_factory=lambda: [100.0, 1.0, 0.0, 10.0, 1.0, 0.0])

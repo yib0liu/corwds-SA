@@ -1021,6 +1021,8 @@ def plot(
     history_curves: list[list[torch.Tensor]] | None = None,
     history_distance_controls: list[list[torch.Tensor]] | None = None,
     history_durations: list[float] | None = None,
+    show=True,
+    save_path=None
 ):
     history_curves = [] if history_curves is None else history_curves
     history_distance_controls = [] if history_distance_controls is None else history_distance_controls
@@ -1159,7 +1161,10 @@ def plot(
     plt.xlabel("Time")
     plt.ylabel("Arc length")
     plt.legend()
-    plt.show()
+    if save_path is not None:
+        plt.savefig(save_path, dpi=100, bbox_inches="tight")
+    if show:
+        plt.show()
 
 
 def opt_one(
@@ -1192,6 +1197,14 @@ def opt_one(
         )
     )
 
+    print(
+        f"[opt_one] duration={duration} walk_speed=[{walk_speed_min},{walk_speed_max}] "
+        f"target_w={target_weight} walk_w={walk_speed_weight} "
+        f"T_samples={temporal_sample_count} agent_r={agent_r} "
+        f"d_mutual={d_mutual} d_attract={d_attract} beta={smooth_hinge_beta} "
+        f"coll_w={collision_weight} attr_w={attraction_weight} "
+        f"attract={attract}"
+    )
     problem = Test(
         start=fixed_controls,
         target=targets,
