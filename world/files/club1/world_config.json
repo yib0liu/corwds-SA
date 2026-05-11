@@ -1,7 +1,7 @@
 {
 	"_comment": "World-level config for the club scenario. Loaded by world/run.py via WorldConfig.from_json(). Relative paths are resolved against this file's directory. The 'trajopt' block is parsed into a TrajOptConfig (see trajopt/config.py).",
   
-	"sim_time": 60.0,
+	"sim_time": 40.0,
 	"opt_ahead": 15.0,
   
 	"sim_fps": 60,
@@ -40,6 +40,7 @@
   
 	  "d_wall": 0.1,
 	  "wall_barrier_x0": 0.05,
+	  "wall_weight": 1.0,
 	  "d_mutual": 0.2,
 	  "d_attract": 1.5,
   
