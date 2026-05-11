@@ -1,6 +1,8 @@
 from __future__ import annotations
 from random import random
 from time import time
+import sys
+from pathlib import Path
 
 import torch
 import torch.nn.functional as F
@@ -11,6 +13,12 @@ import numpy as np
 import scipy.sparse
 import polysolve
 
+
+_TRAJOPT_DIR = Path(__file__).resolve().parent.parent / "trajopt"
+if _TRAJOPT_DIR.is_dir() and str(_TRAJOPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_TRAJOPT_DIR))
+from sdf_utils import sdf_interpolation_torch  # noqa: E402
+from utils import clog, plan_path  # noqa: E402
 
 def _validate_compact_c1_control_count(n: int) -> None:
     assert n >= 4, "at least 4 control points are required"
@@ -531,6 +539,12 @@ class Test(polysolve.Problem):
         attraction_weight: float = 0.0,
         attract: list = [],
         record_component_grad_norms: bool = True,
+
+        sdf: torch.Tensor | np.ndarray | None = None,
+        d_wall: float = 0.1,
+        wall_barrier_x0: float = 0.01,
+        wall_weight: float = 1.0,
+        sdf_world_size: float = 30.0,
     ):
         """Optimize one or more compact C1 poly-Beziers.
 
@@ -551,6 +565,13 @@ class Test(polysolve.Problem):
         """
 
         super().__init__()
+        
+        self.sdf = torch.as_tensor(np.asarray(sdf), dtype=torch.float64)
+        self.d_wall = float(d_wall)
+        self.wall_barrier_x0 = float(wall_barrier_x0)
+        self.wall_weight = float(wall_weight)
+        self.sdf_world_size = float(sdf_world_size)
+
         self.fixed_controls = torch.as_tensor(start, dtype=torch.float64)
         if self.fixed_controls.ndim == 2:
             self.fixed_controls = self.fixed_controls[:, None, :]
@@ -892,7 +913,12 @@ class Test(polysolve.Problem):
                 self._target_weight_for_curve(curve_idx, x)
                 * (control_points[-1, :] - targets[curve_idx]).square().sum()
             )
-            energy = energy + length + target_en
+
+            # wall collision
+            d = sdf_interpolation_torch(self.sdf, samples, world_size=self.sdf_world_size)
+            wall_energy = self.wall_weight * clog( d - self.d_wall, x0=self.wall_barrier_x0)
+
+            energy = energy + length + target_en + wall_energy
 
         return (
             energy
