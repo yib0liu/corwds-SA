@@ -441,11 +441,14 @@ def evaluate_table(
     x1 = x_table[upper]
     y0 = y_table[lower]
     y1 = y_table[upper]
-    alpha = torch.where(
-        x1 > x0,
-        (x - x0) / (x1 - x0),
-        torch.zeros_like(x),
-    )
+
+    # Mask the denominator BEFORE the division. `torch.where(cond, a/b, 0)`
+    # still evaluates `a/b` for all entries during forward, and even though
+    # `where` discards values where `b == 0`, autograd then sees `1/b^2 = inf`
+    # in the masked branch and `where`'s grad becomes `0 * inf = NaN`. Using a
+    # safe denominator first dodges the trap entirely.
+    denom = torch.where(x1 > x0, x1 - x0, torch.ones_like(x1))
+    alpha = torch.where(x1 > x0, (x - x0) / denom, torch.zeros_like(x))
     return (y0 + alpha * (y1 - y0)).reshape(output_shape)
 
 
@@ -823,7 +826,8 @@ class Test(polysolve.Problem):
         """
 
         if not self.attract:
-            return pos_tn.new_zeros(())
+            # Must depend on ``pos_tn`` (hence on ``x``) for ``autograd.grad``.
+            return (pos_tn * 0).sum()
 
         thres = self.d_attract + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
@@ -841,7 +845,7 @@ class Test(polysolve.Problem):
             device=pos_tn.device,
         )
 
-        energy = pos_tn.new_zeros(())
+        energy = (pos_tn * 0).sum()
         for group, (t0, t1) in self.attract:
             time_mask = (time >= float(t0)) & (time <= float(t1))
             if not bool(time_mask.any()):
@@ -937,13 +941,15 @@ class Test(polysolve.Problem):
         walk_e = self._walk_speed_energy(x)
 
         pos_tn = self.temporal_positions_from_x(x)
+        # Must depend on ``x`` for ``autograd.grad`` in ``post_step`` (not a leaf).
+        z = x[:1].sum() * 0.0
         coll_e = (
             self.collision_weight * self._collision_loss(self._temporal_pairwise_d2(pos_tn))
-            if self.collision_weight != 0.0 else x.new_zeros(())
+            if self.collision_weight != 0.0 else z
         )
         attr_e = (
             self.attraction_weight * self._attraction_loss(pos_tn)
-            if self.attraction_weight != 0.0 else x.new_zeros(())
+            if self.attraction_weight != 0.0 else z
         )
 
         terms = {
@@ -977,11 +983,19 @@ class Test(polysolve.Problem):
 
         if self.record_component_grad_norms:
             for i, name in enumerate(self.LOSS_TERMS):
-                g = torch.autograd.grad(
-                    terms[name], xt,
-                    retain_graph=(i < len(self.LOSS_TERMS) - 1),
-                    allow_unused=True,
-                )[0]
+                L = terms[name]
+                try:
+                    if not L.requires_grad:
+                        g = None
+                    else:
+                        (g,) = torch.autograd.grad(
+                            L,
+                            xt,
+                            retain_graph=(i < len(self.LOSS_TERMS) - 1),
+                            allow_unused=True,
+                        )
+                except RuntimeError:
+                    g = None
                 if g is None:
                     gc = gd = 0.0
                 else:
