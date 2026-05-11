@@ -342,6 +342,20 @@ def squared_polyline_length(points: torch.Tensor) -> torch.Tensor:
     return edges.square().sum()
 
 
+def evaluate_at_time(
+    control_points: torch.Tensor,
+    distance_control: torch.Tensor,
+    time: torch.Tensor,
+    duration: float,
+    *,
+    arc_length_num_samples: int = 1000,
+) -> torch.Tensor:
+    lengths = arclength_table(control_points, arc_length_num_samples)
+    distance = evaluate_distance(distance_control, time / duration)
+    u = arclength_to_u(lengths, distance)
+    return evaluate_poly_bezier_at(control_points, u)
+
+
 class Test(polysolve.Problem):
     def __init__(
         self,
@@ -700,22 +714,26 @@ class Test(polysolve.Problem):
     #     self.loss.append(self.value(x))
 
 
-def plot(x):
-    xt = torch.as_tensor(x, dtype=torch.float64)
-    problem.update_arclength_tables(xt)
-
-    optimized_curves = problem.control_curves_from_x(xt)
-    distance_controls = problem.distance_controls_from_x(xt)
+def plot(
+    curves: list[torch.Tensor],
+    distance_controls: list[torch.Tensor],
+    *,
+    duration: float,
+    walk_speed_min: float,
+    walk_speed_max: float,
+    temporal_sample_count: int,
+    arc_length_num_samples: int = 1000,
+):
     time = torch.linspace(
         0.0,
-        problem.duration,
-        problem.temporal_sample_count,
+        duration,
+        temporal_sample_count,
         dtype=torch.float64,
     )
 
     plt.figure()
     plt.title("Curves")
-    for curve_idx, optimized_controls in enumerate(optimized_curves):
+    for curve_idx, optimized_controls in enumerate(curves):
         samples, expanded = evaluate_poly_bezier(
             optimized_controls,
             300,
@@ -725,12 +743,13 @@ def plot(x):
         for segment in expanded:
             plt.plot(segment[:, 0], segment[:, 1], 'x--')
 
-        distance_at_time = problem.distance_from_time(
+        distance_samples = evaluate_at_time(
+            optimized_controls,
             distance_controls[curve_idx],
             time,
+            duration=duration,
+            arc_length_num_samples=arc_length_num_samples,
         )
-        u_at_time = arclength_to_u(problem.arclengths[curve_idx], distance_at_time)
-        distance_samples = evaluate_poly_bezier_at(optimized_controls, u_at_time)
         plt.plot(
             distance_samples[:, 0],
             distance_samples[:, 1],
@@ -743,32 +762,115 @@ def plot(x):
 
     plt.figure()
     plt.title("Distance reparameterization")
-    dense_time = torch.linspace(0.0, problem.duration, 200, dtype=torch.float64)
+    dense_time = torch.linspace(0.0, duration, 200, dtype=torch.float64)
     for curve_idx, distance_control in enumerate(distance_controls):
-        distance = problem.distance_from_time(distance_control, dense_time)
-        distance_at_time = problem.distance_from_time(distance_control, time)
+        distance = evaluate_distance(distance_control, dense_time / duration)
+        distance_at_time = evaluate_distance(distance_control, time / duration)
         plt.plot(dense_time, distance, '-', label=f'Curve {curve_idx}')
         plt.plot(time, distance_at_time, 'o')
     plt.plot(
         dense_time,
-        problem.walk_speed_min * dense_time,
+        walk_speed_min * dense_time,
         'k--',
         alpha=0.4,
-        label=f'{problem.walk_speed_min:g} unit/s',
+        label=f'{walk_speed_min:g} unit/s',
     )
-    if problem.walk_speed_max != problem.walk_speed_min:
+    if walk_speed_max != walk_speed_min:
         plt.plot(
             dense_time,
-            problem.walk_speed_max * dense_time,
+            walk_speed_max * dense_time,
             'k--',
             alpha=0.4,
-            label=f'{problem.walk_speed_max:g} unit/s',
+            label=f'{walk_speed_max:g} unit/s',
         )
     plt.xlabel("Time")
     plt.ylabel("Arc length")
     plt.legend()
     plt.show()
 
+
+def opt_one(controls, full_control_strides, targets, num_distance_controls, duration, walk_speed_min, walk_speed_max):
+    fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
+    initial_distance_controls, distance_control_strides = init_opt_distance_controls(num_distance_controls, walk_speed_min, walk_speed_max, duration)
+
+    x0 = np.concatenate(
+        (
+            free_controls.numpy().reshape(-1),
+            initial_distance_controls.numpy(),
+        )
+    )
+
+    problem = Test(
+        start=fixed_controls,
+        target=targets,
+        control_strides=control_strides,
+        distance_control_strides=distance_control_strides,
+        target_weight=10.0,
+        walk_speed_min=walk_speed_min,
+        walk_speed_max=walk_speed_max,
+        walk_speed_weight=100.0,
+        temporal_sample_count=40,
+        duration=duration,
+        agent_r=0.1,
+        d_mutual=0.2,
+        d_attract=4.0,
+        smooth_hinge_beta=10.0,
+        collision_weight=5.0,
+        attraction_weight=1.0,
+    )
+
+    initial_curves = problem.control_curves_from_x(torch.as_tensor(x0, dtype=torch.float64))
+    initial_distance_control_curves = problem.distance_controls_from_x(torch.as_tensor(x0, dtype=torch.float64))
+    plot(
+        initial_curves,
+        initial_distance_control_curves,
+        duration=duration,
+        walk_speed_min=walk_speed_min,
+        walk_speed_max=walk_speed_max,
+        temporal_sample_count=problem.temporal_sample_count,
+        arc_length_num_samples=problem.arc_length_num_samples,
+    )
+
+
+    x = x0
+    result = None
+    start = time()
+    max_range = 5
+    for it in range(max_range):
+        problem.update_arclength_tables(x)
+        x, result = polysolve.minimize(
+            problem,
+            x,
+            {
+                "solver": "Newton",
+                # "solver": "DenseNewton",
+                # "solver": "L-BFGS",
+                "max_iterations": 5 if it < max_range - 1 else 100,
+                "allow_out_of_iterations": True,
+
+            },
+            {"solver": "Eigen::SimplicialLDLT"},
+            # {"solver": "Eigen::PartialPivLU"},
+            log_level=polysolve.LogLevel.debug,
+        )
+        print(result)
+    end = time()
+    print(f"Optimization took {end - start:.2f} seconds")
+
+    xt = torch.as_tensor(x, dtype=torch.float64)
+    optimized_curves = problem.control_curves_from_x(xt)
+    optimized_distance_controls = problem.distance_controls_from_x(xt)
+    plot(
+        optimized_curves,
+        optimized_distance_controls,
+        duration=duration,
+        walk_speed_min=walk_speed_min,
+        walk_speed_max=walk_speed_max,
+        temporal_sample_count=problem.temporal_sample_count,
+        arc_length_num_samples=problem.arc_length_num_samples,
+    )
+
+    return optimized_curves, optimized_distance_controls, result
 
 
 if __name__ == "__main__":
@@ -807,75 +909,17 @@ if __name__ == "__main__":
 
     num_distance_controls = [4, 4, 6]
 
+    targets = torch.tensor(
+        [
+            [25.5, 8.0],
+            [25.5, 8.0],
+            [25.5, 8.0]
+        ],
+        dtype=torch.float64,
+    )
+
     duration = 5.0
     walk_speed_min = 0.0
     walk_speed_max = 2.0
 
-
-    fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
-    initial_distance_controls, distance_control_strides = init_opt_distance_controls(num_distance_controls, walk_speed_min, walk_speed_max, duration)
-
-
-    x0 = np.concatenate(
-        (
-            free_controls.numpy().reshape(-1),
-            initial_distance_controls.numpy(),
-        )
-    )
-
-    problem = Test(
-        start=fixed_controls,
-        target=torch.tensor(
-            [
-                [25.5, 8.0],
-                [25.5, 8.0],
-                [25.5, 8.0]
-            ],
-            dtype=torch.float64,
-        ),
-        control_strides=control_strides,
-        distance_control_strides=distance_control_strides,
-        target_weight=10.0,
-        walk_speed_min=walk_speed_min,
-        walk_speed_max=walk_speed_max,
-        walk_speed_weight=100.0,
-        temporal_sample_count=40,
-        duration=duration,
-        agent_r=0.1,
-        d_mutual=0.2,
-        d_attract=4.0,
-        smooth_hinge_beta=10.0,
-        collision_weight=5.0,
-        attraction_weight=1.0,
-    )
-
-    plot(x0)
-
-
-    x = x0
-    result = None
-    start = time()
-    max_range = 5
-    for it in range(max_range):
-        problem.update_arclength_tables(x)
-        x, result = polysolve.minimize(
-            problem,
-            x,
-            {
-                "solver": "Newton",
-                # "solver": "DenseNewton",
-                # "solver": "L-BFGS",
-                "max_iterations": 5 if it < max_range - 1 else 100,
-                "allow_out_of_iterations": True,
-
-            },
-            {"solver": "Eigen::SimplicialLDLT"},
-            # {"solver": "Eigen::PartialPivLU"},
-            log_level=polysolve.LogLevel.debug,
-        )
-        print(result)
-    end = time()
-    print(f"Optimization took {end - start:.2f} seconds")
-
-
-    plot(x)
+    opt_one(controls, full_control_strides, targets, num_distance_controls, duration, walk_speed_min, walk_speed_max)
