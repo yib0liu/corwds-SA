@@ -522,6 +522,7 @@ class Test(polysolve.Problem):
         target,
         control_strides,
         distance_control_strides,
+        weight_for_length: float,
         num_samples: int = 300,
         target_weight: float | list[float] | tuple[float, ...] | torch.Tensor = 1.0,
         walk_speed_min: float = 0.0,
@@ -580,6 +581,9 @@ class Test(polysolve.Problem):
         self.grads = []
         self.loss = []
 
+
+        self.weight_for_length_global = weight_for_length
+
         assert self.fixed_controls.ndim == 3 and self.fixed_controls.shape[2] == 2, "start must have shape (num_curves, 2) or (num_curves, k, 2)"
         assert self.target.ndim == 2 and self.target.shape[1] == 2, "target must have shape (num_curves, 2)"
         assert self.fixed_controls.shape[0] == self.target.shape[0], "start and target must contain the same number of curves"
@@ -587,6 +591,8 @@ class Test(polysolve.Problem):
         self.num_curves = self.fixed_controls.shape[0]
         self.num_fixed_controls = self.fixed_controls.shape[1]
         assert self.num_curves >= 2, "Test expects at least two curves"
+
+        self.weight_for_length = torch.ones((self.num_curves,1), dtype=self.fixed_controls.dtype, device=self.fixed_controls.device)*self.weight_for_length_global
 
         self.control_strides = tuple(
             int(stride)
@@ -740,7 +746,7 @@ class Test(polysolve.Problem):
 
             self.distance_sample_t = []
             self.arclengths = []
-            for control_points in curves:
+            for cidx, control_points in enumerate(curves):
                 t = torch.linspace(
                     0.0,
                     1.0,
@@ -754,6 +760,9 @@ class Test(polysolve.Problem):
                 )
                 self.distance_sample_t.append(t.detach())
                 self.arclengths.append(lengths.detach())
+
+                self.weight_for_length[cidx] = self.weight_for_length_global/self.arclengths[-1][-1]**2
+
 
     def _walk_speed_energy(self, x: torch.Tensor) -> torch.Tensor:
         distance_controls = self.distance_controls_from_x(x)
@@ -923,7 +932,7 @@ class Test(polysolve.Problem):
         energy = x.new_zeros(())
         for curve_idx, control_points in enumerate(curves):
             samples = evaluate_poly_bezier(control_points, self.num_samples)
-            length = squared_polyline_length(samples)
+            length = squared_polyline_length(samples) * self.weight_for_length[curve_idx]
 
             target_en = (
                 self._target_weight_for_curve(curve_idx, x)
@@ -1265,6 +1274,7 @@ def opt_one(
         start=fixed_controls,
         target=targets,
         control_strides=control_strides,
+        weight_for_length=100, #TODO
         distance_control_strides=distance_control_strides,
         walk_speed_min=walk_speed_min,
         walk_speed_max=walk_speed_max,
@@ -1291,6 +1301,7 @@ def opt_one(
     max_range = 5
     for it in range(max_range):
         problem.update_arclength_tables(x)
+        
         x_before = np.copy(x)
         try:
             x, result = polysolve.minimize(
