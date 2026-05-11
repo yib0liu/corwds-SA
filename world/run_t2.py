@@ -6,9 +6,10 @@
   initial curves are compact C1 cubic poly-Beziers, optimised with
   `test2.opt_one`, then rolled forward each iter with `test2.advance_horizon`.
 - Per-iter snapshot uses a local `_viz_one_step` that mirrors
-  `viz.viz_one_step` but takes raw `(curves, dc)` pairs; `plot_loss_curves`
-  is dropped since test2's `polysolve` calls don't expose the same
-  `loss_history` as `MultiAgentBezierTrajectoryProblem`.
+  `viz.viz_one_step` but takes raw `(curves, dc)` pairs.
+- `test2.Test.post_step` records a per-Newton-step `loss_history` (total +
+  length / target / walk_speed / collision / attraction + grad_norm), which
+  we plot via `test2.plot_loss_curves` after every `opt_one` call.
 """
 
 import math
@@ -409,7 +410,7 @@ if __name__ == "__main__":
 
     targets = torch.as_tensor(ends, dtype=torch.float64)
 
-    optimized_curves, optimized_distance_controls, result = t2.opt_one(
+    optimized_curves, optimized_distance_controls, result, problem = t2.opt_one(
         controls, full_control_strides, targets,
         initial_distance_controls, distance_control_strides,
         duration, walk_speed_min, walk_speed_max, attract,
@@ -437,6 +438,11 @@ if __name__ == "__main__":
         sdf=sdf,
         anchors=anchors,
         save_path=os.path.join(log_dir, "viz_multi_opt_init.png"),
+        show=cfg.showplt,
+    )
+    t2.plot_loss_curves(
+        problem,
+        save_path=os.path.join(log_dir, "loss_iter_init.png"),
         show=cfg.showplt,
     )
 
@@ -589,7 +595,7 @@ if __name__ == "__main__":
         initial_distance_controls, distance_control_strides = t2.pack_distance_controls(new_distances)
 
         targets = torch.as_tensor(ends, dtype=torch.float64)
-        optimized_curves, optimized_distance_controls, result = t2.opt_one(
+        optimized_curves, optimized_distance_controls, result, problem = t2.opt_one(
             controls, full_control_strides, targets,
             initial_distance_controls, distance_control_strides,
             duration, walk_speed_min, walk_speed_max, attract,
@@ -647,6 +653,11 @@ if __name__ == "__main__":
             anchors=anchors,
             title=f"iter {it}",
             save_path=os.path.join(log_dir, f"viz_multi_opt_iter_{it:03d}.png"),
+            show=cfg.showplt,
+        )
+        t2.plot_loss_curves(
+            problem,
+            save_path=os.path.join(log_dir, f"loss_iter_{it:03d}.png"),
             show=cfg.showplt,
         )
 

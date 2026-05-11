@@ -526,7 +526,8 @@ class Test(polysolve.Problem):
         smooth_hinge_beta: float = 10.0,
         collision_weight: float = 0.0,
         attraction_weight: float = 0.0,
-        attract: list = []
+        attract: list = [],
+        record_component_grad_norms: bool = True,
     ):
         """Optimize one or more compact C1 poly-Beziers.
 
@@ -620,9 +621,24 @@ class Test(polysolve.Problem):
         self.smooth_hinge_beta = float(smooth_hinge_beta)
         self.collision_weight = float(collision_weight)
         self.attraction_weight = float(attraction_weight)
+        self.record_component_grad_norms = bool(record_component_grad_norms)
         self.distance_sample_t = None
         self.arclengths = None
         self.attract = attract
+        self.loss_history: dict[str, list[float]] = {
+            "total": [],
+            "length": [],
+            "target": [],
+            "walk_speed": [],
+            "collision": [],
+            "attraction": [],
+            "grad_norm": [],
+            "grad_norm_curve": [],
+            "grad_norm_distance": [],
+        }
+        for _name in ("length", "target", "walk_speed", "collision", "attraction"):
+            self.loss_history[f"grad_norm_curve_{_name}"] = []
+            self.loss_history[f"grad_norm_distance_{_name}"] = []
 
         # assert self.walk_speed_min >= -0.1, "walk_speed_min must be >= -0.1"
         assert self.walk_speed_min <= self.walk_speed_max, "walk_speed_min must be <= walk_speed_max"
@@ -902,9 +918,81 @@ class Test(polysolve.Problem):
         return scipy.sparse.csc_matrix(hess.detach().cpu().numpy())
         # return hess.detach().cpu().numpy()
 
-    # def post_step(self, iter_num, solver_info, x, grad):
-    #     self.grads.append(np.linalg.norm(grad))
-    #     self.loss.append(self.value(x))
+    LOSS_TERMS = ("length", "target", "walk_speed", "collision", "attraction")
+
+    def _eval_terms(self, x: torch.Tensor) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        """Mirror ``_eval`` but also return each scalar term (differentiable)."""
+        curves = self.control_curves_from_x(x)
+        targets = self.target.to(dtype=x.dtype, device=x.device)
+
+        length_e = x.new_zeros(())
+        target_e = x.new_zeros(())
+        for curve_idx, control_points in enumerate(curves):
+            samples = evaluate_poly_bezier(control_points, self.num_samples)
+            length_e = length_e + squared_polyline_length(samples)
+            target_e = target_e + (
+                self._target_weight_for_curve(curve_idx, x)
+                * (control_points[-1, :] - targets[curve_idx]).square().sum()
+            )
+        walk_e = self._walk_speed_energy(x)
+
+        pos_tn = self.temporal_positions_from_x(x)
+        coll_e = (
+            self.collision_weight * self._collision_loss(self._temporal_pairwise_d2(pos_tn))
+            if self.collision_weight != 0.0 else x.new_zeros(())
+        )
+        attr_e = (
+            self.attraction_weight * self._attraction_loss(pos_tn)
+            if self.attraction_weight != 0.0 else x.new_zeros(())
+        )
+
+        terms = {
+            "length": length_e,
+            "target": target_e,
+            "walk_speed": walk_e,
+            "collision": coll_e,
+            "attraction": attr_e,
+        }
+        return length_e + target_e + walk_e + coll_e + attr_e, terms
+
+    def post_step(self, iter_num, solver_info, x, grad):
+        split = 2 * self.control_strides[-1]
+
+        if self.record_component_grad_norms:
+            xt = torch.as_tensor(x, dtype=torch.float64).reshape(-1).clone().detach().requires_grad_(True)
+            total, terms = self._eval_terms(xt)
+        else:
+            with torch.no_grad():
+                xt = torch.as_tensor(x, dtype=torch.float64).reshape(-1)
+                total, terms = self._eval_terms(xt)
+
+        self.loss_history["total"].append(float(total.item()))
+        for name in self.LOSS_TERMS:
+            self.loss_history[name].append(float(terms[name].item()))
+
+        g_full = np.asarray(grad, dtype=np.float64).reshape(-1)
+        self.loss_history["grad_norm"].append(float(np.linalg.norm(g_full)))
+        self.loss_history["grad_norm_curve"].append(float(np.linalg.norm(g_full[:split])))
+        self.loss_history["grad_norm_distance"].append(float(np.linalg.norm(g_full[split:])))
+
+        if self.record_component_grad_norms:
+            for i, name in enumerate(self.LOSS_TERMS):
+                g = torch.autograd.grad(
+                    terms[name], xt,
+                    retain_graph=(i < len(self.LOSS_TERMS) - 1),
+                    allow_unused=True,
+                )[0]
+                if g is None:
+                    gc = gd = 0.0
+                else:
+                    gc = float(g[:split].norm().item())
+                    gd = float(g[split:].norm().item())
+                self.loss_history[f"grad_norm_curve_{name}"].append(gc)
+                self.loss_history[f"grad_norm_distance_{name}"].append(gd)
+        else:
+            for name in self.LOSS_TERMS:
+                self.loss_history[f"grad_norm_curve_{name}"].append(0.0)
+                self.loss_history[f"grad_norm_distance_{name}"].append(0.0)
 
 
 def plot(
@@ -1133,7 +1221,67 @@ def opt_one(controls, full_control_strides, targets, initial_distance_controls, 
     optimized_curves = problem.control_curves_from_x(xt)
     optimized_distance_controls = problem.distance_controls_from_x(xt)
 
-    return optimized_curves, optimized_distance_controls, result
+    return optimized_curves, optimized_distance_controls, result, problem
+
+
+def plot_loss_curves(
+    problem: "Test",
+    *,
+    save_path: str | None = None,
+    show: bool = True,
+    log_y: bool = True,
+):
+    """Plot ``problem.loss_history`` collected via the ``post_step`` hook.
+
+    Top: ``total`` + per-term loss. Bottom: ``‖∇L_k‖`` split into curve vs
+    distance blocks (left/right columns), plus the total ``grad_norm`` curve.
+    """
+    h = problem.loss_history
+    if not h["total"]:
+        return None
+
+    fig = plt.figure(figsize=(11, 8))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.2])
+    ax_loss = fig.add_subplot(gs[0, :])
+    ax_gc = fig.add_subplot(gs[1, 0])
+    ax_gd = fig.add_subplot(gs[1, 1])
+
+    for key in ("total",) + Test.LOSS_TERMS:
+        ax_loss.plot(h[key], label=key, linewidth=2.0 if key == "total" else 1.25)
+    ax_loss.plot(h["grad_norm"], label="grad_norm", color="k", linestyle="--", linewidth=1.0)
+    ax_loss.set_ylabel("loss")
+    ax_loss.set_title("opt_one loss history")
+    ax_loss.grid(True, alpha=0.3)
+    ax_loss.legend(fontsize=8)
+    if log_y:
+        ax_loss.set_yscale("symlog", linthresh=1e-3)
+
+    for i, name in enumerate(Test.LOSS_TERMS):
+        color = f"C{i}"
+        ax_gc.plot(h[f"grad_norm_curve_{name}"], color=color, label=name, linewidth=1.35)
+        ax_gd.plot(h[f"grad_norm_distance_{name}"], color=color, label=name, linewidth=1.35)
+    ax_gc.plot(h["grad_norm_curve"], color="k", linestyle="--", linewidth=1.0, label="grad_norm_curve")
+    ax_gd.plot(h["grad_norm_distance"], color="k", linestyle="--", linewidth=1.0, label="grad_norm_distance")
+    for ax, ylabel, title in (
+        (ax_gc, "‖∇_{xy} L_k‖", "curve (xy) block"),
+        (ax_gd, "‖∇_{dist} L_k‖", "distance block"),
+    ):
+        ax.set_xlabel("Newton step")
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=7, ncol=2)
+        if log_y:
+            ax.set_yscale("symlog", linthresh=1e-8)
+
+    fig.tight_layout()
+    if save_path is not None:
+        fig.savefig(save_path, dpi=100, bbox_inches="tight")
+    if show:
+        plt.show()
+    else:
+        plt.close(fig)
+    return fig
 
 
 if __name__ == "__main__":
@@ -1193,7 +1341,7 @@ if __name__ == "__main__":
     old_distance_control_points = []
     old_durations = []
     for i in range(10):
-        optimized_curves, optimized_distance_controls, result = opt_one(
+        optimized_curves, optimized_distance_controls, result, problem = opt_one(
             controls,
             full_control_strides,
             targets,
