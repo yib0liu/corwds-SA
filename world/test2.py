@@ -938,14 +938,14 @@ class Test(polysolve.Problem):
             target_en = (
                 self._target_weight_for_curve(curve_idx, x)
                 * (control_points[-1, :] - targets[curve_idx]).square().sum()
-            )
+            ) * self.target_weight
 
             # wall collision
             d = sdf_interpolation_torch(self.sdf, samples, world_size=self.sdf_world_size)
             wall_energy = self.wall_weight * clog(d - self.d_wall, x0=self.wall_barrier_x0).mean()
             # clog(d - self.d0, x0=self.wall_barrier_x0).mean()   
 
-            energy = energy + length + target_en + wall_energy
+            energy = energy + length  + target_en + wall_energy
 
         return (
             energy
@@ -1287,6 +1287,7 @@ def opt_one(
     d_wall,
     wall_barrier_x0,
     wall_weight,
+    length_weight
 ):
     # attact: [[1,2],[t0,t1]]
     fixed_controls, free_controls, control_strides = init_opt_controls(controls, full_control_strides)
@@ -1312,7 +1313,7 @@ def opt_one(
         start=fixed_controls,
         target=targets,
         control_strides=control_strides,
-        weight_for_length=100, #TODO
+        weight_for_length=length_weight,
         distance_control_strides=distance_control_strides,
         walk_speed_min=walk_speed_min,
         walk_speed_max=walk_speed_max,
