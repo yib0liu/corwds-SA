@@ -426,7 +426,7 @@ if __name__ == "__main__":
         attraction_weight=tcfg.weights[4],
         d_wall=tcfg.d_wall,
         wall_barrier_x0=tcfg.wall_barrier_x0,
-        wall_weight=1.0,
+        wall_weight=tcfg.weights[6],
         )
 
     pos = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.sim_fps)
@@ -473,6 +473,11 @@ if __name__ == "__main__":
 
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
+
+        # if it==1:
+        #     world.goal[0]="Exit C"
+        #     ends[0]=anchors["Exit C"]
+
 
         # if elapsed >4.0 and elapsed < 16.0:
         #     attract = [[[1,2],[3.0,6.0]]]
@@ -618,6 +623,7 @@ if __name__ == "__main__":
                 )
                 if dbg:
                     print(f"agent {i} wp (advance={advance_time})")
+                    print(f"  p01_kw={p01_kw}  start_i={start_i}")
                 controls_i, _strides_i, num_distance_controls_i = init_cp_wp(
                     gridnp, tcfg, [start_i], [ends[i]], p01_kw,
                 )
@@ -626,6 +632,17 @@ if __name__ == "__main__":
                 )
                 new_curve_i = controls_i.clone()
                 new_distance_i = initial_distance_controls_i.clone()
+                if dbg and tail_xy.shape[0] >= 2:
+                    c0_n = new_curve_i[0].detach().cpu().numpy()
+                    c1_n = new_curve_i[1].detach().cpu().numpy()
+                    t0 = tail_xy[0].detach().cpu().numpy()
+                    t1 = tail_xy[1].detach().cpu().numpy()
+                    print(
+                        f"  C1 check: c0_new={c0_n} tail0={t0} dc0={c0_n - t0}\n"
+                        f"            c1_new={c1_n} tail1={t1} dc1={c1_n - t1}\n"
+                        f"            new tangent (c1-c0)={c1_n - c0_n}\n"
+                        f"            tail tangent (t1-t0)={t1 - t0}"
+                    )
             new_curves.append(new_curve_i)
             new_distances.append(new_distance_i)
 
@@ -650,7 +667,7 @@ if __name__ == "__main__":
             attraction_weight=tcfg.weights[4],
             d_wall=tcfg.d_wall,
             wall_barrier_x0=tcfg.wall_barrier_x0,
-            wall_weight=1.0,
+            wall_weight=tcfg.weights[6],
         )
 
 
@@ -684,7 +701,10 @@ if __name__ == "__main__":
         prev_time_step = time_step
 
         starts = pos[tsf]
-        goal_prev = world.goal
+        # Snapshot (not alias) world.goal — otherwise the next iter's
+        # `world.goal[i] == goal_prev[i]` check is always True (same list),
+        # which keeps warm-start firing even after the LLM changes goals.
+        goal_prev = list(world.goal)
 
         attract = []
 
