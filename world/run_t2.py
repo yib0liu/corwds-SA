@@ -336,7 +336,10 @@ if __name__ == "__main__":
         [anchors[agents[i]["goal"]] for i in range(n_agents)],
         dtype=np.float64,
     )
-    goal_prev = ["" for _ in range(n_agents)]
+    # Seed goal_prev == world.goal so iter 0 enters the warm-start branch
+    # (init pass already produced a full plan toward each agent's initial goal;
+    # we want the first while-iter to fine-tune it, not waypoint-reinit it).
+    goal_prev = list(world.goal)
 
     # local time
     attract = []
@@ -462,6 +465,12 @@ if __name__ == "__main__":
     old_distance_control_points: list[list[torch.Tensor]] = []
     old_durations: list[float] = []
 
+    # advance_horizon must split the *previous* plan at the length we actually
+    # executed against it; using this iter's freshly computed time_step makes
+    # the new plan start at iter_{k-1}_curve(t=time_step_k) instead of
+    # iter_{k-1}_curve(t=time_step_{k-1}) → traj_v jumps at every iter boundary.
+    prev_time_step = 0.0
+
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
@@ -561,47 +570,62 @@ if __name__ == "__main__":
             break
 
         # ------------------------------ trajopt (test2) ------------------------------
-        advance_time = time_step
+        # Use the time we actually *executed* on the previous plan as the split
+        # point (== agent's true position at the start of this iter). Using the
+        # newly computed time_step here would teleport the agent backward/forward
+        # along the previous curve at every iter boundary.
+        advance_time = prev_time_step
 
         old_curves: list[torch.Tensor] = []
         old_distances: list[torch.Tensor] = []
         new_curves = []
         new_distances = []
         for i in range(n_agents):
-            # always extract the consumed segment so per-iter history has one
-            # entry per agent, even when the agent's goal changed.
-            _old_curves_i, _new_curves_i, _old_distances_i, _new_distances_i = t2.advance_horizon(
-                [optimized_curves[i]],
-                [optimized_distance_controls[i]],
-                advance_time,
-                duration,
-                walk_speed_min,
-                walk_speed_max,
-            )
-            old_curves.append(_old_curves_i[0].clone())
-            old_distances.append(_old_distances_i[0].clone())
+            if advance_time > 0.0:
+                _old_curves_i, _new_curves_i, _old_distances_i, _new_distances_i = t2.advance_horizon(
+                    [optimized_curves[i]],
+                    [optimized_distance_controls[i]],
+                    advance_time,
+                    duration,
+                    walk_speed_min,
+                    walk_speed_max,
+                )
+                old_curves.append(_old_curves_i[0].clone())
+                old_distances.append(_old_distances_i[0].clone())
+                tail_xy = _new_curves_i[0]
+                tail_dc = _new_distances_i[0]
+            else:
+                old_curves.append(optimized_curves[i][:1].clone())
+                old_distances.append(optimized_distance_controls[i][:1].clone())
+                tail_xy = optimized_curves[i]
+                tail_dc = optimized_distance_controls[i]
 
-            if world.goal[i] != goal_prev[i]:
-                # last segment's p2 / p3 in compact C1 form are the last two
-                # control points of `optimized_curves[i]` (shape (4+2k, 2)).
+            if cfg.warm_start and world.goal[i] == goal_prev[i] and tail_xy.shape[0] >= 4:
+                # Same goal -> reuse advance_horizon's split tail directly.
                 if dbg:
-                    print(f"agent {i} wp")
-                p2 = optimized_curves[i][-2]
-                p3 = optimized_curves[i][-1]
-                p01 = (2 * p3 - p2).detach().cpu().numpy()
+                    print(f"agent {i} warm start (advance={advance_time})")
+                new_curve_i = tail_xy.clone()
+                new_distance_i = tail_dc.clone()
+            else:
+                # Goal changed (or first iter / no warm_start) -> waypoint re-init.
+                # Second control must be the C1 handle at the split head
+                # (tail_xy[1]); never use (2*p3-p2) of the pre-split full curve.
+                start_i = tail_xy[0].detach().cpu().numpy()
+                p01_kw = (
+                    [tail_xy[1].detach().cpu().numpy()]
+                    if tail_xy.shape[0] >= 2
+                    else None
+                )
+                if dbg:
+                    print(f"agent {i} wp (advance={advance_time})")
                 controls_i, _strides_i, num_distance_controls_i = init_cp_wp(
-                    gridnp, tcfg, [starts[i]], [ends[i]], [p01]
+                    gridnp, tcfg, [start_i], [ends[i]], p01_kw,
                 )
                 initial_distance_controls_i, _dc_strides_i = t2.init_opt_distance_controls(
                     num_distance_controls_i, walk_speed_min, walk_speed_max, duration,
                 )
                 new_curve_i = controls_i.clone()
                 new_distance_i = initial_distance_controls_i.clone()
-            else:
-                if dbg:
-                    print(f"agent {i} warm start")
-                new_curve_i = _new_curves_i[0].clone()
-                new_distance_i = _new_distances_i[0].clone()
             new_curves.append(new_curve_i)
             new_distances.append(new_distance_i)
 
@@ -657,6 +681,7 @@ if __name__ == "__main__":
 
         # for t+1
         elapsed += time_step
+        prev_time_step = time_step
 
         starts = pos[tsf]
         goal_prev = world.goal
