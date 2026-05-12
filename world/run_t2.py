@@ -595,8 +595,8 @@ if __name__ == "__main__":
                 tail_xy = _new_curves_i[0]
                 tail_dc = _new_distances_i[0]
             else:
-                old_curves.append(optimized_curves[i][:1].clone())
-                old_distances.append(optimized_distance_controls[i][:1].clone())
+                # No segment consumed yet (iter 0): there is no real "old" segment
+                # to draw — leave history empty and skip the per-iter appender.
                 tail_xy = optimized_curves[i]
                 tail_dc = optimized_distance_controls[i]
 
@@ -721,16 +721,17 @@ if __name__ == "__main__":
             walk_speed_min=walk_speed_min,
             walk_speed_max=walk_speed_max,
             temporal_sample_dt=0.5,
-            history_curves=old_control_points + [old_curves],
-            history_distance_controls=old_distance_control_points + [old_distances],
-            history_durations=old_durations + [advance_time],
+            history_curves=(old_control_points + [old_curves]) if old_curves else old_control_points,
+            history_distance_controls=(old_distance_control_points + [old_distances]) if old_curves else old_distance_control_points,
+            history_durations=(old_durations + [advance_time]) if old_curves else old_durations,
             show=cfg.showplt,
             save_path=os.path.join(log_dir, f"plot_iter_{it:03d}.png"),
         )
 
-        old_control_points.append(old_curves)
-        old_distance_control_points.append(old_distances)
-        old_durations.append(advance_time)
+        if old_curves:
+            old_control_points.append(old_curves)
+            old_distance_control_points.append(old_distances)
+            old_durations.append(advance_time)
 
         it += 1
 
