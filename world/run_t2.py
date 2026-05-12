@@ -430,6 +430,45 @@ if __name__ == "__main__":
         wall_weight=tcfg.weights[6],
         )
 
+    # snapshot the init-pass inputs/outputs of t2.opt_one (same format as loop dumps).
+    _num_dc_strides_init = list(distance_control_strides)
+    _num_distance_controls_init = [
+        _num_dc_strides_init[j + 1] - _num_dc_strides_init[j]
+        for j in range(len(_num_dc_strides_init) - 1)
+    ]
+    _opt_params_init = {
+        "iter": "init",
+        "elapsed": float(elapsed),
+        "targets": [list(map(float, e)) for e in ends],
+        "attract": [list(a) for a in attract],
+        "pre": {
+            "controls": controls.detach().cpu().numpy().tolist(),
+            "full_control_strides": list(full_control_strides),
+            "distance_controls": initial_distance_controls.detach().cpu().numpy().tolist(),
+            "distance_control_strides": list(distance_control_strides),
+            "num_distance_controls": _num_distance_controls_init,
+        },
+        "post": {
+            "controls": torch.cat(optimized_curves, dim=0).detach().cpu().numpy().tolist(),
+            "full_control_strides": list(
+                np.cumsum([0] + [c.shape[0] for c in optimized_curves]).tolist()
+            ),
+            "distance_controls": torch.cat(
+                [dc.reshape(-1) for dc in optimized_distance_controls], dim=0,
+            ).detach().cpu().numpy().tolist(),
+            "distance_control_strides": list(
+                np.cumsum(
+                    [0] + [dc.numel() for dc in optimized_distance_controls]
+                ).tolist()
+            ),
+            "num_distance_controls": [
+                int(dc.numel()) for dc in optimized_distance_controls
+            ],
+        },
+    }
+    with open(os.path.join(log_dir, "opt_params_init.json"), "w") as _fp:
+        json.dump(_opt_params_init, _fp)
+
     pos = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.sim_fps)
     pos_v = _eval_pos(optimized_curves, optimized_distance_controls, duration, 0.0, cfg.sim_time - elapsed, cfg.vis_fps)
     geo = _eval_geo(optimized_curves, 0.0, 1.0, int(cfg.sim_fps * 20))
@@ -763,9 +802,50 @@ if __name__ == "__main__":
             old_distance_control_points.append(old_distances)
             old_durations.append(advance_time)
 
+        # snapshot inputs/outputs of t2.opt_one for this iter in the exact shape
+        # consumed by test2 (so it can be replayed offline). all tensors -> nested
+        # lists of python floats.
+        _num_dc_strides = list(distance_control_strides)
+        _num_distance_controls = [
+            _num_dc_strides[j + 1] - _num_dc_strides[j]
+            for j in range(len(_num_dc_strides) - 1)
+        ]
+        _opt_params = {
+            "iter": it,
+            "elapsed": float(elapsed),
+            "targets": [list(map(float, e)) for e in ends],
+            "attract": [list(a) for a in attract],
+            "pre": {
+                "controls": controls.detach().cpu().numpy().tolist(),
+                "full_control_strides": list(full_control_strides),
+                "distance_controls": initial_distance_controls.detach().cpu().numpy().tolist(),
+                "distance_control_strides": list(distance_control_strides),
+                "num_distance_controls": _num_distance_controls,
+            },
+            "post": {
+                "controls": torch.cat(optimized_curves, dim=0).detach().cpu().numpy().tolist(),
+                "full_control_strides": list(
+                    np.cumsum([0] + [c.shape[0] for c in optimized_curves]).tolist()
+                ),
+                "distance_controls": torch.cat(
+                    [dc.reshape(-1) for dc in optimized_distance_controls], dim=0,
+                ).detach().cpu().numpy().tolist(),
+                "distance_control_strides": list(
+                    np.cumsum(
+                        [0] + [dc.numel() for dc in optimized_distance_controls]
+                    ).tolist()
+                ),
+                "num_distance_controls": [
+                    int(dc.numel()) for dc in optimized_distance_controls
+                ],
+            },
+        }
+        with open(os.path.join(log_dir, f"opt_params_{it}.json"), "w") as _fp:
+            json.dump(_opt_params, _fp)
+
         with open(os.path.join(log_dir, f"llm_{it}.json"), "w") as f:
             json.dump(export_llm, f)
-
+            
         it += 1
 
     if it > 0:
