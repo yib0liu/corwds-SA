@@ -662,11 +662,12 @@ class Test(polysolve.Problem):
             "walk_speed": [],
             "collision": [],
             "attraction": [],
+            "wall": [],
             "grad_norm": [],
             "grad_norm_curve": [],
             "grad_norm_distance": [],
         }
-        for _name in ("length", "target", "walk_speed", "collision", "attraction"):
+        for _name in ("length", "target", "walk_speed", "collision", "attraction", "wall"):
             self.loss_history[f"grad_norm_curve_{_name}"] = []
             self.loss_history[f"grad_norm_distance_{_name}"] = []
 
@@ -1009,7 +1010,7 @@ class Test(polysolve.Problem):
         # the actual wall penalty).
         return max(float(alpha), 1e-10)
         
-    LOSS_TERMS = ("length", "target", "walk_speed", "collision", "attraction")
+    LOSS_TERMS = ("length", "target", "walk_speed", "collision", "attraction", "wall")
 
     def _eval_terms(self, x: torch.Tensor) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         """Mirror ``_eval`` but also return each scalar term (differentiable)."""
@@ -1018,13 +1019,16 @@ class Test(polysolve.Problem):
 
         length_e = x.new_zeros(())
         target_e = x.new_zeros(())
+        wall_e = x.new_zeros(())
         for curve_idx, control_points in enumerate(curves):
             samples = evaluate_poly_bezier(control_points, self.num_samples)
-            length_e = length_e + squared_polyline_length(samples)
+            length_e = length_e + squared_polyline_length(samples) * self.weight_for_length[curve_idx]
             target_e = target_e + (
                 self._target_weight_for_curve(curve_idx, x)
                 * (control_points[-1, :] - targets[curve_idx]).square().sum()
             )
+            d = sdf_interpolation_torch(self.sdf, samples, world_size=self.sdf_world_size)
+            wall_e = wall_e + self.wall_weight * clog(d - self.d_wall, x0=self.wall_barrier_x0).mean()
         walk_e = self._walk_speed_energy(x)
 
         pos_tn = self.temporal_positions_from_x(x)
@@ -1039,8 +1043,7 @@ class Test(polysolve.Problem):
             for att in self.attract:
                 alist, (t0, t1) = att
                 pos_att = self.temporal_positions_from_x2(x, alist, t0, t1)
-                d2_att = self._temporal_pairwise_d2(pos_att)
-                attr_acc = attr_acc + self._attraction_loss(d2_att)
+                attr_acc = attr_acc + self._attraction_loss(pos_att)
             attr_e = self.attraction_weight * attr_acc
         else:
             attr_e = z
@@ -1051,8 +1054,9 @@ class Test(polysolve.Problem):
             "walk_speed": walk_e,
             "collision": coll_e,
             "attraction": attr_e,
+            "wall": wall_e,
         }
-        return length_e + target_e + walk_e + coll_e + attr_e, terms
+        return length_e + target_e + walk_e + coll_e + attr_e + wall_e, terms
 
     def post_step(self, iter_num, solver_info, x, grad):
         split = 2 * self.control_strides[-1]
