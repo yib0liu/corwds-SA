@@ -464,9 +464,9 @@ if __name__ == "__main__":
     while elapsed < cfg.sim_time:
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
-        if elapsed >4.0 and elapsed < 16.0:
-            attract = [[[1,2],[3.0,6.0]]]
-            export_attract.append([[1,2],[elapsed+3.0, elapsed+6.0]]) 
+        # if elapsed >4.0 and elapsed < 16.0:
+        #     attract = [[[1,2],[3.0,6.0]]]
+        #     export_attract.append([[1,2],[elapsed+3.0, elapsed+6.0]]) 
 
         # find t
         clusters = temporal_spatial_clusters(
@@ -505,7 +505,7 @@ if __name__ == "__main__":
                 continue
 
             duration_lines = [len(text.split(" ")) * cfg.per_word for agent, text in dialog_raw]
-            start_t = random() * float(cfg.window)
+            start_t = 2.0 + random() * float(cfg.window-2.0)
             end_t = start_t + sum(duration_lines)
             if dbg:
                 print(
@@ -515,8 +515,8 @@ if __name__ == "__main__":
                     f"goal_raw={goal_raw!r}"
                     f"attract_raw={attract_raw!r}"
                 )
-            attract.append([group, [start_t, end_t]])
-            export_attract.append([group, [elapsed + start_t, elapsed + end_t]])
+            attract.append([group, [start_t, min(end_t,duration)]])
+            export_attract.append([group, [elapsed + start_t, elapsed + min(end_t,duration)]])
             export_dialog.append([elapsed + start_t, dialog_raw])
             for a in group:
                 world.dialog[a] = dialog_raw
@@ -529,8 +529,11 @@ if __name__ == "__main__":
 
             for g in attract_raw:
                 if end_t < cfg.sim_time - elapsed:
-                    attract.append([g, [end_t, cfg.sim_time - elapsed]])
-                    tmp.append((end_t, g))
+                    # min of sim time-elasped,endt,duration
+                    s=min(min(end_t,duration),cfg.sim_time - elapsed)
+                    e=min(cfg.sim_time - elapsed,duration)
+                    attract.append([g, [s,e]])
+                    tmp.append([g, [s,e]])
 
             if dbg:
                 print(
@@ -546,6 +549,7 @@ if __name__ == "__main__":
         if time_step == 0.0:
             time_step = cfg.window
         time_step = min(time_step, cfg.sim_time - elapsed)
+        time_step = round(time_step * cfg.vis_fps) / cfg.vis_fps  # snap to vis grid so int(elapsed*vis_fps) == cumulative frame index in export_traj_v
 
         if time_step <= 0.0:
             if dbg:
@@ -646,8 +650,8 @@ if __name__ == "__main__":
         export_t.append(elapsed)
         export_geo.append(geo)
 
-        for end_t, g in tmp:
-            export_attract.append([g, [elapsed + end_t, elapsed + time_step]])
+        for g, (start_t, end_t) in tmp:
+            export_attract.append([g, [elapsed + start_t, elapsed + min(end_t,time_step)]])
 
         # for t+1
         elapsed += time_step
