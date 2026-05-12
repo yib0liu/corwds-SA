@@ -761,7 +761,7 @@ class Test(polysolve.Problem):
                 self.distance_sample_t.append(t.detach())
                 self.arclengths.append(lengths.detach())
 
-                self.weight_for_length[cidx] = self.weight_for_length_global/ (self.arclengths[-1][-1]**2 + 1e-3)
+                self.weight_for_length[cidx] = self.weight_for_length_global/ max(self.arclengths[-1][-1]**2, 1e-5)
 
 
     def _walk_speed_energy(self, x: torch.Tensor) -> torch.Tensor:
@@ -975,39 +975,39 @@ class Test(polysolve.Problem):
         return scipy.sparse.csc_matrix(hess.detach().cpu().numpy())
         # return hess.detach().cpu().numpy()
 
-    # def max_step_size(self, x0, x1):
-    #     p0 = torch.as_tensor(x0, dtype=torch.float64)
-    #     p1 = torch.as_tensor(x1, dtype=torch.float64)
+    def max_step_size(self, x0, x1):
+        p0 = torch.as_tensor(x0, dtype=torch.float64)
+        p1 = torch.as_tensor(x1, dtype=torch.float64)
 
-    #     def _samples(p):
-    #         return torch.cat(
-    #             [evaluate_poly_bezier(c, self.num_samples) for c in self.control_curves_from_x(p)],
-    #             dim=0,
-    #         )
+        def _samples(p):
+            return torch.cat(
+                [evaluate_poly_bezier(c, self.num_samples) for c in self.control_curves_from_x(p)],
+                dim=0,
+            )
 
-    #     s0 = _samples(p0)
-    #     num_checks = 5
-    #     num_iters = 20
-    #     alpha = 1.0
+        s0 = _samples(p0)
+        num_checks = 5
+        num_iters = 20
+        alpha = 1.0
 
-    #     with torch.no_grad():
-    #         for _ in range(num_iters):
-    #             s = _samples(alpha * p1 + (1 - alpha) * p0)
-    #             hit = False
-    #             for t in range(1, num_checks + 1):
-    #                 w = t / num_checks
-    #                 xt = w * s0 + (1 - w) * s
-    #                 d = sdf_interpolation_torch(self.sdf, xt, world_size=self.sdf_world_size)
-    #                 if torch.any(d <= 1e-5):
-    #                     hit = True
-    #                     alpha /= 2
-    #                     break
-    #             if not hit:
-    #                 return alpha
-    #     # Do not return exact zero: polysolve's CCD line search stalls if every
-    #     # blend still clips the SDF gate; a tiny step keeps it alive (clog is
-    #     # the actual wall penalty).
-    #     return max(float(alpha), 1e-10)
+        with torch.no_grad():
+            for _ in range(num_iters):
+                s = _samples(alpha * p1 + (1 - alpha) * p0)
+                hit = False
+                for t in range(1, num_checks + 1):
+                    w = t / num_checks
+                    xt = w * s0 + (1 - w) * s
+                    d = sdf_interpolation_torch(self.sdf, xt, world_size=self.sdf_world_size)
+                    if torch.any(d <= 1e-5):
+                        hit = True
+                        alpha /= 2
+                        break
+                if not hit:
+                    return alpha
+        # Do not return exact zero: polysolve's CCD line search stalls if every
+        # blend still clips the SDF gate; a tiny step keeps it alive (clog is
+        # the actual wall penalty).
+        return max(float(alpha), 1e-10)
         
     LOSS_TERMS = ("length", "target", "walk_speed", "collision", "attraction")
 
