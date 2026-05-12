@@ -80,18 +80,23 @@ def llm_dialog(world, group: List[int], debug: bool = False):
 		a0, a1 = int(group[0]), int(group[1])
 		out = out.replace("```json","").replace("```","")
 		out = json.dumps({
-			"dialog": [
-				[a0, "Hi, where are you heading to?"],
-				[a1, "Ice cream stand, wanna join?"],
-				[a0, "Sure!"],
-			],
-			"attarct": [[a0, a1]],
-			"goal": [[a0, "icecream stand"], [a1, "icecream stand"]],
+			"dialog": [],
+			"attarct": [],
+			"goal": [],
 		})
+		# out = json.dumps({
+		# 	"dialog": [
+		# 		[a0, "Hi, where are you heading to?"],
+		# 		[a1, "Ice cream stand, wanna join?"],
+		# 		[a0, "Sure!"],
+		# 	],
+		# 	"attarct": [[a0, a1]],
+		# 	"goal": [[a0, "icecream stand"], [a1, "icecream stand"]],
+		# })
 	if debug:
 		print(f"[debug][llm] DIALOG LLM INPUT:\n {user_input}")
 		print(f"[debug][llm] DIALOG LLM OUTPUT:\n {out}")
-	return json.loads(out)
+	return json.loads(out), out
 
 def llm_grouping(world, cluster, debug: bool = False):
 	# cluster: list of agent ids
@@ -109,5 +114,5 @@ def llm_grouping(world, cluster, debug: bool = False):
 		print(f"[debug][llm] GROUPING LLM OUTPUT:\n {out}")
 	if out is None:
 		print(f"[debug][llm] grouping llm not called")
-		out = f"[[{cluster[0]}, {cluster[1]}]]"
-	return json.loads(out)
+		out = f"[]"
+	return json.loads(out), out
