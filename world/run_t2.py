@@ -291,6 +291,7 @@ if __name__ == "__main__":
     terminal_log_fp = open(os.path.join(log_dir, "terminal.log"), "a", encoding="utf-8")
     sys.stdout = Tee(sys.__stdout__, terminal_log_fp)
     sys.stderr = Tee(sys.__stderr__, terminal_log_fp)
+    # Per-call LLM prompt/response log (JSONL); only written if LLM is actually called.
     print(f"[run_t2] logs -> {log_dir}")
     try:
         cfg.to_json(os.path.join(log_dir, "world_config.json"))
@@ -472,6 +473,7 @@ if __name__ == "__main__":
     prev_time_step = 0.0
 
     while elapsed < cfg.sim_time:
+        export_llm = []
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
         # if it==1:
@@ -503,7 +505,11 @@ if __name__ == "__main__":
         tmp = []
 
         for cluster in clusters:
-            groups.extend(llm.llm_grouping(world.retrive(cluster), cluster, debug=dbg))
+            userinput=world.retrive(cluster)
+            output, rawout=llm.llm_grouping(userinput, cluster, debug=dbg)
+            groups.extend(output)
+            export_llm.append(["grouping",str(cluster),userinput,rawout])
+
         if dbg:
             print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
 
@@ -511,7 +517,10 @@ if __name__ == "__main__":
 
         # add constraints
         for group in groups:
-            parsed = llm.llm_dialog(world.retrive(group), group, debug=dbg)
+            userinput=world.retrive(group)
+            parsed,rawout = llm.llm_dialog(userinput, group, debug=dbg)
+            export_llm.append(["dialog",str(groups),userinput,rawout])
+
             dialog_raw = parsed["dialog"]
             attract_raw = parsed["attract"]
             goal_raw = parsed["goal"]
@@ -565,6 +574,7 @@ if __name__ == "__main__":
             time_step = cfg.window
         time_step = min(time_step, cfg.sim_time - elapsed)
         time_step = round(time_step * cfg.vis_fps) / cfg.vis_fps  # snap to vis grid so int(elapsed*vis_fps) == cumulative frame index in export_traj_v
+        time_step = min(time_step, cfg.sim_time - elapsed)  # snap may round up past remaining -> pos[tsf] would be out of bounds at the last iter
 
         if time_step <= 0.0:
             if dbg:
@@ -752,6 +762,9 @@ if __name__ == "__main__":
             old_control_points.append(old_curves)
             old_distance_control_points.append(old_distances)
             old_durations.append(advance_time)
+
+        with open(os.path.join(log_dir, f"llm_{it}.json")) as f:
+            json.dump(export_llm, f)
 
         it += 1
 
