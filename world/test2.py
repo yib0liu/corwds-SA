@@ -1141,6 +1141,8 @@ def plot(
             temporal_sample_dt,
         )
         for curve_idx, history_controls in enumerate(history_curve_set):
+            if history_controls.shape[0] < 4:
+                continue
             color = history_color(curve_idx, history_idx)
             samples = evaluate_poly_bezier(history_controls, 300)
             plt.plot(
@@ -1151,6 +1153,8 @@ def plot(
                 alpha=0.75,
                 label=f"History {curve_idx}" if history_idx == 0 else None,
             )
+            if history_time.numel() == 0:
+                continue
             distance_samples = evaluate_at_time(
                 history_controls,
                 history_distance_set[curve_idx],
