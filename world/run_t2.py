@@ -763,7 +763,7 @@ if __name__ == "__main__":
             old_distance_control_points.append(old_distances)
             old_durations.append(advance_time)
 
-        with open(os.path.join(log_dir, f"llm_{it}.json")) as f:
+        with open(os.path.join(log_dir, f"llm_{it}.json"), "w") as f:
             json.dump(export_llm, f)
 
         it += 1
