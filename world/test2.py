@@ -762,7 +762,9 @@ class Test(polysolve.Problem):
                 self.distance_sample_t.append(t.detach())
                 self.arclengths.append(lengths.detach())
 
-                self.weight_for_length[cidx] = self.weight_for_length_global/ max(self.arclengths[-1][-1]**2, 1e-5)
+                square_norm = torch.linalg.vector_norm(control_points[-1] - control_points[0])**2
+                self.weight_for_length[cidx] = self.weight_for_length_global/ max(square_norm, 1e-5)
+                # self.weight_for_length[cidx] = self.weight_for_length_global/ max(self.arclengths[-1][-1]**2, 1e-5)
 
 
     def _walk_speed_energy(self, x: torch.Tensor) -> torch.Tensor:
