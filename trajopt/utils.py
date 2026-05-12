@@ -206,12 +206,17 @@ def plan_path(gridnp, start_xy, end_xy, wp_seg=5):
 	return resample_waypoints_max_segment_length(simplified_waypoints, wp_seg)
 
 def clog(x, x0=0.05):
-	"""Smoothed log barrier used as the wall-distance penalty. Returns
-	`1e9` for infeasible inputs (`x <= 0`), a decaying bowl on `(0, x0]`,
-	and exactly 0 for `x > x0`."""
+	"""Smoothed log barrier used as the wall-distance penalty. Returns a
+	linearly growing penalty with non-zero gradient for infeasible inputs
+	(`x <= 0`) so the optimizer is actively pushed out of the wall, a
+	decaying bowl on `(0, x0]`, and exactly 0 for `x > x0`."""
 	safe_x = torch.where(x > 0, x, torch.ones_like(x) * x0)
 	raw_val = -(x - x0) ** 2 / safe_x * torch.log(safe_x / x0)
-	res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))
+	# Carry a non-zero gradient when x <= 0 (gradient = -1e6, pushes x up,
+	# i.e. away from the wall). The constant 1e9 keeps the value clearly
+	# "infeasible" relative to the smooth bowl region.
+	inside = 1e9 - x * 1e6
+	res = torch.where((x > 0) & (x <= x0), raw_val, inside)
 	res = torch.where((x > x0), torch.zeros_like(x), res)
 	return res
 
