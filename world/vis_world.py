@@ -63,7 +63,13 @@ def plot_world(config_path, world_size=30.0, dense_res=100, save_path=None, show
     r = float(cfg.agent_r)
     for i, a in enumerate(agents):
         s = a["start"]
-        e = a["end"]
+        # `end` is optional in agents.json — fall back to the anchor that
+        # `goal` names (matches the resolution in world/run_t2.py).
+        e = a.get("end")
+        if e is None and a.get("goal") in anchors:
+            e = anchors[a["goal"]]
+        if e is None:
+            e = s  # no goal/end; just draw a degenerate point
         col = colors[i]
         plt.plot([s[0], e[0]], [s[1], e[1]], '--', color=col, linewidth=1.0, alpha=0.5)
         plt.scatter(s[0], s[1], marker='o', s=60, color=col,

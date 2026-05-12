@@ -88,6 +88,92 @@ def init_cp_wp(gridnp, tcfg, starts, ends, p01=None):
     )
     return controls, tuple(full_control_strides), num_distance_controls
 
+
+def _gen_random_agents(
+    *,
+    n: int,
+    map_file: str,
+    anchors: dict,
+    p_extrovert: float = 0.5,
+    p_tshirt: float = 0.5,
+    radius: float = 0.5,
+    inflate_cells: int = 1,
+    min_sep: float = 1.5,
+    seed: int = 0,
+    max_attempts: int = 10000,
+) -> list[dict]:
+    """Build ``n`` random agents on the free area of ``map_file``.
+
+    Reuses :func:`trajopt/gen_agents._center_connected_component` so every
+    chosen start cell lies in the connected free region (after inflating
+    walls by ``inflate_cells``). Each agent gets:
+
+    * ``start`` — random free cell (x, y, integer coords),
+    * ``goal`` — a random anchor name (key of ``anchors``); ``end`` is
+      intentionally omitted (downstream resolves it via the anchor),
+    * ``personality`` — ``"You are an {extrovert|introvert}."``, with the
+      sentence ``" (You know that the climbing club is distributing free
+      T-shirts.)"`` appended with probability ``p_tshirt``.
+    """
+
+    import random as _rnd  # local alias: shadows module-level `random` (a function)
+    from gen_agents import _center_connected_component  # noqa: E402
+
+    gridnp, gridnp_binary = utils.readfile(map_file)
+    inflated = utils.inflate(gridnp_binary, radius=inflate_cells)
+    free_mask = inflated == 0
+    reachable = _center_connected_component(free_mask)
+    ys, xs = np.where(reachable)
+    candidates = list(zip(xs.tolist(), ys.tolist()))
+    if len(candidates) < n:
+        raise RuntimeError(
+            f"Only {len(candidates)} reachable free cells on {map_file}; need {n}"
+        )
+
+    rng = _rnd.Random(seed)
+    chosen: list[tuple[float, float]] = []
+    starts: list[tuple[float, float]] = []
+    attempts = 0
+    while len(starts) < n and attempts < max_attempts:
+        attempts += 1
+        s = rng.choice(candidates)
+        if any(
+            (s[0] - o[0]) ** 2 + (s[1] - o[1]) ** 2 < min_sep * min_sep
+            for o in chosen
+        ):
+            continue
+        starts.append(s)
+        chosen.append(s)
+    if len(starts) < n:
+        raise RuntimeError(
+            f"Could only place {len(starts)}/{n} starts after {attempts} "
+            f"attempts; lower --random-agents or --random-min-sep."
+        )
+
+    anchor_names = list(anchors.keys())
+    if not anchor_names:
+        raise RuntimeError("anchors.json is empty; nothing to pick as goal")
+
+    agents: list[dict] = []
+    for s in starts:
+        is_extro = rng.random() < p_extrovert
+        has_tshirt = rng.random() < p_tshirt
+        kind = "extrovert" if is_extro else "introvert"
+        personality = f"You are an {kind}."
+        if has_tshirt:
+            personality += " (You know that the climbing club is distributing free T-shirts.)"
+        agents.append({
+            "start": [float(s[0]), float(s[1])],
+            "goal": rng.choice(anchor_names),
+            "fixed": False,
+            "personality": personality,
+        })
+    # Stable agent_r in the radius arg is forwarded only for documentation/future
+    # use (gen_agents.generate threads it through, we don't need it here yet).
+    _ = radius
+    return agents
+
+
 class Tee:
     def __init__(self, *streams):
         self.streams = streams
@@ -274,6 +360,30 @@ if __name__ == "__main__":
         action="store_true",
         help="print dialog/attract/export diagnostics each iter",
     )
+    parser.add_argument(
+        "--random-agents", type=int, default=None,
+        help="if set, ignore agents.json from config folder and generate N "
+             "random agents on the map's free area; the generated agents are "
+             "written to <log_dir>/agents.json (and a layout preview is "
+             "rendered as <log_dir>/world_layout.png)",
+    )
+    parser.add_argument(
+        "--p-extrovert", type=float, default=0.5,
+        help="Bernoulli probability of an agent being extrovert (else introvert)",
+    )
+    parser.add_argument(
+        "--p-tshirt", type=float, default=0.5,
+        help="Bernoulli probability of appending the climbing-club T-shirt "
+             "sentence to an agent's personality",
+    )
+    parser.add_argument(
+        "--random-seed", type=int, default=0,
+        help="RNG seed for --random-agents (starts, goals, personality flags)",
+    )
+    parser.add_argument(
+        "--random-min-sep", type=float, default=1.5,
+        help="minimum start-vs-start separation (cells) for --random-agents",
+    )
     args = parser.parse_args()
     dbg = args.debug
     print(f"[run_t2] config -> {args.config}")
@@ -300,9 +410,51 @@ if __name__ == "__main__":
 
     folder = os.path.dirname(args.config)
     shutil.copy2(args.config, os.path.join(log_dir, "world_config.json"))
-    shutil.copy2(os.path.join(folder, "agents.json"), os.path.join(log_dir, "agents.json"))
     shutil.copy2(os.path.join(folder, "map.txt"), os.path.join(log_dir, "map.json"))
     shutil.copy2(os.path.join(folder, "anchors.json"), os.path.join(log_dir, "anchors.json"))
+
+    if args.random_agents is not None:
+        # Generate random agents into the log dir, point cfg.agents_path at the
+        # new file, and re-snapshot the world config so downstream (incl.
+        # vis_world below) reads the freshly generated agents.
+        with open(cfg.anchors_path, "r") as _fa:
+            _anchors_for_gen = json.load(_fa)
+        _gen = _gen_random_agents(
+            n=args.random_agents,
+            map_file=cfg.map_path,
+            anchors=_anchors_for_gen,
+            p_extrovert=args.p_extrovert,
+            p_tshirt=args.p_tshirt,
+            radius=cfg.agent_r,
+            inflate_cells=1,
+            min_sep=args.random_min_sep,
+            seed=args.random_seed,
+        )
+        cfg.agents_path = os.path.join(log_dir, "agents.json")
+        with open(cfg.agents_path, "w") as _fa:
+            json.dump(_gen, _fa, indent=2)
+        cfg.to_json(os.path.join(log_dir, "world_config.json"))
+        print(
+            f"[run_t2] random agents -> {cfg.agents_path} "
+            f"(n={len(_gen)} p_extrovert={args.p_extrovert} "
+            f"p_tshirt={args.p_tshirt} seed={args.random_seed})"
+        )
+
+        # Save a static layout preview immediately (do not wait for sim end).
+        try:
+            from vis_world import plot_world  # noqa: E402  (local import)
+            plot_world(
+                config_path=os.path.join(log_dir, "world_config.json"),
+                save_path=os.path.join(log_dir, "world_layout.png"),
+                show=False,
+            )
+        except Exception as ex:
+            print(f"[run_t2] warn: world layout preview failed: {ex!r}")
+    else:
+        shutil.copy2(
+            os.path.join(folder, "agents.json"),
+            os.path.join(log_dir, "agents.json"),
+        )
 
     # sim init
     gridnp, gridnp_binary = utils.readfile(cfg.map_path)
@@ -341,6 +493,7 @@ if __name__ == "__main__":
     # (init pass already produced a full plan toward each agent's initial goal;
     # we want the first while-iter to fine-tune it, not waypoint-reinit it).
     goal_prev = list(world.goal)
+    goal_next_update = []
 
     # local time
     attract = []
@@ -587,8 +740,10 @@ if __name__ == "__main__":
 
             # apply goal and attract
             for i, anchor_name in goal_raw:
-                ends[i] = world.anchors[anchor_name]
-                world.goal[i] = anchor_name
+                # ends[i] = world.anchors[anchor_name]
+                # lag goal update
+                goal_next_update.append([i, anchor_name])
+                # world.goal[i] = anchor_name
 
             for g in attract_raw:
                 if end_t < cfg.sim_time - elapsed:
@@ -750,10 +905,11 @@ if __name__ == "__main__":
         prev_time_step = time_step
 
         starts = pos[tsf]
-        # Snapshot (not alias) world.goal — otherwise the next iter's
-        # `world.goal[i] == goal_prev[i]` check is always True (same list),
-        # which keeps warm-start firing even after the LLM changes goals.
-        goal_prev = list(world.goal)
+
+        goal_prev = list(world.goal)   # must copy!
+        for i, anchor_name in goal_next_update:
+            ends[i] = world.anchors[anchor_name]
+            world.goal[i] = anchor_name
 
         attract = []
 
@@ -845,7 +1001,7 @@ if __name__ == "__main__":
 
         with open(os.path.join(log_dir, f"llm_{it}.json"), "w") as f:
             json.dump(export_llm, f)
-            
+
         it += 1
 
     if it > 0:
