@@ -40,7 +40,7 @@ from sdf_utils import build_vertex_sdf  # noqa: E402
 from world_config import WorldConfig  # noqa: E402
 import llm  # noqa: E402
 from grouping import temporal_spatial_clusters  # noqa: E402  (kept for back-compat)
-from simple_cluster import cluster_by_radius  # noqa: E402
+from simple_cluster import cluster_by_radius , temporal_cluster # noqa: E402
 from post_run import run_motion_matching  # noqa: E402
 from utils import plan_path
 
@@ -678,10 +678,7 @@ if __name__ == "__main__":
         #     attract = [[[1,2],[3.0,6.0]]]
         #     export_attract.append([[1,2],[elapsed+3.0, elapsed+6.0]]) 
 
-        # find t — single-frame radius-bounded clustering at t=elapsed
-        clusters = cluster_by_radius(
-            pos[0], cfg.social_thres + 2 * cfg.agent_r,
-        )
+        clusters = temporal_cluster(pos, cfg.social_thres + 2 * cfg.agent_r,)
         if dbg:
             print(f"[debug] CLUSTERING: \nclusters: {clusters!r}\n")
 
@@ -707,7 +704,7 @@ if __name__ == "__main__":
         time_step = 0.0
 
         # add constraints
-        for group in groups:
+        for group,fn in groups:
             userinput=world.retrive(group)
             parsed,rawout = llm.llm_dialog(userinput, group, debug=dbg)
             export_llm.append(["dialog",str(groups),userinput,rawout])
@@ -720,7 +717,8 @@ if __name__ == "__main__":
                 continue
 
             duration_lines = [len(text.split(" ")) * cfg.per_word for agent, text in dialog_raw]
-            start_t = 1.0 + random() * float(cfg.window-1.0)
+            # start_t = 1.0 + random() * float(cfg.window-1.0)
+            start_t = fn / cfg.sim_fps
             end_t = start_t + sum(duration_lines)
             if dbg:
                 print(

@@ -35,3 +35,39 @@ def cluster_by_radius(xy: np.ndarray, r: float) -> list[list[int]]:
                 used[j] = True
         groups.append(g)
     return groups
+
+def temporal_cluster(
+    pos_tn: np.ndarray,
+    r: float,
+    *,
+    min_size: int = 2,
+) -> list[tuple[list[int], int]]:
+    """Per-frame clusters fused over time into a unique-membership list.
+
+    Caller is expected to have already sampled ``pos_tn`` at the desired
+    frequency, shape ``(T, n_agents, 2)``.
+
+    Frames are visited in order; at every frame ``cluster_by_radius`` is
+    called. Agent ids that already belong to an earlier registered
+    cluster are dropped from the new one (an id is "owned" by the first
+    cluster it joins). If at least ``min_size`` un-owned ids survive,
+    the trimmed cluster is registered together with the current frame
+    index ``t``.
+
+    Returns:
+        ``[(cluster, first_frame), ...]`` — each ``cluster`` has no
+        duplicates anywhere in the list and ``first_frame`` is the
+        ``T``-axis index of ``pos_tn`` at which it was first registered.
+    """
+    pos_tn = np.asarray(pos_tn, dtype=np.float64)
+    T = pos_tn.shape[0]
+    seen: set[int] = set()
+    out: list[tuple[list[int], int]] = []
+    for t in range(T):
+        for c in cluster_by_radius(pos_tn[t], r):
+            new_c = [int(a) for a in c if int(a) not in seen]
+            if len(new_c) < min_size:
+                continue
+            seen.update(new_c)
+            out.append((new_c, t))
+    return out
