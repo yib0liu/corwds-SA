@@ -5,21 +5,10 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from scipy.spatial.distance import pdist
 import json
-paths={
-	"Ours": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-1334"],
-    # "ours": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0120-205547"],
-	"w/o Decision Module": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-152320"],
-	# "w/o Grouping Module": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-152323"],
-	"w/o Dialog Module": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-152326"],
-	# "Baseline": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-150055"],
-    # # "no all": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0120-110756"],
-	"w/o Cone Vision" : ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-163802"]
-}
+import os
+from data_io import load_trajectory, find_trajectory_csv
 
-# with open("expnames.json", "r") as f:
-#     paths=json.load(f)
-
-def get_density_variance(df, area_size=(20, 20), bins=10):
+def get_density_variance(df, area_size=(30, 30), bins=10):
     variances = []
     frames = sorted(df['frame'].unique())
     for f in frames:
@@ -47,7 +36,7 @@ def get_density_variance(df, area_size=(20, 20), bins=10):
         
 #     return np.array(vmr_list)
 
-def get_gr_evolution(df, area_size=(20, 20), r_max=10, sample_step=20):
+def get_gr_evolution(df, area_size=(30, 30), r_max=10, sample_step=20):
     rho = df['id'].nunique() / (area_size[0] * area_size[1])
     # 稍微细化步长以获得更平滑的图表
     r_bins = np.arange(0, r_max, 2) 
@@ -152,20 +141,74 @@ def plot_gr_heatmap(frames, r_centers, gr_matrix, exp_name, savefp):
     plt.savefig(savefp, dpi=300, bbox_inches='tight')
     plt.show()
 
-all_variances = {}
+def _pad_stack(seqs, fill=np.nan):
+    """Stack 1D sequences of varying length into a 2D array, NaN-padded."""
+    L = max(len(s) for s in seqs)
+    out = np.full((len(seqs), L), fill, dtype=np.float64)
+    for i, s in enumerate(seqs):
+        out[i, : len(s)] = s
+    return out
 
-for i in range(1):
-    for exp_name, fps in paths.items():
 
-        df_exp = pd.read_csv(fps[i]+"/pos.csv")
-        
-        all_variances[exp_name] = get_density_variance(df_exp)
-        
-        # 计算 g(r) 并直接出图 (因为 g(r) 是三维数据，每个实验一张图)
-        frames, r_centers, gr_matrix = get_gr_evolution(df_exp)
-        # plot_gr_heatmap(frames, r_centers, gr_matrix, exp_name, f"imgs2/gr_evolution_"+exp_name.replace(" ", "_")+f"_{i}.png")
+def run(scenarios, *, out_dir="imgs2"):
+    """Scenario-averaged density-variance curve + g(r) matrix.
 
-    plot_density_comparison(all_variances, f"imgs2/density_variance_ab_{i}.png")
+    Args:
+        scenarios: list of log dirs (one per scenario, all = Ours).
+        out_dir: where to write the variance plot.
+
+    Returns:
+        ``{"mean_variance_series": np.ndarray,
+            "mean_gr": np.ndarray, "r_centers": np.ndarray,
+            "shared_frames": list}``.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    per_var, per_gr = [], []
+    for d in scenarios:
+        try:
+            df_exp = load_trajectory(find_trajectory_csv(d))
+        except FileNotFoundError as ex:
+            print(f"[densityvar] [skip] {ex}")
+            continue
+        per_var.append(get_density_variance(df_exp))
+        per_gr.append(get_gr_evolution(df_exp))
+
+    if not per_var:
+        print("[densityvar] no scenarios with usable trajectory.csv")
+        return None
+
+    mean_var = np.nanmean(_pad_stack(per_var), axis=0)
+    T_min = min(g.shape[1] for _, _, g in per_gr)
+    gr_stack = np.stack([g[:, :T_min] for _, _, g in per_gr], axis=0)
+    mean_gr = gr_stack.mean(axis=0)
+    shared_frames = per_gr[0][0][:T_min]
+    r_centers = per_gr[0][1]
+
+    out = os.path.join(out_dir, "density_variance_ours_avg.png")
+    plot_density_comparison(
+        {f"Ours (avg of {len(per_var)})": mean_var}, out,
+    )
+    print(f"[densityvar] wrote {out}")
+
+    return {
+        "mean_variance_series": mean_var,
+        "mean_gr": mean_gr,
+        "r_centers": r_centers,
+        "shared_frames": shared_frames,
+    }
+
+
+if __name__ == "__main__":
+    LOG_ROOT = "/home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs"
+    # 只算 Ours，多个场景取平均
+    SCENARIOS = [
+        f"{LOG_ROOT}/run_t2_20260512_224428",
+        f"{LOG_ROOT}/run_t2_20260512_182243",
+        # 在这里再加你跑过的其它场景目录...
+    ]
+    # with open("expnames.json", "r") as f:
+    #     SCENARIOS = json.load(f)["Ours"]
+    run(SCENARIOS)
 
 
 

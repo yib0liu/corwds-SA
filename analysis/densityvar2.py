@@ -6,9 +6,10 @@ from plotly.subplots import make_subplots
 from scipy.spatial.distance import pdist
 import os
 import json
+from data_io import load_trajectory, find_trajectory_csv
 # --- 数据处理函数 ---
 
-def get_density_variance(df, area_size=(20, 20), bins=10):
+def get_density_variance(df, area_size=(30, 30), bins=10):
     variances = []
     frames = sorted(df['frame'].unique())
     for f in frames:
@@ -18,7 +19,7 @@ def get_density_variance(df, area_size=(20, 20), bins=10):
         variances.append(np.var(counts))
     return np.array(variances)
 
-def get_gr_evolution(df, area_size=(20, 20), r_max=5, sample_step=100):
+def get_gr_evolution(df, area_size=(30, 30), r_max=5, sample_step=100):
     rho = df['id'].nunique() / (area_size[0] * area_size[1])
     # 稍微细化步长以获得更平滑的图表
     r_bins = np.arange(0, r_max, 0.2) 
@@ -42,124 +43,111 @@ def get_gr_evolution(df, area_size=(20, 20), r_max=5, sample_step=100):
 
 # --- Plotly 绘图逻辑 ---
 
-def run_analysis_and_plot(paths, trial_idx=0):
-    os.makedirs("imgs", exist_ok=True)
-    num_exps = len(paths)
-    data_cache = {}
-    global_vmax = 0
+def _pad_stack(seqs, fill=np.nan):
+    L = max(len(s) for s in seqs)
+    out = np.full((len(seqs), L), fill, dtype=np.float64)
+    for i, s in enumerate(seqs):
+        out[i, : len(s)] = s
+    return out
 
-    # 1. 第一遍遍历：预计算所有数据并自动寻找全局 vmax (避开 r < 1)
-    for exp_name, fps in paths.items():
-        df_exp = pd.read_csv(fps[trial_idx] + "/pos.csv")
-        frames, r_centers, gr_matrix = get_gr_evolution(df_exp)
-        variances = get_density_variance(df_exp)
-        
-        data_cache[exp_name] = {
-            "frames": frames, 
-            "r_centers": r_centers, 
-            "gr_matrix": gr_matrix, 
-            "variances": variances
-        }
-        
-        # 自动计算 vmax：排除 r < 1 的几何噪点，取 99.5 分位数
-        valid_r_idx = r_centers > 1.0
-        if any(valid_r_idx):
-            current_max = np.percentile(gr_matrix[valid_r_idx, :], 99.5)
-        else:
-            current_max = np.percentile(gr_matrix, 99.5)
-        
-        global_vmax = max(global_vmax, current_max)
 
-    print(f"Auto-calculated Global VMAX (for r > 1): {global_vmax:.2f}")
+def run(scenarios, *, out_dir="imgs", show=False):
+    """``scenarios`` is a list of world/run_t2.py log dirs (all = Ours).
+    Computes g(r) and density variance per scenario, then plots the mean
+    across scenarios. Outputs go to ``out_dir/{gr_evolution,density_variance}_ours_avg.html``."""
+    os.makedirs(out_dir, exist_ok=True)
 
-    global_vmax = 15
+    gr_list, var_list = [], []
+    for d in scenarios:
+        try:
+            df_exp = load_trajectory(find_trajectory_csv(d))
+        except FileNotFoundError as ex:
+            print(f"[skip] {ex}")
+            continue
+        gr_list.append(get_gr_evolution(df_exp))
+        var_list.append(get_density_variance(df_exp))
 
-    # 2. 绘制 g(r) 热力图
-    fig_gr = make_subplots(
-        rows=num_exps, cols=1, 
-        shared_xaxes=True,
-        vertical_spacing=0.03,
-        subplot_titles=[f"Exp: {name}" for name in paths.keys()]
+    if not gr_list:
+        raise SystemExit("no scenarios with usable trajectory.csv")
+
+    # average g(r) along time-sample axis (align to shortest scenario)
+    T_min = min(g.shape[1] for _, _, g in gr_list)
+    gr_stack = np.stack([g[:, :T_min] for _, _, g in gr_list], axis=0)
+    gr_mean = gr_stack.mean(axis=0)
+    shared_frames = gr_list[0][0][:T_min]
+    r_centers = gr_list[0][1]
+
+    # vmax: 99.5 pct ignoring r<1 noise
+    valid_r_idx = r_centers > 1.0
+    if any(valid_r_idx):
+        global_vmax = float(np.percentile(gr_mean[valid_r_idx, :], 99.5))
+    else:
+        global_vmax = float(np.percentile(gr_mean, 99.5))
+    print(f"Auto-calculated VMAX (mean g(r), r > 1): {global_vmax:.2f}")
+    global_vmax = max(global_vmax, 15.0)
+
+    # 1. g(r) heatmap of the scenario-averaged matrix
+    fig_gr = make_subplots(rows=1, cols=1,
+                           subplot_titles=[f"Ours (mean of {len(gr_list)} scenarios)"])
+    fig_gr.add_trace(
+        go.Heatmap(
+            z=gr_mean, x=shared_frames, y=r_centers,
+            colorscale="Viridis",
+            zmin=0, zmax=global_vmax,
+            colorbar=dict(title="g(r)", x=1.02, len=0.8),
+            hovertemplate="Frame: %{x}<br>r: %{y}<br>g(r): %{z:.2f}<extra></extra>",
+        ),
+        row=1, col=1,
     )
+    fig_gr.update_yaxes(title_text="Dist r", row=1, col=1)
+    fig_gr.update_layout(height=400, template="plotly_dark")
+    fig_gr.update_xaxes(title_text="Frames", row=1, col=1)
 
-    for idx, (exp_name, data) in enumerate(data_cache.items()):
-        fig_gr.add_trace(
-            go.Heatmap(
-                z=data["gr_matrix"],
-                x=data["frames"],
-                y=data["r_centers"],
-                colorscale='Viridis',
-                zmin=0, zmax=global_vmax,
-                colorbar=dict(title="g(r)", x=1.02, len=0.8) if idx == 0 else None,
-                showscale=(idx == 0),
-                hovertemplate="Frame: %{x}<br>r: %{y}<br>g(r): %{z:.2f}<extra></extra>"
-            ),
-            row=idx + 1, col=1
-        )
-        fig_gr.update_yaxes(title_text="Dist r", row=idx+1, col=1)
+    fig_gr.write_html(os.path.join(out_dir, "gr_evolution_ours_avg.html"))
+    if show:
+        fig_gr.show()
 
-    fig_gr.update_layout(
-        height=250 * num_exps + 150,
-        # title_text=f"Spatial Structure Evolution g(r) (Trial {trial_idx}) - Auto VMAX: {global_vmax:.2f}",
-        template="plotly_dark"
-    )
-    fig_gr.update_xaxes(title_text="Frames", row=num_exps, col=1)
-    
-    fig_gr.write_html(f"imgs/gr_evolution_trial_{trial_idx}.html")
-    fig_gr.show()
+    fig_gr.update_layout(paper_bgcolor="white", plot_bgcolor="white",
+                         font=dict(color="black"))
+    try:
+        gr_svg = os.path.join(out_dir, "gr.svg")
+        fig_gr.write_image(gr_svg)
+        print(f"Transparent SVG saved to {gr_svg}")
+    except Exception as ex:
+        print(f"[warn] write_image failed (need 'kaleido'): {ex!r}")
 
-    # 强制修改背景透明度
-    fig_gr.update_layout(
-        # paper_bgcolor='rgba(0,0,0,0)',
-        # plot_bgcolor='rgba(0,0,0,0)',
-        # 1. 设置背景为白色
-        paper_bgcolor='white',
-        plot_bgcolor='white',
-        # font=dict(color="black", size=12),
-        font=dict(color="black") 
-    )
-    
-    # 导出为静态矢量图
-    fig_gr.write_image(f"imgs/gr.svg")
-    print(f"Transparent SVG saved to imgs/gr.svg")
-
-    # 3. 绘制 Density Variance 对比图
+    # 2. mean density variance over scenarios
+    var_mean = np.nanmean(_pad_stack(var_list), axis=0)
+    smooth = pd.Series(var_mean).rolling(window=50).mean()
     fig_var = go.Figure()
-    for exp_name, data in data_cache.items():
-        smooth_var = pd.Series(data["variances"]).rolling(window=50).mean()
-        fig_var.add_trace(go.Scatter(
-            y=smooth_var,
-            mode='lines',
-            name=exp_name,
-            hovertemplate=f"<b>{exp_name}</b><br>Frame: %{{x}}<br>Var: %{{y:.2f}}<extra></extra>"
-        ))
-    
+    fig_var.add_trace(go.Scatter(
+        y=smooth, mode="lines",
+        name=f"Ours (mean of {len(var_list)})",
+        hovertemplate="Frame: %{x}<br>Var: %{y:.2f}<extra></extra>",
+    ))
     fig_var.update_layout(
-        title="Spatial Clumping (Density Variance) Comparison",
+        title="Spatial Clumping (Density Variance) - Ours, scenario-averaged",
         xaxis_title="Frame Index",
         yaxis_title="Variance",
         template="plotly_dark",
-        hovermode="x unified"
+        hovermode="x unified",
     )
-    
-    fig_var.write_html(f"imgs/density_variance_trial_{trial_idx}_rand6.html")
-    fig_var.show()
-
+    fig_var.write_html(os.path.join(out_dir, "density_variance_ours_avg.html"))
+    if show:
+        fig_var.show()
 
 
 # --- 执行入口 ---
 
 if __name__ == "__main__":
-    paths = {
-        "ours": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-1334"],
-        "no decision llm": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-152320"],
-        "no grouping llm": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-152323"],
-        "no dialog llm": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-152326"],
-        "no all": ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-150055"],
-        "no cone vision" : ["/home/liuyibo/myrepo/unity/LAMB/ReplayLog/0119-163802"]
-    }
+    LOG_ROOT = "/home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs"
+    SCENARIOS = [
+        f"{LOG_ROOT}/run_t2_20260512_224428",
+        f"{LOG_ROOT}/run_t2_20260512_182243",
+        # 在这里再加你跑过的其它场景目录...
+    ]
 
-    with open("expnames.json", "r") as f:
-        paths=json.load(f)
+    # with open("expnames.json", "r") as f:
+    #     SCENARIOS = json.load(f)["Ours"]
 
-    run_analysis_and_plot(paths, trial_idx=0)
+    run(SCENARIOS, show=False)
