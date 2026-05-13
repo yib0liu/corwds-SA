@@ -39,7 +39,8 @@ import viz  # noqa: E402
 from sdf_utils import build_vertex_sdf  # noqa: E402
 from world_config import WorldConfig  # noqa: E402
 import llm  # noqa: E402
-from grouping import temporal_spatial_clusters  # noqa: E402
+from grouping import temporal_spatial_clusters  # noqa: E402  (kept for back-compat)
+from simple_cluster import cluster_by_radius  # noqa: E402
 from post_run import run_motion_matching  # noqa: E402
 from utils import plan_path
 
@@ -677,14 +678,9 @@ if __name__ == "__main__":
         #     attract = [[[1,2],[3.0,6.0]]]
         #     export_attract.append([[1,2],[elapsed+3.0, elapsed+6.0]]) 
 
-        # find t
-        clusters = temporal_spatial_clusters(
-            pos,
-            cfg.social_thres + 2 * cfg.agent_r,
-            cfg.t_thres,
-            cfg.window,
-            cfg.sim_fps,
-            debug=False,
+        # find t — single-frame radius-bounded clustering at t=elapsed
+        clusters = cluster_by_radius(
+            pos[0], cfg.social_thres + 2 * cfg.agent_r,
         )
         if dbg:
             print(f"[debug] CLUSTERING: \nclusters: {clusters!r}\n")
@@ -693,17 +689,20 @@ if __name__ == "__main__":
             clusters = []
 
         # trigger dialog
-        groups = []
+        groups = clusters
+        export_llm.append(["grouping",str(groups)])
+
+        # groups = []
         tmp = []
 
-        for cluster in clusters:
-            userinput=world.retrive(cluster)
-            output, rawout=llm.llm_grouping(userinput, cluster, debug=dbg)
-            groups.extend(output)
-            export_llm.append(["grouping",str(cluster),userinput,rawout])
+        # for cluster in clusters:
+            # userinput=world.retrive(cluster)
+            # output, rawout=llm.llm_grouping(userinput, cluster, debug=dbg)
+            # groups.extend(output)
+            # export_llm.append(["grouping",str(cluster),userinput,rawout])
 
-        if dbg:
-            print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
+        # if dbg:
+        #     print(f"[debug] LLM GROUPING: \ngroups: {groups!r}\n")
 
         time_step = 0.0
 
@@ -721,7 +720,7 @@ if __name__ == "__main__":
                 continue
 
             duration_lines = [len(text.split(" ")) * cfg.per_word for agent, text in dialog_raw]
-            start_t = 2.0 + random() * float(cfg.window-2.0)
+            start_t = 1.0 + random() * float(cfg.window-1.0)
             end_t = start_t + sum(duration_lines)
             if dbg:
                 print(
