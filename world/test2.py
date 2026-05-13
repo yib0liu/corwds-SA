@@ -881,7 +881,7 @@ class Test(polysolve.Problem):
         thres = self.d_mutual + 2.0 * self.agent_r
         b = self.smooth_hinge_beta
         deficit = F.softplus(b * (thres**2 - d2)) / b
-        return deficit.sum() / d2.shape[0]
+        return deficit.sum() # / d2.shape[0]
 
     def d_triu_sq(self, pos_tn):
         """returns Upper-triangular pairwise squared distances, shape (T, N, N)."""
@@ -899,7 +899,7 @@ class Test(polysolve.Problem):
         thres = self.d_attract + 2 * self.agent_r
         b = self.smooth_hinge_beta
         excess = F.softplus(b * (d_sq - thres**2)) / b
-        return zero + excess.sum() / pos_tn.shape[0]
+        return zero + excess.sum() # / pos_tn.shape[0]
         # if d2.numel() == 0:
         #     return d2.sum()
         # thres = self.d_attract + 2.0 * self.agent_r
