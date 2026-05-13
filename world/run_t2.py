@@ -1000,7 +1000,7 @@ if __name__ == "__main__":
             json.dump(_opt_params, _fp)
 
         with open(os.path.join(log_dir, f"llm_{it}.json"), "w") as f:
-            json.dump(export_llm, f)
+            json.dump(export_llm, f,indent=4)
 
         it += 1
 
