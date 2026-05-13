@@ -28,7 +28,7 @@ Constraints:
 2. Dialogue content: Continue from dialogue history, but do not repeat the same sentence, hallucinate about the next content.
 3. Attract: If agents agree to move together, group their IDs in a sub-list. Use only IDs from the input. 
 4. Goal: Assign a logical "anchor" (destination) for each active agent based on the dialogue. Select from the world anchors list.
-5. Content: Topic and decision can be diverse. One sentence for one round, each sentence within 10 words, total 2-4 rounds.
+5. Content: Topic and decision can be diverse. One sentence for one round, each sentence within 8 words, total 2-3 rounds.
 6. Provide the result in a single line of raw JSON. No conversational filler, no Markdown, just the data.
 
 Output JSON Structure:
