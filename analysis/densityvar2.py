@@ -51,64 +51,158 @@ def _pad_stack(seqs, fill=np.nan):
     return out
 
 
+def _as_groups(scenarios):
+    if isinstance(scenarios, dict):
+        return dict(scenarios)
+    return {"Ours": list(scenarios)}
+
+
 def run(scenarios, *, out_dir="imgs", show=False):
-    """``scenarios`` is a list of world/run_t2.py log dirs (all = Ours).
-    Computes g(r) and density variance per scenario, then plots the mean
-    across scenarios. Outputs go to ``out_dir/{gr_evolution,density_variance}_ours_avg.html``."""
+    """Log dirs as a flat list (one condition) or ``dict[label, list[dir]]``.
+
+    Writes ``gr_evolution_compare.html`` (one subplot per label when multiple)
+    and ``density_variance_compare.html`` (all variance curves on one figure).
+    Legacy single-list outputs also supported names when only one group."""
     os.makedirs(out_dir, exist_ok=True)
+    groups = _as_groups(scenarios)
 
-    gr_list, var_list = [], []
-    for d in scenarios:
-        try:
-            df_exp = load_trajectory(find_trajectory_csv(d))
-        except FileNotFoundError as ex:
-            print(f"[skip] {ex}")
+    raw: dict[str, dict] = {}
+    for label, dirs in groups.items():
+        gr_list, var_list = [], []
+        for d in dirs:
+            try:
+                df_exp = load_trajectory(find_trajectory_csv(d))
+            except FileNotFoundError as ex:
+                print(f"[skip] {ex}")
+                continue
+            gr_list.append(get_gr_evolution(df_exp))
+            var_list.append(get_density_variance(df_exp))
+
+        if not gr_list:
+            print(f"[densityvar2] [{label}] no usable trajectory.csv")
             continue
-        gr_list.append(get_gr_evolution(df_exp))
-        var_list.append(get_density_variance(df_exp))
+        raw[label] = {"gr_list": gr_list, "var_list": var_list}
 
-    if not gr_list:
+    if not raw:
         raise SystemExit("no scenarios with usable trajectory.csv")
 
-    # average g(r) along time-sample axis (align to shortest scenario)
-    T_min = min(g.shape[1] for _, _, g in gr_list)
-    gr_stack = np.stack([g[:, :T_min] for _, _, g in gr_list], axis=0)
-    gr_mean = gr_stack.mean(axis=0)
-    shared_frames = gr_list[0][0][:T_min]
-    r_centers = gr_list[0][1]
+    # Truncate every per-scenario series to the GLOBAL shortest length so
+    # all condition curves / heatmaps share the same x-axis.
+    T_gr = min(
+        min(g.shape[1] for _, _, g in r["gr_list"]) for r in raw.values()
+    )
+    T_var = min(
+        min(len(v) for v in r["var_list"]) for r in raw.values()
+    )
+    print(f"[densityvar2] truncating to T_gr={T_gr}, T_var={T_var}")
 
-    # vmax: 99.5 pct ignoring r<1 noise
-    valid_r_idx = r_centers > 1.0
-    if any(valid_r_idx):
-        global_vmax = float(np.percentile(gr_mean[valid_r_idx, :], 99.5))
+    per_group: list[tuple[str, np.ndarray, np.ndarray, list, np.ndarray]] = []
+    # (label, gr_mean, r_centers, shared_frames, var_mean)
+    for label, r in raw.items():
+        gr_stack = np.stack([g[:, :T_gr] for _, _, g in r["gr_list"]], axis=0)
+        gr_mean = gr_stack.mean(axis=0)
+        shared_frames = r["gr_list"][0][0][:T_gr]
+        r_centers = r["gr_list"][0][1]
+        var_stack = np.stack([v[:T_var] for v in r["var_list"]], axis=0)
+        var_mean = var_stack.mean(axis=0)
+        per_group.append((label, gr_mean, r_centers, shared_frames, var_mean))
+
+    # Shared vmax across all group-averaged g(r) heatmaps
+    all_vals = []
+    for _, gr_mean, r_centers, _, _ in per_group:
+        valid_r_idx = r_centers > 1.0
+        if any(valid_r_idx):
+            all_vals.append(gr_mean[valid_r_idx, :].ravel())
+    if all_vals:
+        global_vmax = float(np.percentile(np.concatenate(all_vals), 99.5))
     else:
-        global_vmax = float(np.percentile(gr_mean, 99.5))
+        global_vmax = float(
+            np.percentile(per_group[0][1], 99.5)
+        )
     print(f"Auto-calculated VMAX (mean g(r), r > 1): {global_vmax:.2f}")
     global_vmax = max(global_vmax, 15.0)
 
-    # 1. g(r) heatmap of the scenario-averaged matrix
-    fig_gr = make_subplots(rows=1, cols=1,
-                           subplot_titles=[f"Ours (mean of {len(gr_list)} scenarios)"])
-    fig_gr.add_trace(
-        go.Heatmap(
-            z=gr_mean, x=shared_frames, y=r_centers,
-            colorscale="Viridis",
-            zmin=0, zmax=global_vmax,
-            colorbar=dict(title="g(r)", x=1.02, len=0.8),
-            hovertemplate="Frame: %{x}<br>r: %{y}<br>g(r): %{z:.2f}<extra></extra>",
-        ),
-        row=1, col=1,
+    n_g = len(per_group)
+    # Extra vertical room so subplot titles / axis labels do not overlap (esp. SVG export).
+    _vs = 0.06 if n_g <= 1 else min(0.22, 0.10 + 0.05 * (n_g - 1))
+    fig_gr = make_subplots(
+        rows=n_g,
+        cols=1,
+        subplot_titles=[
+            f"{lab} (mean of {len(groups[lab])} scenarios)"
+            for lab, _, _, _, _ in per_group
+        ],
+        vertical_spacing=_vs,
     )
-    fig_gr.update_yaxes(title_text="Dist r", row=1, col=1)
-    fig_gr.update_layout(height=400, template="plotly_dark")
-    fig_gr.update_xaxes(title_text="Frames", row=1, col=1)
+    for i, (label, gr_mean, r_centers, shared_frames, _) in enumerate(
+        per_group, start=1
+    ):
+        fig_gr.add_trace(
+            go.Heatmap(
+                z=gr_mean,
+                x=shared_frames,
+                y=r_centers,
+                colorscale="Viridis",
+                zmin=0,
+                zmax=global_vmax,
+                showscale=(i == n_g),
+                **(
+                    {
+                        "colorbar": dict(
+                            title="g(r)",
+                            len=0.55,
+                            thickness=18,
+                            yanchor="middle",
+                            y=0.5,
+                            x=1.02,
+                            outlinewidth=0,
+                        )
+                    }
+                    if i == n_g
+                    else {}
+                ),
+                hovertemplate="Frame: %{x}<br>r: %{y}<br>g(r): %{z:.2f}<extra></extra>",
+            ),
+            row=i,
+            col=1,
+        )
+        fig_gr.update_yaxes(title_text="Dist r", row=i, col=1)
+        fig_gr.update_xaxes(title_text="Frames", row=i, col=1)
 
-    fig_gr.write_html(os.path.join(out_dir, "gr_evolution_ours_avg.html"))
+    # Subplot titles from make_subplots live in annotations; shrink slightly for export.
+    fig_gr.update_annotations(font=dict(size=11))
+
+    _h = int(140 * n_g + 140) if n_g > 1 else 420
+    _w = 960
+    fig_gr.update_layout(
+        height=_h,
+        width=_w,
+        margin=dict(l=72, r=110, t=100, b=56),
+        template="plotly_dark",
+        title=dict(
+            text="g(r) evolution (scenario-averaged per condition)",
+            x=0.5,
+            xanchor="center",
+            y=0.995,
+            yanchor="top",
+            font=dict(size=15),
+        ),
+    )
+    gr_html = (
+        "gr_evolution_compare.html"
+        if n_g > 1
+        else "gr_evolution_ours_avg.html"
+    )
+    fig_gr.write_html(os.path.join(out_dir, gr_html))
     if show:
         fig_gr.show()
 
-    fig_gr.update_layout(paper_bgcolor="white", plot_bgcolor="white",
-                         font=dict(color="black"))
+    fig_gr.update_layout(
+        paper_bgcolor="white",
+        plot_bgcolor="white",
+        font=dict(color="black"),
+        margin=dict(l=72, r=110, t=100, b=56),
+    )
     try:
         gr_svg = os.path.join(out_dir, "gr.svg")
         fig_gr.write_image(gr_svg)
@@ -116,23 +210,31 @@ def run(scenarios, *, out_dir="imgs", show=False):
     except Exception as ex:
         print(f"[warn] write_image failed (need 'kaleido'): {ex!r}")
 
-    # 2. mean density variance over scenarios
-    var_mean = np.nanmean(_pad_stack(var_list), axis=0)
-    smooth = pd.Series(var_mean).rolling(window=50).mean()
     fig_var = go.Figure()
-    fig_var.add_trace(go.Scatter(
-        y=smooth, mode="lines",
-        name=f"Ours (mean of {len(var_list)})",
-        hovertemplate="Frame: %{x}<br>Var: %{y:.2f}<extra></extra>",
-    ))
+    for label, _, _, _, var_mean in per_group:
+        smooth = pd.Series(var_mean).rolling(window=50).mean()
+        n_scen = len(groups[label])
+        fig_var.add_trace(
+            go.Scatter(
+                y=smooth,
+                mode="lines",
+                name=f"{label} (mean of {n_scen})",
+                hovertemplate="Frame: %{x}<br>Var: %{y:.2f}<extra></extra>",
+            )
+        )
     fig_var.update_layout(
-        title="Spatial Clumping (Density Variance) - Ours, scenario-averaged",
+        title="Spatial Clumping (Density Variance) — scenario-averaged per condition",
         xaxis_title="Frame Index",
         yaxis_title="Variance",
         template="plotly_dark",
         hovermode="x unified",
     )
-    fig_var.write_html(os.path.join(out_dir, "density_variance_ours_avg.html"))
+    var_html = (
+        "density_variance_compare.html"
+        if n_g > 1
+        else "density_variance_ours_avg.html"
+    )
+    fig_var.write_html(os.path.join(out_dir, var_html))
     if show:
         fig_var.show()
 

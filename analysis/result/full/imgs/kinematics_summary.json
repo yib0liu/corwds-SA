@@ -1,0 +1,40 @@
+{
+  "per_scenario": [
+    {
+      "mean_jerk": 124.94553803656599,
+      "mean_curvature": 0.35644804850397815,
+      "metabolic_energy_per_agent": 112.96587516368082,
+      "mean_speed": 0.676967220268081,
+      "Scenario": "run_t2_20260512_154621",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1800
+    },
+    {
+      "mean_jerk": 325.7774801748604,
+      "mean_curvature": 0.5870967167370936,
+      "metabolic_energy_per_agent": 397.5378880392802,
+      "mean_speed": 0.797261548297592,
+      "Scenario": "run_t2_20260512_035414",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 3599
+    },
+    {
+      "mean_jerk": 494.37044915014735,
+      "mean_curvature": 1.6578113281576559,
+      "metabolic_energy_per_agent": 469.0054569908304,
+      "mean_speed": 0.6866015393291317,
+      "Scenario": "run_t2_20260512_035459",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 3600
+    }
+  ],
+  "average": {
+    "mean_jerk": 315.03115578719127,
+    "mean_curvature": 0.867118697799576,
+    "metabolic_energy_per_agent": 326.50307339793045,
+    "mean_speed": 0.7202767692982682
+  }
+}

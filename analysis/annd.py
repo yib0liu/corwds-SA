@@ -56,105 +56,203 @@ def calculate_pure_spatial_metrics(csv_path, label):
         "dist_list": all_dists
     }
 
+
+def _as_groups(scenarios):
+    """``list[str]`` -> ``{"Ours": ...}``; ``dict[str, list[str]]`` unchanged."""
+    if isinstance(scenarios, dict):
+        return dict(scenarios)
+    return {"Ours": list(scenarios)}
+
+
 def run(scenarios, *, out_dir="imgs", show=False):
     """Per-scenario + averaged ANND / social-neighbours / variance + KDE plot.
 
     Args:
-        scenarios: list of world/run_t2.py log dirs (each contains
-            ``trajectory.csv``). All entries are treated as the *same*
-            method ("Ours") and averaged.
+        scenarios: list of log dirs (all pooled as ``Ours``), or
+            ``dict[condition_label, list[log_dir]]`` for overlaid KDE curves
+            and per-condition averages (e.g. full vs no-info vs no-dialog).
         out_dir: where to write the KDE plot.
         show: ``True`` to ``plt.show()`` (default off for CLI / run_all).
 
     Returns:
-        ``{"rows": [...], "mean_annd": float, "mean_neighbors": float,
-            "mean_variance": float}`` so a caller (e.g. ``run_all.py``)
-        can print or aggregate.
+        Single-group: ``{"rows", "mean_annd", "mean_neighbors", "mean_variance"}``.
+        Multi-group: adds ``"by_condition"`` mapping each label to the same
+        scalar keys, and ``rows`` lists all scenarios with a ``Condition`` column.
     """
     os.makedirs(out_dir, exist_ok=True)
+    groups = _as_groups(scenarios)
+    multi = len(groups) > 1
 
     per_scenario = []
     plot_data = []
-    for d in scenarios:
-        csv = os.path.join(d, "trajectory.csv")
-        if not os.path.exists(csv):
-            csv = os.path.join(d, "pos.csv")
-        if not os.path.exists(csv):
-            print(f"[annd] [skip] no trajectory in {d}")
-            continue
+    by_condition = {}
 
-        label = os.path.basename(os.path.normpath(d))
-        res = calculate_pure_spatial_metrics(csv, label)
-        per_scenario.append(res)
-        for x in res["dist_list"]:
-            plot_data.append({"Experiment": "Ours", "Distance": x})
+    for condition, dirs in groups.items():
+        cond_rows = []
+        for d in dirs:
+            csv = os.path.join(d, "trajectory.csv")
+            if not os.path.exists(csv):
+                csv = os.path.join(d, "pos.csv")
+            if not os.path.exists(csv):
+                print(f"[annd] [skip] no trajectory in {d}")
+                continue
 
-    rows = [
-        {
-            "Scenario": r["Method"],
-            "ANND (m) ↓": f"{r['Final ANND (m) ↓']:.2f}",
-            "Avg Social Neighbors ↑": f"{r['Avg Neighbors ↑']:.2f}",
-            "Spatial Variance (Peak) ↑": f"{r['Max Variance ↑']:.3f}",
-        }
-        for r in per_scenario
-    ]
+            scen = os.path.basename(os.path.normpath(d))
+            res = calculate_pure_spatial_metrics(csv, scen)
+            res["_condition"] = condition
+            per_scenario.append(res)
+            cond_rows.append(res)
+            for x in res["dist_list"]:
+                plot_data.append({"Experiment": condition, "Distance": x})
+
+        if cond_rows:
+            ma = float(np.mean([r["Final ANND (m) ↓"] for r in cond_rows]))
+            mn = float(np.mean([r["Avg Neighbors ↑"] for r in cond_rows]))
+            mv = float(np.mean([r["Max Variance ↑"] for r in cond_rows]))
+            by_condition[condition] = {
+                "mean_annd": ma,
+                "mean_neighbors": mn,
+                "mean_variance": mv,
+                "n_scenarios": len(cond_rows),
+            }
+
+    base_cols = {
+        "Scenario": lambda r: r["Method"],
+        "ANND (m) ↓": lambda r: f"{r['Final ANND (m) ↓']:.2f}",
+        "Avg Social Neighbors ↑": lambda r: f"{r['Avg Neighbors ↑']:.2f}",
+        "Spatial Variance (Peak) ↑": lambda r: f"{r['Max Variance ↑']:.3f}",
+    }
+    rows = []
+    for r in per_scenario:
+        row = {k: fn(r) for k, fn in base_cols.items()}
+        if multi:
+            row = {"Condition": r["_condition"], **row}
+        rows.append(row)
 
     if per_scenario:
-        mean_annd = float(np.mean([r["Final ANND (m) ↓"] for r in per_scenario]))
-        mean_neigh = float(np.mean([r["Avg Neighbors ↑"] for r in per_scenario]))
-        mean_var = float(np.mean([r["Max Variance ↑"] for r in per_scenario]))
-        rows.append({
-            "Scenario": f"== AVG over {len(per_scenario)} scenarios ==",
-            "ANND (m) ↓": f"{mean_annd:.2f}",
-            "Avg Social Neighbors ↑": f"{mean_neigh:.2f}",
-            "Spatial Variance (Peak) ↑": f"{mean_var:.3f}",
-        })
+        if multi:
+            for cond, stats in by_condition.items():
+                rows.append({
+                    "Condition": cond,
+                    "Scenario": f"== AVG over {stats['n_scenarios']} scenarios ==",
+                    "ANND (m) ↓": f"{stats['mean_annd']:.2f}",
+                    "Avg Social Neighbors ↑": f"{stats['mean_neighbors']:.2f}",
+                    "Spatial Variance (Peak) ↑": f"{stats['mean_variance']:.3f}",
+                })
+            mean_annd = float(np.mean([s["mean_annd"] for s in by_condition.values()]))
+            mean_neigh = float(
+                np.mean([s["mean_neighbors"] for s in by_condition.values()])
+            )
+            mean_var = float(np.mean([s["mean_variance"] for s in by_condition.values()]))
+        else:
+            mean_annd = float(np.mean([r["Final ANND (m) ↓"] for r in per_scenario]))
+            mean_neigh = float(np.mean([r["Avg Neighbors ↑"] for r in per_scenario]))
+            mean_var = float(np.mean([r["Max Variance ↑"] for r in per_scenario]))
+            rows.append({
+                "Scenario": f"== AVG over {len(per_scenario)} scenarios ==",
+                "ANND (m) ↓": f"{mean_annd:.2f}",
+                "Avg Social Neighbors ↑": f"{mean_neigh:.2f}",
+                "Spatial Variance (Peak) ↑": f"{mean_var:.3f}",
+            })
     else:
         mean_annd = mean_neigh = mean_var = float("nan")
 
     print(pd.DataFrame(rows).to_string(index=False))
 
-    # --- KDE of inter-agent distance (single Ours curve) ---
+    # --- KDE of inter-agent distance ---
     df_plot = pd.DataFrame(plot_data)
-    plt.figure(figsize=(6, 4), facecolor='white')
+    plt.figure(figsize=(7, 4.2), facecolor="white")
 
+    ax = plt.gca()
     if len(df_plot):
-        sns.kdeplot(
-            data=df_plot, x="Distance",
-            fill=False, linewidth=2,
-            common_norm=False, legend=False, label="Ours",
-        )
+        if multi:
+            sns.kdeplot(
+                data=df_plot,
+                x="Distance",
+                hue="Experiment",
+                fill=False,
+                linewidth=2,
+                common_norm=False,
+                legend=True,
+            )
+        else:
+            sns.kdeplot(
+                data=df_plot,
+                x="Distance",
+                fill=False,
+                linewidth=2,
+                common_norm=False,
+                label="Ours",
+            )
 
-    if not np.isnan(mean_annd):
+    if not multi and per_scenario and not np.isnan(mean_annd):
         plt.annotate(
-            f'Ours ANND: {mean_annd:.2f}m',
+            f"Ours ANND: {mean_annd:.2f}m",
             xy=(mean_annd, 0.09),
             xytext=(mean_annd - 1.5, 0.105),
-            arrowprops=dict(facecolor='black', shrink=0.05, width=1, headwidth=5),
+            arrowprops=dict(
+                facecolor="black", shrink=0.05, width=1, headwidth=5
+            ),
         )
 
     plt.xlim(0, 5)
-    plt.axvline(x=2.0, color='red', linestyle='--', linewidth=2,
-                label='Social Threshold (2m)')
-    plt.axvspan(1, 3, color='red', alpha=0.05)
+    thr = plt.axvline(
+        x=2.0,
+        color="red",
+        linestyle="--",
+        linewidth=2,
+        label="Social threshold (2 m)",
+    )
+    plt.axvspan(1, 3, color="red", alpha=0.05, label="_nolegend_")
     plt.xlabel("Inter-Agent Distance (m)", fontsize=12)
     plt.ylabel("Density", fontsize=12)
-    plt.grid(axis='y', linestyle=':', alpha=0.5)
-    plt.legend(title="", loc='upper right')
+    plt.grid(axis="y", linestyle=":", alpha=0.5)
+
+    # Seaborn ``hue`` puts entries only on the axes Legend object, not in
+    # ``get_legend_handles_labels()``; merge those with the threshold line.
+    leg_old = ax.get_legend()
+    if leg_old is not None:
+        try:
+            kde_hs = list(leg_old.legend_handles)
+        except AttributeError:
+            kde_hs = list(leg_old.legendHandles)
+        kde_ls = [t.get_text() for t in leg_old.get_texts()]
+        leg_old.remove()
+        ax.legend(
+            kde_hs + [thr],
+            kde_ls + ["Social threshold (2 m)"],
+            loc="upper right",
+            frameon=True,
+            framealpha=0.95,
+            title=None,
+        )
+    else:
+        h, lab = ax.get_legend_handles_labels()
+        ax.legend(
+            h,
+            lab,
+            loc="upper right",
+            frameon=True,
+            framealpha=0.95,
+            title=None,
+        )
 
     out = os.path.join(out_dir, "smooth_line_distance_density_compare.png")
-    plt.savefig(out, dpi=300, bbox_inches='tight')
+    plt.savefig(out, dpi=300, bbox_inches="tight")
     if show:
         plt.show()
     plt.close()
     print(f"[annd] wrote {out}")
 
-    return {
+    ret = {
         "rows": rows,
         "mean_annd": mean_annd,
         "mean_neighbors": mean_neigh,
         "mean_variance": mean_var,
     }
+    if multi:
+        ret["by_condition"] = by_condition
+    return ret
 
 
 if __name__ == "__main__":

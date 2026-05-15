@@ -1,0 +1,234 @@
+{
+  "by_condition": {
+    "full": {
+      "per_scenario": [
+        {
+          "mean_jerk": 124.94553803656599,
+          "mean_curvature": 0.35644804850397815,
+          "metabolic_energy_per_agent": 112.96587516368082,
+          "mean_speed": 0.676967220268081,
+          "Scenario": "run_t2_20260512_154621",
+          "Condition": "full",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 1800
+        },
+        {
+          "mean_jerk": 325.7774801748604,
+          "mean_curvature": 0.5870967167370936,
+          "metabolic_energy_per_agent": 397.5378880392802,
+          "mean_speed": 0.797261548297592,
+          "Scenario": "run_t2_20260512_035414",
+          "Condition": "full",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 3599
+        },
+        {
+          "mean_jerk": 494.37044915014735,
+          "mean_curvature": 1.6578113281576559,
+          "metabolic_energy_per_agent": 469.0054569908304,
+          "mean_speed": 0.6866015393291317,
+          "Scenario": "run_t2_20260512_035459",
+          "Condition": "full",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 3600
+        }
+      ],
+      "average": {
+        "mean_jerk": 315.03115578719127,
+        "mean_curvature": 0.867118697799576,
+        "metabolic_energy_per_agent": 326.50307339793045,
+        "mean_speed": 0.7202767692982682
+      }
+    },
+    "no information": {
+      "per_scenario": [
+        {
+          "mean_jerk": 94.99990136868935,
+          "mean_curvature": 0.09470509281215947,
+          "metabolic_energy_per_agent": 101.53000138901304,
+          "mean_speed": 0.5129717819600019,
+          "Scenario": "run_t2_20260512_172227",
+          "Condition": "no information",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 1799
+        },
+        {
+          "mean_jerk": 351.4663349434197,
+          "mean_curvature": 0.3550439278525408,
+          "metabolic_energy_per_agent": 237.40880397445258,
+          "mean_speed": 0.6772516799719999,
+          "Scenario": "run_t2_20260512_192439",
+          "Condition": "no information",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 1800
+        },
+        {
+          "mean_jerk": 30.40489575179262,
+          "mean_curvature": 0.26577656937268246,
+          "metabolic_energy_per_agent": 85.82880783923063,
+          "mean_speed": 0.5026064589604007,
+          "Scenario": "run_t2_20260512_190413",
+          "Condition": "no information",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 1800
+        }
+      ],
+      "average": {
+        "mean_jerk": 158.95704402130056,
+        "mean_curvature": 0.2385085300124609,
+        "metabolic_energy_per_agent": 141.58920440089875,
+        "mean_speed": 0.5642766402974675
+      }
+    },
+    "nodialog": {
+      "per_scenario": [
+        {
+          "mean_jerk": 4.173830283872775,
+          "mean_curvature": 0.08848317581503667,
+          "metabolic_energy_per_agent": 80.27434888692453,
+          "mean_speed": 0.4220797009402286,
+          "Scenario": "run_t2_20260513_000627",
+          "Condition": "nodialog",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 1800
+        },
+        {
+          "mean_jerk": 36.45242155354984,
+          "mean_curvature": 0.06462439232718463,
+          "metabolic_energy_per_agent": 84.49816121179424,
+          "mean_speed": 0.5147120210426629,
+          "Scenario": "run_t2_20260513_000733",
+          "Condition": "nodialog",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 1800
+        },
+        {
+          "mean_jerk": 5.061335357026842,
+          "mean_curvature": 0.08784689877059629,
+          "metabolic_energy_per_agent": 79.22664918135938,
+          "mean_speed": 0.38128554594182945,
+          "Scenario": "run_t2_20260513_000755",
+          "Condition": "nodialog",
+          "fps": 60.0,
+          "n_agents": 6,
+          "n_frames": 1800
+        }
+      ],
+      "average": {
+        "mean_jerk": 15.229195731483152,
+        "mean_curvature": 0.08031815563760587,
+        "metabolic_energy_per_agent": 81.3330530933594,
+        "mean_speed": 0.43935908930824036
+      }
+    }
+  },
+  "per_scenario": [
+    {
+      "mean_jerk": 124.94553803656599,
+      "mean_curvature": 0.35644804850397815,
+      "metabolic_energy_per_agent": 112.96587516368082,
+      "mean_speed": 0.676967220268081,
+      "Scenario": "run_t2_20260512_154621",
+      "Condition": "full",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1800
+    },
+    {
+      "mean_jerk": 325.7774801748604,
+      "mean_curvature": 0.5870967167370936,
+      "metabolic_energy_per_agent": 397.5378880392802,
+      "mean_speed": 0.797261548297592,
+      "Scenario": "run_t2_20260512_035414",
+      "Condition": "full",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 3599
+    },
+    {
+      "mean_jerk": 494.37044915014735,
+      "mean_curvature": 1.6578113281576559,
+      "metabolic_energy_per_agent": 469.0054569908304,
+      "mean_speed": 0.6866015393291317,
+      "Scenario": "run_t2_20260512_035459",
+      "Condition": "full",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 3600
+    },
+    {
+      "mean_jerk": 94.99990136868935,
+      "mean_curvature": 0.09470509281215947,
+      "metabolic_energy_per_agent": 101.53000138901304,
+      "mean_speed": 0.5129717819600019,
+      "Scenario": "run_t2_20260512_172227",
+      "Condition": "no information",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1799
+    },
+    {
+      "mean_jerk": 351.4663349434197,
+      "mean_curvature": 0.3550439278525408,
+      "metabolic_energy_per_agent": 237.40880397445258,
+      "mean_speed": 0.6772516799719999,
+      "Scenario": "run_t2_20260512_192439",
+      "Condition": "no information",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1800
+    },
+    {
+      "mean_jerk": 30.40489575179262,
+      "mean_curvature": 0.26577656937268246,
+      "metabolic_energy_per_agent": 85.82880783923063,
+      "mean_speed": 0.5026064589604007,
+      "Scenario": "run_t2_20260512_190413",
+      "Condition": "no information",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1800
+    },
+    {
+      "mean_jerk": 4.173830283872775,
+      "mean_curvature": 0.08848317581503667,
+      "metabolic_energy_per_agent": 80.27434888692453,
+      "mean_speed": 0.4220797009402286,
+      "Scenario": "run_t2_20260513_000627",
+      "Condition": "nodialog",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1800
+    },
+    {
+      "mean_jerk": 36.45242155354984,
+      "mean_curvature": 0.06462439232718463,
+      "metabolic_energy_per_agent": 84.49816121179424,
+      "mean_speed": 0.5147120210426629,
+      "Scenario": "run_t2_20260513_000733",
+      "Condition": "nodialog",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1800
+    },
+    {
+      "mean_jerk": 5.061335357026842,
+      "mean_curvature": 0.08784689877059629,
+      "metabolic_energy_per_agent": 79.22664918135938,
+      "mean_speed": 0.38128554594182945,
+      "Scenario": "run_t2_20260513_000755",
+      "Condition": "nodialog",
+      "fps": 60.0,
+      "n_agents": 6,
+      "n_frames": 1800
+    }
+  ]
+}

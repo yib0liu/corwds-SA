@@ -1,0 +1,37 @@
+[run_all] 3 scenario(s):
+  - /home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs/run_t2_20260512_172227
+  - /home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs/run_t2_20260512_192439
+  - /home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs/run_t2_20260512_190413
+
+[run_all] === annd ===
+                  Scenario ANND (m) ↓ Avg Social Neighbors ↑ Spatial Variance (Peak) ↑
+    run_t2_20260512_172227       4.82                   0.25                     0.096
+    run_t2_20260512_192439       4.12                   0.41                     0.116
+    run_t2_20260512_190413       4.55                   0.26                     0.076
+== AVG over 3 scenarios ==       4.50                   0.31                     0.096
+[annd] wrote /home/liuyibo/myrepo/crowds-llm/crowds-SA/analysis/imgs/smooth_line_distance_density_compare.png
+
+[run_all] === densityvar (matplotlib) ===
+/home/liuyibo/myrepo/crowds-llm/crowds-SA/analysis/densityvar.py:80: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+[densityvar] wrote /home/liuyibo/myrepo/crowds-llm/crowds-SA/analysis/imgs2/density_variance_ours_avg.png
+
+[run_all] === densityvar2 (plotly) ===
+Auto-calculated VMAX (mean g(r), r > 1): 21.50
+Transparent SVG saved to /home/liuyibo/myrepo/crowds-llm/crowds-SA/analysis/imgs/gr.svg
+
+[run_all] === kinematics (jerk / curvature / metabolic) ===
+                  Scenario Mean Jerk (m/s^3) ↓ Path Curvature (1/m) ↓ Metabolic Energy (J/kg) ↓ Mean Speed (m/s)
+    run_t2_20260512_172227              95.000                 0.0947                    101.53            0.513
+    run_t2_20260512_192439             351.466                 0.3550                    237.41            0.677
+    run_t2_20260512_190413              30.405                 0.2658                     85.83            0.503
+== AVG over 3 scenarios ==             158.957                 0.2385                    141.59            0.564
+
+[run_all] done. outputs:
+  /home/liuyibo/myrepo/crowds-llm/crowds-SA/analysis/imgs/
+    density_variance_ours_avg.html
+    gr.svg
+    gr_evolution_ours_avg.html
+    smooth_line_distance_density_compare.png
+  /home/liuyibo/myrepo/crowds-llm/crowds-SA/analysis/imgs2/
+    density_variance_ours_avg.png

@@ -58,26 +58,24 @@ def get_gr_evolution(df, area_size=(30, 30), r_max=10, sample_step=20):
         gr_history.append(gr)
     return frames, r_centers, np.array(gr_history).T
 
-def plot_density_comparison(all_results, savefp):
+def plot_density_comparison(all_results, savefp, *, show=False):
     """
     all_results: 一个字典，key是实验名(ab1, ab2..), value是 get_density_variance 返回的数组
     """
-    plt.figure(figsize=(6, 4))
+    plt.figure(figsize=(7, 4))
     for label, variances in all_results.items():
         # 使用滑动窗口平滑曲线，使趋势更清晰
         smooth_var = pd.Series(variances).rolling(window=500).mean()
         plt.plot(smooth_var, label=f"{label}")
-    
-    # plt.title("Spatial Clumping (Density Variance) Over Time")
-    # plt.xlim(0, len(variances))
-    # plt.ylim(0, 0.6)
+
     plt.xlabel("Frame")
-    # plt.ylabel("Variance (High = More Clustered)")
     plt.ylabel("Density Variance")
     plt.legend()
     plt.grid(True, alpha=0.3)
     plt.savefig(savefp, dpi=300)
-    plt.show()
+    if show:
+        plt.show()
+    plt.close()
     
 # def plot_gr_heatmap(frames, r_centers, gr_matrix, exp_name, savefp):
 #     plt.figure(figsize=(12, 2))
@@ -150,52 +148,90 @@ def _pad_stack(seqs, fill=np.nan):
     return out
 
 
-def run(scenarios, *, out_dir="imgs2"):
-    """Scenario-averaged density-variance curve + g(r) matrix.
+def _as_groups(scenarios):
+    """``list[str]`` -> single key ``Ours``; ``dict[str, list[str]]`` unchanged."""
+    if isinstance(scenarios, dict):
+        return dict(scenarios)
+    return {"Ours": list(scenarios)}
+
+
+def run(scenarios, *, out_dir="imgs2", show=False):
+    """Density-variance curves on one figure (one series per group).
 
     Args:
-        scenarios: list of log dirs (one per scenario, all = Ours).
+        scenarios: list of log dirs (all averaged as ``Ours``), or
+            ``dict[label, list[log_dir]]`` for overlaid curves (e.g. full vs
+            no-info vs no-dialog).
         out_dir: where to write the variance plot.
+        show: pass through to ``plot_density_comparison``.
 
     Returns:
-        ``{"mean_variance_series": np.ndarray,
-            "mean_gr": np.ndarray, "r_centers": np.ndarray,
-            "shared_frames": list}``.
+        For a single group: ``{"mean_variance_series", "mean_gr", ...}``.
+        For multiple groups: ``{"by_label": {label: {...}}, ...}``.
     """
     os.makedirs(out_dir, exist_ok=True)
-    per_var, per_gr = [], []
-    for d in scenarios:
-        try:
-            df_exp = load_trajectory(find_trajectory_csv(d))
-        except FileNotFoundError as ex:
-            print(f"[densityvar] [skip] {ex}")
-            continue
-        per_var.append(get_density_variance(df_exp))
-        per_gr.append(get_gr_evolution(df_exp))
+    groups = _as_groups(scenarios)
+    raw: dict[str, dict] = {}
 
-    if not per_var:
+    for label, dirs in groups.items():
+        per_var, per_gr = [], []
+        for d in dirs:
+            try:
+                df_exp = load_trajectory(find_trajectory_csv(d))
+            except FileNotFoundError as ex:
+                print(f"[densityvar] [skip] {ex}")
+                continue
+            per_var.append(get_density_variance(df_exp))
+            per_gr.append(get_gr_evolution(df_exp))
+
+        if not per_var:
+            print(f"[densityvar] [{label}] no usable trajectory.csv")
+            continue
+
+        raw[label] = {"per_var": per_var, "per_gr": per_gr}
+
+    if not raw:
         print("[densityvar] no scenarios with usable trajectory.csv")
         return None
 
-    mean_var = np.nanmean(_pad_stack(per_var), axis=0)
-    T_min = min(g.shape[1] for _, _, g in per_gr)
-    gr_stack = np.stack([g[:, :T_min] for _, _, g in per_gr], axis=0)
-    mean_gr = gr_stack.mean(axis=0)
-    shared_frames = per_gr[0][0][:T_min]
-    r_centers = per_gr[0][1]
+    # Truncate every per-scenario series to the GLOBAL shortest length so
+    # that all condition curves are directly comparable on the same x-axis.
+    T_var = min(min(len(v) for v in r["per_var"]) for r in raw.values())
+    T_gr = min(min(g.shape[1] for _, _, g in r["per_gr"]) for r in raw.values())
+    print(f"[densityvar] truncating to T_var={T_var} (variance), T_gr={T_gr} (g(r))")
 
-    out = os.path.join(out_dir, "density_variance_ours_avg.png")
-    plot_density_comparison(
-        {f"Ours (avg of {len(per_var)})": mean_var}, out,
+    all_var_for_plot: dict[str, np.ndarray] = {}
+    by_label: dict[str, dict] = {}
+    for label, r in raw.items():
+        var_stack = np.stack([v[:T_var] for v in r["per_var"]], axis=0)
+        mean_var = var_stack.mean(axis=0)
+        gr_stack = np.stack([g[:, :T_gr] for _, _, g in r["per_gr"]], axis=0)
+        mean_gr = gr_stack.mean(axis=0)
+        shared_frames = r["per_gr"][0][0][:T_gr]
+        r_centers = r["per_gr"][0][1]
+
+        n = len(r["per_var"])
+        all_var_for_plot[f"{label} (avg of {n})" if n != 1 else label] = mean_var
+        by_label[label] = {
+            "mean_variance_series": mean_var,
+            "mean_gr": mean_gr,
+            "r_centers": r_centers,
+            "shared_frames": shared_frames,
+            "n_scenarios": n,
+        }
+
+    multi = len(by_label) > 1
+    out = os.path.join(
+        out_dir,
+        "density_variance_compare.png" if multi else "density_variance_ours_avg.png",
     )
+    plot_density_comparison(all_var_for_plot, out, show=show)
     print(f"[densityvar] wrote {out}")
 
-    return {
-        "mean_variance_series": mean_var,
-        "mean_gr": mean_gr,
-        "r_centers": r_centers,
-        "shared_frames": shared_frames,
-    }
+    if len(by_label) == 1:
+        only = next(iter(by_label.values()))
+        return only
+    return {"by_label": by_label}
 
 
 if __name__ == "__main__":
