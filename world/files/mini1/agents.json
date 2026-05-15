@@ -1,0 +1,32 @@
+[
+	{
+		"start": [8.0, 2.5],
+		"goal": "Exit C",
+		"fixed": false,
+		"personality": "Agent 0 — top corridor, west side; stays well inside free cells (away from x=0/29 walls)."
+	},
+	{
+		"start": [22.0, 2.5],
+		"goal": "Exit D",
+		"fixed": false,
+		"personality": "Agent 1 — top corridor, east side."
+	},
+	{
+		"start": [15.0, 15.0],
+		"goal": "Exit A",
+		"fixed": false,
+		"personality": "Agent 2 — middle corridor, center (far from horizontal dividers at y≈5 and y≈25)."
+	},
+	{
+		"start": [10.0, 27.0],
+		"goal": "Exit B",
+		"fixed": false,
+		"personality": "Agent 3 — bottom corridor, west."
+	},
+	{
+		"start": [21.0, 27.0],
+		"goal": "Exit A",
+		"fixed": false,
+		"personality": "Agent 4 — bottom corridor, east."
+	}
+]

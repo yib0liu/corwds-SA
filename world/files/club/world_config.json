@@ -55,7 +55,7 @@
       "walk_speed_max": 1.8,
 
 	  "dummy": ["# [mutual_collision, length, acceleration, u_slope,social_attract, soft target]"],
-	  "weights": [10.0, 100.0, 0.0, 10.0, 10.0, 10.0],
+	  "weights": [10.0, 10.0, 0.0, 10.0, 10.0, 10.0],
   
 	  "max_iter": 400,
 	  "max_step_num_checks": 5,

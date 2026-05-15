@@ -7,7 +7,7 @@
 	"sim_fps": 60,
 	"vis_fps": 20,
   
-	"social_thres": 2,
+	"social_thres": 1.5,
 	"p1_scale": 1.0,
 	"agent_radius": 0.5,
 	"window": 5, 
@@ -38,7 +38,7 @@
 	  "t_samples_per_range": 5,
 	  "u_seg": 1,
   
-	  "d_wall": 0.1,
+	  "d_wall": 0.5,
 	  "wall_barrier_x0": 0.05,
 	  "d_mutual": 0.2,
 	  "d_attract": 1.5,
@@ -52,7 +52,7 @@
 	  },
 
       "walk_speed_min": -0.1,
-      "walk_speed_max": 1.8,
+      "walk_speed_max": 1.5,
 
 	  "dummy": ["# [mutual_collision, length, acceleration, u_slope,social_attract, soft target, wall collision]"],
 	  "weights": [10.0, 1000.0, 0.0, 10.0, 10.0, 10.0, 100.0],
