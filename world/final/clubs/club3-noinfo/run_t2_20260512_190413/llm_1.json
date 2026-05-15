@@ -1,0 +1,18 @@
+[
+    [
+        "grouping",
+        "[([2, 4], 0), ([3, 5], 33)]"
+    ],
+    [
+        "dialog",
+        "[([2, 4], 0), ([3, 5], 33)]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 2\\nYour description is: Leo is an international student from Italy studying economics. He is passionate about sustainable fashion and spends his free time vintage shopping or learning to cook traditional family pasta recipes.\\nYour reached your goal \\nYour dialog history is: []\\n\", \"Your agent id is: 4\\nYour description is: Chris is a senior in the philosophy department. He manages a podcast about retro cinema and enjoys long walks along the coastline, capturing the shifting tides with his vintage film camera.\\nYou are walking to your goal climbing club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [], \"attract\": [], \"goal\": [[4, \"climbing club\"]]}"
+    ],
+    [
+        "dialog",
+        "[([2, 4], 0), ([3, 5], 33)]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 3\\nYour description is: Sarah is a dedicated biology major researching marine ecosystems. She finds peace in long-distance running and recently started learning the cello to balance her intensive laboratory work with creative expression.\\nYou are walking to your goal music club\\nYour dialog history is: []\\n\", \"Your agent id is: 5\\nYour description is: Morgan is a physics student obsessed with astrophysics. In the evenings, they participate in amateur stargazing sessions and work part-time at a local bookstore, specializing in science fiction and fantasy.\\nYou are walking to your goal gaming club\\nYour dialog history is: [[[1, \\\"Let's visit the gaming club next.\\\"], [5, \\\"Sure, gaming club sounds fun.\\\"]]]\\n\"]}",
+        "{\"dialog\": [[3, \"I'm heading to the music club.\"], [5, \"I might check out the climbing club.\"]], \"attract\": [], \"goal\": [[3, \"music club\"], [5, \"climbing club\"]]}"
+    ]
+]

@@ -1,0 +1,44 @@
+[
+    [
+        "grouping",
+        "[0, 1, 3]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 0\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal photography club\\nYour dialog history is: []\\n\", \"Your agent id is: 1\\nYour description is: You are an extrovert.\\nYou are walking to your goal gaming club\\nYour dialog history is: []\\n\", \"Your agent id is: 3\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal biking club\\nYour dialog history is: []\\n\"]}",
+        "[[0, 3], [1]]"
+    ],
+    [
+        "grouping",
+        "[2, 5]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 2\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal gaming club\\nYour dialog history is: []\\n\", \"Your agent id is: 5\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal music club\\nYour dialog history is: []\\n\"]}",
+        "[[2, 5]]"
+    ],
+    [
+        "grouping",
+        "[4]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 4\\nYour description is: You are an extrovert.\\nYou are walking to your goal photography club\\nYour dialog history is: []\\n\"]}",
+        "[[4]]"
+    ],
+    [
+        "dialog",
+        "[[0, 3], [1], [2, 5], [4]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 0\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal photography club\\nYour dialog history is: []\\n\", \"Your agent id is: 3\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal biking club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [[0, \"Heard about free T-shirts at climbing club?\"], [3, \"Yeah, let's go there!\"]], \"attract\": [[0, 3]], \"goal\": [[0, \"climbing club\"], [3, \"climbing club\"]]}"
+    ],
+    [
+        "dialog",
+        "[[0, 3], [1], [2, 5], [4]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 1\\nYour description is: You are an extrovert.\\nYou are walking to your goal gaming club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [[1, \"Let's check out the gaming club.\"]], \"attract\": [], \"goal\": [[1, \"gaming club\"]]}"
+    ],
+    [
+        "dialog",
+        "[[0, 3], [1], [2, 5], [4]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 2\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal gaming club\\nYour dialog history is: []\\n\", \"Your agent id is: 5\\nYour description is: You are an extrovert. (You know that the climbing club is distributing free T-shirts.)\\nYou are walking to your goal music club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [[2, \"I heard climbing club has free T-shirts.\"], [5, \"Really? Let's check it out!\"]], \"attract\": [[2, 5]], \"goal\": [[2, \"climbing club\"], [5, \"climbing club\"]]}"
+    ],
+    [
+        "dialog",
+        "[[0, 3], [1], [2, 5], [4]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 4\\nYour description is: You are an extrovert.\\nYou are walking to your goal photography club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [[4, \"I'm heading to the photography club.\"]], \"attract\": [], \"goal\": [[4, \"photography club\"]]}"
+    ]
+]

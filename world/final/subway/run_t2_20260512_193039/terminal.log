@@ -1,0 +1,1061 @@
+[run_t2] logs -> /home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs/run_t2_20260512_193039
+[opt_one] duration=15.0 walk_speed=[-0.1,1.5] target_w=10.0 walk_w=10.0 T_samples=40 agent_r=0.5 d_mutual=0.2 d_attract=1.5 beta=32.0 coll_w=10.0 attr_w=10.0 d_wall=0.1 wall_x0=0.05 wall_w=100.0 sdf=(61, 61) attract=[]
+Starting SparseNewton with RobustArmijo solve f₀=68.2973 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=111.255; ‖g‖=20.651; Δx⋅g=35.8381≥0); reverting to SparseProjectedNewton
+[SparseProjectedNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=111.255; ‖g‖=20.651; Δx⋅g=35.8381≥0); reverting to SparseRegularizedNewton (reg_weight=1e-08)
+[SparseRegularizedNewton (reg_weight=1e-08)][RobustArmijo] Search direction not a descent direction (‖Δx‖=61.4613; ‖g‖=20.651; Δx⋅g=35.8382≥0); reverting to SparseRegularizedNewton (reg_weight=1e-07)
+[SparseRegularizedNewton (reg_weight=1e-07)][RobustArmijo] Search direction not a descent direction (‖Δx‖=52.6432; ‖g‖=20.651; Δx⋅g=35.8384≥0); reverting to SparseRegularizedNewton (reg_weight=1e-06)
+[SparseRegularizedNewton (reg_weight=1e-06)][RobustArmijo] Search direction not a descent direction (‖Δx‖=51.6991; ‖g‖=20.651; Δx⋅g=35.8409≥0); reverting to SparseRegularizedNewton (reg_weight=1e-05)
+[SparseRegularizedNewton (reg_weight=1e-05)][RobustArmijo] Search direction not a descent direction (‖Δx‖=51.4389; ‖g‖=20.651; Δx⋅g=35.8648≥0); reverting to SparseRegularizedNewton (reg_weight=0.0001)
+[SparseRegularizedNewton (reg_weight=0.0001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=49.1061; ‖g‖=20.651; Δx⋅g=36.0921≥0); reverting to SparseRegularizedNewton (reg_weight=0.001)
+[SparseRegularizedNewton (reg_weight=0.001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=33.9981; ‖g‖=20.651; Δx⋅g=37.588≥0); reverting to SparseRegularizedNewton (reg_weight=0.01)
+[SparseRegularizedNewton (reg_weight=0.01)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.66368; ‖g‖=20.651; Δx⋅g=40.2866≥0); reverting to SparseRegularizedNewton (reg_weight=0.1)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=4.13328; ‖g‖=20.651; Δx⋅g=42.738≥0); reverting to SparseRegularizedNewton (reg_weight=1)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=4.32279; ‖g‖=20.651; Δx⋅g=50.2502≥0); reverting to SparseRegularizedNewton (reg_weight=10)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=10)][RobustArmijo] iters=0 Δf=nan ‖∇f‖=20.651 ‖∇f‖_rel=nan ‖Δx‖=7.12673 ‖Δx‖_rel=nan Δx⋅∇f(x)=-119.673 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=10)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.428844; ‖g‖=36.0899; Δx⋅g=8.26394≥0); reverting to SparseRegularizedNewton (reg_weight=100)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.782411; ‖g‖=36.0899; Δx⋅g=27.9331≥0); reverting to SparseRegularizedNewton (reg_weight=1000)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=1 Δf=43.6574 ‖∇f‖=36.0899 ‖∇f‖_rel=1.74761 ‖Δx‖=0.0421987 ‖Δx‖_rel=0.00592119 Δx⋅∇f(x)=-1.52278 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=2 Δf=1.64456 ‖∇f‖=41.7816 ‖∇f‖_rel=2.02322 ‖Δx‖=0.0483228 ‖Δx‖_rel=0.0067805 Δx⋅∇f(x)=-2.01882 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=3 Δf=2.16272 ‖∇f‖=46.6487 ‖∇f‖_rel=2.25891 ‖Δx‖=0.037772 ‖Δx‖_rel=0.00530005 Δx⋅∇f(x)=-1.76013 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=4 Δf=0.396421 ‖∇f‖=29.9898 ‖∇f‖_rel=1.45222 ‖Δx‖=0.00796456 ‖Δx‖_rel=0.00111756 Δx⋅∇f(x)=-0.200868 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] Finished: Iteration limit reached took 3.13451s (iters=5 Δf=0.396421 ‖∇f‖=29.9898 ‖∇f‖_rel=1.45222 ‖Δx‖=0.00796456 ‖Δx‖_rel=0.00111756 Δx⋅∇f(x)=-0.200868 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.38e-02s, grad_f: 2.43e-01s, update_direction: 2.62e+00s, line_search: 1.36e-01s, constraint_set_update: 1.46e-05s
+[[35mtiming[0m][SparseNewton] assembly: 3.51e-01s; linear_solve: 7.60e-05s
+[[35mtiming[0m][SparseProjectedNewton] assembly: 3.77e-01s; linear_solve: 7.46e-05s
+[[35mtiming[0m][SparseRegularizedNewton (reg_weight=1000)] assembly: 1.89e+00s; linear_solve: 9.28e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 3.42e-05s, checking_for_nan_inf 1.67e-02s, broad_phase_ccd 5.46e-05s, narrow_phase_ccd 1.17e-02s, classical_line_search 2.76e-02s
+{'energy': 20.33262720231174, 'fDelta': 0.3964208051914504, 'gradNorm': 29.989809103315352, 'internal_solver': [{'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.37722487579999997, 'time_broad_phase_ccd': 1.09208e-05, 'time_ccd': 0.0023345894, 'time_checking_for_nan_inf': 0.0033380667999999996, 'time_classical_line_search': 0.0055149172, 'time_constraint_set_update': 2.9174e-06, 'time_grad': 0.04859305460000001, 'time_inverting': 0.0001856118, 'time_line_search': 0.0271738706, 'time_line_search_constraint_set_update': 6.835400000000001e-06, 'time_obj_fun': 0.012766340000000001, 'total_time': 3.134512348, 'xDelta': 0.007964556592146727}
+Starting SparseNewton with RobustArmijo solve f₀=36.3203 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=983.299; ‖g‖=4.6719; Δx⋅g=17.8771≥0); reverting to SparseProjectedNewton
+[SparseProjectedNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=983.299; ‖g‖=4.6719; Δx⋅g=17.8771≥0); reverting to SparseRegularizedNewton (reg_weight=1e-08)
+[SparseRegularizedNewton (reg_weight=1e-08)][RobustArmijo] Search direction not a descent direction (‖Δx‖=731.893; ‖g‖=4.6719; Δx⋅g=17.8839≥0); reverting to SparseRegularizedNewton (reg_weight=1e-07)
+[SparseRegularizedNewton (reg_weight=1e-07)][RobustArmijo] Search direction not a descent direction (‖Δx‖=336.658; ‖g‖=4.6719; Δx⋅g=17.9056≥0); reverting to SparseRegularizedNewton (reg_weight=1e-06)
+[SparseRegularizedNewton (reg_weight=1e-06)][RobustArmijo] Search direction not a descent direction (‖Δx‖=78.279; ‖g‖=4.6719; Δx⋅g=17.9243≥0); reverting to SparseRegularizedNewton (reg_weight=1e-05)
+[SparseRegularizedNewton (reg_weight=1e-05)][RobustArmijo] Search direction not a descent direction (‖Δx‖=56.2097; ‖g‖=4.6719; Δx⋅g=17.9562≥0); reverting to SparseRegularizedNewton (reg_weight=0.0001)
+[SparseRegularizedNewton (reg_weight=0.0001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=44.8125; ‖g‖=4.6719; Δx⋅g=18.1766≥0); reverting to SparseRegularizedNewton (reg_weight=0.001)
+[SparseRegularizedNewton (reg_weight=0.001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=33.882; ‖g‖=4.6719; Δx⋅g=19.3664≥0); reverting to SparseRegularizedNewton (reg_weight=0.01)
+[SparseRegularizedNewton (reg_weight=0.01)][RobustArmijo] Search direction not a descent direction (‖Δx‖=62.0923; ‖g‖=4.6719; Δx⋅g=35.7647≥0); reverting to SparseRegularizedNewton (reg_weight=0.1)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=0 Δf=nan ‖∇f‖=4.6719 ‖∇f‖_rel=nan ‖Δx‖=11.5983 ‖Δx‖_rel=nan Δx⋅∇f(x)=-11.6829 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=38.2327; ‖g‖=14.2727; Δx⋅g=36.7499≥0); reverting to SparseRegularizedNewton (reg_weight=1)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=65.1637; ‖g‖=14.2727; Δx⋅g=113.052≥0); reverting to SparseRegularizedNewton (reg_weight=10)
+[SparseRegularizedNewton (reg_weight=10)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.276097; ‖g‖=14.2727; Δx⋅g=0.815114≥0); reverting to SparseRegularizedNewton (reg_weight=100)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.263034; ‖g‖=14.2727; Δx⋅g=3.3932≥0); reverting to SparseRegularizedNewton (reg_weight=1000)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=1 Δf=8.84887 ‖∇f‖=14.2727 ‖∇f‖_rel=3.05502 ‖Δx‖=0.016779 ‖Δx‖_rel=0.00144668 Δx⋅∇f(x)=-0.239383 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=2 Δf=0.260002 ‖∇f‖=16.6471 ‖∇f‖_rel=3.56324 ‖Δx‖=0.0191706 ‖Δx‖_rel=0.00165288 Δx⋅∇f(x)=-0.319055 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=3 Δf=0.33674 ‖∇f‖=17.636 ‖∇f‖_rel=3.77491 ‖Δx‖=0.0153 ‖Δx‖_rel=0.00131916 Δx⋅∇f(x)=-0.269698 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] iters=4 Δf=0.215397 ‖∇f‖=7.45239 ‖∇f‖_rel=1.59515 ‖Δx‖=0.00413572 ‖Δx‖_rel=0.000356581 Δx⋅∇f(x)=-0.0282183 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=1000)][RobustArmijo] Finished: Iteration limit reached took 3.13384s (iters=5 Δf=0.215397 ‖∇f‖=7.45239 ‖∇f‖_rel=1.59515 ‖Δx‖=0.00413572 ‖Δx‖_rel=0.000356581 Δx⋅∇f(x)=-0.0282183 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.23e-02s, grad_f: 2.26e-01s, update_direction: 2.63e+00s, line_search: 1.45e-01s, constraint_set_update: 1.71e-05s
+[[35mtiming[0m][SparseNewton] assembly: 3.61e-01s; linear_solve: 4.78e-05s
+[[35mtiming[0m][SparseProjectedNewton] assembly: 3.66e-01s; linear_solve: 4.53e-05s
+[[35mtiming[0m][SparseRegularizedNewton (reg_weight=1000)] assembly: 1.90e+00s; linear_solve: 7.64e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.70e-05s, checking_for_nan_inf 2.15e-02s, broad_phase_ccd 4.62e-05s, narrow_phase_ccd 1.42e-02s, classical_line_search 3.25e-02s
+{'energy': 26.63727353976366, 'fDelta': 0.21539698927968942, 'gradNorm': 7.452389496494169, 'internal_solver': [{'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.38040991500000004, 'time_broad_phase_ccd': 9.2482e-06, 'time_ccd': 0.0028475258, 'time_checking_for_nan_inf': 0.0042928357999999995, 'time_classical_line_search': 0.0064891194, 'time_constraint_set_update': 3.4176e-06, 'time_grad': 0.0452449006, 'time_inverting': 0.00015272140000000003, 'time_line_search': 0.0289731266, 'time_line_search_constraint_set_update': 9.3948e-06, 'time_obj_fun': 0.0124661782, 'total_time': 3.133841749, 'xDelta': 0.0041357157032661344}
+Starting SparseNewton with RobustArmijo solve f₀=31.0575 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=437.807; ‖g‖=16.475; Δx⋅g=0.0664105≥0); reverting to SparseProjectedNewton
+[SparseProjectedNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=437.807; ‖g‖=16.475; Δx⋅g=0.0664105≥0); reverting to SparseRegularizedNewton (reg_weight=1e-08)
+[SparseRegularizedNewton (reg_weight=1e-08)][RobustArmijo] Search direction not a descent direction (‖Δx‖=436.854; ‖g‖=16.475; Δx⋅g=0.068323≥0); reverting to SparseRegularizedNewton (reg_weight=1e-07)
+[SparseRegularizedNewton (reg_weight=1e-07)][RobustArmijo] Search direction not a descent direction (‖Δx‖=428.465; ‖g‖=16.475; Δx⋅g=0.0851689≥0); reverting to SparseRegularizedNewton (reg_weight=1e-06)
+[SparseRegularizedNewton (reg_weight=1e-06)][RobustArmijo] Search direction not a descent direction (‖Δx‖=359.702; ‖g‖=16.475; Δx⋅g=0.223843≥0); reverting to SparseRegularizedNewton (reg_weight=1e-05)
+[SparseRegularizedNewton (reg_weight=1e-05)][RobustArmijo] Search direction not a descent direction (‖Δx‖=142.246; ‖g‖=16.475; Δx⋅g=0.677975≥0); reverting to SparseRegularizedNewton (reg_weight=0.0001)
+[SparseRegularizedNewton (reg_weight=0.0001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=39.2889; ‖g‖=16.475; Δx⋅g=1.02546≥0); reverting to SparseRegularizedNewton (reg_weight=0.001)
+[SparseRegularizedNewton (reg_weight=0.001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=33.5315; ‖g‖=16.475; Δx⋅g=2.08473≥0); reverting to SparseRegularizedNewton (reg_weight=0.01)
+[SparseRegularizedNewton (reg_weight=0.01)][RobustArmijo] Search direction not a descent direction (‖Δx‖=48.0464; ‖g‖=16.475; Δx⋅g=15.065≥0); reverting to SparseRegularizedNewton (reg_weight=0.1)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=0 Δf=nan ‖∇f‖=16.475 ‖∇f‖_rel=nan ‖Δx‖=8.12803 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.67067 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.125 descent_step_size=0.0625 final_step_size=0.0625)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=1 Δf=1.9966 ‖∇f‖=8.20379 ‖∇f‖_rel=0.497955 ‖Δx‖=16.3321 ‖Δx‖_rel=2.00935 Δx⋅∇f(x)=-9.3185 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.125 descent_step_size=0.125 final_step_size=0.125)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=2 Δf=0.617169 ‖∇f‖=7.60683 ‖∇f‖_rel=0.46172 ‖Δx‖=6.41453 ‖Δx‖_rel=0.789187 Δx⋅∇f(x)=-2.5596 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=2.81835; ‖g‖=15.4812; Δx⋅g=1.60959≥0); reverting to SparseRegularizedNewton (reg_weight=1)
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.25 descent_step_size=0.125 final_step_size=0.125)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] iters=3 Δf=0.193452 ‖∇f‖=15.4812 ‖∇f‖_rel=0.939678 ‖Δx‖=5.22903 ‖Δx‖_rel=0.643332 Δx⋅∇f(x)=-1.52521 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.5 descent_step_size=0.125 final_step_size=0.125)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] iters=4 Δf=0.349073 ‖∇f‖=10.6878 ‖∇f‖_rel=0.648731 ‖Δx‖=15.7355 ‖Δx‖_rel=1.93595 Δx⋅∇f(x)=-12.0835 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] Finished: Iteration limit reached took 3.01223s (iters=5 Δf=0.349073 ‖∇f‖=10.6878 ‖∇f‖_rel=0.648731 ‖Δx‖=15.7355 ‖Δx‖_rel=1.93595 Δx⋅∇f(x)=-12.0835 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 5.04e-02s, grad_f: 1.84e-01s, update_direction: 2.57e+00s, line_search: 1.45e-01s, constraint_set_update: 1.66e-05s
+[[35mtiming[0m][SparseNewton] assembly: 3.69e-01s; linear_solve: 4.42e-05s
+[[35mtiming[0m][SparseProjectedNewton] assembly: 3.58e-01s; linear_solve: 4.34e-05s
+[[35mtiming[0m][SparseRegularizedNewton (reg_weight=1)] assembly: 1.84e+00s; linear_solve: 5.71e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.77e-05s, checking_for_nan_inf 1.70e-02s, broad_phase_ccd 4.13e-05s, narrow_phase_ccd 1.77e-02s, classical_line_search 3.27e-02s
+{'energy': 27.6085581794487, 'fDelta': 0.3490728114250423, 'gradNorm': 10.687822074037644, 'internal_solver': [{'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 2, 'status': 1, 'time_assembly': 0.36773634460000004, 'time_broad_phase_ccd': 8.265e-06, 'time_ccd': 0.0035332012, 'time_checking_for_nan_inf': 0.0033927648000000006, 'time_classical_line_search': 0.006521117, 'time_constraint_set_update': 3.3296000000000003e-06, 'time_grad': 0.03671799900000001, 'time_inverting': 0.00011422879999999999, 'time_line_search': 0.028974879399999997, 'time_line_search_constraint_set_update': 1.35384e-05, 'time_obj_fun': 0.0100839236, 'total_time': 3.012228703, 'xDelta': 15.735470813132782}
+Starting SparseNewton with RobustArmijo solve f₀=29.2476 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=36.9581 ‖∇f‖_rel=nan ‖Δx‖=11.2714 ‖Δx‖_rel=nan Δx⋅∇f(x)=-1.24556 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0625 final_step_size=0.0625)
+[SparseNewton][RobustArmijo] iters=1 Δf=0.179432 ‖∇f‖=13.3874 ‖∇f‖_rel=0.362231 ‖Δx‖=19.1005 ‖Δx‖_rel=1.6946 Δx⋅∇f(x)=-1.20232 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.03125 final_step_size=0.03125)
+[SparseNewton][RobustArmijo] iters=2 Δf=0.0732143 ‖∇f‖=12.6007 ‖∇f‖_rel=0.340946 ‖Δx‖=14.8546 ‖Δx‖_rel=1.3179 Δx⋅∇f(x)=-0.513589 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.125 final_step_size=0.125)
+[SparseNewton][RobustArmijo] iters=3 Δf=0.012844 ‖∇f‖=12.2602 ‖∇f‖_rel=0.331732 ‖Δx‖=9.47915 ‖Δx‖_rel=0.840993 Δx⋅∇f(x)=-0.0662761 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.49889; ‖g‖=11.2174; Δx⋅g=1.52202≥0); reverting to SparseProjectedNewton
+[SparseProjectedNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.49889; ‖g‖=11.2174; Δx⋅g=1.52202≥0); reverting to SparseRegularizedNewton (reg_weight=1e-08)
+[SparseRegularizedNewton (reg_weight=1e-08)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.49889; ‖g‖=11.2174; Δx⋅g=1.52202≥0); reverting to SparseRegularizedNewton (reg_weight=1e-07)
+[SparseRegularizedNewton (reg_weight=1e-07)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.49888; ‖g‖=11.2174; Δx⋅g=1.52203≥0); reverting to SparseRegularizedNewton (reg_weight=1e-06)
+[SparseRegularizedNewton (reg_weight=1e-06)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.49876; ‖g‖=11.2174; Δx⋅g=1.52211≥0); reverting to SparseRegularizedNewton (reg_weight=1e-05)
+[SparseRegularizedNewton (reg_weight=1e-05)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.49763; ‖g‖=11.2174; Δx⋅g=1.52292≥0); reverting to SparseRegularizedNewton (reg_weight=0.0001)
+[SparseRegularizedNewton (reg_weight=0.0001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.48638; ‖g‖=11.2174; Δx⋅g=1.53103≥0); reverting to SparseRegularizedNewton (reg_weight=0.001)
+[SparseRegularizedNewton (reg_weight=0.001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.38069; ‖g‖=11.2174; Δx⋅g=1.6111≥0); reverting to SparseRegularizedNewton (reg_weight=0.01)
+[SparseRegularizedNewton (reg_weight=0.01)][RobustArmijo] Search direction not a descent direction (‖Δx‖=8.76666; ‖g‖=11.2174; Δx⋅g=2.34371≥0); reverting to SparseRegularizedNewton (reg_weight=0.1)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=16.7558; ‖g‖=11.2174; Δx⋅g=13.1653≥0); reverting to SparseRegularizedNewton (reg_weight=1)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] iters=4 Δf=0.00463273 ‖∇f‖=11.2174 ‖∇f‖_rel=0.303516 ‖Δx‖=1.60611 ‖Δx‖_rel=0.142494 Δx⋅∇f(x)=-0.609759 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] Finished: Iteration limit reached took 3.23335s (iters=5 Δf=0.00463273 ‖∇f‖=11.2174 ‖∇f‖_rel=0.303516 ‖Δx‖=1.60611 ‖Δx‖_rel=0.142494 Δx⋅∇f(x)=-0.609759 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 5.36e-02s, grad_f: 1.94e-01s, update_direction: 2.69e+00s, line_search: 2.30e-01s, constraint_set_update: 1.57e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.86e+00s; linear_solve: 2.19e-04s
+[[35mtiming[0m][SparseProjectedNewton] assembly: 3.72e-01s; linear_solve: 4.33e-05s
+[[35mtiming[0m][SparseRegularizedNewton (reg_weight=1)] assembly: 4.59e-01s; linear_solve: 4.15e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 1.23e-04s, checking_for_nan_inf 1.71e-02s, broad_phase_ccd 3.97e-05s, narrow_phase_ccd 1.08e-02s, classical_line_search 1.26e-01s
+{'energy': 28.41665449314935, 'fDelta': 0.004632730177348776, 'gradNorm': 11.217378820593023, 'internal_solver': [{'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0917850514, 'time_broad_phase_ccd': 7.939399999999999e-06, 'time_ccd': 0.0021674906, 'time_checking_for_nan_inf': 0.0034259722, 'time_classical_line_search': 0.025205722799999997, 'time_constraint_set_update': 3.1464e-06, 'time_grad': 0.038833894599999995, 'time_inverting': 8.30306e-05, 'time_line_search': 0.0459031664, 'time_line_search_constraint_set_update': 2.4656200000000003e-05, 'time_obj_fun': 0.010724174399999998, 'total_time': 3.233349098, 'xDelta': 1.6061067615998463}
+Starting SparseNewton with RobustArmijo solve f₀=18.9227 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=11.2614; ‖g‖=22.6919; Δx⋅g=7.47242≥0); reverting to SparseProjectedNewton
+[SparseProjectedNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=11.2614; ‖g‖=22.6919; Δx⋅g=7.47242≥0); reverting to SparseRegularizedNewton (reg_weight=1e-08)
+[SparseRegularizedNewton (reg_weight=1e-08)][RobustArmijo] Search direction not a descent direction (‖Δx‖=11.2614; ‖g‖=22.6919; Δx⋅g=7.47242≥0); reverting to SparseRegularizedNewton (reg_weight=1e-07)
+[SparseRegularizedNewton (reg_weight=1e-07)][RobustArmijo] Search direction not a descent direction (‖Δx‖=11.2613; ‖g‖=22.6919; Δx⋅g=7.47243≥0); reverting to SparseRegularizedNewton (reg_weight=1e-06)
+[SparseRegularizedNewton (reg_weight=1e-06)][RobustArmijo] Search direction not a descent direction (‖Δx‖=11.261; ‖g‖=22.6919; Δx⋅g=7.47255≥0); reverting to SparseRegularizedNewton (reg_weight=1e-05)
+[SparseRegularizedNewton (reg_weight=1e-05)][RobustArmijo] Search direction not a descent direction (‖Δx‖=11.2582; ‖g‖=22.6919; Δx⋅g=7.47369≥0); reverting to SparseRegularizedNewton (reg_weight=0.0001)
+[SparseRegularizedNewton (reg_weight=0.0001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=11.2296; ‖g‖=22.6919; Δx⋅g=7.48506≥0); reverting to SparseRegularizedNewton (reg_weight=0.001)
+[SparseRegularizedNewton (reg_weight=0.001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=10.9657; ‖g‖=22.6919; Δx⋅g=7.59585≥0); reverting to SparseRegularizedNewton (reg_weight=0.01)
+[SparseRegularizedNewton (reg_weight=0.01)][RobustArmijo] Search direction not a descent direction (‖Δx‖=9.36978; ‖g‖=22.6919; Δx⋅g=8.50902≥0); reverting to SparseRegularizedNewton (reg_weight=0.1)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=5.50616; ‖g‖=22.6919; Δx⋅g=12.8433≥0); reverting to SparseRegularizedNewton (reg_weight=1)
+[SparseRegularizedNewton (reg_weight=1)][RobustArmijo] Search direction not a descent direction (‖Δx‖=2.75265; ‖g‖=22.6919; Δx⋅g=22.6171≥0); reverting to SparseRegularizedNewton (reg_weight=10)
+[SparseRegularizedNewton (reg_weight=10)][RobustArmijo] Search direction not a descent direction (‖Δx‖=1.44285; ‖g‖=22.6919; Δx⋅g=28.8051≥0); reverting to SparseRegularizedNewton (reg_weight=100)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] iters=0 Δf=nan ‖∇f‖=22.6919 ‖∇f‖_rel=nan ‖Δx‖=0.374665 ‖Δx‖_rel=nan Δx⋅∇f(x)=-7.74284 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] iters=1 Δf=3.57518 ‖∇f‖=2.52645 ‖∇f‖_rel=0.111337 ‖Δx‖=0.0251146 ‖Δx‖_rel=0.0670322 Δx⋅∇f(x)=-0.0634506 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] iters=2 Δf=0.0632626 ‖∇f‖=2.51147 ‖∇f‖_rel=0.110677 ‖Δx‖=0.0249661 ‖Δx‖_rel=0.0666358 Δx⋅∇f(x)=-0.0627014 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] iters=3 Δf=0.0625161 ‖∇f‖=2.49661 ‖∇f‖_rel=0.110022 ‖Δx‖=0.0248188 ‖Δx‖_rel=0.0662427 Δx⋅∇f(x)=-0.0619629 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] iters=4 Δf=0.0617802 ‖∇f‖=2.48189 ‖∇f‖_rel=0.109373 ‖Δx‖=0.0246728 ‖Δx‖_rel=0.0658528 Δx⋅∇f(x)=-0.0612348 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=100)][RobustArmijo] SparseRegularizedNewton (reg_weight=100) was successful for 5 iterations; resetting to SparseNewton
+[SparseNewton][RobustArmijo] iters=5 Δf=0.0610547 ‖∇f‖=2.46728 ‖∇f‖_rel=0.10873 ‖Δx‖=0.0245279 ‖Δx‖_rel=0.0654662 Δx⋅∇f(x)=-0.060517 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=6 Δf=0.0603394 ‖∇f‖=2.45279 ‖∇f‖_rel=0.108091 ‖Δx‖=12.9602 ‖Δx‖_rel=34.5914 Δx⋅∇f(x)=-16.3525 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=7 Δf=6.13775 ‖∇f‖=1.23559 ‖∇f‖_rel=0.0544507 ‖Δx‖=6.48267 ‖Δx‖_rel=17.3026 Δx⋅∇f(x)=-4.24171 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.125 final_step_size=0.125)
+[SparseNewton][RobustArmijo] iters=8 Δf=1.59331 ‖∇f‖=0.621031 ‖∇f‖_rel=0.027368 ‖Δx‖=3.29655 ‖Δx‖_rel=8.79865 Δx⋅∇f(x)=-1.11365 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0625 final_step_size=0.0625)
+[SparseNewton][RobustArmijo] iters=9 Δf=0.130534 ‖∇f‖=0.543771 ‖∇f‖_rel=0.0239632 ‖Δx‖=2.71708 ‖Δx‖_rel=7.25201 Δx⋅∇f(x)=-0.845425 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=10 Δf=0.0494456 ‖∇f‖=0.42917 ‖∇f‖_rel=0.0189129 ‖Δx‖=6.76715 ‖Δx‖_rel=18.0618 Δx⋅∇f(x)=-0.80597 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00390625 final_step_size=0.00390625)
+[SparseNewton][RobustArmijo] iters=11 Δf=0.172234 ‖∇f‖=0.3555 ‖∇f‖_rel=0.0156664 ‖Δx‖=156.33 ‖Δx‖_rel=417.252 Δx⋅∇f(x)=-0.457418 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=12 Δf=0.00177859 ‖∇f‖=0.35411 ‖∇f‖_rel=0.0156052 ‖Δx‖=3.01619 ‖Δx‖_rel=8.05035 Δx⋅∇f(x)=-0.449996 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=13 Δf=0.227608 ‖∇f‖=0.0374925 ‖∇f‖_rel=0.00165224 ‖Δx‖=0.457385 ‖Δx‖_rel=1.22078 Δx⋅∇f(x)=-0.00605306 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=14 Δf=0.00359195 ‖∇f‖=0.0103989 ‖∇f‖_rel=0.000458266 ‖Δx‖=0.214103 ‖Δx‖_rel=0.571453 Δx⋅∇f(x)=-0.00118181 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=15 Δf=0.000730998 ‖∇f‖=0.00348617 ‖∇f‖_rel=0.000153631 ‖Δx‖=0.206404 ‖Δx‖_rel=0.550903 Δx⋅∇f(x)=-0.000345335 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=16 Δf=0.000215847 ‖∇f‖=0.00122357 ‖∇f‖_rel=5.39212e-05 ‖Δx‖=0.213872 ‖Δx‖_rel=0.570834 Δx⋅∇f(x)=-0.000112645 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=17 Δf=7.07557e-05 ‖∇f‖=0.000438522 ‖∇f‖_rel=1.93251e-05 ‖Δx‖=0.219395 ‖Δx‖_rel=0.585576 Δx⋅∇f(x)=-3.8727e-05 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=18 Δf=2.43902e-05 ‖∇f‖=0.000158908 ‖∇f‖_rel=7.00288e-06 ‖Δx‖=0.222729 ‖Δx‖_rel=0.594475 Δx⋅∇f(x)=-1.36972e-05 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=19 Δf=8.6395e-06 ‖∇f‖=5.79426e-05 ‖∇f‖_rel=2.55345e-06 ‖Δx‖=0.224635 ‖Δx‖_rel=0.599562 Δx⋅∇f(x)=-4.92326e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=20 Δf=3.10807e-06 ‖∇f‖=2.12037e-05 ‖∇f‖_rel=9.3442e-07 ‖Δx‖=0.225674 ‖Δx‖_rel=0.602336 Δx⋅∇f(x)=-1.78633e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=21 Δf=1.1283e-06 ‖∇f‖=7.77591e-06 ‖∇f‖_rel=3.42673e-07 ‖Δx‖=0.226195 ‖Δx‖_rel=0.603726 Δx⋅∇f(x)=-6.51767e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=22 Δf=4.11807e-07 ‖∇f‖=2.85523e-06 ‖∇f‖_rel=1.25826e-07 ‖Δx‖=0.226404 ‖Δx‖_rel=0.604285 Δx⋅∇f(x)=-2.38602e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=23 Δf=1.50784e-07 ‖∇f‖=1.04921e-06 ‖∇f‖_rel=4.62372e-08 ‖Δx‖=0.226424 ‖Δx‖_rel=0.604336 Δx⋅∇f(x)=-8.75241e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=24 Δf=5.53171e-08 ‖∇f‖=3.8573e-07 ‖∇f‖_rel=1.69986e-08 ‖Δx‖=0.226323 ‖Δx‖_rel=0.604068 Δx⋅∇f(x)=-3.21446e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=25 Δf=2.03175e-08 ‖∇f‖=1.41849e-07 ‖∇f‖_rel=6.25109e-09 ‖Δx‖=0.226144 ‖Δx‖_rel=0.603588 Δx⋅∇f(x)=-1.18143e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=26 Δf=7.46773e-09 ‖∇f‖=5.21726e-08 ‖∇f‖_rel=2.29918e-09 ‖Δx‖=0.225907 ‖Δx‖_rel=0.602957 Δx⋅∇f(x)=-4.34416e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=27 Δf=2.74597e-09 ‖∇f‖=1.91913e-08 ‖∇f‖_rel=8.45735e-10 ‖Δx‖=0.225625 ‖Δx‖_rel=0.602204 Δx⋅∇f(x)=-1.5978e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=28 Δf=1.01e-09 ‖∇f‖=7.05984e-09 ‖∇f‖_rel=3.11117e-10 ‖Δx‖=0.225302 ‖Δx‖_rel=0.601343 Δx⋅∇f(x)=-5.87778e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=29 Δf=3.71547e-10 ‖∇f‖=2.59719e-09 ‖∇f‖_rel=1.14454e-10 ‖Δx‖=0.22494 ‖Δx‖_rel=0.600377 Δx⋅∇f(x)=-2.16248e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Relative gradient vector too small took 13.7397s (iters=30 Δf=1.36698e-10 ‖∇f‖=9.55483e-10 ‖∇f‖_rel=4.21068e-11 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.51e-01s, grad_f: 5.49e-01s, update_direction: 1.19e+01s, line_search: 7.97e-01s, constraint_set_update: 1.74e-05s
+[[35mtiming[0m][SparseNewton] assembly: 9.30e+00s; linear_solve: 1.44e-03s
+[[35mtiming[0m][SparseProjectedNewton] assembly: 3.68e-01s; linear_solve: 4.73e-05s
+[[35mtiming[0m][SparseRegularizedNewton (reg_weight=1e-08)] assembly: 2.25e+00s; linear_solve: 8.41e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 2.70e-04s, checking_for_nan_inf 1.02e-01s, broad_phase_ccd 2.41e-04s, narrow_phase_ccd 6.60e-02s, classical_line_search 1.67e-01s
+{'energy': 6.72129245798468, 'fDelta': 1.3669776421920687e-10, 'gradNorm': 9.554831447909987e-10, 'internal_solver': [], 'iterations': 30, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 6, 'time_assembly': 0.07497131946666666, 'time_broad_phase_ccd': 8.034600000000003e-06, 'time_ccd': 0.0022015857, 'time_checking_for_nan_inf': 0.0034035205333333334, 'time_classical_line_search': 0.005553197766666669, 'time_constraint_set_update': 5.793333333333333e-07, 'time_grad': 0.01829653316666666, 'time_inverting': 2.8042966666666672e-05, 'time_line_search': 0.026570412333333335, 'time_line_search_constraint_set_update': 9.005733333333333e-06, 'time_obj_fun': 0.005017534233333332, 'total_time': 13.739739706, 'xDelta': nan}
+Optimization took 26.48 seconds
+
+===== iter 0  elapsed=0.00s =====
+
+[debug] CLUSTERING: 
+clusters: [([0, 1], 398)]
+
+[debug][llm] DIALOG LLM INPUT:
+ 
+	Candidate Agents: 
+	[0, 1]
+
+	World Context: 
+	{"environment": "The scene is set within the bustling veins of New York City\u2014the iconic NYC Subway. It is a high-density, high-energy environment defined by its rhythmic chaos. The platform is a melting pot of metropolitan life: sharp-suited Wall Street professionals weaving through crowds, eccentric street performers with guitars slung over their backs, and frantic commuters racing against the screeching arrival of the next train.", "anchors": ["Exit A", "Exit B", "Exit C", "Exit D"], "agents": ["Your agent id is: 0\nYour description is: Ross Geller. A tenacious paleontologist obsessed with being technically correct. Whether defending his \"sabbatical\" or his scientific dignity, Ross clings to his perspective with exhausting stubbornness, refusing to budge once he believes he has the moral high ground.\nYou are walking to your goal Exit A\nYour dialog history is: []\n", "Your agent id is: 1\nYour description is: Monica Geller. A hyper-competitive chef whose need for control is absolute. Driven by intense perfectionism, she demands things be done \"the Monica way.\" To her, changing a plan isn't an option\u2014it\u2019s a failure of her meticulously organized system.\nYou are walking to your goal Exit B\nYour dialog history is: []\n"]}
+	
+[debug][llm] DIALOG LLM OUTPUT:
+ {"dialog": [[0, "I'm heading to Exit A."], [1, "I'll stick to Exit B."]], "attract": [], "goal": [[0, "Exit A"], [1, "Exit B"]]}
+[debug] UPDATING ONE GROUP: 
+group=[0, 1] dialog_lines=2 start_t=6.6333 end_t=8.6333 sum(duration)=2.0000s goal_raw=[[0, 'Exit A'], [1, 'Exit B']]attract_raw=[]
+[debug] append queues: attract+=[[0, 1], [6.633333333333334, 8.633333333333333]] export_attract+=[[0, 1], [6.633333333333334, 8.633333333333333]] 
+agent 0 warm start (advance=0.0)
+agent 1 warm start (advance=0.0)
+[opt_one] duration=15.0 walk_speed=[-0.1,1.5] target_w=10.0 walk_w=10.0 T_samples=40 agent_r=0.5 d_mutual=0.2 d_attract=1.5 beta=32.0 coll_w=10.0 attr_w=10.0 d_wall=0.1 wall_x0=0.05 wall_w=100.0 sdf=(61, 61) attract=[[[0, 1], [6.633333333333334, 8.633333333333333]]]
+Starting SparseNewton with RobustArmijo solve f₀=7.06295 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.125 final_step_size=0.125)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=31.1158 ‖∇f‖_rel=nan ‖Δx‖=33.9256 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.452659 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=1 Δf=0.0530929 ‖∇f‖=27.3106 ‖∇f‖_rel=0.877708 ‖Δx‖=4.32061 ‖Δx‖_rel=0.127355 Δx⋅∇f(x)=-0.364978 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0625 final_step_size=0.0625)
+[SparseNewton][RobustArmijo] iters=2 Δf=0.140503 ‖∇f‖=15.5215 ‖∇f‖_rel=0.498829 ‖Δx‖=17.4162 ‖Δx‖_rel=0.513365 Δx⋅∇f(x)=-0.165613 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0.0100218 ‖∇f‖=14.5738 ‖∇f‖_rel=0.468374 ‖Δx‖=2.19325 ‖Δx‖_rel=0.0646487 Δx⋅∇f(x)=-0.153004 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.25 final_step_size=0.25)
+[SparseNewton][RobustArmijo] iters=4 Δf=0.0891834 ‖∇f‖=4.89024 ‖∇f‖_rel=0.157162 ‖Δx‖=4.72153 ‖Δx‖_rel=0.139173 Δx⋅∇f(x)=-0.0510497 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 3.34861s (iters=5 Δf=0.0891834 ‖∇f‖=4.89024 ‖∇f‖_rel=0.157162 ‖Δx‖=4.72153 ‖Δx‖_rel=0.139173 Δx⋅∇f(x)=-0.0510497 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 2.71e-02s, grad_f: 9.95e-02s, update_direction: 2.79e+00s, line_search: 3.24e-01s, constraint_set_update: 1.66e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.79e+00s; linear_solve: 3.39e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 1.18e-04s, checking_for_nan_inf 2.61e-02s, broad_phase_ccd 5.14e-05s, narrow_phase_ccd 1.25e-02s, classical_line_search 1.50e-01s
+{'energy': 6.762125153690941, 'fDelta': 0.08918336977702612, 'gradNorm': 4.890237750876075, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 2, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 1.0288e-05, 'time_ccd': 0.0024938406, 'time_checking_for_nan_inf': 0.0052222536, 'time_classical_line_search': 0.0300704586, 'time_constraint_set_update': 3.3196e-06, 'time_grad': 0.019901839400000003, 'time_inverting': 0.0, 'time_line_search': 0.064861629, 'time_line_search_constraint_set_update': 2.36476e-05, 'time_obj_fun': 0.0054190866, 'total_time': 3.348607385, 'xDelta': 4.721525294790782}
+Starting SparseNewton with RobustArmijo solve f₀=7.12492 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0625 final_step_size=0.0625)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=33.6561 ‖∇f‖_rel=nan ‖Δx‖=21.018 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.758791 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=1 Δf=0.0256917 ‖∇f‖=31.4863 ‖∇f‖_rel=0.935531 ‖Δx‖=7.18297 ‖Δx‖_rel=0.341753 Δx⋅∇f(x)=-0.710721 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0.222955 ‖∇f‖=13.7221 ‖∇f‖_rel=0.407716 ‖Δx‖=1.04062 ‖Δx‖_rel=0.0495107 Δx⋅∇f(x)=-0.209356 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0.12013 ‖∇f‖=4.37857 ‖∇f‖_rel=0.130098 ‖Δx‖=0.273225 ‖Δx‖_rel=0.0129996 Δx⋅∇f(x)=-0.0357958 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0.0222187 ‖∇f‖=1.53349 ‖∇f‖_rel=0.0455635 ‖Δx‖=0.311577 ‖Δx‖_rel=0.0148243 Δx⋅∇f(x)=-0.00977602 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 3.17615s (iters=5 Δf=0.0222187 ‖∇f‖=1.53349 ‖∇f‖_rel=0.0455635 ‖Δx‖=0.311577 ‖Δx‖_rel=0.0148243 Δx⋅∇f(x)=-0.00977602 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 2.85e-02s, grad_f: 1.03e-01s, update_direction: 2.69e+00s, line_search: 2.40e-01s, constraint_set_update: 1.33e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.69e+00s; linear_solve: 3.21e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.51e-05s, checking_for_nan_inf 2.96e-02s, broad_phase_ccd 5.08e-05s, narrow_phase_ccd 1.39e-02s, classical_line_search 6.93e-02s
+{'energy': 6.728531865642343, 'fDelta': 0.02221874426186865, 'gradNorm': 1.5334869226737646, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 1.0154600000000001e-05, 'time_ccd': 0.0027862554, 'time_checking_for_nan_inf': 0.005924164, 'time_classical_line_search': 0.0138537124, 'time_constraint_set_update': 2.6636000000000002e-06, 'time_grad': 0.0205631546, 'time_inverting': 0.0, 'time_line_search': 0.04808460639999999, 'time_line_search_constraint_set_update': 1.3029999999999999e-05, 'time_obj_fun': 0.0056979084, 'total_time': 3.176149927, 'xDelta': 0.31157651475674875}
+Starting SparseNewton with RobustArmijo solve f₀=7.92548 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=32.595; ‖g‖=76.675; Δx⋅g=1.47065≥0); reverting to SparseProjectedNewton
+[SparseProjectedNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=32.595; ‖g‖=76.675; Δx⋅g=1.47065≥0); reverting to SparseRegularizedNewton (reg_weight=1e-08)
+[SparseRegularizedNewton (reg_weight=1e-08)][RobustArmijo] Search direction not a descent direction (‖Δx‖=32.595; ‖g‖=76.675; Δx⋅g=1.47066≥0); reverting to SparseRegularizedNewton (reg_weight=1e-07)
+[SparseRegularizedNewton (reg_weight=1e-07)][RobustArmijo] Search direction not a descent direction (‖Δx‖=32.5945; ‖g‖=76.675; Δx⋅g=1.47075≥0); reverting to SparseRegularizedNewton (reg_weight=1e-06)
+[SparseRegularizedNewton (reg_weight=1e-06)][RobustArmijo] Search direction not a descent direction (‖Δx‖=32.5899; ‖g‖=76.675; Δx⋅g=1.47171≥0); reverting to SparseRegularizedNewton (reg_weight=1e-05)
+[SparseRegularizedNewton (reg_weight=1e-05)][RobustArmijo] Search direction not a descent direction (‖Δx‖=32.5443; ‖g‖=76.675; Δx⋅g=1.48126≥0); reverting to SparseRegularizedNewton (reg_weight=0.0001)
+[SparseRegularizedNewton (reg_weight=0.0001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=32.1126; ‖g‖=76.675; Δx⋅g=1.5753≥0); reverting to SparseRegularizedNewton (reg_weight=0.001)
+[SparseRegularizedNewton (reg_weight=0.001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=29.5428; ‖g‖=76.675; Δx⋅g=2.41905≥0); reverting to SparseRegularizedNewton (reg_weight=0.01)
+[SparseRegularizedNewton (reg_weight=0.01)][RobustArmijo] Search direction not a descent direction (‖Δx‖=78.1694; ‖g‖=76.675; Δx⋅g=18.8449≥0); reverting to SparseRegularizedNewton (reg_weight=0.1)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=0 Δf=nan ‖∇f‖=76.675 ‖∇f‖_rel=nan ‖Δx‖=3.59443 ‖Δx‖_rel=nan Δx⋅∇f(x)=-1.89727 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=1 Δf=0.598655 ‖∇f‖=39.2254 ‖∇f‖_rel=0.511581 ‖Δx‖=0.82487 ‖Δx‖_rel=0.229485 Δx⋅∇f(x)=-1.15506 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=2 Δf=0.562447 ‖∇f‖=3.55544 ‖∇f‖_rel=0.0463703 ‖Δx‖=0.269192 ‖Δx‖_rel=0.0748914 Δx⋅∇f(x)=-0.0370901 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=3 Δf=0.0225021 ‖∇f‖=1.03095 ‖∇f‖_rel=0.0134458 ‖Δx‖=0.709707 ‖Δx‖_rel=0.197446 Δx⋅∇f(x)=-0.0369298 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=4 Δf=0.0115099 ‖∇f‖=0.0819642 ‖∇f‖_rel=0.00106898 ‖Δx‖=0.168892 ‖Δx‖_rel=0.046987 Δx⋅∇f(x)=-0.0115262 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] Finished: Iteration limit reached took 4.53476s (iters=5 Δf=0.0115099 ‖∇f‖=0.0819642 ‖∇f‖_rel=0.00106898 ‖Δx‖=0.168892 ‖Δx‖_rel=0.046987 Δx⋅∇f(x)=-0.0115262 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 7.76e-02s, grad_f: 2.93e-01s, update_direction: 3.82e+00s, line_search: 2.26e-01s, constraint_set_update: 1.70e-05s
+[[35mtiming[0m][SparseNewton] assembly: 5.78e-01s; linear_solve: 6.48e-05s
+[[35mtiming[0m][SparseProjectedNewton] assembly: 5.27e-01s; linear_solve: 6.46e-05s
+[[35mtiming[0m][SparseRegularizedNewton (reg_weight=0.1)] assembly: 2.72e+00s; linear_solve: 9.26e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.81e-05s, checking_for_nan_inf 3.45e-02s, broad_phase_ccd 5.40e-05s, narrow_phase_ccd 1.43e-02s, classical_line_search 3.93e-02s
+{'energy': 6.723174672959955, 'fDelta': 0.011509901280041923, 'gradNorm': 0.08196424911038785, 'internal_solver': [{'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}, {'solver_info': 'Success'}], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.5432356788, 'time_broad_phase_ccd': 1.0798599999999999e-05, 'time_ccd': 0.0028591642000000005, 'time_checking_for_nan_inf': 0.0069012984, 'time_classical_line_search': 0.007845761599999999, 'time_constraint_set_update': 3.3986000000000004e-06, 'time_grad': 0.05869100780000001, 'time_inverting': 0.00018512379999999998, 'time_line_search': 0.045101822199999995, 'time_line_search_constraint_set_update': 9.6262e-06, 'time_obj_fun': 0.015527914199999998, 'total_time': 4.534756291, 'xDelta': 0.16889159613739585}
+Starting SparseNewton with RobustArmijo solve f₀=6.72316 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=0.0169564 ‖∇f‖_rel=nan ‖Δx‖=0.318082 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.00244953 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0.00124408 ‖∇f‖=0.00095705 ‖∇f‖_rel=0.0564419 ‖Δx‖=0.264336 ‖Δx‖_rel=0.831031 Δx⋅∇f(x)=-4.87636e-05 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=3.05358e-05 ‖∇f‖=0.000338461 ‖∇f‖_rel=0.0199607 ‖Δx‖=0.290628 ‖Δx‖_rel=0.91369 Δx⋅∇f(x)=-1.62215e-05 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=1.01988e-05 ‖∇f‖=0.000121739 ‖∇f‖_rel=0.00717955 ‖Δx‖=0.274927 ‖Δx‖_rel=0.864327 Δx⋅∇f(x)=-5.63343e-06 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=3.54982e-06 ‖∇f‖=4.42012e-05 ‖∇f‖_rel=0.00260676 ‖Δx‖=0.323195 ‖Δx‖_rel=1.01608 Δx⋅∇f(x)=-2.00393e-06 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 3.22279s (iters=5 Δf=3.54982e-06 ‖∇f‖=4.42012e-05 ‖∇f‖_rel=0.00260676 ‖Δx‖=0.323195 ‖Δx‖_rel=1.01608 Δx⋅∇f(x)=-2.00393e-06 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 3.44e-02s, grad_f: 1.10e-01s, update_direction: 2.74e+00s, line_search: 2.27e-01s, constraint_set_update: 1.88e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.74e+00s; linear_solve: 3.51e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.89e-05s, checking_for_nan_inf 4.03e-02s, broad_phase_ccd 7.21e-05s, narrow_phase_ccd 1.57e-02s, classical_line_search 3.41e-02s
+{'energy': 6.721868677985346, 'fDelta': 3.5498206276685096e-06, 'gradNorm': 4.4201198984531454e-05, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 1.44218e-05, 'time_ccd': 0.0031397744000000007, 'time_checking_for_nan_inf': 0.008062201599999999, 'time_classical_line_search': 0.0068061644, 'time_constraint_set_update': 3.7580000000000003e-06, 'time_grad': 0.0219859614, 'time_inverting': 0.0, 'time_line_search': 0.0453325084, 'time_line_search_constraint_set_update': 9.778599999999998e-06, 'time_obj_fun': 0.0068813676, 'total_time': 3.222786471, 'xDelta': 0.32319537457129816}
+Starting SparseNewton with RobustArmijo solve f₀=6.72188 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.61916e-05 ‖∇f‖_rel=nan ‖Δx‖=0.159569 ‖Δx‖_rel=nan Δx⋅∇f(x)=-7.22702e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=4.56329e-07 ‖∇f‖=5.90842e-06 ‖∇f‖_rel=0.364906 ‖Δx‖=0.17164 ‖Δx‖_rel=1.07565 Δx⋅∇f(x)=-2.62745e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=1.65977e-07 ‖∇f‖=2.16765e-06 ‖∇f‖_rel=0.133875 ‖Δx‖=0.195728 ‖Δx‖_rel=1.2266 Δx⋅∇f(x)=-9.59848e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=6.06506e-08 ‖∇f‖=7.96159e-07 ‖∇f‖_rel=0.049171 ‖Δx‖=0.193922 ‖Δx‖_rel=1.21528 Δx⋅∇f(x)=-3.51667e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=2.22247e-08 ‖∇f‖=2.92623e-07 ‖∇f‖_rel=0.0180725 ‖Δx‖=0.317971 ‖Δx‖_rel=1.99269 Δx⋅∇f(x)=-1.29069e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=5 Δf=8.1577e-09 ‖∇f‖=1.07597e-07 ‖∇f‖_rel=0.00664521 ‖Δx‖=0.30626 ‖Δx‖_rel=1.9193 Δx⋅∇f(x)=-4.74221e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=6 Δf=2.99747e-09 ‖∇f‖=3.95734e-08 ‖∇f‖_rel=0.00244406 ‖Δx‖=0.263444 ‖Δx‖_rel=1.65097 Δx⋅∇f(x)=-1.74359e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=7 Δf=1.10214e-09 ‖∇f‖=1.45572e-08 ‖∇f‖_rel=0.000899057 ‖Δx‖=0.350521 ‖Δx‖_rel=2.19667 Δx⋅∇f(x)=-6.41356e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=8 Δf=4.0542e-10 ‖∇f‖=5.35545e-09 ‖∇f‖_rel=0.000330755 ‖Δx‖=0.518721 ‖Δx‖_rel=3.25076 Δx⋅∇f(x)=-2.35979e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=9 Δf=1.4917e-10 ‖∇f‖=1.97036e-09 ‖∇f‖_rel=0.00012169 ‖Δx‖=0.561745 ‖Δx‖_rel=3.52039 Δx⋅∇f(x)=-8.68411e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=10 Δf=5.48965e-11 ‖∇f‖=7.2496e-10 ‖∇f‖_rel=4.47737e-05 ‖Δx‖=0.406226 ‖Δx‖_rel=2.54577 Δx⋅∇f(x)=-3.1961e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=11 Δf=2.02043e-11 ‖∇f‖=2.6674e-10 ‖∇f‖_rel=1.6474e-05 ‖Δx‖=0.495411 ‖Δx‖_rel=3.10468 Δx⋅∇f(x)=-1.1764e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 7.57507s (iters=12 Δf=7.43583e-12 ‖∇f‖=9.81464e-11 ‖∇f‖_rel=6.06155e-06 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 8.54e-02s, grad_f: 2.88e-01s, update_direction: 6.46e+00s, line_search: 5.02e-01s, constraint_set_update: 1.68e-05s
+[[35mtiming[0m][SparseNewton] assembly: 6.46e+00s; linear_solve: 7.99e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 8.62e-05s, checking_for_nan_inf 7.84e-02s, broad_phase_ccd 1.28e-04s, narrow_phase_ccd 3.29e-02s, classical_line_search 6.80e-02s
+{'energy': 6.721879584909754, 'fDelta': 7.435829729729448e-12, 'gradNorm': 9.81464097790928e-11, 'internal_solver': [], 'iterations': 12, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 1.0702333333333333e-05, 'time_ccd': 0.0027426813333333334, 'time_checking_for_nan_inf': 0.006535971416666665, 'time_classical_line_search': 0.005655444083333333, 'time_constraint_set_update': 1.4032499999999999e-06, 'time_grad': 0.023994087750000004, 'time_inverting': 0.0, 'time_line_search': 0.04182815341666667, 'time_line_search_constraint_set_update': 7.1843333333333325e-06, 'time_obj_fun': 0.007119352833333333, 'total_time': 7.57506679, 'xDelta': nan}
+Optimization took 22.10 seconds
+
+===== iter 1  elapsed=8.65s =====
+
+[debug] CLUSTERING: 
+clusters: [([0, 1], 316)]
+
+[debug][llm] DIALOG LLM INPUT:
+ 
+	Candidate Agents: 
+	[0, 1]
+
+	World Context: 
+	{"environment": "The scene is set within the bustling veins of New York City\u2014the iconic NYC Subway. It is a high-density, high-energy environment defined by its rhythmic chaos. The platform is a melting pot of metropolitan life: sharp-suited Wall Street professionals weaving through crowds, eccentric street performers with guitars slung over their backs, and frantic commuters racing against the screeching arrival of the next train.", "anchors": ["Exit A", "Exit B", "Exit C", "Exit D"], "agents": ["Your agent id is: 0\nYour description is: Ross Geller. A tenacious paleontologist obsessed with being technically correct. Whether defending his \"sabbatical\" or his scientific dignity, Ross clings to his perspective with exhausting stubbornness, refusing to budge once he believes he has the moral high ground.\nYou are walking to your goal Exit A\nYour dialog history is: [[[0, \"I'm heading to Exit A.\"], [1, \"I'll stick to Exit B.\"]]]\n", "Your agent id is: 1\nYour description is: Monica Geller. A hyper-competitive chef whose need for control is absolute. Driven by intense perfectionism, she demands things be done \"the Monica way.\" To her, changing a plan isn't an option\u2014it\u2019s a failure of her meticulously organized system.\nYou are walking to your goal Exit B\nYour dialog history is: [[[0, \"I'm heading to Exit A.\"], [1, \"I'll stick to Exit B.\"]]]\n"]}
+	
+[debug][llm] DIALOG LLM OUTPUT:
+ {"dialog": [], "attract": [], "goal": []}
+agent 0 warm start (advance=8.65)
+agent 1 warm start (advance=8.65)
+[opt_one] duration=15.0 walk_speed=[-0.1,1.5] target_w=10.0 walk_w=10.0 T_samples=40 agent_r=0.5 d_mutual=0.2 d_attract=1.5 beta=32.0 coll_w=10.0 attr_w=10.0 d_wall=0.1 wall_x0=0.05 wall_w=100.0 sdf=(61, 61) attract=[]
+Starting SparseNewton with RobustArmijo solve f₀=8.78573 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.96305 ‖∇f‖_rel=nan ‖Δx‖=4.45808 ‖Δx‖_rel=nan Δx⋅∇f(x)=-3.9246 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=1.9623 ‖∇f‖=5.73587e-09 ‖∇f‖_rel=2.92191e-09 ‖Δx‖=0.121115 ‖Δx‖_rel=0.0271674 Δx⋅∇f(x)=-1.05714e-10 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=6.68221e-11 ‖∇f‖=2.10986e-09 ‖∇f‖_rel=1.07479e-09 ‖Δx‖=0.224523 ‖Δx‖_rel=0.0503632 Δx⋅∇f(x)=-3.88771e-11 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=2.4575e-11 ‖∇f‖=7.76119e-10 ‖∇f‖_rel=3.95363e-10 ‖Δx‖=0.198336 ‖Δx‖_rel=0.044489 Δx⋅∇f(x)=-1.42992e-11 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=9.0381e-12 ‖∇f‖=2.85506e-10 ‖∇f‖_rel=1.4544e-10 ‖Δx‖=0.186244 ‖Δx‖_rel=0.0417768 Δx⋅∇f(x)=-5.25973e-12 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 1.98279s (iters=5 Δf=9.0381e-12 ‖∇f‖=2.85506e-10 ‖∇f‖_rel=1.4544e-10 ‖Δx‖=0.186244 ‖Δx‖_rel=0.0417768 Δx⋅∇f(x)=-5.25973e-12 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.83e-02s, grad_f: 6.52e-02s, update_direction: 1.70e+00s, line_search: 1.30e-01s, constraint_set_update: 2.08e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.70e+00s; linear_solve: 2.50e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 3.07e-05s, checking_for_nan_inf 1.95e-02s, broad_phase_ccd 4.03e-05s, narrow_phase_ccd 1.10e-02s, classical_line_search 1.68e-02s
+{'energy': 6.823428238833198, 'fDelta': 9.038103598868474e-12, 'gradNorm': 2.855059062793615e-10, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 8.0516e-06, 'time_ccd': 0.0022030268, 'time_checking_for_nan_inf': 0.003907616399999999, 'time_classical_line_search': 0.0033516677999999994, 'time_constraint_set_update': 4.164e-06, 'time_grad': 0.013034397399999998, 'time_inverting': 0.0, 'time_line_search': 0.026036549200000002, 'time_line_search_constraint_set_update': 6.1388e-06, 'time_obj_fun': 0.0036664745999999996, 'total_time': 1.982790656, 'xDelta': 0.18624439753783362}
+Starting SparseNewton with RobustArmijo solve f₀=6.8263 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=0.00060081 ‖∇f‖_rel=nan ‖Δx‖=0.204123 ‖Δx‖_rel=nan Δx⋅∇f(x)=-1.80565e-09 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.410596s (iters=1 Δf=9.03078e-10 ‖∇f‖=3.86381e-11 ‖∇f‖_rel=6.43099e-08 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.82e-03s, grad_f: 2.52e-02s, update_direction: 3.28e-01s, line_search: 2.40e-02s, constraint_set_update: 1.47e-05s
+[[35mtiming[0m][SparseNewton] assembly: 3.28e-01s; linear_solve: 4.54e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.13e-06s, checking_for_nan_inf 3.41e-03s, broad_phase_ccd 5.82e-06s, narrow_phase_ccd 2.21e-03s, classical_line_search 3.22e-03s
+{'energy': 6.826301183315844, 'fDelta': 9.030776126905948e-10, 'gradNorm': 3.863805710184776e-11, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 5.824e-06, 'time_ccd': 0.002211049, 'time_checking_for_nan_inf': 0.003410363, 'time_classical_line_search': 0.003216408, 'time_constraint_set_update': 1.4723e-05, 'time_grad': 0.025233517, 'time_inverting': 0.0, 'time_line_search': 0.024031124, 'time_line_search_constraint_set_update': 5.128e-06, 'time_obj_fun': 0.006815987, 'total_time': 0.410596425, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=6.8263 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=7.4411e-07 ‖∇f‖_rel=nan ‖Δx‖=0.18184 ‖Δx‖_rel=nan Δx⋅∇f(x)=-7.14509e-13 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.399712s (iters=1 Δf=4.51195e-13 ‖∇f‖=1.42144e-11 ‖∇f‖_rel=1.91025e-05 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.84e-03s, grad_f: 2.44e-02s, update_direction: 3.18e-01s, line_search: 2.24e-02s, constraint_set_update: 1.72e-05s
+[[35mtiming[0m][SparseNewton] assembly: 3.18e-01s; linear_solve: 4.35e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.59e-06s, checking_for_nan_inf 3.07e-03s, broad_phase_ccd 6.48e-06s, narrow_phase_ccd 2.02e-03s, classical_line_search 2.98e-03s
+{'energy': 6.826304382816419, 'fDelta': 4.511946372076636e-13, 'gradNorm': 1.4214383620658097e-11, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 6.479e-06, 'time_ccd': 0.002015961, 'time_checking_for_nan_inf': 0.003066558, 'time_classical_line_search': 0.0029722380000000003, 'time_constraint_set_update': 1.7188e-05, 'time_grad': 0.024406614, 'time_inverting': 0.0, 'time_line_search': 0.022384664, 'time_line_search_constraint_set_update': 5.589e-06, 'time_obj_fun': 0.006842312, 'total_time': 0.399711908, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=6.8263 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=9.37114e-10 ‖∇f‖_rel=nan ‖Δx‖=0.169217 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.61828e-13 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.389595s (iters=1 Δf=1.66089e-13 ‖∇f‖=5.23123e-12 ‖∇f‖_rel=0.00558227 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.90e-03s, grad_f: 2.67e-02s, update_direction: 3.06e-01s, line_search: 2.36e-02s, constraint_set_update: 1.49e-05s
+[[35mtiming[0m][SparseNewton] assembly: 3.06e-01s; linear_solve: 4.53e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.43e-06s, checking_for_nan_inf 3.20e-03s, broad_phase_ccd 8.42e-06s, narrow_phase_ccd 2.13e-03s, classical_line_search 3.22e-03s
+{'energy': 6.826304386566433, 'fDelta': 1.6608936448392342e-13, 'gradNorm': 5.23122676764231e-12, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 8.423e-06, 'time_ccd': 0.002128997, 'time_checking_for_nan_inf': 0.00320061, 'time_classical_line_search': 0.003209757, 'time_constraint_set_update': 1.4891e-05, 'time_grad': 0.026708989, 'time_inverting': 0.0, 'time_line_search': 0.023635283, 'time_line_search_constraint_set_update': 6.425e-06, 'time_obj_fun': 0.006897007, 'total_time': 0.389595209, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=6.8263 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=5.37311e-12 ‖∇f‖_rel=nan ‖Δx‖=0.141636 ‖Δx‖_rel=nan Δx⋅∇f(x)=-9.63196e-14 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.422184s (iters=1 Δf=6.12843e-14 ‖∇f‖=1.92793e-12 ‖∇f‖_rel=0.358811 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 8.46e-03s, grad_f: 2.85e-02s, update_direction: 3.30e-01s, line_search: 2.28e-02s, constraint_set_update: 1.29e-05s
+[[35mtiming[0m][SparseNewton] assembly: 3.30e-01s; linear_solve: 5.14e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.50e-06s, checking_for_nan_inf 3.15e-03s, broad_phase_ccd 5.96e-06s, narrow_phase_ccd 2.01e-03s, classical_line_search 2.97e-03s
+{'energy': 6.826304386570913, 'fDelta': 6.128431095930864e-14, 'gradNorm': 1.9279312484207746e-12, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 5.964e-06, 'time_ccd': 0.002005738, 'time_checking_for_nan_inf': 0.003154996, 'time_classical_line_search': 0.002966241, 'time_constraint_set_update': 1.2883e-05, 'time_grad': 0.028540384000000002, 'time_inverting': 0.0, 'time_line_search': 0.022796435, 'time_line_search_constraint_set_update': 6.501e-06, 'time_obj_fun': 0.008463440000000001, 'total_time': 0.422183896, 'xDelta': nan}
+Optimization took 3.82 seconds
+
+===== iter 2  elapsed=13.65s =====
+
+[debug] CLUSTERING: 
+clusters: [([0, 1], 0)]
+
+[debug][llm] DIALOG LLM INPUT:
+ 
+	Candidate Agents: 
+	[0, 1]
+
+	World Context: 
+	{"environment": "The scene is set within the bustling veins of New York City\u2014the iconic NYC Subway. It is a high-density, high-energy environment defined by its rhythmic chaos. The platform is a melting pot of metropolitan life: sharp-suited Wall Street professionals weaving through crowds, eccentric street performers with guitars slung over their backs, and frantic commuters racing against the screeching arrival of the next train.", "anchors": ["Exit A", "Exit B", "Exit C", "Exit D"], "agents": ["Your agent id is: 0\nYour description is: Ross Geller. A tenacious paleontologist obsessed with being technically correct. Whether defending his \"sabbatical\" or his scientific dignity, Ross clings to his perspective with exhausting stubbornness, refusing to budge once he believes he has the moral high ground.\nYou are walking to your goal Exit A\nYour dialog history is: [[[0, \"I'm heading to Exit A.\"], [1, \"I'll stick to Exit B.\"]]]\n", "Your agent id is: 1\nYour description is: Monica Geller. A hyper-competitive chef whose need for control is absolute. Driven by intense perfectionism, she demands things be done \"the Monica way.\" To her, changing a plan isn't an option\u2014it\u2019s a failure of her meticulously organized system.\nYou are walking to your goal Exit B\nYour dialog history is: [[[0, \"I'm heading to Exit A.\"], [1, \"I'll stick to Exit B.\"]]]\n"]}
+	
+[debug][llm] DIALOG LLM OUTPUT:
+ {"dialog": [], "attract": [], "goal": []}
+agent 0 warm start (advance=5.0)
+agent 1 warm start (advance=5.0)
+[opt_one] duration=15.0 walk_speed=[-0.1,1.5] target_w=10.0 walk_w=10.0 T_samples=40 agent_r=0.5 d_mutual=0.2 d_attract=1.5 beta=32.0 coll_w=10.0 attr_w=10.0 d_wall=0.1 wall_x0=0.05 wall_w=100.0 sdf=(61, 61) attract=[]
+Starting SparseNewton with RobustArmijo solve f₀=6.72128 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.03111 ‖∇f‖_rel=nan ‖Δx‖=0.305842 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.0504652 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.305513s (iters=1 Δf=0.0252326 ‖∇f‖=2.31249e-13 ‖∇f‖_rel=2.24272e-13 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.81e-03s, grad_f: 2.20e-02s, update_direction: 2.29e-01s, line_search: 2.13e-02s, constraint_set_update: 1.91e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.29e-01s; linear_solve: 2.59e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.06e-06s, checking_for_nan_inf 2.93e-03s, broad_phase_ccd 6.66e-06s, narrow_phase_ccd 1.91e-03s, classical_line_search 2.99e-03s
+{'energy': 6.696044222037191, 'fDelta': 0.0252326024522862, 'gradNorm': 2.3124895940186257e-13, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 6.665e-06, 'time_ccd': 0.001912268, 'time_checking_for_nan_inf': 0.002927515, 'time_classical_line_search': 0.002984535, 'time_constraint_set_update': 1.9139e-05, 'time_grad': 0.022005898, 'time_inverting': 0.0, 'time_line_search': 0.021299468, 'time_line_search_constraint_set_update': 6.056e-06, 'time_obj_fun': 0.006810947, 'total_time': 0.305513006, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=6.70586 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=0.00434169 ‖∇f‖_rel=nan ‖Δx‖=0.0739919 ‖Δx‖_rel=nan Δx⋅∇f(x)=-9.39976e-08 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.300253s (iters=1 Δf=4.69988e-08 ‖∇f‖=3.67824e-13 ‖∇f‖_rel=8.47191e-11 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 7.29e-03s, grad_f: 2.24e-02s, update_direction: 2.23e-01s, line_search: 2.28e-02s, constraint_set_update: 1.55e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.23e-01s; linear_solve: 2.58e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.78e-06s, checking_for_nan_inf 3.06e-03s, broad_phase_ccd 7.09e-06s, narrow_phase_ccd 1.91e-03s, classical_line_search 2.93e-03s
+{'energy': 6.70585553171655, 'fDelta': 4.699878530800561e-08, 'gradNorm': 3.6782422604626186e-13, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 7.093e-06, 'time_ccd': 0.001905973, 'time_checking_for_nan_inf': 0.003064055, 'time_classical_line_search': 0.002920256, 'time_constraint_set_update': 1.5521e-05, 'time_grad': 0.022399131000000003, 'time_inverting': 0.0, 'time_line_search': 0.022767446, 'time_line_search_constraint_set_update': 5.781e-06, 'time_obj_fun': 0.007291775, 'total_time': 0.300253029, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=6.7059 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=2.10164e-05 ‖∇f‖_rel=nan ‖Δx‖=0.108781 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.20243e-12 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.298267s (iters=1 Δf=1.10312e-12 ‖∇f‖=1.69121e-13 ‖∇f‖_rel=8.04712e-09 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.43e-03s, grad_f: 2.23e-02s, update_direction: 2.24e-01s, line_search: 2.16e-02s, constraint_set_update: 1.44e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.24e-01s; linear_solve: 2.59e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.87e-06s, checking_for_nan_inf 2.89e-03s, broad_phase_ccd 7.03e-06s, narrow_phase_ccd 2.08e-03s, classical_line_search 3.14e-03s
+{'energy': 6.705897326462687, 'fDelta': 1.1031175972675555e-12, 'gradNorm': 1.6912148738759226e-13, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 7.034e-06, 'time_ccd': 0.00207728, 'time_checking_for_nan_inf': 0.002890401, 'time_classical_line_search': 0.003135943, 'time_constraint_set_update': 1.4364e-05, 'time_grad': 0.022286993999999997, 'time_inverting': 0.0, 'time_line_search': 0.021563359, 'time_line_search_constraint_set_update': 5.869e-06, 'time_obj_fun': 0.006428334, 'total_time': 0.298267273, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=6.7059 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.02487e-07 ‖∇f‖_rel=nan ‖Δx‖=0.0446968 ‖Δx‖_rel=nan Δx⋅∇f(x)=-5.23769e-17 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=5.12437e-08 ‖∇f‖_rel=0.500001 ‖Δx‖=0.0426879 ‖Δx‖_rel=0.955054 Δx⋅∇f(x)=-1.3095e-17 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.5 final_step_size=0.5)
+[SparseNewton][RobustArmijo] iters=2 Δf=8.88178e-16 ‖∇f‖=2.56219e-08 ‖∇f‖_rel=0.250001 ‖Δx‖=0.0452539 ‖Δx‖_rel=1.01246 Δx⋅∇f(x)=-3.27422e-18 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=1.28108e-08 ‖∇f‖_rel=0.125 ‖Δx‖=0.0483776 ‖Δx‖_rel=1.08235 Δx⋅∇f(x)=-8.1882e-19 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 1.24942s (iters=4 Δf=1.77636e-15 ‖∇f‖=2.42719e-13 ‖∇f‖_rel=2.36829e-06 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.79e-02s, grad_f: 6.20e-02s, update_direction: 9.85e-01s, line_search: 1.32e-01s, constraint_set_update: 1.45e-05s
+[[35mtiming[0m][SparseNewton] assembly: 9.85e-01s; linear_solve: 1.06e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.28e-05s, checking_for_nan_inf 1.27e-02s, broad_phase_ccd 3.09e-05s, narrow_phase_ccd 8.00e-03s, classical_line_search 5.33e-02s
+{'energy': 6.70589752043878, 'fDelta': 1.7763568394002505e-15, 'gradNorm': 2.427192188342102e-13, 'internal_solver': [], 'iterations': 4, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 7.71775e-06, 'time_ccd': 0.00200100325, 'time_checking_for_nan_inf': 0.0031682785000000002, 'time_classical_line_search': 0.01332315675, 'time_constraint_set_update': 3.62775e-06, 'time_grad': 0.015499185249999999, 'time_inverting': 0.0, 'time_line_search': 0.0330798115, 'time_line_search_constraint_set_update': 1.0699250000000001e-05, 'time_obj_fun': 0.0044703337499999996, 'total_time': 1.249420552, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=6.7059 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=5.0027e-10 ‖∇f‖_rel=nan ‖Δx‖=0.0523472 ‖Δx‖_rel=nan Δx⋅∇f(x)=-1.42255e-21 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.335922s (iters=1 Δf=8.88178e-16 ‖∇f‖=2.2475e-13 ‖∇f‖_rel=0.000449259 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 7.65e-03s, grad_f: 2.34e-02s, update_direction: 2.56e-01s, line_search: 2.18e-02s, constraint_set_update: 1.44e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.56e-01s; linear_solve: 2.47e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.70e-06s, checking_for_nan_inf 3.37e-03s, broad_phase_ccd 6.43e-06s, narrow_phase_ccd 1.96e-03s, classical_line_search 3.01e-03s
+{'energy': 6.7058975213691046, 'fDelta': 8.881784197001252e-16, 'gradNorm': 2.2475044858165042e-13, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 6.428e-06, 'time_ccd': 0.001956808, 'time_checking_for_nan_inf': 0.003374484, 'time_classical_line_search': 0.003002598, 'time_constraint_set_update': 1.4432e-05, 'time_grad': 0.023366246, 'time_inverting': 0.0, 'time_line_search': 0.021836987, 'time_line_search_constraint_set_update': 4.698e-06, 'time_obj_fun': 0.007648901, 'total_time': 0.335921963, 'xDelta': nan}
+Optimization took 2.74 seconds
+
+===== iter 3  elapsed=18.65s =====
+
+[debug] CLUSTERING: 
+clusters: []
+
+agent 0 warm start (advance=5.0)
+agent 1 warm start (advance=5.0)
+[opt_one] duration=15.0 walk_speed=[-0.1,1.5] target_w=10.0 walk_w=10.0 T_samples=40 agent_r=0.5 d_mutual=0.2 d_attract=1.5 beta=32.0 coll_w=10.0 attr_w=10.0 d_wall=0.1 wall_x0=0.05 wall_w=100.0 sdf=(61, 61) attract=[]
+Starting SparseNewton with RobustArmijo solve f₀=6.70013 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=27.6037 ‖∇f‖_rel=nan ‖Δx‖=0.113355 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.21396 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.252153s (iters=1 Δf=1.10698 ‖∇f‖=3.67918e-13 ‖∇f‖_rel=1.33286e-14 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 5.89e-03s, grad_f: 2.03e-02s, update_direction: 1.82e-01s, line_search: 2.06e-02s, constraint_set_update: 1.88e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.82e-01s; linear_solve: 2.51e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.83e-06s, checking_for_nan_inf 2.93e-03s, broad_phase_ccd 6.76e-06s, narrow_phase_ccd 1.84e-03s, classical_line_search 2.77e-03s
+{'energy': 5.593149749084452, 'fDelta': 1.1069784176135933, 'gradNorm': 3.6791802414048097e-13, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 6.765e-06, 'time_ccd': 0.001844173, 'time_checking_for_nan_inf': 0.002930899, 'time_classical_line_search': 0.0027640580000000002, 'time_constraint_set_update': 1.8843e-05, 'time_grad': 0.020327454999999998, 'time_inverting': 0.0, 'time_line_search': 0.020648961, 'time_line_search_constraint_set_update': 4.831e-06, 'time_obj_fun': 0.005888557, 'total_time': 0.252153457, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=7.61928 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=24.5276 ‖∇f‖_rel=nan ‖Δx‖=0.0655535 ‖Δx‖_rel=nan Δx⋅∇f(x)=-1.09953 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.25775s (iters=1 Δf=0.549764 ‖∇f‖=1.04124e-12 ‖∇f‖_rel=4.24518e-14 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.46e-03s, grad_f: 2.22e-02s, update_direction: 1.84e-01s, line_search: 2.09e-02s, constraint_set_update: 1.71e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.84e-01s; linear_solve: 2.45e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.45e-06s, checking_for_nan_inf 2.96e-03s, broad_phase_ccd 6.36e-06s, narrow_phase_ccd 1.93e-03s, classical_line_search 2.79e-03s
+{'energy': 7.069519972031952, 'fDelta': 0.5497637901545529, 'gradNorm': 1.041240234616136e-12, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 6.359e-06, 'time_ccd': 0.001929397, 'time_checking_for_nan_inf': 0.00295577, 'time_classical_line_search': 0.002783672, 'time_constraint_set_update': 1.7052e-05, 'time_grad': 0.022163345, 'time_inverting': 0.0, 'time_line_search': 0.02086955, 'time_line_search_constraint_set_update': 5.446e-06, 'time_obj_fun': 0.006457654, 'total_time': 0.257749761, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=9.12117 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=28.5492 ‖∇f‖_rel=nan ‖Δx‖=0.0475972 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.888237 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.272876s (iters=1 Δf=0.444119 ‖∇f‖=3.44175e-12 ‖∇f‖_rel=1.20555e-13 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 7.02e-03s, grad_f: 2.49e-02s, update_direction: 1.96e-01s, line_search: 2.17e-02s, constraint_set_update: 1.77e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.96e-01s; linear_solve: 2.46e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.89e-06s, checking_for_nan_inf 3.04e-03s, broad_phase_ccd 6.35e-06s, narrow_phase_ccd 2.09e-03s, classical_line_search 3.23e-03s
+{'energy': 8.677053099510882, 'fDelta': 0.44411858164413154, 'gradNorm': 3.441749022034724e-12, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 6.348e-06, 'time_ccd': 0.002087165, 'time_checking_for_nan_inf': 0.003042375, 'time_classical_line_search': 0.00322677, 'time_constraint_set_update': 1.7742e-05, 'time_grad': 0.02491915, 'time_inverting': 0.0, 'time_line_search': 0.021747748, 'time_line_search_constraint_set_update': 4.891e-06, 'time_obj_fun': 0.007017035, 'total_time': 0.272875792, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=11.4424 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=35.0624 ‖∇f‖_rel=nan ‖Δx‖=0.0266424 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.731487 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.269191s (iters=1 Δf=0.365743 ‖∇f‖=4.09346e-12 ‖∇f‖_rel=1.16748e-13 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.73e-03s, grad_f: 2.24e-02s, update_direction: 1.93e-01s, line_search: 2.29e-02s, constraint_set_update: 1.92e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.93e-01s; linear_solve: 2.47e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.21e-06s, checking_for_nan_inf 3.21e-03s, broad_phase_ccd 8.12e-06s, narrow_phase_ccd 2.15e-03s, classical_line_search 3.08e-03s
+{'energy': 11.076659787337796, 'fDelta': 0.36574338104147763, 'gradNorm': 4.093460876181543e-12, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 8.121e-06, 'time_ccd': 0.002147115, 'time_checking_for_nan_inf': 0.00321341, 'time_classical_line_search': 0.0030693350000000003, 'time_constraint_set_update': 1.9212e-05, 'time_grad': 0.022433182, 'time_inverting': 0.0, 'time_line_search': 0.022859272, 'time_line_search_constraint_set_update': 6.212e-06, 'time_obj_fun': 0.006733007, 'total_time': 0.269190747, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=15.3394 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=37.0944 ‖∇f‖_rel=nan ‖Δx‖=0.0146773 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.435553 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.288676s (iters=1 Δf=0.217777 ‖∇f‖=2.84017e-12 ‖∇f‖_rel=7.6566e-14 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.62e-03s, grad_f: 2.29e-02s, update_direction: 2.10e-01s, line_search: 2.45e-02s, constraint_set_update: 2.07e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.10e-01s; linear_solve: 2.44e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.71e-06s, checking_for_nan_inf 3.44e-03s, broad_phase_ccd 9.07e-06s, narrow_phase_ccd 3.13e-03s, classical_line_search 3.09e-03s
+{'energy': 15.121658579853742, 'fDelta': 0.2177767232003891, 'gradNorm': 2.840173912208193e-12, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 5, 'time_assembly': 0.0, 'time_broad_phase_ccd': 9.068e-06, 'time_ccd': 0.003131779, 'time_checking_for_nan_inf': 0.003435549, 'time_classical_line_search': 0.00308373, 'time_constraint_set_update': 2.0706e-05, 'time_grad': 0.022852691, 'time_inverting': 0.0, 'time_line_search': 0.02453433, 'time_line_search_constraint_set_update': 6.71e-06, 'time_obj_fun': 0.006622437, 'total_time': 0.288676478, 'xDelta': nan}
+Optimization took 1.56 seconds
+
+===== iter 4  elapsed=23.65s =====
+
+[debug] CLUSTERING: 
+clusters: []
+
+agent 0 warm start (advance=5.0)
+agent 1 warm start (advance=5.0)
+[opt_one] duration=15.0 walk_speed=[-0.1,1.5] target_w=10.0 walk_w=10.0 T_samples=40 agent_r=0.5 d_mutual=0.2 d_attract=1.5 beta=32.0 coll_w=10.0 attr_w=10.0 d_wall=0.1 wall_x0=0.05 wall_w=100.0 sdf=(61, 61) attract=[]
+Starting SparseNewton with RobustArmijo solve f₀=3.9132 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=39.5636 ‖∇f‖_rel=nan ‖Δx‖=6.57026e-05 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.00207954 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Relative gradient vector too small took 0.261097s (iters=1 Δf=0.00103977 ‖∇f‖=3.46962e-09 ‖∇f‖_rel=8.76971e-11 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.36e-03s, grad_f: 2.10e-02s, update_direction: 1.89e-01s, line_search: 2.12e-02s, constraint_set_update: 1.61e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.89e-01s; linear_solve: 2.59e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.04e-06s, checking_for_nan_inf 2.96e-03s, broad_phase_ccd 8.01e-06s, narrow_phase_ccd 1.89e-03s, classical_line_search 2.79e-03s
+{'energy': 3.912162191457711, 'fDelta': 0.001039770296509701, 'gradNorm': 3.4696154549915143e-09, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 6, 'time_assembly': 0.0, 'time_broad_phase_ccd': 8.012e-06, 'time_ccd': 0.001887087, 'time_checking_for_nan_inf': 0.002960963, 'time_classical_line_search': 0.002785988, 'time_constraint_set_update': 1.6058e-05, 'time_grad': 0.020984266, 'time_inverting': 0.0, 'time_line_search': 0.021155861, 'time_line_search_constraint_set_update': 5.036e-06, 'time_obj_fun': 0.0063594640000000004, 'total_time': 0.261096587, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=3.91216 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=3.46962e-09 ‖∇f‖_rel=nan ‖Δx‖=3.13458e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-7.81992e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1.08074 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.917153 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1.08074 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=0.977336 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1.08074 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=0.943018 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1.08074 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=0.980058 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 1.23343s (iters=5 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1.08074 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=0.980058 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.62e-02s, grad_f: 5.48e-02s, update_direction: 9.87e-01s, line_search: 1.15e-01s, constraint_set_update: 1.61e-05s
+[[35mtiming[0m][SparseNewton] assembly: 9.87e-01s; linear_solve: 1.36e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 3.83e-05s, checking_for_nan_inf 1.65e-02s, broad_phase_ccd 5.55e-05s, narrow_phase_ccd 1.04e-02s, classical_line_search 1.53e-02s
+{'energy': 3.912162191457711, 'fDelta': 0.0, 'gradNorm': 3.7497487961624e-09, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 1.11068e-05, 'time_ccd': 0.0020855202, 'time_checking_for_nan_inf': 0.0032980052, 'time_classical_line_search': 0.0030511531999999997, 'time_constraint_set_update': 3.2128e-06, 'time_grad': 0.010963269000000001, 'time_inverting': 0.0, 'time_line_search': 0.0229609686, 'time_line_search_constraint_set_update': 7.669599999999999e-06, 'time_obj_fun': 0.0032393006000000003, 'total_time': 1.23342971, 'xDelta': 3.0720744234768076e-15}
+Starting SparseNewton with RobustArmijo solve f₀=3.91216 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=3.74975e-09 ‖∇f‖_rel=nan ‖Δx‖=2.89258e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06071 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1.00016 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07147 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993887 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 1.23523s (iters=5 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993887 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.60e-02s, grad_f: 5.55e-02s, update_direction: 9.87e-01s, line_search: 1.14e-01s, constraint_set_update: 1.78e-05s
+[[35mtiming[0m][SparseNewton] assembly: 9.87e-01s; linear_solve: 1.28e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 3.78e-05s, checking_for_nan_inf 1.58e-02s, broad_phase_ccd 4.19e-05s, narrow_phase_ccd 1.00e-02s, classical_line_search 1.51e-02s
+{'energy': 3.912162191457711, 'fDelta': 0.0, 'gradNorm': 3.7497487961624e-09, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 8.3784e-06, 'time_ccd': 0.0020027308, 'time_checking_for_nan_inf': 0.003162242, 'time_classical_line_search': 0.0030075672, 'time_constraint_set_update': 3.5598e-06, 'time_grad': 0.0111063626, 'time_inverting': 0.0, 'time_line_search': 0.022877052, 'time_line_search_constraint_set_update': 7.562999999999999e-06, 'time_obj_fun': 0.0031913650000000003, 'total_time': 1.235228143, 'xDelta': 2.874894622449909e-15}
+Starting SparseNewton with RobustArmijo solve f₀=3.91216 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=3.74975e-09 ‖∇f‖_rel=nan ‖Δx‖=3.06354e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=0.964887 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.00279 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.944194 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.00152 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 1.25398s (iters=5 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.00152 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.69e-02s, grad_f: 5.79e-02s, update_direction: 1.00e+00s, line_search: 1.15e-01s, constraint_set_update: 1.73e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.00e+00s; linear_solve: 1.28e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 3.09e-05s, checking_for_nan_inf 1.65e-02s, broad_phase_ccd 5.28e-05s, narrow_phase_ccd 1.00e-02s, classical_line_search 1.50e-02s
+{'energy': 3.912162191457711, 'fDelta': 0.0, 'gradNorm': 3.7497487961624e-09, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 1.0567e-05, 'time_ccd': 0.0020048970000000003, 'time_checking_for_nan_inf': 0.003299254, 'time_classical_line_search': 0.0029872842, 'time_constraint_set_update': 3.452e-06, 'time_grad': 0.011583189800000001, 'time_inverting': 0.0, 'time_line_search': 0.023060092200000003, 'time_line_search_constraint_set_update': 6.187200000000001e-06, 'time_obj_fun': 0.0033709998000000007, 'total_time': 1.253984962, 'xDelta': 3.0681842218774098e-15}
+Starting SparseNewton with RobustArmijo solve f₀=3.91216 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=3.74975e-09 ‖∇f‖_rel=nan ‖Δx‖=2.89305e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=5 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=6 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=7 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=8 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=9 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=10 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=11 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=12 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=13 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=14 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=15 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=16 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=17 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=18 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=19 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=20 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=21 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=22 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=23 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=24 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=25 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=26 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=27 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=28 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=29 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=30 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=31 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=32 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=33 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=34 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=35 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=36 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=37 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=38 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=39 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=40 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=41 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=42 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=43 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=44 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=45 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=46 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=47 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=48 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=49 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=50 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=51 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=52 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=53 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=54 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=55 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=56 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=57 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=58 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=59 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=60 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=61 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=62 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=63 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=64 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=65 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=66 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=67 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=68 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=69 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=70 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=71 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=72 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=73 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=74 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=75 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=76 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=77 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=78 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=79 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=80 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=81 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=82 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=83 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=84 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=85 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=86 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=87 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=88 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=89 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=90 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=91 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=92 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.95597e-15 ‖Δx‖_rel=1.02175 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=93 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.07207e-15 ‖Δx‖_rel=1.06188 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=94 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89258e-15 ‖Δx‖_rel=0.999836 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=95 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06818e-15 ‖Δx‖_rel=1.06054 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=96 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.89305e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=97 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.09931e-15 ‖Δx‖_rel=1.07129 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=98 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=2.87489e-15 ‖Δx‖_rel=0.993724 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=99 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 24.1598s (iters=100 Δf=0 ‖∇f‖=3.74975e-09 ‖∇f‖_rel=1 ‖Δx‖=3.06354e-15 ‖Δx‖_rel=1.05893 Δx⋅∇f(x)=-8.74866e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 3.35e-01s, grad_f: 1.14e+00s, update_direction: 1.95e+01s, line_search: 2.26e+00s, constraint_set_update: 1.74e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.95e+01s; linear_solve: 2.65e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.14e-04s, checking_for_nan_inf 3.25e-01s, broad_phase_ccd 7.82e-04s, narrow_phase_ccd 2.07e-01s, classical_line_search 3.04e-01s
+{'energy': 3.912162191457711, 'fDelta': 0.0, 'gradNorm': 3.7497487961624e-09, 'internal_solver': [], 'iterations': 100, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 7.824089999999996e-06, 'time_ccd': 0.002066642, 'time_checking_for_nan_inf': 0.0032525410500000014, 'time_classical_line_search': 0.0030343256400000005, 'time_constraint_set_update': 1.7427e-07, 'time_grad': 0.011404141280000002, 'time_inverting': 0.0, 'time_line_search': 0.022617207519999995, 'time_line_search_constraint_set_update': 6.135090000000003e-06, 'time_obj_fun': 0.003350598889999999, 'total_time': 24.159805789, 'xDelta': 3.063540497647934e-15}
+Optimization took 28.36 seconds
+
+===== iter 5  elapsed=28.65s =====
+
+[debug] CLUSTERING: 
+clusters: []
+
+agent 0 warm start (advance=5.0)
+agent 1 warm start (advance=5.0)
+[opt_one] duration=15.0 walk_speed=[-0.1,1.5] target_w=10.0 walk_w=10.0 T_samples=40 agent_r=0.5 d_mutual=0.2 d_attract=1.5 beta=32.0 coll_w=10.0 attr_w=10.0 d_wall=0.1 wall_x0=0.05 wall_w=100.0 sdf=(61, 61) attract=[]
+Starting SparseNewton with RobustArmijo solve f₀=3.91112 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=39.5531 ‖∇f‖_rel=nan ‖Δx‖=6.56852e-05 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.00207844 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Relative gradient vector too small took 0.272013s (iters=1 Δf=0.00103922 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=5.38033e-11 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 6.48e-03s, grad_f: 2.15e-02s, update_direction: 1.96e-01s, line_search: 2.32e-02s, constraint_set_update: 1.31e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.96e-01s; linear_solve: 2.92e-05s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 8.10e-06s, checking_for_nan_inf 3.30e-03s, broad_phase_ccd 1.09e-05s, narrow_phase_ccd 2.11e-03s, classical_line_search 3.09e-03s
+{'energy': 3.910083479618105, 'fDelta': 0.0010392178186866552, 'gradNorm': 2.1280895970147388e-09, 'internal_solver': [], 'iterations': 1, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 6, 'time_assembly': 0.0, 'time_broad_phase_ccd': 1.0902e-05, 'time_ccd': 0.002109659, 'time_checking_for_nan_inf': 0.003301536, 'time_classical_line_search': 0.003078343, 'time_constraint_set_update': 1.3098e-05, 'time_grad': 0.021544464, 'time_inverting': 0.0, 'time_line_search': 0.02320598, 'time_line_search_constraint_set_update': 8.1e-06, 'time_obj_fun': 0.0064817550000000005, 'total_time': 0.272012505, 'xDelta': nan}
+Starting SparseNewton with RobustArmijo solve f₀=3.91008 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=2.12809e-09 ‖∇f‖_rel=nan ‖Δx‖=2.43438e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14422e-15 ‖Δx‖_rel=0.880809 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=0.877813 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=0.853569 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=0.880545 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 1.26542s (iters=5 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=0.880545 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.84e-02s, grad_f: 6.17e-02s, update_direction: 1.01e+00s, line_search: 1.13e-01s, constraint_set_update: 1.44e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.01e+00s; linear_solve: 1.31e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 3.20e-05s, checking_for_nan_inf 1.54e-02s, broad_phase_ccd 4.95e-05s, narrow_phase_ccd 9.81e-03s, classical_line_search 1.51e-02s
+{'energy': 3.910083479618105, 'fDelta': 0.0, 'gradNorm': 2.1280895970147388e-09, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 9.896999999999999e-06, 'time_ccd': 0.001962384, 'time_checking_for_nan_inf': 0.0030894272, 'time_classical_line_search': 0.0030137544, 'time_constraint_set_update': 2.8819999999999997e-06, 'time_grad': 0.012341238600000002, 'time_inverting': 0.0, 'time_line_search': 0.0225991292, 'time_line_search_constraint_set_update': 6.409799999999999e-06, 'time_obj_fun': 0.0036787938, 'total_time': 1.265415903, 'xDelta': 2.1435815284026085e-15}
+Starting SparseNewton with RobustArmijo solve f₀=3.91008 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=2.12809e-09 ‖∇f‖_rel=nan ‖Δx‖=1.98739e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.09814 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=0.987005 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.09485 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.03313 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 1.24384s (iters=5 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.03313 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.59e-02s, grad_f: 5.43e-02s, update_direction: 1.00e+00s, line_search: 1.10e-01s, constraint_set_update: 1.47e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.00e+00s; linear_solve: 1.21e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 2.68e-05s, checking_for_nan_inf 1.53e-02s, broad_phase_ccd 3.90e-05s, narrow_phase_ccd 1.00e-02s, classical_line_search 1.47e-02s
+{'energy': 3.910083479618105, 'fDelta': 0.0, 'gradNorm': 2.1280895970147388e-09, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 7.7946e-06, 'time_ccd': 0.0020081495999999996, 'time_checking_for_nan_inf': 0.003052487, 'time_classical_line_search': 0.0029413384, 'time_constraint_set_update': 2.9376e-06, 'time_grad': 0.010852172, 'time_inverting': 0.0, 'time_line_search': 0.0220605616, 'time_line_search_constraint_set_update': 5.3522e-06, 'time_obj_fun': 0.0031792424, 'total_time': 1.243835539, 'xDelta': 2.053224640157494e-15}
+Starting SparseNewton with RobustArmijo solve f₀=3.91008 (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=2.12809e-09 ‖∇f‖_rel=nan ‖Δx‖=2.13693e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=0.972382 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.00311 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=0.93002 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.02129 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 1.26171s (iters=5 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.02129 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=5 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.66e-02s, grad_f: 5.87e-02s, update_direction: 1.01e+00s, line_search: 1.18e-01s, constraint_set_update: 1.71e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.01e+00s; linear_solve: 1.30e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 2.94e-05s, checking_for_nan_inf 1.69e-02s, broad_phase_ccd 3.97e-05s, narrow_phase_ccd 1.12e-02s, classical_line_search 1.60e-02s
+{'energy': 3.910083479618105, 'fDelta': 0.0, 'gradNorm': 2.1280895970147388e-09, 'internal_solver': [], 'iterations': 5, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 7.936399999999999e-06, 'time_ccd': 0.0022355123999999995, 'time_checking_for_nan_inf': 0.0033790558, 'time_classical_line_search': 0.0031950824000000003, 'time_constraint_set_update': 3.4190000000000002e-06, 'time_grad': 0.0117466338, 'time_inverting': 0.0, 'time_line_search': 0.0236229552, 'time_line_search_constraint_set_update': 5.8718e-06, 'time_obj_fun': 0.0033166413999999996, 'total_time': 1.26171118, 'xDelta': 2.1824286583503357e-15}
+Starting SparseNewton with RobustArmijo solve f₀=3.91008 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=2.12809e-09 ‖∇f‖_rel=nan ‖Δx‖=1.96156e-15 ‖Δx‖_rel=nan Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=1 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=2 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=3 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=4 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=5 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=6 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=7 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=8 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=9 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=10 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=11 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=12 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=13 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=14 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=15 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=16 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=17 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=18 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=19 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=20 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=21 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=22 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=23 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=24 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=25 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=26 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=27 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=28 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=29 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=30 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=31 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=32 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=33 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=34 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=35 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=36 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=37 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=38 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=39 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=40 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=41 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=42 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=43 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=44 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=45 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=46 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=47 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=48 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=49 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=50 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=51 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=52 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=53 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=54 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=55 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=56 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=57 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=58 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=59 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=60 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=61 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=62 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=63 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=64 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=65 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=66 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=67 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=68 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=69 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=70 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=71 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=72 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=73 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=74 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=75 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=76 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=77 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=78 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=79 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=80 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=81 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=82 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=83 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=84 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=85 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=86 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=87 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=88 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=89 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=90 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=91 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=92 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.07791e-15 ‖Δx‖_rel=1.05932 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=93 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.14358e-15 ‖Δx‖_rel=1.09279 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=94 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.98739e-15 ‖Δx‖_rel=1.01317 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=95 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.18243e-15 ‖Δx‖_rel=1.1126 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=96 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=1.96156e-15 ‖Δx‖_rel=1 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=97 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.1759e-15 ‖Δx‖_rel=1.10927 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=98 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.05322e-15 ‖Δx‖_rel=1.04673 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[SparseNewton][RobustArmijo] iters=99 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[SparseNewton][RobustArmijo] Finished: Iteration limit reached took 24.2107s (iters=100 Δf=0 ‖∇f‖=2.12809e-09 ‖∇f‖_rel=1 ‖Δx‖=2.13693e-15 ‖Δx‖_rel=1.0894 Δx⋅∇f(x)=-2.91937e-24 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-10 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 3.32e-01s, grad_f: 1.15e+00s, update_direction: 1.95e+01s, line_search: 2.26e+00s, constraint_set_update: 1.29e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.95e+01s; linear_solve: 2.61e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.80e-04s, checking_for_nan_inf 3.18e-01s, broad_phase_ccd 8.34e-04s, narrow_phase_ccd 2.04e-01s, classical_line_search 3.09e-01s
+{'energy': 3.910083479618105, 'fDelta': 0.0, 'gradNorm': 2.1280895970147388e-09, 'internal_solver': [], 'iterations': 100, 'line_search': 'RobustArmijo', 'line_search_iterations': 0, 'status': 1, 'time_assembly': 0.0, 'time_broad_phase_ccd': 8.342510000000001e-06, 'time_ccd': 0.0020447781899999994, 'time_checking_for_nan_inf': 0.0031783652599999997, 'time_classical_line_search': 0.003080337369999999, 'time_constraint_set_update': 1.2941e-07, 'time_grad': 0.011514418409999996, 'time_inverting': 0.0, 'time_line_search': 0.02262432886, 'time_line_search_constraint_set_update': 5.800610000000002e-06, 'time_obj_fun': 0.00331544081, 'total_time': 24.210724169, 'xDelta': 2.1369295098950573e-15}
+Optimization took 28.49 seconds
+[[6.633333333333334, [[0, "I'm heading to Exit A."], [1, "I'll stick to Exit B."]]]]
+[[[0, 1], [6.633333333333334, 8.633333333333333]]]
+[post_run] mm -> /home/liuyibo/anaconda3/envs/py39/bin/python /home/liuyibo/myrepo/crowds-llm/crowds-SA/mm/animate_traj_multi.py MotionMatching-main --multi --csv /home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs/run_t2_20260512_193039/trajectory.csv --input-fps 60.0 --output /home/liuyibo/myrepo/crowds-llm/crowds-SA/world/logs/run_t2_20260512_193039/mm.mp4 (cwd=/home/liuyibo/myrepo/crowds-llm/crowds-SA/mm)

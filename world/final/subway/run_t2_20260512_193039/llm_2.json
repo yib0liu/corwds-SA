@@ -1,0 +1,12 @@
+[
+    [
+        "grouping",
+        "[([0, 1], 0)]"
+    ],
+    [
+        "dialog",
+        "[([0, 1], 0)]",
+        "{\"environment\": \"The scene is set within the bustling veins of New York City\\u2014the iconic NYC Subway. It is a high-density, high-energy environment defined by its rhythmic chaos. The platform is a melting pot of metropolitan life: sharp-suited Wall Street professionals weaving through crowds, eccentric street performers with guitars slung over their backs, and frantic commuters racing against the screeching arrival of the next train.\", \"anchors\": [\"Exit A\", \"Exit B\", \"Exit C\", \"Exit D\"], \"agents\": [\"Your agent id is: 0\\nYour description is: Ross Geller. A tenacious paleontologist obsessed with being technically correct. Whether defending his \\\"sabbatical\\\" or his scientific dignity, Ross clings to his perspective with exhausting stubbornness, refusing to budge once he believes he has the moral high ground.\\nYou are walking to your goal Exit A\\nYour dialog history is: [[[0, \\\"I'm heading to Exit A.\\\"], [1, \\\"I'll stick to Exit B.\\\"]]]\\n\", \"Your agent id is: 1\\nYour description is: Monica Geller. A hyper-competitive chef whose need for control is absolute. Driven by intense perfectionism, she demands things be done \\\"the Monica way.\\\" To her, changing a plan isn't an option\\u2014it\\u2019s a failure of her meticulously organized system.\\nYou are walking to your goal Exit B\\nYour dialog history is: [[[0, \\\"I'm heading to Exit A.\\\"], [1, \\\"I'll stick to Exit B.\\\"]]]\\n\"]}",
+        "{\"dialog\": [], \"attract\": [], \"goal\": []}"
+    ]
+]

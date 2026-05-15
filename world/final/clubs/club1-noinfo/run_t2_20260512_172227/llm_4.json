@@ -1,0 +1,56 @@
+[
+    [
+        "grouping",
+        "[0, 4]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 0\\nYour description is: Alex is a sophomore majoring in architecture. He enjoys sketching urban landscapes and often spends his weekends exploring local cafes for the perfect espresso while reading historical non-fiction books daily. \\nYour reached your goal \\nYour dialog history is: [[[0, \\\"Let's explore the photography club together.\\\"], [4, \\\"Yes, let's find some inspiration.\\\"]], [[0, \\\"The photography club has great exhibits.\\\"], [4, \\\"I want to capture some unique shots.\\\"]], [[0, \\\"I hope to find inspiration at the photography club.\\\"]]]\\n\", \"Your agent id is: 4\\nYour description is: Chris is a senior in the philosophy department. He manages a podcast about retro cinema and enjoys long walks along the coastline, capturing the shifting tides with his vintage film camera.\\nYour reached your goal \\nYour dialog history is: [[[0, \\\"Let's explore the photography club together.\\\"], [4, \\\"Yes, let's find some inspiration.\\\"]], [[0, \\\"The photography club has great exhibits.\\\"], [4, \\\"I want to capture some unique shots.\\\"]], [[4, \\\"Heading to the photography club.\\\"]]]\\n\"]}",
+        "[[0, 4]]"
+    ],
+    [
+        "grouping",
+        "[1]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 1\\nYour description is: Jamie studies computer science and loves building custom keyboards. When not coding, she practices digital illustration and maintains a small balcony garden filled with various succulents and rare cacti species.\\nYour reached your goal \\nYour dialog history is: [[[1, \\\"I'll head to the gaming club now.\\\"]], [[1, \\\"I'm excited to see what VR games they offer.\\\"]], [[1, \\\"I wonder if they have VR games.\\\"]], [[1, \\\"Let's check out the gaming club.\\\"]]]\\n\"]}",
+        "[[1]]"
+    ],
+    [
+        "grouping",
+        "[2]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 2\\nYour description is: Leo is an international student from Italy studying economics. He is passionate about sustainable fashion and spends his free time vintage shopping or learning to cook traditional family pasta recipes.\\nYou are walking to your goal gaming club\\nYour dialog history is: []\\n\"]}",
+        "[[2]]"
+    ],
+    [
+        "grouping",
+        "[3]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 3\\nYour description is: Sarah is a dedicated biology major researching marine ecosystems. She finds peace in long-distance running and recently started learning the cello to balance her intensive laboratory work with creative expression.\\nYou are walking to your goal music club\\nYour dialog history is: [[[3, \\\"Let's explore the music club next.\\\"]], [[3, \\\"Next, I'll check the photography club.\\\"]], [[3, \\\"Excited to learn about biking activities.\\\"]]]\\n\"]}",
+        "[[3]]"
+    ],
+    [
+        "grouping",
+        "[5]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 5\\nYour description is: Morgan is a physics student obsessed with astrophysics. In the evenings, they participate in amateur stargazing sessions and work part-time at a local bookstore, specializing in science fiction and fantasy.\\nYou are walking to your goal music club\\nYour dialog history is: [[[5, \\\"I'll ask about their next event.\\\"]], [[5, \\\"I hope they have astrophysics-themed music.\\\"]], [[5, \\\"I wonder if the music club has any events soon.\\\"]]]\\n\"]}",
+        "[]"
+    ],
+    [
+        "dialog",
+        "[[0, 4], [1], [2], [3]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 0\\nYour description is: Alex is a sophomore majoring in architecture. He enjoys sketching urban landscapes and often spends his weekends exploring local cafes for the perfect espresso while reading historical non-fiction books daily. \\nYour reached your goal \\nYour dialog history is: [[[0, \\\"Let's explore the photography club together.\\\"], [4, \\\"Yes, let's find some inspiration.\\\"]], [[0, \\\"The photography club has great exhibits.\\\"], [4, \\\"I want to capture some unique shots.\\\"]], [[0, \\\"I hope to find inspiration at the photography club.\\\"]]]\\n\", \"Your agent id is: 4\\nYour description is: Chris is a senior in the philosophy department. He manages a podcast about retro cinema and enjoys long walks along the coastline, capturing the shifting tides with his vintage film camera.\\nYour reached your goal \\nYour dialog history is: [[[0, \\\"Let's explore the photography club together.\\\"], [4, \\\"Yes, let's find some inspiration.\\\"]], [[0, \\\"The photography club has great exhibits.\\\"], [4, \\\"I want to capture some unique shots.\\\"]], [[4, \\\"Heading to the photography club.\\\"]]]\\n\"]}",
+        "{\"dialog\": [[0, \"Have you seen the latest exhibit?\"], [4, \"Not yet, let's go check it out.\"]], \"attract\": [[0, 4]], \"goal\": [[0, \"photography club\"], [4, \"photography club\"]]}"
+    ],
+    [
+        "dialog",
+        "[[0, 4], [1], [2], [3]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 1\\nYour description is: Jamie studies computer science and loves building custom keyboards. When not coding, she practices digital illustration and maintains a small balcony garden filled with various succulents and rare cacti species.\\nYour reached your goal \\nYour dialog history is: [[[1, \\\"I'll head to the gaming club now.\\\"]], [[1, \\\"I'm excited to see what VR games they offer.\\\"]], [[1, \\\"I wonder if they have VR games.\\\"]], [[1, \\\"Let's check out the gaming club.\\\"]]]\\n\"]}",
+        "{\"dialog\": [[1, \"Let's see if the gaming club has VR.\"], [1, \"I hope they have new releases.\"]], \"attract\": [], \"goal\": [[1, \"gaming club\"]]}"
+    ],
+    [
+        "dialog",
+        "[[0, 4], [1], [2], [3]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 2\\nYour description is: Leo is an international student from Italy studying economics. He is passionate about sustainable fashion and spends his free time vintage shopping or learning to cook traditional family pasta recipes.\\nYou are walking to your goal gaming club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [], \"attract\": [], \"goal\": [[2, \"gaming club\"]]}"
+    ],
+    [
+        "dialog",
+        "[[0, 4], [1], [2], [3]]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 3\\nYour description is: Sarah is a dedicated biology major researching marine ecosystems. She finds peace in long-distance running and recently started learning the cello to balance her intensive laboratory work with creative expression.\\nYou are walking to your goal music club\\nYour dialog history is: [[[3, \\\"Let's explore the music club next.\\\"]], [[3, \\\"Next, I'll check the photography club.\\\"]], [[3, \\\"Excited to learn about biking activities.\\\"]]]\\n\"]}",
+        "{\"dialog\": [[3, \"Interested in the climbing club next.\"]], \"attract\": [], \"goal\": [[3, \"climbing club\"]]}"
+    ]
+]

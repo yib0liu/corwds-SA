@@ -1,0 +1,14 @@
+[
+	{
+		"start": [9.0,12.0],
+		"goal": "Treasure B",
+		"fixed": false,
+		"personality": "Liam is a structural engineer who approaches puzzles like mathematical equations. He remains calm under pressure, meticulously scanning every corner for hidden levers and mechanical, sequence-based patterns within the room."
+	},
+	{
+		"start": [9.0,16.0],
+		"goal": "Treasure A",
+		"fixed": false,
+		"personality": "Chloe is a professional rock climber with incredible spatial awareness. She thrives on physical challenges and quick thinking, frequently finding hidden compartments in high places that others usually completely overlook."
+	}
+]

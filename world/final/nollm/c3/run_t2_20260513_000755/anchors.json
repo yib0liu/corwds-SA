@@ -1,0 +1,8 @@
+{
+    "biking club":   [5.5, 8.0],
+    "gaming club":      [5.5, 23.0],
+    "photography club":      [15.5, 8.0],
+    "climbing club":      [15.5, 23.0],
+    "hiking club":      [25.5, 8.0],
+    "music club":      [25.5, 23.0]
+}

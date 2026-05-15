@@ -1,0 +1,56 @@
+[
+    {
+      "start": [
+        7.0,
+        12.0
+      ],
+      "goal": "photography club",
+      "fixed": false,
+      "personality": "Alex is a sophomore majoring in architecture. He enjoys sketching urban landscapes and often spends his weekends exploring local cafes for the perfect espresso while reading historical non-fiction books daily. "
+    },
+    {
+      "start": [
+        6.0,
+        15.0
+      ],
+      "goal": "gaming club",
+      "fixed": false,
+      "personality": "Jamie studies computer science and loves building custom keyboards. When not coding, she practices digital illustration and maintains a small balcony garden filled with various succulents and rare cacti species."
+    },
+    {
+      "start": [
+        17.0,
+        9.0
+      ],
+      "goal": "gaming club",
+      "fixed": false,
+      "personality": "Leo is an international student from Italy studying economics. He is passionate about sustainable fashion and spends his free time vintage shopping or learning to cook traditional family pasta recipes."
+    },
+    {
+      "start": [
+        5.0,
+        19.0
+      ],
+      "goal": "biking club",
+      "fixed": false,
+      "personality": "Sarah is a dedicated biology major researching marine ecosystems. She finds peace in long-distance running and recently started learning the cello to balance her intensive laboratory work with creative expression."
+    },
+    {
+      "start": [
+        22.0,
+        20.0
+      ],
+      "goal": "photography club",
+      "fixed": false,
+      "personality": "Chris is a senior in the philosophy department. He manages a podcast about retro cinema and enjoys long walks along the coastline, capturing the shifting tides with his vintage film camera."
+    },
+    {
+      "start": [
+        11.0,
+        9.0
+      ],
+      "goal": "music club",
+      "fixed": false,
+      "personality": "Morgan is a physics student obsessed with astrophysics. In the evenings, they participate in amateur stargazing sessions and work part-time at a local bookstore, specializing in science fiction and fantasy."
+    }
+  ]

@@ -1,0 +1,56 @@
+[
+  {
+    "start": [
+      5.0,
+      12.0
+    ],
+    "goal": "hiking club",
+    "fixed": false,
+    "personality": "You are an extrovert."
+  },
+  {
+    "start": [
+      7.0,
+      8.0
+    ],
+    "goal": "biking club",
+    "fixed": false,
+    "personality": "You are an extrovert. (You know that the climbing club is distributing free T-shirts.)"
+  },
+  {
+    "start": [
+      26.0,
+      15.0
+    ],
+    "goal": "hiking club",
+    "fixed": false,
+    "personality": "You are an extrovert. (You know that the climbing club is distributing free T-shirts.)"
+  },
+  {
+    "start": [
+      11.0,
+      15.0
+    ],
+    "goal": "music club",
+    "fixed": false,
+    "personality": "You are an extrovert. (You know that the climbing club is distributing free T-shirts.)"
+  },
+  {
+    "start": [
+      28.0,
+      14.0
+    ],
+    "goal": "climbing club",
+    "fixed": false,
+    "personality": "You are an extrovert. (You know that the climbing club is distributing free T-shirts.)"
+  },
+  {
+    "start": [
+      13.0,
+      13.0
+    ],
+    "goal": "biking club",
+    "fixed": false,
+    "personality": "You are an extrovert."
+  }
+]

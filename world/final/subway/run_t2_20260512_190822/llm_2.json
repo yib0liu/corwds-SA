@@ -1,0 +1,12 @@
+[
+    [
+        "grouping",
+        "[([0, 1], 45)]"
+    ],
+    [
+        "dialog",
+        "[([0, 1], 45)]",
+        "{\"environment\": \"The scene is set within the bustling veins of New York City\\u2014the iconic NYC Subway. It is a high-density, high-energy environment defined by its rhythmic chaos. The platform is a melting pot of metropolitan life: sharp-suited Wall Street professionals weaving through crowds, eccentric street performers with guitars slung over their backs, and frantic commuters racing against the screeching arrival of the next train.\", \"anchors\": [\"Exit A\", \"Exit B\", \"Exit C\", \"Exit D\"], \"agents\": [\"Your agent id is: 0\\nYour description is: Rachel Green. A spirited fashion enthusiast who evolved from a sheltered \\\"runaway bride\\\" into a successful professional at Bloomingdale\\u2019s. Rachel embodies Manhattan\\u2019s chic energy, navigating the city\\u2019s corporate world with style and ambition while balancing the chaotic, heartwarming ups and downs of life.\\nYou are walking to your goal Exit A\\nYour dialog history is: [[[0, \\\"Let's head to Exit A together.\\\"], [1, \\\"Sure, I can join you to Exit A.\\\"]]]\\n\", \"Your agent id is: 1\\nYour description is: Phoebe Buffay The group\\u2019s eccentric, free-spirited musician known for her quirky worldview and her iconic anthem, \\\"Smelly Cat.\\\" Despite a tough upbringing on NYC\\u2019s streets, Phoebe remains a fiercely loyal friend whose spontaneous personality and unconventional wisdom bring endless humor and heart.\\nYou are walking to your goal Exit A\\nYour dialog history is: [[[0, \\\"Let's head to Exit A together.\\\"], [1, \\\"Sure, I can join you to Exit A.\\\"]]]\\n\"]}",
+        "{\"dialog\": [[0, \"I love the subway's energy.\"], [1, \"It's perfect for inspiration.\"]], \"attract\": [[0, 1]], \"goal\": [[0, \"Exit A\"], [1, \"Exit A\"]]}"
+    ]
+]

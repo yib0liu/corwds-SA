@@ -1,0 +1,24 @@
+[
+    [
+        "grouping",
+        "[([2, 4], 0), ([0, 3], 205), ([1, 5], 704)]"
+    ],
+    [
+        "dialog",
+        "[([2, 4], 0), ([0, 3], 205), ([1, 5], 704)]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 2\\nYour description is: Leo is an international student from Italy studying economics. He is passionate about sustainable fashion and spends his free time vintage shopping or learning to cook traditional family pasta recipes.\\nYou are walking to your goal hiking club\\nYour dialog history is: []\\n\", \"Your agent id is: 4\\nYour description is: Chris is a senior in the philosophy department. He manages a podcast about retro cinema and enjoys long walks along the coastline, capturing the shifting tides with his vintage film camera.\\nYou are walking to your goal climbing club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [], \"attract\": [], \"goal\": []}"
+    ],
+    [
+        "dialog",
+        "[([2, 4], 0), ([0, 3], 205), ([1, 5], 704)]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 0\\nYour description is: Alex is a sophomore majoring in architecture. He enjoys sketching urban landscapes and often spends his weekends exploring local cafes for the perfect espresso while reading historical non-fiction books daily. \\nYou are walking to your goal hiking club\\nYour dialog history is: []\\n\", \"Your agent id is: 3\\nYour description is: Sarah is a dedicated biology major researching marine ecosystems. She finds peace in long-distance running and recently started learning the cello to balance her intensive laboratory work with creative expression.\\nYou are walking to your goal music club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [], \"attract\": [], \"goal\": [[0, \"hiking club\"], [3, \"music club\"]]}"
+    ],
+    [
+        "dialog",
+        "[([2, 4], 0), ([0, 3], 205), ([1, 5], 704)]",
+        "{\"environment\": \"The University Club Fair. You are a student that want to visit booths. But you do not want to change goal too frequently. You do not want to change goal before you reach a goal. People do not always agree with others.\", \"anchors\": [\"biking club\", \"gaming club\", \"photography club\", \"climbing club\", \"hiking club\", \"music club\"], \"agents\": [\"Your agent id is: 1\\nYour description is: Jamie studies computer science and loves building custom keyboards. When not coding, she practices digital illustration and maintains a small balcony garden filled with various succulents and rare cacti species.\\nYou are walking to your goal biking club\\nYour dialog history is: []\\n\", \"Your agent id is: 5\\nYour description is: Morgan is a physics student obsessed with astrophysics. In the evenings, they participate in amateur stargazing sessions and work part-time at a local bookstore, specializing in science fiction and fantasy.\\nYou are walking to your goal biking club\\nYour dialog history is: []\\n\"]}",
+        "{\"dialog\": [[1, \"Let's visit the gaming club next.\"], [5, \"Sure, gaming club sounds fun.\"]], \"attract\": [[1, 5]], \"goal\": [[1, \"gaming club\"], [5, \"gaming club\"]]}"
+    ]
+]

@@ -1,0 +1,20 @@
+[
+	{
+		"start": [
+		  16.9,
+		  12.0
+		],
+		"goal": "Exit A",
+		"fixed": false,
+		"personality": "Ross Geller. A tenacious paleontologist obsessed with being technically correct. Whether defending his \"sabbatical\" or his scientific dignity, Ross clings to his perspective with exhausting stubbornness, refusing to budge once he believes he has the moral high ground."
+	},
+	  {
+		"start": [
+		  17.0,
+		  18.0
+		],
+		"goal": "Exit B",
+		"fixed": false,
+		"personality": "Monica Geller. A hyper-competitive chef whose need for control is absolute. Driven by intense perfectionism, she demands things be done \"the Monica way.\" To her, changing a plan isn't an option—it’s a failure of her meticulously organized system."
+	  }
+	]
