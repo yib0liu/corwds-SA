@@ -669,10 +669,10 @@ if __name__ == "__main__":
         export_llm = []
         print(f"\n===== iter {it}  elapsed={elapsed:.2f}s =====\n")
 
-        # if it==1:
-        #     world.goal[0]="Exit C"
-        #     ends[0]=anchors["Exit C"]
-
+        # if it==0:
+        #     attract = [[[0,1],[2.0,5.0]]]
+        #     groups = [[0,1]]
+        #     export_attract = [[[0,1],[2.0,5.0]]]
 
         # if elapsed >4.0 and elapsed < 16.0:
         #     attract = [[[1,2],[3.0,6.0]]]
