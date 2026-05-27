@@ -1,113 +1,78 @@
+"""Symbolic energies matching lecture notation (Option 1: direct reparameterization)."""
+
 import sympy as sp
 from sympy import init_printing
 
-init_printing(use_latex='mathjax')
-
-t, cg, cd = sp.symbols('t cg cd')
-
-s = sp.Function('s')(t, cd)
-gamma = sp.Function('gamma')(s, cg)
-
-p_dot = sp.diff(gamma, t)
-
-energy_density = p_dot**2
-
-grad_cd = sp.diff(energy_density, cd)
-grad_cg = sp.diff(energy_density, cg)
-
-# --- Output the results ---
-sp.pprint(p_dot)
-sp.pprint(grad_cd)
-sp.pprint(grad_cg)
-
-print(sp.latex(p_dot))
-print(sp.latex(grad_cd))
-print(sp.latex(grad_cg))
+init_printing(use_latex="mathjax")
 
 
-import sympy as sp
-
-def generate_gradient_code():
-    # 1. Define foundational symbols
-    t, cg, cd = sp.symbols('t cg cd')
-    
-    # 2. Define abstract functions
-    s = sp.Function('s')(t, cd)
-    gamma = sp.Function('gamma')(s, cg)
-    
-    # 3. Build the abstract energy functional density
-    p_dot = sp.diff(gamma, t)
-    energy_density = p_dot**2
-    
-    # 4. Compute abstract gradients (matching your screenshot)
-    grad_cd_abstract = sp.diff(energy_density, cd)
-    grad_cg_abstract = sp.diff(energy_density, cg)
-    
-    # 5. Define "Placeholder Symbols" for your existing Python functions
-    # These represent the outputs of your manually implemented functions
-    s_val = sp.symbols('s_val')                 # Output of your time-warper s(t, cd)
-    s_dot_t = sp.symbols('s_dot_t')             # Output of ds/dt
-    s_dot_cd = sp.symbols('s_dot_cd')           # Output of ds/dcd
-    s_d_dot_t_cd = sp.symbols('s_d_dot_t_cd')   # Output of d^2s / (dt dcd)
-    
-    gamma_prime_s = sp.symbols('gamma_prime_s') # Output of d_gamma/ds (Spline tangent)
-    gamma_prime_cg = sp.symbols('gamma_prime_cg') # Output of d_gamma/dcg (Bases B(s))
-    gamma_d_prime_s_s = sp.symbols('gamma_d_prime_s_s') # Output of d^2_gamma / ds^2
-    gamma_d_prime_s_cg = sp.symbols('gamma_d_prime_s_cg') # Output of d^2_gamma / (ds dcg)
-
-    # 6. Explicitly map SymPy's abstract derivatives to our placeholder symbols
-    substitution_rules = [
-        # Match s(t, cd) first
-        (s, s_val),
-        # Match 1st order derivatives
-        (sp.diff(s, t), s_dot_t),
-        (sp.diff(s, cd), s_dot_cd),
-        (sp.diff(gamma, s), gamma_prime_s),
-        (sp.diff(gamma, cg), gamma_prime_cg),
-        # Match 2nd order cross derivatives
-        (sp.diff(s, t, cd), s_d_dot_t_cd),
-        (sp.diff(gamma, s, 2), gamma_d_prime_s_s),
-        (sp.diff(gamma, s, cg), gamma_d_prime_s_cg)
-    ]
-    
-    # 7. Apply substitutions to clear out the "Derivative(...)" blocks
-    # Note: SymPy requires reversing the list sometimes to replace higher-order derivatives first
-    concrete_grad_cd = grad_cd_abstract.subs(substitution_rules)
-    concrete_grad_cg = grad_cg_abstract.subs(substitution_rules)
-    
-    # 8. Use lambdify to compile these into executable Python/NumPy/PyTorch functions
-    # Argument list tells lambdify what inputs the compiled function expects
-    args_list = [
-        s_dot_t, s_dot_cd, s_d_dot_t_cd, 
-        gamma_prime_s, gamma_d_prime_s_s, gamma_d_prime_s_cg, gamma_prime_cg
-    ]
-    
-    # 'torch' or 'numpy' can be passed as backend. 
-    # Since it's pure math operations now, 'numpy' works globally.
-    py_func_grad_cd = sp.lambdify(args_list, concrete_grad_cd, 'numpy')
-    py_func_grad_cg = sp.lambdify(args_list, concrete_grad_cg, 'numpy')
-    
-    return py_func_grad_cd, py_func_grad_cg
-
-# Execute the generator
-func_cd, func_cg = generate_gradient_code()
+def sqnorm(v):
+    """||v||^2 for 2×1 MatrixSymbol or MatMul."""
+    return (v.T * v)[0, 0]
 
 
-# --- Your runtime execution loop ---
-def evaluate_total_gradient(t_val, cg_val, cd_val):
-    # Step 1: Compute all components using your manual PyTorch implementations
-    # (e.g., your evaluate_poly_bezier_at or neural network outputs)
-    s_t = compute_my_s_dot_t(t_val, cd_val)
-    s_cd = compute_my_s_dot_cd(t_val, cd_val)
-    s_t_cd = compute_my_s_double_derivative(t_val, cd_val)
-    
-    g_s = compute_bezier_tangent(s_t, cg_val)
-    g_ss = compute_bezier_second_derivative(s_t, cg_val)
-    g_scg = compute_bezier_cross_derivative(s_t, cg_val) # This is usually just the derivative of basis B'(s)
-    g_cg = compute_bezier_basis(s_t) # Your B(s) matrix
-    
-    # Step 2: Pass your computed PyTorch tensors directly into the lambdified kernel
-    final_grad_cd = func_cd(s_t, s_cd, s_t_cd, g_s, g_ss, g_scg, g_cg)
-    final_grad_cg = func_cg(s_t, s_cd, s_t_cd, g_s, g_ss, g_scg, g_cg)
-    
-    return final_grad_cd, final_grad_cg
+def disp(*parts):
+    """Print one display-math block for Overleaf (\\[ ... \\])."""
+    body = " ".join(p if isinstance(p, str) else sp.latex(p) for p in parts)
+    print(r"\[")
+    print(body)
+    print(r"\]")
+    print()
+
+
+# --- notation (lecture: c_g, c_d superscripts on γ and x) ---
+t, T = sp.symbols("t T")
+cg, cd = sp.symbols("c_g c_d")
+
+# x^{c_d}(t): scalar spline parameter along [0, 1]
+x = sp.Function("x^{c_d}")(t)
+
+# γ^{c_g}(·) ∈ R^2: one symbol, 2×1; norm carries the dimension (no γ_x, γ_y)
+gamma = sp.MatrixSymbol(r"\gamma^{c_g}", 2, 1)
+gamma_s = sp.MatrixSymbol(r"\partial_{s}\gamma^{c_g}", 2, 1)
+
+# position p(t) = γ^{c_g}(x^{c_d}(t))
+p = gamma
+
+x_dot = sp.diff(x, t)
+p_dot = x_dot * gamma_s  # 2×1; scalar * MatrixSymbol → MatMul (no .dot on MatMul)
+
+# --- velocity energy (lecture) ---
+# E_v = ∫_0^T ||ṗ||^2 dt = ∫_0^T ||∂_s γ^{c_g}||^2 (ẋ^{c_d})^2 dt
+integrand_vel = sqnorm(p_dot)
+integrand_vel_factored = sqnorm(gamma_s) * x_dot**2
+E_v = sp.Integral(integrand_vel, (t, 0, T))
+E_v_factored = sp.Integral(integrand_vel_factored, (t, 0, T))
+
+grad_cd_vel = sp.diff(integrand_vel_factored, cd)
+grad_cg_vel = sp.diff(integrand_vel_factored, cg)
+
+# --- target energy (test2: ||last control − target||^2 = ||γ^{c_g}(1) − p^*||^2) ---
+p_target = sp.MatrixSymbol(r"p^*", 2, 1)
+gamma_end = sp.MatrixSymbol(r"\gamma^{c_g}\!\left(1\right)", 2, 1)
+delta = gamma_end - p_target
+E_target = sqnorm(delta)
+
+grad_cg_target = sp.diff(E_target, cg)
+grad_cd_target = sp.diff(E_target, cd)
+
+# --- LaTeX output (Overleaf-ready \\[ ... \\]) ---
+print("% --- position & velocity (lecture) ---\n")
+disp(r"p(t) = \gamma^{c_g}\!\left(x^{c_d}(t)\right)")
+disp(
+    r"\dot{p}(t) = \partial_s \gamma^{c_g}\!\left(x^{c_d}(t)\right)\,\dot{x}^{c_d}(t)",
+)
+disp(r"\dot{p}(t) =", p_dot)
+disp(r"E_v(c_g,c_d) = \int_0^T \|\dot{p}(t)\|^2\,\mathrm{d}t =", E_v)
+disp(
+    r"= \int_0^T \left\|\partial_s \gamma^{c_g}\!\left(x^{c_d}(t)\right)\right\|^2"
+    r"\left(\dot{x}^{c_d}(t)\right)^2 \mathrm{d}t =",
+    E_v_factored,
+)
+disp(r"\frac{\partial E_v}{\partial c_d}\;\text{(integrand)} =", grad_cd_vel)
+disp(r"\frac{\partial E_v}{\partial c_g}\;\text{(integrand)} =", grad_cg_vel)
+
+print("% --- target energy ---\n")
+disp(r"E_{\mathrm{target}}(c_g) = \left\|\gamma^{c_g}(1) - p^*\right\|^2")
+disp(r"\frac{\partial E_{\mathrm{target}}}{\partial c_g} =", grad_cg_target)
+disp(r"\frac{\partial E_{\mathrm{target}}}{\partial c_d} =", grad_cd_target)
