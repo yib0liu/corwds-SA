@@ -295,34 +295,34 @@ E_coll = sp.Symbol(
     r"\int_0^T \sum_{k<l} h_{\mathrm{coll}}\!\left(d^2_{kl}(t)\right)\,\mathrm{d}t",
 )
 
-_x_k = r"x^{c_d^{(k)}}(t)"
+# --- mutual collision / attraction (per-agent k + cross blocks) ---
+# Per-agent integrand: reuse single-agent γ shorthand (_gs, _gcg, _x_at_t, …).
+# Index (k) only on LHS, in ∑_{l≠k}, and d²_{kl}; partner (l) in cross blocks only.
+
 _x_l = r"x^{c_d^{(l)}}(t)"
-_dx_dcd_k = r"\frac{\partial " + _x_k + r"}{\partial c_{d}^{(k)}}"
-_d2x_dcd2_k = r"\frac{\partial^2 " + _x_k + r"}{\partial \left(c_d^{(k)}\right)^2}"
-_gs_k = r"\gamma_s^{c_g^{(k)}}(s)"
-_gss_k = r"\gamma_{ss}^{c_g^{(k)}}(s)"
-_gcg_k = r"\gamma_{c_g}^{c_g^{(k)}}(s)"
-_gcgcg_k = r"\gamma_{c_gc_g}^{c_g^{(k)}}(s)"
-_gscg_k = r"\gamma_{sc_g}^{c_g^{(k)}}(s)"
-_at_k = r"\bigg|_{s=" + _x_k + r"}"
-_dpk_dcg = _gcg_k + _at_k
-_dgamma_ds_k = _gs_k + _at_k
-_dpk_dcd = _dgamma_ds_k + r"\cdot" + _dx_dcd_k
-_d2pk_dcg2 = _gcgcg_k + _at_k
-_d2pk_dcd2 = (
-    _gss_k + _at_k
-    + r"\left(" + _dx_dcd_k + r"\right)^2"
-    + r"+ " + _dgamma_ds_k + r"\cdot" + _d2x_dcd2_k
-)
-_d2pk_dcg_cd = _gscg_k + _at_k + r"\cdot" + _dx_dcd_k
 _d2kl = r"d^2_{kl}(t)"
-_d2kl_dpk = r"\frac{\partial " + _d2kl + r"}{\partial p^{(k)}(t)}"
-_d2kl_dpk2 = r"\frac{\partial^2 " + _d2kl + r"}{\partial \left(p^{(k)}(t)\right)^2}"
+_d2kl_dp = r"\frac{\partial " + _d2kl + r"}{\partial p(t)}"
+_d2kl_dp2 = r"\frac{\partial^2 " + _d2kl + r"}{\partial p(t)^2}"
 _d2kl_dpl = r"\frac{\partial " + _d2kl + r"}{\partial p^{(l)}(t)}"
-_d2kl_dpk_dpl = (
+_d2kl_dp_dpl = (
     r"\frac{\partial^2 " + _d2kl
-    + r"}{\partial p^{(k)}(t)\,\partial p^{(l)}(t)}"
+    + r"}{\partial p(t)\,\partial p^{(l)}(t)}"
 )
+_dpk_dcg = _gcg_at_x
+_dpk_dcd = _gs_at_x + r"\cdot" + _dx_dcd
+_d2pk_dcg2 = _gcgcg_at_x
+_d2pk_dcd2 = (
+    _gss_at_x
+    + r"\left(" + _dx_dcd + r"\right)^2"
+    + r"+ " + _gs_at_x + r"\cdot" + _d2x_dcd2
+)
+_d2pk_dcg_cd = _gscg_at_x + r"\cdot" + _dx_dcd
+# Partner l (cross-agent blocks only)
+_gs_l = r"\gamma_s^{c_g^{(l)}}(s)"
+_gcg_l = r"\gamma_{c_g}^{c_g^{(l)}}(s)"
+_at_l = r"\bigg|_{s=" + _x_l + r"}"
+_dpl_dcg = _gcg_l + _at_l
+_dpl_dcd = _gs_l + _at_l + r"\cdot\frac{\partial " + _x_l + r"}{\partial c_{d}^{(l)}}"
 
 
 def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
@@ -334,57 +334,51 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
     """
     hd = rf"\frac{{\partial {h_name}}}{{\partial d^2_{{kl}}}}"
     hdd = rf"\frac{{\partial^2 {h_name}}}{{\partial \left(d^2_{{kl}}\right)^2}}"
-    _d2d2_dpk_dpl = _d2kl_dpk_dpl
-    _gs_l = r"\gamma_s^{c_g^{(l)}}(s)"
-    _gcg_l = r"\gamma_{c_g}^{c_g^{(l)}}(s)"
-    _at_l = r"\bigg|_{s=" + _x_l + r"}"
-    _dpl_dcg = _gcg_l + _at_l
-    _dgamma_ds_l = _gs_l + _at_l
-    _dpl_dcd = _dgamma_ds_l + r"\cdot\frac{\partial " + _x_l + r"}{\partial c_{d}^{(l)}}"
+    _d2d2_dpk_dpl = _d2kl_dp_dpl
     _hd_cg = (
-        r"\left(" + _d2kl_dpk2
+        r"\left(" + _d2kl_dp2
         + r"\left(" + _dpk_dcg + r"\right)^2"
-        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcg2 + r"\right)"
+        + r"+ " + _d2kl_dp + r"\cdot" + _d2pk_dcg2 + r"\right)"
     )
     _hd_cd = (
-        r"\left(" + _d2kl_dpk2
+        r"\left(" + _d2kl_dp2
         + r"\left(" + _dpk_dcd + r"\right)^2"
-        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcd2 + r"\right)"
+        + r"+ " + _d2kl_dp + r"\cdot" + _d2pk_dcd2 + r"\right)"
     )
     # ∂/∂c_d^(k)(∂E/∂c_g^(k))
     _mix_cg_cd = (
         hdd
-        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
-        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)"
+        + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcg + r"\right)"
+        + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcd + r"\right)"
         + r"+ " + hd
-        + r"\left(" + _d2kl_dpk2
+        + r"\left(" + _d2kl_dp2
         + r"\left(" + _dpk_dcg + r"\right)\left(" + _dpk_dcd + r"\right)"
-        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcg_cd
+        + r"+ " + _d2kl_dp + r"\cdot" + _d2pk_dcg_cd
         + r"+ 2\left(" + _dpk_dcd + r"\right)\left(" + _dpk_dcg + r"\right)\right)"
     )
     # ∂/∂c_g^(k)(∂E/∂c_d^(k))
     _mix_cd_cg = (
         hdd
-        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)"
-        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
+        + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcd + r"\right)"
+        + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcg + r"\right)"
         + r"+ " + hd
-        + r"\left(" + _d2kl_dpk2
+        + r"\left(" + _d2kl_dp2
         + r"\left(" + _dpk_dcd + r"\right)\left(" + _dpk_dcg + r"\right)"
-        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcg_cd
+        + r"+ " + _d2kl_dp + r"\cdot" + _d2pk_dcg_cd
         + r"+ 2\left(" + _dpk_dcg + r"\right)\left(" + _dpk_dcd + r"\right)\right)"
     )
     return {
         "cg_cg": sp.Symbol(
             r"\int_0^T " + pair_sum + r" \Bigl("
             + hdd
-            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)^2"
+            + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcg + r"\right)^2"
             + r"+ " + hd + _hd_cg
             + r"\Bigr)\,\mathrm{d}t",
         ),
         "cd_cd": sp.Symbol(
             r"\int_0^T " + pair_sum + r" \Bigl("
             + hdd
-            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)^2"
+            + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcd + r"\right)^2"
             + r"+ " + hd + _hd_cd
             + r"\Bigr)\,\mathrm{d}t",
         ),
@@ -397,7 +391,7 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
         "cg_cg_cross": sp.Symbol(
             r"\int_0^T \Bigl("
             + hdd
-            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
+            + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcg + r"\right)"
             + r"\left(" + _d2kl_dpl + r"\cdot" + _dpl_dcg + r"\right)"
             + r"+ " + hd + _d2d2_dpk_dpl
             + r"\cdot\left(" + _dpk_dcg + r"\right)\left(" + _dpl_dcg + r"\right)"
@@ -406,7 +400,7 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
         "cg_cd_cross": sp.Symbol(
             r"\int_0^T \Bigl("
             + hdd
-            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
+            + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcg + r"\right)"
             + r"\left(" + _d2kl_dpl + r"\cdot" + _dpl_dcd + r"\right)"
             + r"+ " + hd + _d2d2_dpk_dpl
             + r"\cdot\left(" + _dpk_dcg + r"\right)\left(" + _dpl_dcd + r"\right)"
@@ -415,7 +409,7 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
         "cd_cg_cross": sp.Symbol(
             r"\int_0^T \Bigl("
             + hdd
-            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)"
+            + r"\left(" + _d2kl_dp + r"\cdot" + _dpk_dcd + r"\right)"
             + r"\left(" + _d2kl_dpl + r"\cdot" + _dpl_dcg + r"\right)"
             + r"+ " + hd + _d2d2_dpk_dpl
             + r"\cdot\left(" + _dpk_dcd + r"\right)\left(" + _dpl_dcg + r"\right)"
@@ -429,14 +423,14 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
 grad_cg_coll = sp.Symbol(
     r"\int_0^T \sum_{l \neq k}"
     r"\frac{\partial h_{\mathrm{coll}}}{\partial d^2_{kl}}"
-    r"\cdot" + _d2kl_dpk
+    r"\cdot" + _d2kl_dp
     + r"\cdot" + _dpk_dcg
     + r"\,\mathrm{d}t",
 )
 grad_cd_coll = sp.Symbol(
     r"\int_0^T \sum_{l \neq k}"
     r"\frac{\partial h_{\mathrm{coll}}}{\partial d^2_{kl}}"
-    r"\cdot" + _d2kl_dpk
+    r"\cdot" + _d2kl_dp
     + r"\cdot" + _dpk_dcd
     + r"\,\mathrm{d}t",
 )
@@ -470,7 +464,7 @@ grad_cg_att = sp.Symbol(
     r"\sum_{(\mathcal{A},\, [t_0,t_1]) \in \mathrm{attract},\, k \in \mathcal{A}}"
     r"\int_{t_0}^{t_1} \sum_{l \in \mathcal{A},\, l \neq k}"
     r"\frac{\partial h_{\mathrm{attr}}}{\partial d^2_{kl}}"
-    r"\cdot" + _d2kl_dpk
+    r"\cdot" + _d2kl_dp
     + r"\cdot" + _dpk_dcg
     + r"\,\mathrm{d}t",
 )
@@ -478,7 +472,7 @@ grad_cd_att = sp.Symbol(
     r"\sum_{(\mathcal{A},\, [t_0,t_1]) \in \mathrm{attract},\, k \in \mathcal{A}}"
     r"\int_{t_0}^{t_1} \sum_{l \in \mathcal{A},\, l \neq k}"
     r"\frac{\partial h_{\mathrm{attr}}}{\partial d^2_{kl}}"
-    r"\cdot" + _d2kl_dpk
+    r"\cdot" + _d2kl_dp
     + r"\cdot" + _dpk_dcd
     + r"\,\mathrm{d}t",
 )
@@ -506,8 +500,9 @@ disp(_gcg + r" := \frac{\partial \gamma^{c_g}(s)}{\partial c_g}")
 disp(_gcgcg + r" := \frac{\partial^2 \gamma^{c_g}(s)}{\partial c_g^2}")
 disp(_gscg + r" := \partial_s \gamma_{c_g}^{c_g}(s)")
 disp(
-    r"\text{Agent }k\text{: replace }c_g\text{ by }c_g^{(k)}"
-    r"\;\text{(e.g. }\gamma_s^{c_g^{(k)}}(s)\text{).}",
+    r"\text{Mutual energy (collision/attraction): per-agent blocks use the same}"
+    r"\;p,c_g,c_d,\gamma\;\text{as above (agent }k\text{ on LHS only);}"
+    r"\;\text{partner }l\text{ appears in }\sum_{l\neq k}\text{, }d^2_{kl}\text{, cross Hessian.}",
 )
 
 section("Velocity energy")
@@ -589,17 +584,17 @@ disp_hess(
 
 section("Collision energy")
 disp(
-    r"p^{(k)}(t) = \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)"
-    r"\quad\text{(agent }k\text{ at physical time }t)",
+    r"p(t) = \gamma^{c_g}\!\left(x^{c_d}(t)\right)"
+    r"\quad\text{(agent whose gradient is taken; same notation as velocity)}",
 )
 disp(
-    r"d^2_{kl}(t) = \left\|p^{(k)}(t) - p^{(l)}(t)\right\|^2"
-    r"\quad k < l",
+    r"d^2_{kl}(t) = \left\|p(t) - p^{(l)}(t)\right\|^2"
+    r"\quad l \neq k",
 )
 disp(
-    r"\frac{\partial d^2_{kl}}{\partial p^{(k)}},\;"
+    r"\frac{\partial d^2_{kl}}{\partial p(t)},\;"
     r"\frac{\partial d^2_{kl}}{\partial p^{(l)}},\;"
-    r"\frac{\partial^2 d^2_{kl}}{\partial p^{(k)}\partial p^{(l)}}"
+    r"\frac{\partial^2 d^2_{kl}}{\partial p(t)\,\partial p^{(l)}}"
     r"\;\text{(norm Jacobians; filled in code)}",
 )
 disp(
@@ -683,7 +678,7 @@ disp(
     r"\{l : \exists(\mathcal{A}, [t_0,t_1]) \in \mathrm{attract}\text{ with } k,l \in \mathcal{A}\}",
 )
 disp(
-    r"\text{(same }p^{(k)},\, d^2_{kl}\text{ as collision; only listed agent groups / time windows)}",
+    r"\text{(same }p,\, d^2_{kl}\text{ as collision; only listed agent groups / time windows)}",
 )
 disp(
     r"\frac{\partial h_{\mathrm{attr}}}{\partial d^2} =",
