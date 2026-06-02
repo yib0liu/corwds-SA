@@ -21,11 +21,21 @@ def tex(expr) -> str:
     return sp.latex(expr).replace(r"\operatorname{xcd}", r"x^{c_d}")
 
 
+_SECTION_BAR = "%" * 78
+
+
+def section(title: str) -> None:
+    print(_SECTION_BAR)
+    print(rf"\paragraph{{{title}}}")
+    print(_SECTION_BAR)
+    print()
+
+
 def disp(*parts):
     chunks = [p if isinstance(p, str) else tex(p) for p in parts]
-    print(r"\[")
+    print(r"\begin{dmath}")
     print(" ".join(chunks))
-    print(r"\]")
+    print(r"\end{dmath}")
     print()
 
 
@@ -53,165 +63,160 @@ s = sp.Symbol("s")
 x = sp.Function("xcd")(t, cd)
 x_dot = sp.diff(x, t)
 
-# --- velocity: f = ||∂_s γ(x^{c_d})||² ẋ² ---
-N_s = sp.Function(r"\left\|\partial_s\gamma^{c_g}\right\|^2")(t, cd, cg)
+# --- shared γ(s) shorthand (definitions printed in LaTeX Notation section) ---
+_g = r"\gamma^{c_g}(s)"
+_gs = r"\gamma_s^{c_g}(s)"
+_gss = r"\gamma_{ss}^{c_g}(s)"
+_gcg = r"\gamma_{c_g}^{c_g}(s)"
+_gcgcg = r"\gamma_{c_gc_g}^{c_g}(s)"
+_gscg = r"\gamma_{sc_g}^{c_g}(s)"
+_gscgcg = r"\partial_s\!\left(" + _gcgcg + r"\right)"
+_x_at_t = r"x^{c_d}(t)"
+_at_x = r"\bigg|_{s=" + _x_at_t + r"}"
+_at_1 = r"\bigg|_{s=1}"
+_gs_at_x = _gs + _at_x
+_gss_at_x = _gss + _at_x
+_gcg_at_x = _gcg + _at_x
+_gcgcg_at_x = _gcgcg + _at_x
+_gscg_at_x = _gscg + _at_x
+_gscgcg_at_x = _gscgcg + _at_x
+_gcg_at_1 = _gcg + _at_1
+_gcgcg_at_1 = _gcgcg + _at_1
+_gamma_s_norm2_at_x = r"\left\|" + _gs + r"\right\|^2" + _at_x
+_dnorm_gamma_s = (
+    r"\frac{\partial \left\|" + _gs + r"\right\|^2}{\partial " + _gs + r"}"
+)
+_d2norm_gamma_s = (
+    r"\frac{\partial^2 \left\|" + _gs + r"\right\|^2}{\partial " + _gs + r"^2}"
+)
+_dnorm_gamma_s_at_x = _dnorm_gamma_s + _at_x
+_d2norm_gamma_s_at_x = _d2norm_gamma_s + _at_x
+
+# --- velocity: f = ||γ_s(x^{c_d})||² ẋ² ---
+N_s = sp.Function(r"\left\|\gamma_s^{c_g}\right\|^2")(t, cd, cg)
 integrand_vel = N_s * x_dot**2
 E_v = sp.Integral(integrand_vel, (t, 0, T))
 
-_gamma_s = r"\partial_s\gamma^{c_g}\!\left(x^{c_d}(t)\right)"
-_dnorm = (
-    r"\frac{\partial \left\|" + _gamma_s + r"\right\|^2}"
-    r"{\partial\left(" + _gamma_s + r"\right)}"
-)
-_d2norm = (
-    r"\frac{\partial^2 \left\|" + _gamma_s + r"\right\|^2}"
-    r"{\partial\left(" + _gamma_s + r"\right)^2}"
-)
-_gamma_s_norm2 = r"\left\|" + _gamma_s + r"\right\|^2"
-
-# ∂(∂_s γ)/∂c_g = ∂_s(∂γ/∂c_g)  (chain rule on γ^{c_g}(s))
-_dgamma_dcg = r"\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}"
-_dgamma_dcg_at_x = r"\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}\bigg|_{s=x^{c_d}(t)}"
-
 grad_cg_vel = sp.Symbol(
     r"\int_0^T \left(\dot{x}^{c_d}(t)\right)^2 "
-    + _dnorm
-    + r"\cdot\partial_s\!\left(" + _dgamma_dcg_at_x + r"\right)"
+    + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gscg_at_x
     + r"\,\mathrm{d}t",
 )
 grad_cd_vel = sp.Symbol(
     r"\int_0^T \Bigl("
-    + _gamma_s_norm2
+    + _gamma_s_norm2_at_x
     + r"\frac{\partial\left(\dot{x}^{c_d}(t)\right)^2}{\partial c_{d}}"
-    + r"+ \left(\dot{x}^{c_d}(t)\right)^2 " + _dnorm
-    + r"\cdot\frac{\partial^2 \gamma^{c_g}(s)}{\partial s^2}\bigg|_{s=x^{c_d}(t)}"
-    r"\cdot\frac{\partial x^{c_d}(t)}{\partial c_{d}}"
+    + r"+ \left(\dot{x}^{c_d}(t)\right)^2 " + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gss_at_x
+    + r"\cdot\frac{\partial x^{c_d}(t)}{\partial c_{d}}"
     r"\Bigr)\,\mathrm{d}t",
 )
 # SymPy can expand the x^{c_d} factor (γ stays encapsulated):
 grad_cd_vel_xpart = sp.diff(x_dot**2, cd)
 hess_cd_cd_vel_xpart = sp.diff(x_dot**2, cd, cd)
 
-_d2gamma_dcg2_at_x = (
-    r"\frac{\partial^2 \gamma^{c_g}(s)}{\partial c_{g}^{2}}\bigg|_{s=x^{c_d}(t)}"
-)
-_gamma_ss_at_x = (
-    r"\frac{\partial^2 \gamma^{c_g}(s)}{\partial s^2}\bigg|_{s=x^{c_d}(t)}"
-)
 _dx_dcd = r"\frac{\partial x^{c_d}(t)}{\partial c_{d}}"
 _d2x_dcd2 = r"\frac{\partial^2 x^{c_d}(t)}{\partial c_{d}^{2}}"
 
 hess_cg_cg_vel = sp.Symbol(
     r"\int_0^T \left(\dot{x}^{c_d}(t)\right)^2 \left("
-    + _d2norm
-    + r"\left(\partial_s\!\left(" + _dgamma_dcg_at_x + r"\right)\right)^2"
-    + r"+ " + _dnorm
-    + r"\cdot\partial_s\!\left(" + _d2gamma_dcg2_at_x + r"\right)"
+    + _d2norm_gamma_s_at_x
+    + r"\left(" + _gscg_at_x + r"\right)^2"
+    + r"+ " + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gscgcg_at_x
     + r"\right)\,\mathrm{d}t",
 )
 hess_cd_cd_vel = sp.Symbol(
     r"\int_0^T \Bigl("
-    + _gamma_s_norm2
+    + _gamma_s_norm2_at_x
     + r"\frac{\partial^2\left(\dot{x}^{c_d}(t)\right)^2}{\partial c_{d}^{2}}"
-    + r"+ 2\left(\dot{x}^{c_d}(t)\right)^2 " + _dnorm
-    + r"\cdot" + _gamma_ss_at_x
+    + r"+ 2\left(\dot{x}^{c_d}(t)\right)^2 " + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gss_at_x
     + r"\cdot\left(" + _dx_dcd + r"\right)^2"
-    + r"+ 2\left\|" + _gamma_s + r"\right\|^2 " + _dnorm
-    + r"\cdot" + _gamma_ss_at_x
+    + r"+ 2" + _gamma_s_norm2_at_x + " " + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gss_at_x
     + r"\cdot" + _dx_dcd
     + r"\cdot\frac{\partial\left(\dot{x}^{c_d}(t)\right)^2}{\partial c_{d}}"
-    + r"+ \left(\dot{x}^{c_d}(t)\right)^2 " + _dnorm
-    + r"\cdot" + _gamma_ss_at_x
+    + r"+ \left(\dot{x}^{c_d}(t)\right)^2 " + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gss_at_x
     + r"\cdot" + _d2x_dcd2
     + r"\Bigr)\,\mathrm{d}t",
 )
 hess_cg_cd_vel = sp.Symbol(
     r"\int_0^T \Bigl("
     r"\frac{\partial\left(\dot{x}^{c_d}(t)\right)^2}{\partial c_{d}}\,"
-    + _dnorm
-    + r"\cdot\partial_s\!\left(" + _dgamma_dcg_at_x + r"\right)"
+    + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gscg_at_x
     + r"+ \left(\dot{x}^{c_d}(t)\right)^2 "
     + r"\frac{\partial}{\partial c_{d}}\!\left("
-    + _dnorm
-    + r"\cdot\partial_s\!\left(" + _dgamma_dcg_at_x + r"\right)\right)"
+    + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gscg_at_x
+    + r"\right)"
     + r"\Bigr)\,\mathrm{d}t",
 )
 # ∂/∂c_g(∂E/∂c_d): from grad_cd
 hess_cd_cg_vel = sp.Symbol(
     r"\int_0^T \Bigl("
-    + _dnorm
-    + r"\cdot\partial_s\!\left(" + _dgamma_dcg_at_x + r"\right)"
+    + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gscg_at_x
     + r"\frac{\partial\left(\dot{x}^{c_d}(t)\right)^2}{\partial c_{d}}"
     + r"+ \left(\dot{x}^{c_d}(t)\right)^2 "
     + r"\frac{\partial}{\partial c_{g}}\!\left("
-    + _dnorm
-    + r"\cdot" + _gamma_ss_at_x
+    + _dnorm_gamma_s_at_x
+    + r"\cdot" + _gss_at_x
     + r"\cdot" + _dx_dcd
     + r"\right)"
     + r"\Bigr)\,\mathrm{d}t",
 )
 
-# --- length: ∫ ||∂_s γ(s)||² ds ---
-N_len = sp.Function(r"\left\|\partial_s\gamma^{c_g}\right\|^2")(s, cg)
+# --- length: ∫ ||γ_s(s)||² ds ---
+N_len = sp.Function(r"\left\|\gamma_s^{c_g}\right\|^2")(s, cg)
 integrand_len = N_len
 E_len = sp.Integral(integrand_len, (s, 0, 1))
 
-_gamma_s_spatial = r"\partial_s\gamma^{c_g}(s)"
-_dnorm_len = (
-    r"\frac{\partial \left\|" + _gamma_s_spatial + r"\right\|^2}"
-    r"{\partial\left(" + _gamma_s_spatial + r"\right)}"
-)
-_d2norm_len = (
-    r"\frac{\partial^2 \left\|" + _gamma_s_spatial + r"\right\|^2}"
-    r"{\partial\left(" + _gamma_s_spatial + r"\right)^2}"
-)
+_dnorm_len = _dnorm_gamma_s
+_d2norm_len = _d2norm_gamma_s
 
 grad_cg_len = sp.Symbol(
     r"\int_0^1 " + _dnorm_len
-    + r"\cdot\partial_s\!\left(" + _dgamma_dcg + r"\right)"
+    + r"\cdot" + _gscg
     + r"\,\mathrm{d}s",
 )
 grad_cd_len = sp.Integer(0)
-
-_d2gamma_dcg2_at_1 = (
-    r"\frac{\partial^2 \gamma^{c_g}(s)}{\partial c_{g}^{2}}\bigg|_{s=1}"
-)
 
 # --- target: ||γ^{c_g}(1) − p^*||^2 ---
 E_target = sp.Function(r"\left\|\gamma^{c_g}(1) - p^*\right\|^2")(cg)
 
 _dnorm_tgt = (
-    r"\frac{\partial \left\|\gamma^{c_g}\!\left(1\right)-p^*\right\|^2}"
-    r"{\partial \gamma^{c_g}\!\left(1\right)}"
+    r"\frac{\partial \left\|" + _g + r"-p^*\right\|^2}{\partial " + _g + r"}"
+    + _at_1
 )
 _d2norm_tgt = (
-    r"\frac{\partial^2 \left\|\gamma^{c_g}\!\left(1\right)-p^*\right\|^2}"
-    r"{\partial \gamma^{c_g}\!\left(1\right)^2}"
+    r"\frac{\partial^2 \left\|" + _g + r"-p^*\right\|^2}{\partial " + _g + r"^2}"
+    + _at_1
 )
 grad_cg_target = sp.Symbol(
-    _dnorm_tgt
-    + r"\cdot\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}\bigg|_{s=1}",
+    _dnorm_tgt + r"\cdot" + _gcg_at_1,
 )
 grad_cd_target = sp.Integer(0)
 
 hess_cg_cg_target = sp.Symbol(
     _d2norm_tgt
-    + r"\left(\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}\bigg|_{s=1}\right)^2"
+    + r"\left(" + _gcg_at_1 + r"\right)^2"
     + r"+ " + _dnorm_tgt
-    + r"\cdot" + _d2gamma_dcg2_at_1,
+    + r"\cdot" + _gcgcg_at_1,
 )
 hess_cd_cd_target = sp.Integer(0)
 hess_cg_cd_target = sp.Integer(0)
 hess_cd_cg_target = sp.Integer(0)
 
-_d2gamma_dcg2 = r"\frac{\partial^2 \gamma^{c_g}(s)}{\partial c_{g}^{2}}"
-
 hess_cg_cg_len = sp.Symbol(
     r"\int_0^1 \left("
     + _d2norm_len
-    + r"\left(\partial_s\!\left(\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}\right)\right)^2"
+    + r"\left(" + _gscg + r"\right)^2"
     + r"+ " + _dnorm_len
-    + r"\cdot\partial_s\!\left(" + _d2gamma_dcg2 + r"\right)"
+    + r"\cdot" + _gscgcg
     + r"\right)\,\mathrm{d}s",
 )
 hess_cd_cd_len = sp.Integer(0)
@@ -236,20 +241,20 @@ clog_bowl = -(_xi_sym - x_0) ** 2 / _xi_sym * sp.log(_xi_sym / x_0)
 dclog_dxi = sp.diff(clog_bowl, _xi_sym)
 d2clog_dxi2 = sp.diff(dclog_dxi, _xi_sym)
 
-_gamma_at_s = r"\gamma^{c_g}(s)"
+_gamma_at_s = _g
 _dclog = r"\frac{\partial \mathrm{clog}(\xi,\,x_0)}{\partial \xi}"
 _d2clog = r"\frac{\partial^2 \mathrm{clog}(\xi,\,x_0)}{\partial \xi^2}"
-_dxi_dgamma = r"\frac{\partial d\!\left(" + _gamma_at_s + r"\right)}{\partial " + _gamma_at_s + r"}"
+_dxi_dgamma = r"\frac{\partial d\!\left(" + _g + r"\right)}{\partial " + _g + r"}"
 _d2d_dgamma2 = (
-    r"\frac{\partial^2 d\!\left(" + _gamma_at_s + r"\right)}"
-    r"{\partial " + _gamma_at_s + r"^2}"
+    r"\frac{\partial^2 d\!\left(" + _g + r"\right)}"
+    r"{\partial " + _g + r"^2}"
 )
 
 grad_cg_wall = sp.Symbol(
     r"\int_0^1 "
     + _dclog
     + r"\cdot" + _dxi_dgamma
-    + r"\cdot\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}"
+    + r"\cdot" + _gcg
     + r"\,\mathrm{d}s",
 )
 grad_cd_wall = sp.Integer(0)
@@ -258,12 +263,12 @@ hess_cg_cg_wall = sp.Symbol(
     r"\int_0^1 \Bigl("
     + _d2clog
     + r"\left(" + _dxi_dgamma
-    + r"\cdot\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}\right)^2"
+    + r"\cdot" + _gcg + r"\right)^2"
     + r"+ " + _dclog
     + r"\left(" + _d2d_dgamma2
-    + r"\left(\frac{\partial \gamma^{c_g}(s)}{\partial c_{g}}\right)^2"
+    + r"\left(" + _gcg + r"\right)^2"
     + r"+ " + _dxi_dgamma
-    + r"\cdot\frac{\partial^2 \gamma^{c_g}(s)}{\partial c_{g}^{2}}\right)"
+    + r"\cdot" + _gcgcg + r"\right)"
     + r"\Bigr)\,\mathrm{d}s",
 )
 hess_cd_cd_wall = sp.Integer(0)
@@ -290,40 +295,33 @@ E_coll = sp.Symbol(
     r"\int_0^T \sum_{k<l} h_{\mathrm{coll}}\!\left(d^2_{kl}(t)\right)\,\mathrm{d}t",
 )
 
-_p_k = r"p^{(k)}(t)"
-_p_l = r"p^{(l)}(t)"
-_dnorm_d2_pk = (
-    r"\frac{\partial \left\|" + _p_k + r"-" + _p_l + r"\right\|^2}"
-    r"{\partial " + _p_k + r"}"
-)
-_d2norm_d2_pk = (
-    r"\frac{\partial^2 \left\|" + _p_k + r"-" + _p_l + r"\right\|^2}"
-    r"{\partial " + _p_k + r"^2}"
-)
-_dpk_dcg = (
-    r"\frac{\partial \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)}{\partial c_{g}^{(k)}}"
-)
-_dpk_dcd = (
-    r"\frac{\partial \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)}"
-    r"{\partial x^{c_d^{(k)}}(t)}"
-    r"\cdot\frac{\partial x^{c_d^{(k)}}(t)}{\partial c_{d}^{(k)}}"
-)
-_d2pk_dcg2 = (
-    r"\frac{\partial^2 \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)}"
-    r"{\partial \left(c_g^{(k)}\right)^2}"
-)
+_x_k = r"x^{c_d^{(k)}}(t)"
+_x_l = r"x^{c_d^{(l)}}(t)"
+_dx_dcd_k = r"\frac{\partial " + _x_k + r"}{\partial c_{d}^{(k)}}"
+_d2x_dcd2_k = r"\frac{\partial^2 " + _x_k + r"}{\partial \left(c_d^{(k)}\right)^2}"
+_gs_k = r"\gamma_s^{c_g^{(k)}}(s)"
+_gss_k = r"\gamma_{ss}^{c_g^{(k)}}(s)"
+_gcg_k = r"\gamma_{c_g}^{c_g^{(k)}}(s)"
+_gcgcg_k = r"\gamma_{c_gc_g}^{c_g^{(k)}}(s)"
+_gscg_k = r"\gamma_{sc_g}^{c_g^{(k)}}(s)"
+_at_k = r"\bigg|_{s=" + _x_k + r"}"
+_dpk_dcg = _gcg_k + _at_k
+_dgamma_ds_k = _gs_k + _at_k
+_dpk_dcd = _dgamma_ds_k + r"\cdot" + _dx_dcd_k
+_d2pk_dcg2 = _gcgcg_k + _at_k
 _d2pk_dcd2 = (
-    r"\frac{\partial^2 \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)}"
-    r"{\partial \left(x^{c_d^{(k)}}(t)\right)^2}"
-    r"\left(\frac{\partial x^{c_d^{(k)}}(t)}{\partial c_{d}^{(k)}}\right)^2"
-    r"+ \frac{\partial \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)}"
-    r"{\partial x^{c_d^{(k)}}(t)}"
-    r"\cdot\frac{\partial^2 x^{c_d^{(k)}}(t)}{\partial \left(c_d^{(k)}\right)^2}"
+    _gss_k + _at_k
+    + r"\left(" + _dx_dcd_k + r"\right)^2"
+    + r"+ " + _dgamma_ds_k + r"\cdot" + _d2x_dcd2_k
 )
-_d2pk_dcg_cd = (
-    r"\frac{\partial^2 \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)}"
-    r"{\partial c_{g}^{(k)} \partial x^{c_d^{(k)}}(t)}"
-    r"\cdot\frac{\partial x^{c_d^{(k)}}(t)}{\partial c_{d}^{(k)}}"
+_d2pk_dcg_cd = _gscg_k + _at_k + r"\cdot" + _dx_dcd_k
+_d2kl = r"d^2_{kl}(t)"
+_d2kl_dpk = r"\frac{\partial " + _d2kl + r"}{\partial p^{(k)}(t)}"
+_d2kl_dpk2 = r"\frac{\partial^2 " + _d2kl + r"}{\partial \left(p^{(k)}(t)\right)^2}"
+_d2kl_dpl = r"\frac{\partial " + _d2kl + r"}{\partial p^{(l)}(t)}"
+_d2kl_dpk_dpl = (
+    r"\frac{\partial^2 " + _d2kl
+    + r"}{\partial p^{(k)}(t)\,\partial p^{(l)}(t)}"
 )
 
 
@@ -336,67 +334,57 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
     """
     hd = rf"\frac{{\partial {h_name}}}{{\partial d^2_{{kl}}}}"
     hdd = rf"\frac{{\partial^2 {h_name}}}{{\partial \left(d^2_{{kl}}\right)^2}}"
-    _d2d2_dpk_dpl = (
-        r"\frac{\partial^2 \left\|" + _p_k + r"-" + _p_l + r"\right\|^2}"
-        r"{\partial " + _p_k + r"\,\partial " + _p_l + r"}"
-    )
-    _dpl_dcg = (
-        r"\frac{\partial \gamma^{c_g^{(l)}}\!\left(x^{c_d^{(l)}}(t)\right)}"
-        r"{\partial c_{g}^{(l)}}"
-    )
-    _dpl_dcd = (
-        r"\frac{\partial \gamma^{c_g^{(l)}}\!\left(x^{c_d^{(l)}}(t)\right)}"
-        r"{\partial x^{c_d^{(l)}}(t)}"
-        r"\cdot\frac{\partial x^{c_d^{(l)}}(t)}{\partial c_{d}^{(l)}}"
-    )
-    _dnorm_d2_pl = (
-        r"\frac{\partial \left\|" + _p_k + r"-" + _p_l + r"\right\|^2}"
-        r"{\partial " + _p_l + r"}"
-    )
+    _d2d2_dpk_dpl = _d2kl_dpk_dpl
+    _gs_l = r"\gamma_s^{c_g^{(l)}}(s)"
+    _gcg_l = r"\gamma_{c_g}^{c_g^{(l)}}(s)"
+    _at_l = r"\bigg|_{s=" + _x_l + r"}"
+    _dpl_dcg = _gcg_l + _at_l
+    _dgamma_ds_l = _gs_l + _at_l
+    _dpl_dcd = _dgamma_ds_l + r"\cdot\frac{\partial " + _x_l + r"}{\partial c_{d}^{(l)}}"
     _hd_cg = (
-        r"\left(" + _d2norm_d2_pk
+        r"\left(" + _d2kl_dpk2
         + r"\left(" + _dpk_dcg + r"\right)^2"
-        + r"+ " + _dnorm_d2_pk + r"\cdot" + _d2pk_dcg2 + r"\right)"
+        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcg2 + r"\right)"
     )
     _hd_cd = (
-        r"\left(" + _d2norm_d2_pk
+        r"\left(" + _d2kl_dpk2
         + r"\left(" + _dpk_dcd + r"\right)^2"
-        + r"+ " + _dnorm_d2_pk + r"\cdot" + _d2pk_dcd2 + r"\right)"
+        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcd2 + r"\right)"
     )
     # ∂/∂c_d^(k)(∂E/∂c_g^(k))
     _mix_cg_cd = (
         hdd
-        + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcg + r"\right)"
-        + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcd + r"\right)"
+        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
+        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)"
         + r"+ " + hd
-        + r"\left(" + _d2norm_d2_pk
+        + r"\left(" + _d2kl_dpk2
         + r"\left(" + _dpk_dcg + r"\right)\left(" + _dpk_dcd + r"\right)"
-        + r"+ " + _dnorm_d2_pk + r"\cdot" + _d2pk_dcg_cd
+        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcg_cd
         + r"+ 2\left(" + _dpk_dcd + r"\right)\left(" + _dpk_dcg + r"\right)\right)"
     )
     # ∂/∂c_g^(k)(∂E/∂c_d^(k))
     _mix_cd_cg = (
         hdd
-        + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcd + r"\right)"
-        + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcg + r"\right)"
+        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)"
+        + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
         + r"+ " + hd
-        + r"\left(" + _d2norm_d2_pk
+        + r"\left(" + _d2kl_dpk2
         + r"\left(" + _dpk_dcd + r"\right)\left(" + _dpk_dcg + r"\right)"
-        + r"+ " + _dnorm_d2_pk + r"\cdot" + _d2pk_dcg_cd
+        + r"+ " + _d2kl_dpk + r"\cdot" + _d2pk_dcg_cd
         + r"+ 2\left(" + _dpk_dcg + r"\right)\left(" + _dpk_dcd + r"\right)\right)"
     )
     return {
         "cg_cg": sp.Symbol(
             r"\int_0^T " + pair_sum + r" \Bigl("
             + hdd
-            + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcg + r"\right)^2"
+            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)^2"
             + r"+ " + hd + _hd_cg
             + r"\Bigr)\,\mathrm{d}t",
         ),
         "cd_cd": sp.Symbol(
             r"\int_0^T " + pair_sum + r" \Bigl("
             + hdd
-            + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcd + r"\right)^2"
+            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)^2"
             + r"+ " + hd + _hd_cd
             + r"\Bigr)\,\mathrm{d}t",
         ),
@@ -409,8 +397,8 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
         "cg_cg_cross": sp.Symbol(
             r"\int_0^T \Bigl("
             + hdd
-            + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcg + r"\right)"
-            + r"\left(" + _dnorm_d2_pl + r"\cdot" + _dpl_dcg + r"\right)"
+            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
+            + r"\left(" + _d2kl_dpl + r"\cdot" + _dpl_dcg + r"\right)"
             + r"+ " + hd + _d2d2_dpk_dpl
             + r"\cdot\left(" + _dpk_dcg + r"\right)\left(" + _dpl_dcg + r"\right)"
             + r"\Bigr)\,\mathrm{d}t",
@@ -418,8 +406,8 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
         "cg_cd_cross": sp.Symbol(
             r"\int_0^T \Bigl("
             + hdd
-            + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcg + r"\right)"
-            + r"\left(" + _dnorm_d2_pl + r"\cdot" + _dpl_dcd + r"\right)"
+            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcg + r"\right)"
+            + r"\left(" + _d2kl_dpl + r"\cdot" + _dpl_dcd + r"\right)"
             + r"+ " + hd + _d2d2_dpk_dpl
             + r"\cdot\left(" + _dpk_dcg + r"\right)\left(" + _dpl_dcd + r"\right)"
             + r"\Bigr)\,\mathrm{d}t",
@@ -427,8 +415,8 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
         "cd_cg_cross": sp.Symbol(
             r"\int_0^T \Bigl("
             + hdd
-            + r"\left(" + _dnorm_d2_pk + r"\cdot" + _dpk_dcd + r"\right)"
-            + r"\left(" + _dnorm_d2_pl + r"\cdot" + _dpl_dcg + r"\right)"
+            + r"\left(" + _d2kl_dpk + r"\cdot" + _dpk_dcd + r"\right)"
+            + r"\left(" + _d2kl_dpl + r"\cdot" + _dpl_dcg + r"\right)"
             + r"+ " + hd + _d2d2_dpk_dpl
             + r"\cdot\left(" + _dpk_dcd + r"\right)\left(" + _dpl_dcg + r"\right)"
             + r"\Bigr)\,\mathrm{d}t",
@@ -441,14 +429,14 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
 grad_cg_coll = sp.Symbol(
     r"\int_0^T \sum_{l \neq k}"
     r"\frac{\partial h_{\mathrm{coll}}}{\partial d^2_{kl}}"
-    r"\cdot" + _dnorm_d2_pk
+    r"\cdot" + _d2kl_dpk
     + r"\cdot" + _dpk_dcg
     + r"\,\mathrm{d}t",
 )
 grad_cd_coll = sp.Symbol(
     r"\int_0^T \sum_{l \neq k}"
     r"\frac{\partial h_{\mathrm{coll}}}{\partial d^2_{kl}}"
-    r"\cdot" + _dnorm_d2_pk
+    r"\cdot" + _d2kl_dpk
     + r"\cdot" + _dpk_dcd
     + r"\,\mathrm{d}t",
 )
@@ -482,7 +470,7 @@ grad_cg_att = sp.Symbol(
     r"\sum_{(\mathcal{A},\, [t_0,t_1]) \in \mathrm{attract},\, k \in \mathcal{A}}"
     r"\int_{t_0}^{t_1} \sum_{l \in \mathcal{A},\, l \neq k}"
     r"\frac{\partial h_{\mathrm{attr}}}{\partial d^2_{kl}}"
-    r"\cdot" + _dnorm_d2_pk
+    r"\cdot" + _d2kl_dpk
     + r"\cdot" + _dpk_dcg
     + r"\,\mathrm{d}t",
 )
@@ -490,7 +478,7 @@ grad_cd_att = sp.Symbol(
     r"\sum_{(\mathcal{A},\, [t_0,t_1]) \in \mathrm{attract},\, k \in \mathcal{A}}"
     r"\int_{t_0}^{t_1} \sum_{l \in \mathcal{A},\, l \neq k}"
     r"\frac{\partial h_{\mathrm{attr}}}{\partial d^2_{kl}}"
-    r"\cdot" + _dnorm_d2_pk
+    r"\cdot" + _d2kl_dpk
     + r"\cdot" + _dpk_dcd
     + r"\,\mathrm{d}t",
 )
@@ -511,15 +499,23 @@ hess_cd_cg_att_cross = _att_h["cd_cg_cross"]
 hess_cd_cd_att_cross = _att_h["cd_cd_cross"]
 
 # --- LaTeX: compact (default) ---
-print("% --- position & velocity (lecture, compact) ---\n")
-disp(r"p(t) = \gamma^{c_g}\!\left(x^{c_d}(t)\right) \in \mathbb{R}^2")
+section("Notation")
+disp(_gs + r" := \partial_s \gamma^{c_g}(s)")
+disp(_gss + r" := \partial^2_s \gamma^{c_g}(s)")
+disp(_gcg + r" := \frac{\partial \gamma^{c_g}(s)}{\partial c_g}")
+disp(_gcgcg + r" := \frac{\partial^2 \gamma^{c_g}(s)}{\partial c_g^2}")
+disp(_gscg + r" := \partial_s \gamma_{c_g}^{c_g}(s)")
 disp(
-    r"\dot{p}(t) = \partial_s \gamma^{c_g}\!\left(x^{c_d}(t)\right)\,\dot{x}^{c_d}(t)",
+    r"\text{Agent }k\text{: replace }c_g\text{ by }c_g^{(k)}"
+    r"\;\text{(e.g. }\gamma_s^{c_g^{(k)}}(s)\text{).}",
 )
+
+section("Velocity energy")
+disp(r"p(t) = \gamma^{c_g}\!\left(x^{c_d}(t)\right) \in \mathbb{R}^2")
+disp(r"\dot{p}(t) = " + _gs_at_x + r"\,\dot{x}^{c_d}(t)")
 disp(
     r"E_v(c_g,c_d) = \int_0^T \|\dot{p}(t)\|^2\,\mathrm{d}t"
-    r"= \int_0^T \left\|\partial_s \gamma^{c_g}\!\left(x^{c_d}(t)\right)\right\|^2"
-    r"\left(\dot{x}^{c_d}(t)\right)^2 \mathrm{d}t",
+    r"= \int_0^T " + _gamma_s_norm2_at_x + r"\left(\dot{x}^{c_d}(t)\right)^2 \mathrm{d}t",
 )
 disp(r"\frac{\partial E_v}{\partial c_{d}} =", grad_cd_vel)
 disp(
@@ -528,23 +524,23 @@ disp(
 )
 disp(r"\frac{\partial E_v}{\partial c_{g}} =", grad_cg_vel)
 
-print("% --- velocity Hessian ---\n")
+section("Velocity Hessian")
 disp(
     r"\frac{\partial^2\left(\dot{x}^{c_d}(t)\right)^2}{\partial c_{d}^{2}} =",
     hess_cd_cd_vel_xpart,
 )
 disp_hess(r"E_v", hess_cg_cg_vel, hess_cd_cd_vel, hess_cg_cd_vel, hess_cd_cg_vel)
 
-print("% --- length energy (compact) ---\n")
+section("Length energy")
 disp(
-    r"E_{\mathrm{len}}(c_g) = \int_0^1 \left\|\partial_s \gamma^{c_g}(s)\right\|^2 \mathrm{d}s",
+    r"E_{\mathrm{len}}(c_g) = \int_0^1 \left\|" + _gs + r"\right\|^2 \mathrm{d}s",
 )
 disp(r"E_{\mathrm{len}}(c_g) =", E_len)
 disp(r"\frac{\partial E_{\mathrm{len}}}{\partial c_{g}} =", grad_cg_len)
 disp(r"\frac{\partial E_{\mathrm{len}}}{\partial c_{d}} =", grad_cd_len)
 disp_hess(r"E_{\mathrm{len}}", hess_cg_cg_len, hess_cd_cd_len, hess_cg_cd_len, hess_cd_cg_len)
 
-print("% --- target energy (compact) ---\n")
+section("Target energy")
 disp(r"E_{\mathrm{target}}(c_g) =", E_target)
 disp(r"\frac{\partial E_{\mathrm{target}}}{\partial c_{g}} =", grad_cg_target)
 disp(r"\frac{\partial E_{\mathrm{target}}}{\partial c_{d}} =", grad_cd_target)
@@ -556,7 +552,7 @@ disp_hess(
     hess_cd_cg_target,
 )
 
-print("% --- wall energy (compact) ---\n")
+section("Wall energy")
 disp(
     r"\mathrm{clog}(x;\,x_0) ="
     r"\begin{cases}"
@@ -565,7 +561,7 @@ disp(
     r"\end{cases}",
 )
 disp(
-    r"\xi(s) = d\!\left(\gamma^{c_g}(s)\right) - d_{\mathrm{wall}}"
+    r"\xi(s) = d\!\left(" + _g + r"\right) - d_{\mathrm{wall}}"
     r"\quad\text{(SDF distance at curve sample)}",
 )
 disp(
@@ -591,7 +587,7 @@ disp_hess(
     hess_cd_cg_wall,
 )
 
-print("% --- mutual collision energy (compact) ---\n")
+section("Collision energy")
 disp(
     r"p^{(k)}(t) = \gamma^{c_g^{(k)}}\!\left(x^{c_d^{(k)}}(t)\right)"
     r"\quad\text{(agent }k\text{ at physical time }t)",
@@ -599,6 +595,12 @@ disp(
 disp(
     r"d^2_{kl}(t) = \left\|p^{(k)}(t) - p^{(l)}(t)\right\|^2"
     r"\quad k < l",
+)
+disp(
+    r"\frac{\partial d^2_{kl}}{\partial p^{(k)}},\;"
+    r"\frac{\partial d^2_{kl}}{\partial p^{(l)}},\;"
+    r"\frac{\partial^2 d^2_{kl}}{\partial p^{(k)}\partial p^{(l)}}"
+    r"\;\text{(norm Jacobians; filled in code)}",
 )
 disp(
     r"\tau = d_{\mathrm{mutual}} + 2 r_a"
@@ -634,7 +636,7 @@ disp_hess(
     hess_cg_cd_coll,
     hess_cd_cg_coll,
 )
-print("% --- collision cross-agent Hessian (global optimization) ---\n")
+section("Collision energy cross-agent Hessian")
 disp(
     r"\text{Full Hessian index }(c_g^{(1)}, c_d^{(1)}, \ldots, c_g^{(N)}, c_d^{(N)})."
     r"\;\text{Off-diagonal blocks below: }k \neq l.",
@@ -662,7 +664,7 @@ disp(
     hess_cd_cd_coll_cross,
 )
 
-print("% --- attraction energy (compact) ---\n")
+section("Attraction energy")
 disp(
     r"\sigma = d_{\mathrm{attract}} + 2 r_a"
     r"\quad\text{(target center separation)}",
@@ -706,7 +708,7 @@ disp_hess(
     hess_cg_cd_att,
     hess_cd_cg_att,
 )
-print("% --- attraction cross-agent Hessian (global optimization) ---\n")
+section("Attraction energy cross-agent Hessian")
 disp(
     r"\text{Cross blocks same form as collision; nonzero only if }l \in \mathcal{N}_{\mathrm{attr}}(k)",
 )
@@ -735,7 +737,7 @@ disp(
 
 # --- optional: component expansion (γ_x, γ_y) ---
 if EXPAND_COMPONENTS:
-    print("% --- expanded in γ_x, γ_y (optional) ---\n")
+    section("Expanded γ components")
     gamma_x = sp.Function(r"\gamma^{c_g}_x")(s, cg)
     gamma_y = sp.Function(r"\gamma^{c_g}_y")(s, cg)
     gamma_s_at_x = sp.Matrix(
