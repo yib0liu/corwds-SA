@@ -67,6 +67,7 @@ x_dot = sp.diff(x, t)
 _g = r"\gamma^{c_g}(s)"
 _gs = r"\gamma_s^{c_g}(s)"
 _gss = r"\gamma_{ss}^{c_g}(s)"
+_gsss = r"\gamma_{sss}^{c_g}(s)"
 _gcg = r"\gamma_{c_g}^{c_g}(s)"
 _gcgcg = r"\gamma_{c_gc_g}^{c_g}(s)"
 _gscg = r"\gamma_{sc_g}^{c_g}(s)"
@@ -88,6 +89,7 @@ _dx_dcd = r"\frac{\partial x^{c_d}(t)}{\partial c_{d}}"
 _d2x_dcd2 = r"\frac{\partial^2 x^{c_d}(t)}{\partial c_{d}^{2}}"
 _gs_x = r"\gamma_s^{c_g}(" + _xcd + r")"
 _gss_x = r"\gamma_{ss}^{c_g}(" + _xcd + r")"
+_gsss_x = r"\gamma_{sss}^{c_g}(" + _xcd + r")"
 _gcg_x = r"\gamma_{c_g}^{c_g}(" + _xcd + r")"
 _gcgcg_x = r"\gamma_{c_gc_g}^{c_g}(" + _xcd + r")"
 _gscg_x = r"\gamma_{sc_g}^{c_g}(" + _xcd + r")"
@@ -130,6 +132,25 @@ grad_cd_vel = sp.Symbol(
 grad_cd_vel_xpart = sp.diff(x_dot**2, cd)
 hess_cd_cd_vel_xpart = sp.diff(x_dot**2, cd, cd)
 
+# ∂N/∂c_d  with  N = ||γ_s(x^{c_d})||²  (chain through x^{c_d})
+_dN_dcd_vel = (
+    _dnorm_gamma_s_x + r"\cdot" + _gss_x + r"\cdot" + _dx_dcd
+)
+# ∂²N/∂c_d²  (scalar x^{c_d}:  outer = (∂x/∂c_d)(∂x/∂c_d)^⊤ times scalar bracket)
+_d2N_dcd2_vel = (
+    r"\left(" + _dx_dcd + r"\right)\left(" + _dx_dcd + r"\right)^{\!\top}"
+    r"\left[ "
+    + r"\left(" + _gss_x + r"\right)^{\!\top}\!"
+    + _d2norm_gamma_s_x + " " + _gss_x
+    + r"+ " + _dnorm_gamma_s_x + r"\cdot" + _gsss_x
+    + r"\right]"
+)
+_d_dcd_gscg_dn = (
+    r"\frac{\partial}{\partial c_{d}}\!\left("
+    + _dnorm_gamma_s_x + r"\cdot" + _gscg_x
+    + r"\right)"
+)
+
 hess_cg_cg_vel = sp.Symbol(
     r"\int_0^T \left(" + _dot_xcd + r"\right)^2 \left("
     + _d2norm_gamma_s_x
@@ -142,16 +163,12 @@ hess_cd_cd_vel = sp.Symbol(
     r"\int_0^T \Bigl("
     + _gamma_s_norm2_x
     + r"\frac{\partial^2\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}^{2}}"
-    + r"+ 2\left(" + _dot_xcd + r"\right)^2 " + _dnorm_gamma_s_x
-    + r"\cdot" + _gss_x
-    + r"\cdot\left(" + _dx_dcd + r"\right)^2"
-    + r"+ 2" + _gamma_s_norm2_x + " " + _dnorm_gamma_s_x
-    + r"\cdot" + _gss_x
-    + r"\cdot" + _dx_dcd
-    + r"\cdot\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}"
-    + r"+ \left(" + _dot_xcd + r"\right)^2 " + _dnorm_gamma_s_x
-    + r"\cdot" + _gss_x
-    + r"\cdot" + _d2x_dcd2
+    + r"+ \frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}\,"
+    + _dN_dcd_vel
+    + r"+ " + _dN_dcd_vel
+    + r"\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}"
+    + r"+ \left(" + _dot_xcd + r"\right)^2 "
+    + _d2N_dcd2_vel
     + r"\Bigr)\,\mathrm{d}t",
 )
 hess_cg_cd_vel = sp.Symbol(
@@ -160,10 +177,7 @@ hess_cg_cd_vel = sp.Symbol(
     + _dnorm_gamma_s_x
     + r"\cdot" + _gscg_x
     + r"+ \left(" + _dot_xcd + r"\right)^2 "
-    + r"\frac{\partial}{\partial c_{d}}\!\left("
-    + _dnorm_gamma_s_x
-    + r"\cdot" + _gscg_x
-    + r"\right)"
+    + _d_dcd_gscg_dn
     + r"\Bigr)\,\mathrm{d}t",
 )
 hess_cd_cg_vel = sp.Symbol(
@@ -172,11 +186,8 @@ hess_cd_cg_vel = sp.Symbol(
     + r"\cdot" + _gscg_x
     + r"\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}"
     + r"+ \left(" + _dot_xcd + r"\right)^2 "
-    + r"\frac{\partial}{\partial c_{g}}\!\left("
-    + _dnorm_gamma_s_x
-    + r"\cdot" + _gss_x
-    + r"\cdot" + _dx_dcd
-    + r"\right)"
+    + _d_dcd_gscg_dn
+    + r"^{\,\top}"
     + r"\Bigr)\,\mathrm{d}t",
 )
 
@@ -494,6 +505,7 @@ disp(_dp_dcg + r" = " + _gcg_x + r"\quad\text{(}\partial/\partial c_g\text{ at f
 disp(_dp_dcd + r" = " + _gs_x + r"\cdot" + _dx_dcd)
 disp(_gs + r" := \partial_s \gamma^{c_g}(s)")
 disp(_gss + r" := \partial^2_s \gamma^{c_g}(s)")
+disp(_gsss + r" := \partial^3_s \gamma^{c_g}(s)")
 disp(_gcg + r" := \frac{\partial \gamma^{c_g}(s)}{\partial c_g}")
 disp(_gcgcg + r" := \frac{\partial^2 \gamma^{c_g}(s)}{\partial c_g^2}")
 disp(_gscg + r" := \partial_s \gamma_{c_g}^{c_g}(s)")
