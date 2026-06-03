@@ -206,6 +206,23 @@ def d2h_coll_dd2(d2: Tensor, tau: float, beta: float) -> Tensor:
     return h2
 
 
+def h_attr(d2: Tensor, sigma: float, beta: float) -> Tensor:
+    return torch.nn.functional.softplus(beta * (d2 - sigma**2)) / beta
+
+
+def dh_attr_dd2(d2: Tensor, sigma: float, beta: float) -> Tensor:
+    d2 = d2.detach().requires_grad_(True)
+    (g,) = torch.autograd.grad(h_attr(d2, sigma, beta).sum(), d2, create_graph=True)
+    return g
+
+
+def d2h_attr_dd2(d2: Tensor, sigma: float, beta: float) -> Tensor:
+    d2 = d2.detach().requires_grad_(True)
+    (g,) = torch.autograd.grad(h_attr(d2, sigma, beta).sum(), d2, create_graph=True)
+    (h2,) = torch.autograd.grad(g.sum(), d2)
+    return h2
+
+
 def d2kl_dp(p: Tensor, p_partner: Tensor) -> Tensor:
     return 2.0 * (p - p_partner)
 
@@ -366,6 +383,25 @@ def energy_collision(trajs: list[Trajectory], t: Tensor, tau: float, beta: float
     return e
 
 
+def energy_attraction(
+    trajs: list[Trajectory],
+    t: Tensor,
+    sigma: float,
+    beta: float,
+    agent_indices: list[int] | None = None,
+) -> Tensor:
+    """Pairwise h_attr within agent_indices on quadrature nodes t (typically t ∈ [t0, t1])."""
+    w = quad_weights(t)
+    e = t.new_zeros(())
+    idx = list(range(len(trajs))) if agent_indices is None else agent_indices
+    for ii in range(len(idx)):
+        for jj in range(ii + 1, len(idx)):
+            i, j = idx[ii], idx[jj]
+            d2 = (trajs[i].p(t) - trajs[j].p(t)).square().sum(dim=-1)
+            e = e + (w * h_attr(d2, sigma, beta)).sum()
+    return e
+
+
 def energy_total_single(
     params: TrajParams,
     duration: float,
@@ -515,8 +551,11 @@ def hess_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float,
     return H
 
 
-def grad_collision_pair(
-    traj_k: Trajectory, traj_l: Trajectory, t: Tensor, tau: float, beta: float
+def grad_mutual_pair(
+    traj_k: Trajectory,
+    traj_l: Trajectory,
+    t: Tensor,
+    dh_dd2: Callable[[Tensor], Tensor],
 ) -> tuple[Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj_k.spatial.cg.numel(), traj_k.temporal.cd.numel()
@@ -526,15 +565,19 @@ def grad_collision_pair(
         ti, wi = t[i], w[i]
         pk, pl = traj_k.p(ti), traj_l.p(ti)
         d2 = (pk - pl).square().sum()
-        h1 = dh_coll_dd2(d2, tau, beta)
+        h1 = dh_dd2(d2)
         dd2 = d2kl_dp(pk, pl)
         g_cg = g_cg + wi * h1 * _Jv(traj_k.dp_dcg(ti), dd2)
         g_cd = g_cd + wi * h1 * _Jv(traj_k.dp_dcd(ti), dd2)
     return g_cg, g_cd
 
 
-def hess_collision_pair(
-    traj_k: Trajectory, traj_l: Trajectory, t: Tensor, tau: float, beta: float
+def hess_mutual_pair(
+    traj_k: Trajectory,
+    traj_l: Trajectory,
+    t: Tensor,
+    dh_dd2: Callable[[Tensor], Tensor],
+    d2h_dd2: Callable[[Tensor], Tensor],
 ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj_k.spatial.cg.numel(), traj_k.temporal.cd.numel()
@@ -548,16 +591,63 @@ def hess_collision_pair(
         ti, wi = t[i], w[i]
         pk, pl = traj_k.p(ti), traj_l.p(ti)
         d2 = (pk - pl).square().sum()
-        h1, h2 = dh_coll_dd2(d2, tau, beta), d2h_coll_dd2(d2, tau, beta)
+        h1, h2 = dh_dd2(d2), d2h_dd2(d2)
         dd2, d2d2 = d2kl_dp(pk, pl), d2kl_dp2(pk, pl)
         Jg, Jd = traj_k.dp_dcg(ti), traj_k.dp_dcd(ti)
         gc, dc = _Jv(Jg, dd2), _Jv(Jd, dd2)
+        xi = traj_k.x(ti)
+        gss = traj_k.spatial.gamma_ss(xi)
+        gscg = traj_k.spatial.dgamma_s_dcg(xi)
+        dx = traj_k.temporal.dx_dcd(ti)
+        dd2_dot_gss = torch.dot(dd2, gss)
+        dd2_dot_gscg = torch.einsum("d,da->a", dd2, gscg)
+
         H_cg_cg = H_cg_cg + wi * (h2 * torch.outer(gc, gc) + h1 * torch.einsum("di,de,ej->ij", Jg, d2d2, Jg))
-        H_cd_cd = H_cd_cd + wi * (h2 * torch.outer(dc, dc) + h1 * torch.einsum("di,de,ej->ij", Jd, d2d2, Jd))
-        cross = h2 * torch.outer(gc, dc) + h1 * torch.einsum("di,de,ej->ij", Jg, d2d2, Jd)
+        H_cd_cd = H_cd_cd + wi * (
+            h2 * torch.outer(dc, dc)
+            + h1 * torch.einsum("di,de,ej->ij", Jd, d2d2, Jd)
+            + h1 * dd2_dot_gss * torch.outer(dx, dx)
+        )
+        cross = (
+            h2 * torch.outer(gc, dc)
+            + h1 * torch.einsum("di,de,ej->ij", Jg, d2d2, Jd)
+            + h1 * torch.outer(dd2_dot_gscg, dx)
+        )
         H_cg_cd = H_cg_cd + wi * cross
         H_cd_cg = H_cd_cg + wi * cross.T
     return H_cg_cg, H_cd_cd, H_cg_cd, H_cd_cg
+
+
+def grad_collision_pair(
+    traj_k: Trajectory, traj_l: Trajectory, t: Tensor, tau: float, beta: float
+) -> tuple[Tensor, Tensor]:
+    return grad_mutual_pair(traj_k, traj_l, t, lambda d2: dh_coll_dd2(d2, tau, beta))
+
+
+def hess_collision_pair(
+    traj_k: Trajectory, traj_l: Trajectory, t: Tensor, tau: float, beta: float
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    return hess_mutual_pair(
+        traj_k, traj_l, t,
+        lambda d2: dh_coll_dd2(d2, tau, beta),
+        lambda d2: d2h_coll_dd2(d2, tau, beta),
+    )
+
+
+def grad_attraction_pair(
+    traj_k: Trajectory, traj_l: Trajectory, t: Tensor, sigma: float, beta: float
+) -> tuple[Tensor, Tensor]:
+    return grad_mutual_pair(traj_k, traj_l, t, lambda d2: dh_attr_dd2(d2, sigma, beta))
+
+
+def hess_attraction_pair(
+    traj_k: Trajectory, traj_l: Trajectory, t: Tensor, sigma: float, beta: float
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    return hess_mutual_pair(
+        traj_k, traj_l, t,
+        lambda d2: dh_attr_dd2(d2, sigma, beta),
+        lambda d2: d2h_attr_dd2(d2, sigma, beta),
+    )
 
 
 def analytical_grad_single(
@@ -764,11 +854,64 @@ def run_collision_test() -> None:
     print(f"  hess A-block max|Δ|: {max_abs_err(H_auto[:12, :12], H_ana[:12, :12]):.3e}")
 
 
+def run_attraction_test() -> None:
+    print("=" * 60)
+    print("Two agents: E_attr on [t0,t1]  (per-agent blocks vs autograd)")
+    print("=" * 60)
+    device = torch.device("cpu")
+    pa = make_test_params(seed=3, device=device)
+    pb = make_test_params(seed=4, device=device)
+    # Keep agents far apart so d² > σ² and softplus is active in the window.
+    pb.cg = pb.cg + torch.tensor([1.6, 1.4], dtype=torch.float64)
+    duration = 2.5
+    t0, t1 = 0.4, 1.9
+    t = torch.linspace(t0, t1, 28, dtype=torch.float64, device=device)
+    # σ = d_attract + 2 r_a
+    sigma, beta, w_attr = 0.55, 25.0, 2.5
+    x = torch.cat([pa.flat(), pb.flat()])
+
+    def e_attr(flat: Tensor) -> Tensor:
+        p0, p1 = TrajParams.from_flat(flat[:12]), TrajParams.from_flat(flat[12:])
+        trajs = [Trajectory(p0, duration), Trajectory(p1, duration)]
+        return w_attr * energy_attraction(trajs, t, sigma, beta, agent_indices=[0, 1])
+
+    g_auto, H_auto = autograd_grad_hess(e_attr, x)
+    ta, tb = Trajectory(pa, duration), Trajectory(pb, duration)
+    g_ana = torch.cat(
+        [
+            w_attr * c
+            for pair in (
+                grad_attraction_pair(ta, tb, t, sigma, beta),
+                grad_attraction_pair(tb, ta, t, sigma, beta),
+            )
+            for c in pair
+        ]
+    )
+
+    n = 12
+    H_ana = torch.zeros(24, 24, dtype=torch.float64)
+    for blk, off in (
+        (hess_attraction_pair(ta, tb, t, sigma, beta), 0),
+        (hess_attraction_pair(tb, ta, t, sigma, beta), n),
+    ):
+        H_cc, H_dd, H_cd, H_cg = blk
+        H_ana[off : off + 8, off : off + 8] = w_attr * H_cc
+        H_ana[off + 8 : off + 12, off + 8 : off + 12] = w_attr * H_dd
+        H_ana[off : off + 8, off + 8 : off + 12] = w_attr * H_cd
+        H_ana[off + 8 : off + 12, off : off + 8] = w_attr * H_cg
+
+    e_val = energy_attraction([ta, tb], t, sigma, beta, agent_indices=[0, 1]).item()
+    print(f"  E_attr = {e_val:.6e}   window [{t0}, {t1}], σ = {sigma}")
+    print(f"  grad  max|Δ|: {max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  hess A-block max|Δ|: {max_abs_err(H_auto[:12, :12], H_ana[:12, :12]):.3e}")
+
+
 def main() -> None:
     torch.set_default_dtype(torch.float64)
     run_single_agent_test()
     run_wall_test()
     run_collision_test()
+    run_attraction_test()
     print("\nDone.")
 
 
