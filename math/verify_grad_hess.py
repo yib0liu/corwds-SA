@@ -10,7 +10,7 @@ Run:  python3 math/verify_grad_hess.py
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, Protocol
 
 import torch
 from torch import Tensor
@@ -214,20 +214,71 @@ def d2kl_dp2(_p: Tensor, _p_partner: Tensor) -> Tensor:
     return 2.0 * torch.eye(2, dtype=_p.dtype, device=_p.device)
 
 
-def sdf_distance(_gamma: Tensor, _cg: Tensor) -> Tensor:
-    raise NotImplementedError("SDF stub — plug in at integration time")
+class AnalyticSDF(Protocol):
+    """d(γ): clearance at position γ; free region has d > 0."""
+
+    def distance(self, gamma: Tensor) -> Tensor: ...
+    def grad(self, gamma: Tensor) -> Tensor: ...
+    def hess(self, gamma: Tensor) -> Tensor: ...
 
 
-def d_sdf_dgamma(_gamma: Tensor, _cg: Tensor) -> Tensor:
-    raise NotImplementedError("∂d/∂γ stub")
+@dataclass(frozen=True)
+class HalfPlaneSDF:
+    """Vertical wall at x = wall_x; free half-space is x >= wall_x, d = γ_x − wall_x."""
+
+    wall_x: float = 0.15
+
+    def distance(self, gamma: Tensor) -> Tensor:
+        return gamma[..., 0] - self.wall_x
+
+    def grad(self, gamma: Tensor) -> Tensor:
+        g = torch.zeros(2, dtype=gamma.dtype, device=gamma.device)
+        g[0] = 1.0
+        return g
+
+    def hess(self, gamma: Tensor) -> Tensor:
+        return torch.zeros(2, 2, dtype=gamma.dtype, device=gamma.device)
 
 
-def d2_sdf_dgamma2(_gamma: Tensor, _cg: Tensor) -> Tensor:
-    raise NotImplementedError("∂²d/∂γ² stub")
+@dataclass(frozen=True)
+class QuadraticSDF:
+    """Bowl d(γ) = ax(γ_x−cx)² + by(γ_y−cy)² + c — nonzero ∂²d/∂γ² for Hessian tests."""
+
+    cx: float = 0.6
+    cy: float = 0.5
+    ax: float = 0.5
+    by: float = 0.4
+    c: float = 0.08
+
+    def distance(self, gamma: Tensor) -> Tensor:
+        dx, dy = gamma[0] - self.cx, gamma[1] - self.cy
+        return self.ax * dx * dx + self.by * dy * dy + self.c
+
+    def grad(self, gamma: Tensor) -> Tensor:
+        return torch.stack(
+            [2.0 * self.ax * (gamma[0] - self.cx), 2.0 * self.by * (gamma[1] - self.cy)]
+        )
+
+    def hess(self, gamma: Tensor) -> Tensor:
+        return torch.diag(
+            torch.tensor([2.0 * self.ax, 2.0 * self.by], dtype=gamma.dtype, device=gamma.device)
+        )
 
 
-def clog_and_derivs(_xi: Tensor, _x0: float) -> tuple[Tensor, Tensor, Tensor]:
-    raise NotImplementedError("wall clog stub")
+def clog(x: Tensor, x0: float) -> Tensor:
+    """Match trajopt/utils.py: bowl on (0, x0], 0 for x > x0, large penalty for x <= 0."""
+    safe_x = torch.where(x > 0, x, torch.ones_like(x) * x0)
+    raw_val = -(x - x0) ** 2 / safe_x * torch.log(safe_x / x0)
+    res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))
+    return torch.where(x > x0, torch.zeros_like(x), res)
+
+
+def clog_and_derivs(xi: Tensor, x0: float) -> tuple[Tensor, Tensor, Tensor]:
+    xi = xi.detach().requires_grad_(True)
+    val = clog(xi, x0)
+    (d1,) = torch.autograd.grad(val.sum(), xi, create_graph=True)
+    (d2,) = torch.autograd.grad(d1.sum(), xi)
+    return val.detach(), d1.detach(), d2.detach()
 
 
 # ---------------------------------------------------------------------------
@@ -291,6 +342,18 @@ def energy_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
 def energy_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
     one = torch.tensor(1.0, dtype=spatial.cg.dtype, device=spatial.cg.device)
     return (spatial.gamma(one) - p_star).square().sum()
+
+
+def energy_wall(
+    spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
+) -> Tensor:
+    w = quad_weights(s)
+    e = s.new_zeros(())
+    for j in range(s.numel()):
+        gamma = spatial.gamma(s[j])
+        xi = sdf.distance(gamma) - d_wall
+        e = e + w[j] * clog(xi, x0)
+    return e
 
 
 def energy_collision(trajs: list[Trajectory], t: Tensor, tau: float, beta: float) -> Tensor:
@@ -421,6 +484,35 @@ def hess_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
     delta = spatial.gamma(one) - p_star
     J = spatial.dgamma_dcg(one)
     return torch.einsum("di,de,ej->ij", J, d2norm_tgt(delta), J)
+
+
+def grad_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
+    w = quad_weights(s)
+    n = spatial.cg.numel()
+    g = torch.zeros(n, dtype=spatial.cg.dtype, device=spatial.cg.device)
+    for j in range(s.numel()):
+        sj = s[j]
+        gamma = spatial.gamma(sj)
+        _, dclog, _ = clog_and_derivs(sdf.distance(gamma) - d_wall, x0)
+        g = g + w[j] * _Jv(spatial.dgamma_dcg(sj), dclog * sdf.grad(gamma))
+    return g
+
+
+def hess_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
+    w = quad_weights(s)
+    n = spatial.cg.numel()
+    H = torch.zeros(n, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
+    for j in range(s.numel()):
+        sj = s[j]
+        gamma = spatial.gamma(sj)
+        _, dclog, d2clog = clog_and_derivs(sdf.distance(gamma) - d_wall, x0)
+        dd, d2d = sdf.grad(gamma), sdf.hess(gamma)
+        J = spatial.dgamma_dcg(sj)
+        dxi_dcg = _Jv(J, dd)
+        H = H + w[j] * (
+            d2clog * torch.outer(dxi_dcg, dxi_dcg) + dclog * (J.T @ d2d @ J)
+        )
+    return H
 
 
 def grad_collision_pair(
@@ -576,6 +668,68 @@ def run_single_agent_test() -> None:
         print(f"  [{name}] grad max|Δ|={max_abs_err(g_a, g_p):.3e}  hess max|Δ|={max_abs_err(H_a, H_p):.3e}")
 
 
+def _verify_wall_case(
+    name: str,
+    cg: Tensor,
+    s: Tensor,
+    sdf: AnalyticSDF,
+    *,
+    d_wall: float,
+    x0: float,
+    w_wall: float = 1.0,
+) -> None:
+    """E_wall depends only on c_g (loss.py); c_d block stays zero."""
+    spatial = SpatialCurve(cg)
+    x = cg.reshape(-1).detach()
+
+    def e_fn(flat: Tensor) -> Tensor:
+        return w_wall * energy_wall(SpatialCurve(flat.reshape(4, 2)), s, sdf, d_wall, x0)
+
+    g_auto, H_auto = autograd_grad_hess(e_fn, x)
+    g_ana = w_wall * grad_wall(spatial, s, sdf, d_wall, x0)
+    H_ana = w_wall * hess_wall(spatial, s, sdf, d_wall, x0)
+
+    print(f"  [{name}]")
+    print(f"    grad (c_g only)  max|Δ|: {max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"    hess (c_g block) max|Δ|: {max_abs_err(H_auto[:8, :8], H_ana):.3e}   rel: {rel_err(H_auto[:8, :8], H_ana):.3e}")
+    e_val = energy_wall(spatial, s, sdf, d_wall, x0).item()
+    print(f"    E_wall = {e_val:.6e}")
+
+
+def run_wall_test() -> None:
+    print("=" * 60)
+    print("Single agent: E_wall  (analytic SDF + clog, c_g only)")
+    print("=" * 60)
+    device = torch.device("cpu")
+    s = torch.linspace(0.0, 1.0, 36, dtype=torch.float64, device=device)
+    d_wall, x0 = 0.04, 0.06
+
+    # Case A — half-plane wall at x=0.15: γ(0)=c_{g,0}, γ(1)=Σ_k c_{g,k}; early s
+    # samples have ξ = γ_x − 0.19 ∈ (0, x0]; later s have ξ > x0 → clog = 0.
+    cg_half = torch.tensor(
+        [[0.22, 0.35], [0.40, 0.50], [0.72, 0.58], [0.90, 0.62]],
+        dtype=torch.float64,
+        device=device,
+    )
+    _verify_wall_case("half-plane SDF (∂²d/∂γ² = 0)", cg_half, s, HalfPlaneSDF(wall_x=0.15), d_wall=d_wall, x0=x0)
+
+    # Case B — quadratic bowl centered near the curve: all samples have
+    # 0 < ξ ≤ x0 so clog and both derivatives are active (tests ∂²d/∂γ² term).
+    cg_quad = torch.tensor(
+        [[0.58, 0.48], [0.62, 0.50], [0.66, 0.52], [0.70, 0.54]],
+        dtype=torch.float64,
+        device=device,
+    )
+    _verify_wall_case(
+        "quadratic SDF (nonzero ∂²d/∂γ²)",
+        cg_quad,
+        s,
+        QuadraticSDF(cx=0.6, cy=0.5, ax=0.5, by=0.4, c=0.08),
+        d_wall=0.05,
+        x0=0.08,
+    )
+
+
 def run_collision_test() -> None:
     print("=" * 60)
     print("Two agents: E_coll  (per-agent blocks vs autograd)")
@@ -613,8 +767,9 @@ def run_collision_test() -> None:
 def main() -> None:
     torch.set_default_dtype(torch.float64)
     run_single_agent_test()
+    run_wall_test()
     run_collision_test()
-    print("\nDone.  Wall/SDF stubs: sdf_distance, clog_and_derivs.")
+    print("\nDone.")
 
 
 if __name__ == "__main__":
