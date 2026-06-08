@@ -420,7 +420,15 @@ def mutual_hess_blocks(h_name: str, pair_sum: str, cross_note: str = ""):
             + r"\cdot\left(" + _dp_dcd + r"\right)\left(" + _dpl_dcg + r"\right)"
             + r"\Bigr)\,\mathrm{d}t",
         ),
-        "cd_cd_cross": sp.Integer(0),
+        "cd_cd_cross": sp.Symbol(
+            r"\int_0^T \Bigl("
+            + hdd
+            + r"\left(" + _d2kl_dp + r"\cdot" + _dp_dcd + r"\right)"
+            + r"\left(" + _d2kl_dpl + r"\cdot" + _dpl_dcd + r"\right)"
+            + r"+ " + hd + _d2d2_dpk_dpl
+            + r"\cdot\left(" + _dp_dcd + r"\right)\left(" + _dpl_dcd + r"\right)"
+            + r"\Bigr)\,\mathrm{d}t",
+        ),
         "cross_note": cross_note,
     }
 
