@@ -1220,6 +1220,25 @@ def make_viz_params(device: torch.device | None = None, seed: int = VIZ_SPATIAL_
     return TrajParams(cg=cg, cd=cd)
 
 
+def make_viz_bezier_control_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
+    """Agent B: same endpoints as A but middle CP lowered → path crosses under A in the plane."""
+    device = device or torch.device("cpu")
+    cp = make_viz_bezier_control(device, seed).clone()
+    cp[0] = torch.tensor([0.0, 0.05], dtype=torch.float64, device=device)
+    cp[1] = cp[1] + torch.tensor([0.18, -0.30], dtype=torch.float64, device=device)
+    cp[2] = cp[2] + torch.tensor([0.0, -0.42], dtype=torch.float64, device=device)
+    cp[3] = cp[3] + torch.tensor([-0.10, -0.28], dtype=torch.float64, device=device)
+    cp[4] = torch.tensor([1.0, 0.50], dtype=torch.float64, device=device)
+    return cp
+
+
+def make_viz_params_agent_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> TrajParams:
+    device = device or torch.device("cpu")
+    cg = bezier_control_to_monomial_cg(make_viz_bezier_control_b(device, seed))
+    cd = torch.tensor([0.0, 1.0, 0.0, 0.0], dtype=torch.float64, device=device)
+    return TrajParams(cg=cg, cd=cd)
+
+
 @dataclass(frozen=True)
 class VizConfig:
     """Dense quadrature for grad/Hessian; dense polyline for plots."""
@@ -1669,6 +1688,7 @@ def _plot_pair_energy(
     out_dir: Path,
     fname: str,
     n_plot: int = 120,
+    t_plot_full: tuple[float, float] | None = None,
 ) -> None:
     import numpy as np
 
@@ -1678,22 +1698,29 @@ def _plot_pair_energy(
     fig, axes = plt.subplots(1, 2, figsize=(12.0, 5.2))
     ax = axes[0]
     colors = ("C0", "C1")
-    last_sc = None
     for idx, traj in enumerate(trajs):
+        if t_plot_full is not None:
+            t_all = torch.linspace(t_plot_full[0], t_plot_full[1], n_plot, dtype=t_quad.dtype, device=t_quad.device)
+            p_all = traj.p(t_all).detach().cpu().numpy()
+            ax.plot(p_all[:, 0], p_all[:, 1], "--", color=colors[idx], lw=1.2, alpha=0.45)
         t_dense = torch.linspace(t_quad[0], t_quad[-1], n_plot, dtype=t_quad.dtype, device=t_quad.device)
         p_dense = traj.p(t_dense).detach().cpu().numpy()
         p_q = traj.p(t_quad).detach().cpu().numpy()
-        ax.plot(p_dense[:, 0], p_dense[:, 1], "-", color=colors[idx], lw=2, alpha=0.35,
-                label=rf"agent {idx} dense")
-        last_sc = _scatter_energy(ax, p_q, contrib_np, size_base=30.0, label=rf"agent {idx} quad")
-    if last_sc is not None:
-        fig.colorbar(last_sc, ax=ax, fraction=0.046, pad=0.04, label=r"pair contribution $w_i f_i$")
+        lbl = rf"agent {idx}" + (r" (E window)" if t_plot_full else r" $\gamma^{(" + str(idx) + r")}(s(t))$")
+        ax.plot(p_dense[:, 0], p_dense[:, 1], "-", color=colors[idx], lw=2.5, label=lbl)
+        ax.scatter(
+            p_q[:, 0], p_q[:, 1], s=28, c=colors[idx], alpha=0.85,
+            edgecolors="k", linewidths=0.25, zorder=4,
+        )
     ax.set_aspect("equal", adjustable="box")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
-    ax.set_title(rf"both agents; color = $w_i f_i$ ($f_i={density_label}$)")
-    ax.legend(fontsize=7)
+    if t_plot_full is not None:
+        ax.set_title(r"2D trajectories: dashed=full $[0,T]$, solid=$[t_0,t_1]$ E window")
+    else:
+        ax.set_title(r"2D trajectories (same $t_i$; color = agent A/B)")
+    ax.legend(fontsize=8, loc="best")
 
     _bar_contrib_panel(
         axes[1], t_np, contrib_np,
@@ -1943,7 +1970,7 @@ def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_coll (2 agents)")
     device = torch.device("cpu")
     pa = make_viz_params(device)
-    pb = TrajParams(cg=pa.cg + torch.tensor([0.0, 0.6], dtype=torch.float64), cd=pa.cd.clone())
+    pb = make_viz_params_agent_b(device)
     na = pa.n_cg + pa.n_cd
     labels = param_labels(pa.n_cg_rows)
     agent_labels = [f"A:{l}" for l in labels] + [f"B:{l}" for l in labels]
@@ -1985,7 +2012,7 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_attr (2 agents, window [t0,t1])")
     device = torch.device("cpu")
     pa = make_viz_params(device)
-    pb = TrajParams(cg=pa.cg + torch.tensor([0.5, 0.4], dtype=torch.float64), cd=pa.cd.clone())
+    pb = make_viz_params_agent_b(device)
     na = pa.n_cg + pa.n_cd
     n_cg_a, n_cd_a = pa.n_cg, pa.n_cd
     labels = param_labels(pa.n_cg_rows)
@@ -1997,6 +2024,10 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
     x = torch.cat([pa.flat(), pb.flat()]).detach()
 
     _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
+    print(
+        f"\nNote: A/B spatial curves cross near t≈0.08 (s≈0.03), BEFORE this window [{t0}, {t1}]."
+        "\n  Left plot: dashed=full trajectory [0,T]; solid=segment in E_attr window only."
+    )
 
     def energy_flat(z: Tensor) -> Tensor:
         trajs = [
@@ -2030,6 +2061,7 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
         title=f"E_attr on [{t0:.2f},{t1:.2f}]",
         total_e=e_total,
         out_dir=out_dir, fname="attr_two_agent", n_plot=cfg.n_plot,
+        t_plot_full=(0.0, cfg.duration),
     )
 
 
