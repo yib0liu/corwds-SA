@@ -60,6 +60,71 @@ class OptConfig:
     newton_iters_early: int = 5
     newton_iters_final: int = 100
     objective: str = "combined"
+    fix_start: bool = True
+
+
+# Per agent flat [c_g, c_d]: fix c_g[0] (γ(0)=p(0) when x(0)=0) and c_d[0] (x(0)=0).
+_FIXED_WITHIN_AGENT = (0, 1)  # c_g[0,0], c_g[0,1] in flat cg block
+
+
+def fixed_start_indices(n_agents: int, n_cg: int, n_agent: int) -> np.ndarray:
+    idx: list[int] = []
+    for k in range(n_agents):
+        off = k * n_agent
+        idx.extend(off + i for i in _FIXED_WITHIN_AGENT)
+        idx.append(off + n_cg)  # c_d[0]
+    return np.asarray(idx, dtype=int)
+
+
+class FixedStartSplineProblem(polysolve.Problem):
+    """Optimize only free DOF; hold p(0) fixed via c_g[0] and c_d[0]."""
+
+    def __init__(self, base: SplineTrajProblem, x_template: np.ndarray) -> None:
+        super().__init__()
+        self.base = base
+        self.x_template = np.asarray(x_template, dtype=np.float64).reshape(-1).copy()
+        n = self.x_template.size
+        fixed = fixed_start_indices(base.cfg.num_agents, base.n_cg, base.n_agent)
+        free_mask = np.ones(n, dtype=bool)
+        free_mask[fixed] = False
+        self._fixed_idx = fixed
+        self._free_idx = np.nonzero(free_mask)[0]
+        self.objective_name = base.objective_name
+        self.loss_history = base.loss_history
+
+    def embed(self, x_free) -> np.ndarray:
+        x = self.x_template.copy()
+        x[self._free_idx] = np.asarray(x_free, dtype=np.float64).reshape(-1)
+        return x
+
+    def reset_loss_history(self) -> None:
+        self.base.reset_loss_history()
+
+    def post_step(self, iter_num, solver_info, x, grad) -> None:
+        x_full = self.embed(x)
+        g_full = np.zeros_like(self.x_template)
+        g_full[self._free_idx] = np.asarray(grad, dtype=np.float64).reshape(-1)
+        self.base.post_step(iter_num, solver_info, x_full, g_full)
+
+    def value(self, x) -> float:
+        return self.base.value(self.embed(x))
+
+    def gradient(self, x) -> np.ndarray:
+        g = self.base.gradient(self.embed(x))
+        return g[self._free_idx]
+
+    def hessian(self, x):
+        H = self.base.hessian(self.embed(x))
+        if scipy.sparse.issparse(H):
+            H = H.toarray()
+        sub = H[np.ix_(self._free_idx, self._free_idx)]
+        return scipy.sparse.csc_matrix(sub)
+
+
+def trajectory_start_xy(problem: SplineTrajProblem, x: np.ndarray) -> list[np.ndarray]:
+    """Physical start p(0) per agent."""
+    t0 = torch.tensor(0.0, dtype=torch.float64)
+    return [traj.p(t0).detach().cpu().numpy() for traj in problem._trajs(torch.as_tensor(x, dtype=torch.float64))]
 
 
 ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
@@ -375,14 +440,24 @@ def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, flo
 
 def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tuple[np.ndarray, dict | None]:
     problem.reset_loss_history()
-    x = np.asarray(x0, dtype=np.float64).reshape(-1).copy()
+    x0 = np.asarray(x0, dtype=np.float64).reshape(-1).copy()
+    if cfg.fix_start:
+        opt_problem: polysolve.Problem = FixedStartSplineProblem(problem, x0)
+        x = x0[opt_problem._free_idx].copy()
+        n_fix = len(opt_problem._fixed_idx)
+        print(f"fix p(0): {n_fix} DOF pinned (c_g[0] + c_d[0] per agent); free DOF={x.size}")
+        for k, p0 in enumerate(trajectory_start_xy(problem, x0)):
+            print(f"  agent {k} p(0) = ({p0[0]:.4f}, {p0[1]:.4f})")
+    else:
+        opt_problem = problem
+        x = x0.copy()
     result = None
     t0 = time()
     for it in range(cfg.max_outer):
         x_before = np.copy(x)
         try:
             x, result = polysolve.minimize(
-                problem,
+                opt_problem,
                 x,
                 {
                     "solver": "Newton",
@@ -400,6 +475,9 @@ def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tu
                 break
             raise
         print(f"[outer {it}] {result}")
+    if cfg.fix_start:
+        assert isinstance(opt_problem, FixedStartSplineProblem)
+        x = opt_problem.embed(x)
     print(f"Optimization took {time() - t0:.2f}s")
     return x, result
 
@@ -565,6 +643,7 @@ def run_one_objective(
         newton_iters_early=cfg_base.newton_iters_early,
         newton_iters_final=cfg_base.newton_iters_final,
         objective=objective,
+        fix_start=cfg_base.fix_start,
     )
 
     x0, p_stars, sdf = _build_problem_setup(cfg, num_agents=n_agents)
@@ -603,6 +682,11 @@ def main() -> None:
     parser.add_argument("--n-plot", type=int, default=200, help="Dense samples for trajectory plots")
     parser.add_argument("--max-outer", type=int, default=5)
     parser.add_argument("--newton-iters", type=int, default=100, help="Newton iters on final outer step")
+    parser.add_argument(
+        "--no-fix-start",
+        action="store_true",
+        help="Allow c_g[0] and c_d[0] to move (p(0) not pinned)",
+    )
     args = parser.parse_args()
 
     torch.set_default_dtype(torch.float64)
@@ -610,6 +694,7 @@ def main() -> None:
         duration=args.duration,
         max_outer=args.max_outer,
         newton_iters_final=args.newton_iters,
+        fix_start=not args.no_fix_start,
     )
     out_root = Path(args.out_dir)
 
@@ -638,6 +723,7 @@ def main() -> None:
             max_outer=cfg_base.max_outer,
             newton_iters_final=cfg_base.newton_iters_final,
             objective="combined",
+            fix_start=cfg_base.fix_start,
         )
         x0, p_stars, sdf = _build_problem_setup(cfg, num_agents=args.agents)
         problem = SplineTrajProblem(cfg, p_stars, sdf=sdf)
