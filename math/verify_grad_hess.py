@@ -26,6 +26,15 @@ N_SPATIAL_CP = 5
 N_TEMPORAL_CP = 10
 N_CD = N_TEMPORAL_CP
 
+# Fixed 5×5 plane for all trajectory / γ(s) / p(t) xy panels: x,y ∈ [0, 5].
+TRAJ_PLOT_XY_MAX = 5.0
+
+
+def apply_fixed_traj_xy(ax) -> None:
+    ax.set_xlim(0.0, TRAJ_PLOT_XY_MAX)
+    ax.set_ylim(0.0, TRAJ_PLOT_XY_MAX)
+    ax.set_aspect("equal", adjustable="box")
+
 
 def poly_basis(tau: Tensor, degree: int = 3) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     o = torch.ones_like(tau)
@@ -196,6 +205,24 @@ class Trajectory:
     def dp_dcd(self, t: Tensor) -> Tensor:
         gs = self.spatial.gamma_s(self.x(t))
         return torch.einsum("d,c->dc", gs, self.temporal.dx_dcd(t))
+
+
+# Init trajectories for viz/opt: p(0).x must exceed this (wall is at x≈0.15).
+INIT_TRAJ_START_X_MIN = 0.4
+DEFAULT_TRAJ_DURATION = 2.5
+
+
+def assert_init_traj_start_x(
+    params: TrajParams,
+    duration: float = DEFAULT_TRAJ_DURATION,
+    *,
+    x_min: float = INIT_TRAJ_START_X_MIN,
+) -> None:
+    """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
+    t0 = torch.tensor(0.0, dtype=params.cg.dtype, device=params.cg.device)
+    p0_x = float(Trajectory(params, duration).p(t0)[0].item())
+    if p0_x <= x_min:
+        raise ValueError(f"init trajectory start p(0).x={p0_x:.4g} must be > {x_min}")
 
 
 # ---------------------------------------------------------------------------
@@ -1217,14 +1244,19 @@ def bezier_control_to_monomial_cg(control: Tensor) -> Tensor:
 
 
 def make_viz_bezier_control(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
-    """5 Bézier control points (fixed seed) → visible random bend; endpoints pinned."""
+    """5 Bézier CP in [0,5]²; init ``p(0).x > 0.4`` (outside wall at x≈0.15)."""
     device = device or torch.device("cpu")
-    g = torch.Generator(device=device)
-    g.manual_seed(seed)
-    cp = torch.zeros(5, 2, dtype=torch.float64, device=device)
-    cp[0] = torch.tensor([0.0, 0.0], dtype=torch.float64, device=device)
-    cp[4] = torch.tensor([1.0, 0.72], dtype=torch.float64, device=device)
-    cp[1:4] = 0.12 + 0.76 * torch.rand(3, 2, generator=g, dtype=torch.float64, device=device)
+    cp = torch.tensor(
+        [
+            [0.70, 0.50],
+            [1.50, 3.80],
+            [3.20, 1.20],
+            [2.00, 4.50],
+            [4.60, 4.30],
+        ],
+        dtype=torch.float64,
+        device=device,
+    )
     return cp
 
 
@@ -1276,18 +1308,25 @@ def make_viz_params(
     device = device or torch.device("cpu")
     cg = bezier_control_to_monomial_cg(make_viz_bezier_control(device, seed))
     cd = make_temporal_cd(reparam, device)
-    return TrajParams(cg=cg, cd=cd)
+    params = TrajParams(cg=cg, cd=cd)
+    assert_init_traj_start_x(params)
+    return params
 
 
 def make_viz_bezier_control_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
-    """Agent B: same endpoints as A but middle CP lowered → path crosses under A in the plane."""
+    """Agent B: [0,5]² path crossing agent A; init ``p(0).x > 0.4``."""
     device = device or torch.device("cpu")
-    cp = make_viz_bezier_control(device, seed).clone()
-    cp[0] = torch.tensor([0.0, 0.05], dtype=torch.float64, device=device)
-    cp[1] = cp[1] + torch.tensor([0.18, -0.30], dtype=torch.float64, device=device)
-    cp[2] = cp[2] + torch.tensor([0.0, -0.42], dtype=torch.float64, device=device)
-    cp[3] = cp[3] + torch.tensor([-0.10, -0.28], dtype=torch.float64, device=device)
-    cp[4] = torch.tensor([1.0, 0.50], dtype=torch.float64, device=device)
+    cp = torch.tensor(
+        [
+            [0.55, 4.10],
+            [4.20, 3.00],
+            [1.00, 1.50],
+            [3.80, 0.60],
+            [4.50, 0.90],
+        ],
+        dtype=torch.float64,
+        device=device,
+    )
     return cp
 
 
@@ -1300,7 +1339,9 @@ def make_viz_params_agent_b(
     device = device or torch.device("cpu")
     cg = bezier_control_to_monomial_cg(make_viz_bezier_control_b(device, seed))
     cd = make_temporal_cd(reparam, device)
-    return TrajParams(cg=cg, cd=cd)
+    params = TrajParams(cg=cg, cd=cd)
+    assert_init_traj_start_x(params)
+    return params
 
 
 def _viz_params(device: torch.device, cfg: VizConfig, *, agent_b: bool = False) -> TrajParams:
@@ -1447,7 +1488,7 @@ def _plot_spatial_polynomial(
         arrowprops=dict(arrowstyle="->", color="C0", lw=2),
     )
     ax.text(gamma[mid + 2, 0], gamma[mid + 2, 1], r"$s\uparrow$", fontsize=10, color="C0")
-    ax.set_aspect("equal", adjustable="box")
+    apply_fixed_traj_xy(ax)
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("plane x")
     ax.set_ylabel("plane y")
@@ -1526,7 +1567,7 @@ def _plot_reparam_t_to_s(
     ax.plot(gamma_dense[:, 0], gamma_dense[:, 1], "-", color="C0", lw=2, label=r"$\gamma(s)$ from $c_g$")
     for i in range(n_q):
         ax.scatter([p_q[i, 0]], [p_q[i, 1]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4)
-    ax.set_aspect("equal", adjustable="box")
+    apply_fixed_traj_xy(ax)
     ax.set_xlabel("plane x")
     ax.set_ylabel("plane y")
     ax.set_title(r"③ $c_g$:  $p(t)=\gamma(x(t))=\gamma(s)$")
@@ -1700,16 +1741,15 @@ def _plot_spatial_energy(
             p = pt.detach().cpu().numpy().reshape(2)
             ax.scatter([p[0]], [p[1]], s=120, marker="*", c="C0", zorder=6, label=label)
     if wall_fn is not None and spatial is not None and s_quad is not None:
-        xs, ys = curve_dense[:, 0], curve_dense[:, 1]
-        pad = 0.15
-        gx = np.linspace(xs.min() - pad, xs.max() + pad, 80)
-        gy = np.linspace(ys.min() - pad, ys.max() + pad, 80)
+        hi = TRAJ_PLOT_XY_MAX
+        gx = np.linspace(0.0, hi, 80)
+        gy = np.linspace(0.0, hi, 80)
         GX, GY = np.meshgrid(gx, gy)
         pts = torch.tensor(np.stack([GX.ravel(), GY.ravel()], axis=1), dtype=s_quad.dtype)
         D = wall_fn.distance(pts).reshape(GX.shape).detach().cpu().numpy()
         ax.contour(GX, GY, D, levels=[0.0], colors="k", linestyles="--", linewidths=1.2)
         ax.contourf(GX, GY, D, levels=[0, 0.05, 0.1, 0.2], alpha=0.12, cmap="Reds")
-    ax.set_aspect("equal", adjustable="box")
+    apply_fixed_traj_xy(ax)
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
@@ -1761,7 +1801,7 @@ def _plot_velocity_energy(
     ax.plot(p_dense[:, 0], p_dense[:, 1], "-", color="0.82", lw=2)
     sc = _scatter_energy(ax, p_q, density_np, label=rf"$p(t_i)$ quad ({len(t_np)})")
     fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04, label=rf"$f_i={f_label}$")
-    ax.set_aspect("equal", adjustable="box")
+    apply_fixed_traj_xy(ax)
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
@@ -1822,7 +1862,7 @@ def _plot_pair_energy(
         last_sc = _scatter_energy(ax, p_q, density_np, size_base=22.0, label=rf"agent {idx} quad")
     if last_sc is not None:
         fig.colorbar(last_sc, ax=ax, fraction=0.046, pad=0.04, label=rf"$f_i$")
-    ax.set_aspect("equal", adjustable="box")
+    apply_fixed_traj_xy(ax)
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
@@ -1872,7 +1912,7 @@ def _plot_target_energy(
     ax.scatter([p[0]], [p[1]], s=120, c="C0", marker="*", zorder=6, label=r"$p^*$")
     ax.annotate("", xy=(p[0], p[1]), xytext=(g1[0], g1[1]),
                 arrowprops=dict(arrowstyle="->", color="k", lw=2))
-    ax.set_aspect("equal", adjustable="box")
+    apply_fixed_traj_xy(ax)
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")

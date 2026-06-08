@@ -6,7 +6,9 @@ Decision variable per agent: flat [c_g, c_d].  Two agents: concat(flat_A, flat_B
 Run from repo root:
   python math/opt_spline.py
   python math/opt_spline.py --agents 1
-  python math/opt_spline.py --out-dir math/opt_spline_out
+  python math/opt_spline.py --objective each --out-dir math/opt_spline_by_energy
+  python math/opt_spline.py --objective vel
+  python math/opt_spline.py --objective combined --out-dir math/opt_spline_out
 """
 
 from __future__ import annotations
@@ -57,6 +59,36 @@ class OptConfig:
     max_outer: int = 5
     newton_iters_early: int = 5
     newton_iters_final: int = 100
+    objective: str = "combined"
+
+
+ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
+
+
+def weights_for_objective(name: str) -> EnergyWeights:
+    """Single-term objective: one weight = 1, rest 0."""
+    z = 0.0
+    return EnergyWeights(
+        vel=1.0 if name == "vel" else z,
+        len=1.0 if name == "len" else z,
+        tgt=1.0 if name == "tgt" else z,
+        wall=1.0 if name == "wall" else z,
+        coll=1.0 if name == "coll" else z,
+        attr=1.0 if name == "attr" else z,
+    )
+
+
+def agents_required(name: str) -> int:
+    return 2 if name in ("coll", "attr") else 1
+
+
+def _empty_loss_history() -> dict[str, list[float]]:
+    return {
+        "total": [],
+        "grad_norm": [],
+        "grad_norm_cg": [],
+        "grad_norm_cd": [],
+    }
 
 
 def _place_agent_hess(
@@ -98,6 +130,24 @@ class SplineTrajProblem(polysolve.Problem):
         self.n_cd = vh.N_CD
         self.n_agent = self.n_cg + self.n_cd
         assert cfg.num_agents in (1, 2)
+        self.objective_name = cfg.objective
+        self.loss_history = _empty_loss_history()
+
+    def reset_loss_history(self) -> None:
+        self.loss_history = _empty_loss_history()
+
+    def post_step(self, iter_num, solver_info, x, grad) -> None:
+        """Hook for polysolve Newton steps (mirrors test2.Test.post_step)."""
+        self.loss_history["total"].append(float(self.value(x)))
+        g = np.asarray(grad, dtype=np.float64).reshape(-1)
+        self.loss_history["grad_norm"].append(float(np.linalg.norm(g)))
+        cg_sq = cd_sq = 0.0
+        for k in range(self.cfg.num_agents):
+            off = k * self.n_agent
+            cg_sq += float(np.dot(g[off : off + self.n_cg], g[off : off + self.n_cg]))
+            cd_sq += float(np.dot(g[off + self.n_cg : off + self.n_agent], g[off + self.n_cg : off + self.n_agent]))
+        self.loss_history["grad_norm_cg"].append(float(np.sqrt(cg_sq)))
+        self.loss_history["grad_norm_cd"].append(float(np.sqrt(cd_sq)))
 
     def _split(self, x: torch.Tensor) -> list[vh.TrajParams]:
         x = x.reshape(-1)
@@ -292,12 +342,14 @@ def _targets_from_init(params_list: list[vh.TrajParams], offsets: list[tuple[flo
     return out
 
 
-def make_initial_params(num_agents: int) -> list[vh.TrajParams]:
+def make_initial_params(num_agents: int, *, duration: float = vh.DEFAULT_TRAJ_DURATION) -> list[vh.TrajParams]:
     device = torch.device("cpu")
     pa = vh.make_viz_params(device, reparam="spline")
+    vh.assert_init_traj_start_x(pa, duration)
     if num_agents == 1:
         return [pa]
     pb = vh.make_viz_params_agent_b(device, reparam="spline")
+    vh.assert_init_traj_start_x(pb, duration)
     return [pa, pb]
 
 
@@ -322,7 +374,8 @@ def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, flo
 
 
 def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tuple[np.ndarray, dict | None]:
-    x = np.asarray(x0, dtype=np.float64).reshape(-1)
+    problem.reset_loss_history()
+    x = np.asarray(x0, dtype=np.float64).reshape(-1).copy()
     result = None
     t0 = time()
     for it in range(cfg.max_outer):
@@ -362,7 +415,7 @@ def _trajectory_polylines(
     return [traj.p(t).detach().cpu().numpy() for traj in trajs]
 
 
-def plot_before_after(
+def plot_trajectory_overlay(
     problem: SplineTrajProblem,
     x_before: np.ndarray,
     x_after: np.ndarray,
@@ -372,118 +425,245 @@ def plot_before_after(
     e_before: float | None = None,
     e_after: float | None = None,
 ) -> None:
+    """Before (dashed) vs after (solid) on one panel; start ○ end □."""
     import matplotlib.pyplot as plt
 
     before = _trajectory_polylines(problem, x_before, n_plot=n_plot)
     after = _trajectory_polylines(problem, x_after, n_plot=n_plot)
     colors = ("C0", "C1", "C2", "C3")
 
-    fig, axes = plt.subplots(1, 2, figsize=(12.0, 5.2))
-
-    for ax, curves, title_suffix in zip(
-        axes,
-        (before, after),
-        ("before opt", "after opt"),
-    ):
-        for k, xy in enumerate(curves):
-            c = colors[k % len(colors)]
-            ax.plot(xy[:, 0], xy[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} $p(t)$")
-            ax.scatter([xy[0, 0]], [xy[0, 1]], s=70, c=c, marker="o", edgecolors="k", linewidths=0.3, zorder=5)
-            ax.scatter([xy[-1, 0]], [xy[-1, 1]], s=70, c=c, marker="s", edgecolors="k", linewidths=0.3, zorder=5)
-            p = problem.p_stars[k].detach().cpu().numpy()
-            ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
-        if problem.sdf is not None and hasattr(problem.sdf, "wall_x"):
-            wx = float(problem.sdf.wall_x)
-            ymin, ymax = ax.get_ylim()
-            ax.plot([wx, wx], [ymin, ymax], "k--", lw=1.2, alpha=0.6, label="wall")
-        ax.set_aspect("equal", adjustable="box")
-        ax.grid(True, alpha=0.3)
-        ax.set_xlabel("x")
-        ax.set_ylabel("y")
-        ax.set_title(title_suffix)
-        ax.legend(fontsize=8, loc="best")
-
-    e_txt = ""
-    if e_before is not None and e_after is not None:
-        e_txt = f"   ($E$: {e_before:.4g} → {e_after:.4g})"
-    fig.suptitle(rf"Trajectories $p(t)=\gamma(x(t))${e_txt}", fontsize=11)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout()
-    fig.savefig(out_path, dpi=140)
-    plt.close(fig)
-    print(f"  saved {out_path}")
-
-    # overlay panel for direct comparison
     fig, ax = plt.subplots(figsize=(7.0, 6.0))
     for k, (xy0, xy1) in enumerate(zip(before, after)):
         c = colors[k % len(colors)]
         ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.75, label=rf"agent {k} before")
         ax.plot(xy1[:, 0], xy1[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} after")
+        for xy, alpha in ((xy0, 0.75), (xy1, 1.0)):
+            ax.scatter(
+                [xy[0, 0]], [xy[0, 1]], s=90, c=c, marker="o",
+                edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
+            )
+            ax.scatter(
+                [xy[-1, 0]], [xy[-1, 1]], s=90, c=c, marker="s",
+                edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
+            )
         p = problem.p_stars[k].detach().cpu().numpy()
-        ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6)
+        ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
     if problem.sdf is not None and hasattr(problem.sdf, "wall_x"):
         wx = float(problem.sdf.wall_x)
-        pad = 0.1
-        xs = [xy[:, 0].min() for xy in before + after] + [xy[:, 0].max() for xy in before + after]
-        ax.plot([wx, wx], [min(xy[:, 1].min() for xy in before + after) - pad,
-                             max(xy[:, 1].max() for xy in before + after) + pad],
-                "k--", lw=1.2, alpha=0.6, label="wall")
-    ax.set_aspect("equal", adjustable="box")
+        hi = vh.TRAJ_PLOT_XY_MAX
+        ax.plot([wx, wx], [0.0, hi], "k--", lw=1.2, alpha=0.6, label="wall")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
-    ax.set_title("before (dashed) vs after (solid)")
+    e_txt = ""
+    if e_before is not None and e_after is not None:
+        e_txt = f"   ($E$: {e_before:.4g} → {e_after:.4g})"
+    ax.set_title(rf"before (dashed) vs after (solid){e_txt}")
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()
-    overlay_path = out_path.with_name(out_path.stem + "_overlay" + out_path.suffix)
-    fig.savefig(overlay_path, dpi=140)
+    vh.apply_fixed_traj_xy(ax)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=140)
     plt.close(fig)
-    print(f"  saved {overlay_path}")
+    print(f"  saved {out_path}")
+
+
+def plot_loss_curves(
+    problem: SplineTrajProblem,
+    *,
+    save_path: Path,
+    objective: str = "",
+    log_y: bool = True,
+) -> None:
+    """Plot ``loss_history`` from ``post_step`` (layout inspired by test2.plot_loss_curves)."""
+    import matplotlib.pyplot as plt
+
+    h = problem.loss_history
+    if not h["total"]:
+        print(f"  (no loss history for {save_path})")
+        return
+
+    title_obj = objective or problem.objective_name
+    fig = plt.figure(figsize=(12.0, 6.5))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
+
+    ax_loss = fig.add_subplot(gs[0, :])
+    ax_loss.plot(h["total"], label="total", linewidth=2.0, color="C0")
+    ax_loss.plot(h["grad_norm"], label="grad_norm", color="k", linestyle="--", linewidth=1.0)
+    ax_loss.set_ylabel("loss")
+    ax_loss.set_title(f"E_{title_obj} — Newton step history")
+    ax_loss.grid(True, alpha=0.3)
+    ax_loss.legend(fontsize=9)
+    if log_y:
+        ax_loss.set_yscale("symlog", linthresh=1e-3)
+
+    ax_cg = fig.add_subplot(gs[1, 0])
+    ax_cg.plot(h["grad_norm_cg"], color="C0", linewidth=1.6, label=r"$\|g_{c_g}\|$")
+    ax_cg.set_title(r"grad $\|\cdot\|$ on $c_g$ block")
+    ax_cg.set_xlabel("Newton step")
+    ax_cg.set_ylabel(r"$\|g\|$")
+    ax_cg.grid(True, alpha=0.3)
+    if log_y:
+        ax_cg.set_yscale("symlog", linthresh=1e-8)
+
+    ax_cd = fig.add_subplot(gs[1, 1])
+    ax_cd.plot(h["grad_norm_cd"], color="C1", linewidth=1.6, label=r"$\|g_{c_d}\|$")
+    ax_cd.set_title(r"grad $\|\cdot\|$ on $c_d$ block")
+    ax_cd.set_xlabel("Newton step")
+    ax_cd.set_ylabel(r"$\|g\|$")
+    ax_cd.grid(True, alpha=0.3)
+    if log_y:
+        ax_cd.set_yscale("symlog", linthresh=1e-8)
+
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  saved {save_path}")
+
+
+def _build_problem_setup(
+    cfg: OptConfig,
+    *,
+    num_agents: int,
+) -> tuple[np.ndarray, list[torch.Tensor], vh.HalfPlaneSDF | None]:
+    init = make_initial_params(num_agents, duration=cfg.duration)
+    x0 = np.concatenate([p.flat().detach().cpu().numpy() for p in init])
+    offsets = [(0.40, 0.35), (0.35, -0.45)][:num_agents]
+    p_stars = _targets_from_init(init, offsets)
+    use_wall = cfg.weights.wall > 0.0
+    sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x) if use_wall else None
+    return x0, p_stars, sdf
+
+
+def run_one_objective(
+    objective: str,
+    cfg_base: OptConfig,
+    *,
+    out_dir: Path,
+    num_agents: int,
+    n_plot: int,
+) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    weights = weights_for_objective(objective)
+    n_agents = max(num_agents, agents_required(objective))
+    cfg = OptConfig(
+        duration=cfg_base.duration,
+        n_t=cfg_base.n_t,
+        n_s=cfg_base.n_s,
+        weights=weights,
+        tau=cfg_base.tau,
+        beta=cfg_base.beta,
+        sigma=cfg_base.sigma,
+        attr_t0=cfg_base.attr_t0,
+        attr_t1_frac=cfg_base.attr_t1_frac,
+        wall_x=cfg_base.wall_x,
+        d_wall=cfg_base.d_wall,
+        wall_x0=cfg_base.wall_x0,
+        num_agents=n_agents,
+        max_outer=cfg_base.max_outer,
+        newton_iters_early=cfg_base.newton_iters_early,
+        newton_iters_final=cfg_base.newton_iters_final,
+        objective=objective,
+    )
+
+    x0, p_stars, sdf = _build_problem_setup(cfg, num_agents=n_agents)
+    problem = SplineTrajProblem(cfg, p_stars, sdf=sdf)
+
+    print(f"\n{'=' * 72}\nOptimize E_{objective} only  (agents={n_agents}, DOF={x0.size})\n{'=' * 72}")
+    e_before = problem.value(x0)
+    print(f"E_{objective} before = {e_before:.6e}")
+    x_opt, result = opt_spline(cfg, x0, problem)
+    e_after = problem.value(x_opt)
+    print(f"E_{objective} after  = {e_after:.6e}")
+    if result is not None:
+        print(f"  solver: iters={result.get('iterations')} gradNorm={result.get('gradNorm')}")
+
+    plot_trajectory_overlay(
+        problem, x0, x_opt,
+        out_path=out_dir / "trajectories_overlay.png",
+        n_plot=n_plot,
+        e_before=e_before,
+        e_after=e_after,
+    )
+    plot_loss_curves(problem, save_path=out_dir / "loss_curves.png", objective=objective)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Spline reparam trajectory optimization (polysolve Newton)")
     parser.add_argument("--agents", type=int, default=2, choices=(1, 2))
     parser.add_argument("--duration", type=float, default=2.5)
-    parser.add_argument("--out-dir", default="math/opt_spline_out", help="PNG output directory")
+    parser.add_argument(
+        "--objective",
+        default="each",
+        choices=["each", "combined", *ENERGY_OBJECTIVES],
+        help="each: run all energies separately; combined: weighted sum; or one energy name",
+    )
+    parser.add_argument("--out-dir", default="math/opt_spline_by_energy", help="PNG output root directory")
     parser.add_argument("--n-plot", type=int, default=200, help="Dense samples for trajectory plots")
     parser.add_argument("--max-outer", type=int, default=5)
     parser.add_argument("--newton-iters", type=int, default=100, help="Newton iters on final outer step")
     args = parser.parse_args()
 
     torch.set_default_dtype(torch.float64)
-    cfg = OptConfig(
-        num_agents=args.agents,
+    cfg_base = OptConfig(
         duration=args.duration,
         max_outer=args.max_outer,
         newton_iters_final=args.newton_iters,
     )
+    out_root = Path(args.out_dir)
 
-    init = make_initial_params(cfg.num_agents)
-    x0 = np.concatenate([p.flat().detach().cpu().numpy() for p in init])
-    print(f"DOF = {x0.size}  ({cfg.num_agents} agent(s) × {vh.N_SPATIAL_CP * 2 + vh.N_CD} = cg+cd)")
-    print(f"reparam: spline ({vh.N_TEMPORAL_CP}-pt Bézier → monomial c_d)")
+    if args.objective == "each":
+        print(f"Per-energy runs → {out_root.resolve()}")
+        print(f"reparam: spline ({vh.N_TEMPORAL_CP}-pt Bézier → monomial c_d)")
+        for name in ENERGY_OBJECTIVES:
+            if agents_required(name) > args.agents:
+                print(f"  skip E_{name} (needs 2 agents)")
+                continue
+            run_one_objective(
+                name, cfg_base,
+                out_dir=out_root / f"E_{name}",
+                num_agents=args.agents,
+                n_plot=args.n_plot,
+            )
+        print(f"\nDone. Results under {out_root.resolve()}")
+        return
 
-    offsets = [(0.0, 0.18), (0.12, -0.12)][: cfg.num_agents]
-    p_stars = _targets_from_init(init, offsets)
-    sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x) if cfg.weights.wall else None
-    problem = SplineTrajProblem(cfg, p_stars, sdf=sdf)
+    if args.objective == "combined":
+        weights = EnergyWeights()
+        cfg = OptConfig(
+            duration=cfg_base.duration,
+            weights=weights,
+            num_agents=args.agents,
+            max_outer=cfg_base.max_outer,
+            newton_iters_final=cfg_base.newton_iters_final,
+            objective="combined",
+        )
+        x0, p_stars, sdf = _build_problem_setup(cfg, num_agents=args.agents)
+        problem = SplineTrajProblem(cfg, p_stars, sdf=sdf)
+        print(f"Combined energy  DOF={x0.size}  agents={args.agents}")
+        e_before = problem.value(x0)
+        print("Energy before:", energy_breakdown(problem, x0))
+        x_opt, result = opt_spline(cfg, x0, problem)
+        e_after = problem.value(x_opt)
+        print("Energy after:", energy_breakdown(problem, x_opt))
+        out_dir = out_root
+        out_dir.mkdir(parents=True, exist_ok=True)
+        plot_trajectory_overlay(
+            problem, x0, x_opt,
+            out_path=out_dir / "trajectories_overlay.png",
+            n_plot=args.n_plot,
+            e_before=e_before,
+            e_after=e_after,
+        )
+        plot_loss_curves(problem, save_path=out_dir / "loss_curves.png", objective="combined")
+        return
 
-    print("Energy before:", energy_breakdown(problem, x0))
-    e_before = problem.value(x0)
-    x_opt, result = opt_spline(cfg, x0, problem)
-    e_after = problem.value(x_opt)
-    print("Energy after:", energy_breakdown(problem, x_opt))
-    if result is not None:
-        print("Final solver result:", result)
-
-    out_dir = Path(args.out_dir)
-    plot_before_after(
-        problem, x0, x_opt,
-        out_path=out_dir / "trajectories_before_after.png",
+    run_one_objective(
+        args.objective, cfg_base,
+        out_dir=out_root / f"E_{args.objective}",
+        num_agents=args.agents,
         n_plot=args.n_plot,
-        e_before=e_before,
-        e_after=e_after,
     )
 
 
