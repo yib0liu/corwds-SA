@@ -13,3 +13,13 @@ python world/run_t2.py \
   --random-seed 42
 
 python run_t2.py   -c /home/liuyibo/myrepo/crowds-llm/crowds-SA/world/files/club3/world_config.json  --random-agents 6   --p-tshirt 0.5 --p-extrovert 1.0   --random-seed 42
+
+packages:
+
+torch
+numpy
+pandas
+scipy
+matplotlib
+ninja
+pip install git+ssh://git@github.com/polyfem/polysolve-python.git
