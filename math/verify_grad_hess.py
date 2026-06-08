@@ -1559,8 +1559,8 @@ def _bar_integrand_panel(
     cum = np.cumsum(y)
     ax2 = ax.twinx()
     ax2.plot(x, cum, "C0-o", ms=2.5, lw=1.5, label=r"$\sum_{j\le i} w_j f_j$" if weighted else r"$\sum_{j\le i} f_j$")
-    ax2.set_ylabel(cum_ylabel, color="C0")
-    ax2.tick_params(axis="y", labelcolor="C0")
+    ax2.set_ylabel(cum_ylabel)
+    ax2.tick_params(axis="y")
     ax.text(
         0.02, 0.98, box,
         transform=ax.transAxes, va="top", ha="left", fontsize=9,
