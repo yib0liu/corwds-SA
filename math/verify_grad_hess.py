@@ -7,6 +7,7 @@ Integrals → uniform quadrature on t / s samples.
 Run:
   python3 math/verify_grad_hess.py          # numeric checks
   python3 math/verify_grad_hess.py --viz    # energy integrand plots + grad/Hessian print
+  python3 math/verify_grad_hess.py --viz --reparam linear --viz-dir math/viz_verify_linear
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 import torch
 from torch import Tensor
@@ -1248,11 +1249,33 @@ def make_viz_reparam_bezier_control(
     return cp
 
 
-def make_viz_params(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> TrajParams:
-    """Shared viz: 5-pt spatial Bézier → c_g; 10-pt temporal Bézier spline → c_d."""
+ReparamKind = Literal["linear", "spline"]
+
+
+def linear_temporal_cd(device: torch.device | None = None, n: int = N_CD) -> Tensor:
+    """x(t)=t/T  →  monomial c_d = [0, 1, 0, …] (works for any basis size n)."""
+    device = device or torch.device("cpu")
+    cd = torch.zeros(n, dtype=torch.float64, device=device)
+    cd[1] = 1.0
+    return cd
+
+
+def make_temporal_cd(kind: ReparamKind, device: torch.device | None = None, seed: int = VIZ_TEMPORAL_SEED) -> Tensor:
+    if kind == "linear":
+        return linear_temporal_cd(device)
+    return bezier_control_to_monomial_1d(make_viz_reparam_bezier_control(device, seed))
+
+
+def make_viz_params(
+    device: torch.device | None = None,
+    seed: int = VIZ_SPATIAL_SEED,
+    *,
+    reparam: ReparamKind = "spline",
+) -> TrajParams:
+    """Shared viz: 5-pt spatial Bézier → c_g; temporal c_d from linear or spline reparam."""
     device = device or torch.device("cpu")
     cg = bezier_control_to_monomial_cg(make_viz_bezier_control(device, seed))
-    cd = bezier_control_to_monomial_1d(make_viz_reparam_bezier_control(device))
+    cd = make_temporal_cd(reparam, device)
     return TrajParams(cg=cg, cd=cd)
 
 
@@ -1268,11 +1291,21 @@ def make_viz_bezier_control_b(device: torch.device | None = None, seed: int = VI
     return cp
 
 
-def make_viz_params_agent_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> TrajParams:
+def make_viz_params_agent_b(
+    device: torch.device | None = None,
+    seed: int = VIZ_SPATIAL_SEED,
+    *,
+    reparam: ReparamKind = "spline",
+) -> TrajParams:
     device = device or torch.device("cpu")
     cg = bezier_control_to_monomial_cg(make_viz_bezier_control_b(device, seed))
-    cd = bezier_control_to_monomial_1d(make_viz_reparam_bezier_control(device))
+    cd = make_temporal_cd(reparam, device)
     return TrajParams(cg=cg, cd=cd)
+
+
+def _viz_params(device: torch.device, cfg: VizConfig, *, agent_b: bool = False) -> TrajParams:
+    maker = make_viz_params_agent_b if agent_b else make_viz_params
+    return maker(device, reparam=cfg.reparam)
 
 
 @dataclass(frozen=True)
@@ -1285,6 +1318,7 @@ class VizConfig:
     duration: float = 2.5
     decimals: int = 4
     print_quad_rows: int = 6   # max quadrature rows to print; rest summarized
+    reparam: ReparamKind = "spline"
 
 
 def _print_section(title: str) -> None:
@@ -1463,7 +1497,10 @@ def _plot_reparam_t_to_s(
         ax.axvline(ti, color="0.9", lw=0.35, zorder=0)
     ax.set_xlabel("time  t")
     ax.set_ylabel(r"$x(t)$  (= parameter $s$)")
-    ax.set_title(rf"① $c_d$:  $t \mapsto x(t)$  ({N_TEMPORAL_CP}-pt spline)")
+    ax.set_title(
+        rf"① $c_d$:  $t \mapsto x(t)$  "
+        + (rf"({N_TEMPORAL_CP}-pt spline)" if reparam_cp is not None else r"(linear $t/T$)")
+    )
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=8)
 
@@ -1507,14 +1544,15 @@ def _plot_reparam_t_to_s(
 def viz_gamma_polynomial(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: spatial polynomial γ(s)  (2D curve, drawn FIRST)")
     device = torch.device("cpu")
-    params = make_viz_params(device)
+    params = _viz_params(device, cfg)
     bezier_cp = make_viz_bezier_control(device)
     spatial = SpatialCurve(params.cg)
     s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
     labels = cg_labels(params.n_cg_rows)
 
     print("\nγ(s): degree-4 Bézier (5 control pts) → monomial c_g rows.")
-    print("All --viz plots share this same c_g and c_d=[0,1,0,0] (x(t)=t/T).")
+    reparam_note = "x(t)=t/T" if cfg.reparam == "linear" else f"{N_TEMPORAL_CP}-pt Bézier spline x(t)"
+    print(f"All --viz plots share this c_g; temporal reparam: {reparam_note}.")
     print("Basis:  γ(s) = Σ_k c_{g,k} s^k,  each c_{g,k} ∈ R².")
     _print_array("Bézier control pts P0…P4", bezier_cp.reshape(-1), [f"P{i}{a}" for i in range(5) for a in ("x", "y")], cfg.decimals)
     _print_array("c_g rows (monomial)", params.cg.reshape(-1), labels, cfg.decimals)
@@ -1537,18 +1575,25 @@ def viz_gamma_polynomial(out_dir: Path, cfg: VizConfig) -> None:
 def viz_reparam_map(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: reparameterization  t → x(t)=s → γ(s)=p(t)")
     device = torch.device("cpu")
-    params = make_viz_params(device)
-    reparam_cp = make_viz_reparam_bezier_control(device)
+    params = _viz_params(device, cfg)
     traj = Trajectory(params, duration=cfg.duration)
     t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
-    print("\nChain:  p(t) = γ(x(t)),  where x(t) is a degree-9 Bézier spline (10 CP) and γ(s) from c_g.")
+    reparam_cp = None
+    if cfg.reparam == "linear":
+        print("\nChain:  p(t) = γ(x(t)),  x(t) = t/T (linear reparam),  γ(s) from c_g.")
+    else:
+        reparam_cp = make_viz_reparam_bezier_control(device)
+        print(
+            f"\nChain:  p(t) = γ(x(t)),  x(t) is degree-{N_TEMPORAL_CP - 1} Bézier spline "
+            f"({N_TEMPORAL_CP} CP),  γ(s) from c_g."
+        )
+        _print_array(
+            f"x^{{c_d}} Bézier CP ({N_TEMPORAL_CP} pts)",
+            reparam_cp,
+            [f"u{k}" for k in range(reparam_cp.numel())],
+            cfg.decimals,
+        )
     print("At quadrature time t_i, use s_i = x(t_i) as argument to γ.")
-    _print_array(
-        f"x^{{c_d}} Bézier CP ({N_TEMPORAL_CP} pts)",
-        reparam_cp,
-        [f"u{k}" for k in range(reparam_cp.numel())],
-        cfg.decimals,
-    )
     _print_array("c_d monomial", params.cd, cd_labels(params.n_cd), cfg.decimals)
     _plot_reparam_t_to_s(
         traj, t, out_dir=out_dir, fname="reparam_t_to_s",
@@ -1860,7 +1905,7 @@ def _print_grad_hess_check(name: str, g_auto: Tensor, g_ana: Tensor, H_auto: Ten
 def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_vel")
     device = torch.device("cpu")
-    params = make_viz_params(device)
+    params = _viz_params(device, cfg)
     labels = param_labels(params.n_cg_rows)
     t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
     w = quad_weights(t)
@@ -1912,7 +1957,7 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
 def viz_length(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_len")
     device = torch.device("cpu")
-    params = make_viz_params(device)
+    params = _viz_params(device, cfg)
     labels = cg_labels(params.n_cg_rows)
     s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
     w = quad_weights(s)
@@ -1956,7 +2001,7 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
 def viz_target(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_tgt")
     device = torch.device("cpu")
-    params = make_viz_params(device)
+    params = _viz_params(device, cfg)
     labels = cg_labels(params.n_cg_rows)
     spatial = SpatialCurve(params.cg)
     flat = params.flat().detach()
@@ -1995,7 +2040,7 @@ def viz_target(out_dir: Path, cfg: VizConfig) -> None:
 def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_wall")
     device = torch.device("cpu")
-    params = make_viz_params(device)
+    params = _viz_params(device, cfg)
     labels = cg_labels(params.n_cg_rows)
     spatial = SpatialCurve(params.cg)
     s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
@@ -2042,8 +2087,8 @@ def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
 def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_coll (2 agents)")
     device = torch.device("cpu")
-    pa = make_viz_params(device)
-    pb = make_viz_params_agent_b(device)
+    pa = _viz_params(device, cfg)
+    pb = _viz_params(device, cfg, agent_b=True)
     na = pa.n_cg + pa.n_cd
     labels = param_labels(pa.n_cg_rows)
     agent_labels = [f"A:{l}" for l in labels] + [f"B:{l}" for l in labels]
@@ -2084,8 +2129,8 @@ def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
 def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_attr (2 agents, window [t0,t1])")
     device = torch.device("cpu")
-    pa = make_viz_params(device)
-    pb = make_viz_params_agent_b(device)
+    pa = _viz_params(device, cfg)
+    pb = _viz_params(device, cfg, agent_b=True)
     na = pa.n_cg + pa.n_cd
     n_cg_a, n_cd_a = pa.n_cg, pa.n_cd
     labels = param_labels(pa.n_cg_rows)
@@ -2141,10 +2186,15 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
 def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
     cfg = cfg or VizConfig()
     out_dir = Path(out_dir)
+    reparam_desc = (
+        f"linear x(t)=t/T"
+        if cfg.reparam == "linear"
+        else f"{N_TEMPORAL_CP}-pt Bézier spline x(t)"
+    )
     print(
         f"Viz → {out_dir.resolve()}\n"
         f"  quadrature: n_t={cfg.n_t}, n_s={cfg.n_s}  (grad/Hessian + autograd use ALL these nodes)\n"
-        f"  spatial: {N_SPATIAL_CP}-pt Bézier γ(s);  temporal: {N_TEMPORAL_CP}-pt Bézier spline x(t)\n"
+        f"  spatial: {N_SPATIAL_CP}-pt Bézier γ(s);  temporal: {reparam_desc}\n"
         f"  plots: trajectory (color/size=$f_i$) + unweighted $f_i$ bars + weighted $w_i f_i$ bars\n"
         f"  plot curve: n_plot={cfg.n_plot}  (visualization only)"
     )
@@ -2166,13 +2216,15 @@ def main() -> None:
     parser.add_argument("--viz-n", type=int, default=40, help="Quadrature nodes for --viz (default 40, same order as numeric tests)")
     parser.add_argument("--viz-ns", type=int, default=30, help="Spatial quadrature nodes for E_len/E_wall (default 30)")
     parser.add_argument("--viz-plot", type=int, default=120, help="Dense points for smooth curves in PNGs (default 120)")
+    parser.add_argument("--reparam", choices=("linear", "spline"), default="spline",
+                        help="Temporal reparam for --viz: linear t/T or Bézier spline (default spline)")
     args = parser.parse_args()
 
     torch.set_default_dtype(torch.float64)
     if args.viz:
         run_viz_all(
             Path(args.viz_dir),
-            VizConfig(n_t=args.viz_n, n_s=args.viz_ns, n_plot=args.viz_plot),
+            VizConfig(n_t=args.viz_n, n_s=args.viz_ns, n_plot=args.viz_plot, reparam=args.reparam),
         )
         return
 
