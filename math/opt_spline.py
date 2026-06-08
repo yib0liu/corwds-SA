@@ -1,0 +1,491 @@
+"""Optimize spline-reparameterized trajectories with polysolve (Newton).
+
+Uses energies / grad / Hessian from verify_grad_hess.py (Option 1: γ(s) + x^{c_d}(t)).
+Decision variable per agent: flat [c_g, c_d].  Two agents: concat(flat_A, flat_B).
+
+Run from repo root:
+  python math/opt_spline.py
+  python math/opt_spline.py --agents 1
+  python math/opt_spline.py --out-dir math/opt_spline_out
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from time import time
+
+import numpy as np
+import polysolve
+import scipy.sparse
+import torch
+
+_MATH_DIR = Path(__file__).resolve().parent
+if str(_MATH_DIR) not in sys.path:
+    sys.path.insert(0, str(_MATH_DIR))
+
+import verify_grad_hess as vh  # noqa: E402
+
+
+@dataclass
+class EnergyWeights:
+    vel: float = 1.0
+    len: float = 0.05
+    tgt: float = 1.0
+    wall: float = 0.2
+    coll: float = 1.0
+    attr: float = 0.05
+
+
+@dataclass
+class OptConfig:
+    duration: float = 2.5
+    n_t: int = 40
+    n_s: int = 30
+    weights: EnergyWeights = field(default_factory=EnergyWeights)
+    tau: float = 0.35
+    beta: float = 25.0
+    sigma: float = 0.55
+    attr_t0: float = 0.3
+    attr_t1_frac: float = 0.85
+    wall_x: float = 0.15
+    d_wall: float = 0.04
+    wall_x0: float = 0.06
+    num_agents: int = 2
+    max_outer: int = 5
+    newton_iters_early: int = 5
+    newton_iters_final: int = 100
+
+
+def _place_agent_hess(
+    H: torch.Tensor,
+    off: int,
+    H_cg_cg: torch.Tensor,
+    H_cd_cd: torch.Tensor,
+    H_cg_cd: torch.Tensor,
+    H_cd_cg: torch.Tensor,
+) -> None:
+    n_cg = H_cg_cg.shape[0]
+    n_cd = H_cd_cd.shape[0]
+    H[off : off + n_cg, off : off + n_cg] += H_cg_cg
+    H[off + n_cg : off + n_cg + n_cd, off + n_cg : off + n_cg + n_cd] += H_cd_cd
+    H[off : off + n_cg, off + n_cg : off + n_cg + n_cd] += H_cg_cd
+    H[off + n_cg : off + n_cg + n_cd, off : off + n_cg] += H_cd_cg
+
+
+class SplineTrajProblem(polysolve.Problem):
+    """polysolve problem: sum of E_vel, E_len, E_tgt, E_wall (+ E_coll, E_attr if 2 agents)."""
+
+    def __init__(
+        self,
+        cfg: OptConfig,
+        p_stars: list[torch.Tensor],
+        *,
+        sdf: vh.AnalyticSDF | None = None,
+    ) -> None:
+        super().__init__()
+        self.cfg = cfg
+        self.p_stars = p_stars
+        self.sdf = sdf
+        self.device = torch.device("cpu")
+        self.t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=self.device)
+        self.s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=self.device)
+        t1 = cfg.duration * cfg.attr_t1_frac
+        self.t_attr = torch.linspace(cfg.attr_t0, t1, cfg.n_t, dtype=torch.float64, device=self.device)
+        self.n_cg = vh.N_SPATIAL_CP * 2
+        self.n_cd = vh.N_CD
+        self.n_agent = self.n_cg + self.n_cd
+        assert cfg.num_agents in (1, 2)
+
+    def _split(self, x: torch.Tensor) -> list[vh.TrajParams]:
+        x = x.reshape(-1)
+        params = []
+        for k in range(self.cfg.num_agents):
+            chunk = x[k * self.n_agent : (k + 1) * self.n_agent]
+            params.append(vh.TrajParams.from_flat(chunk))
+        return params
+
+    def _trajs(self, x: torch.Tensor) -> list[vh.Trajectory]:
+        return [vh.Trajectory(p, self.cfg.duration) for p in self._split(x)]
+
+    def _single_agent_energy(
+        self, traj: vh.Trajectory, spatial: vh.SpatialCurve, p_star: torch.Tensor
+    ) -> torch.Tensor:
+        w = self.cfg.weights
+        e = traj.spatial.cg.new_zeros(())
+        if w.vel:
+            e = e + w.vel * vh.energy_velocity(traj, self.t)
+        if w.len:
+            e = e + w.len * vh.energy_length(spatial, self.s)
+        if w.tgt:
+            e = e + w.tgt * vh.energy_target(spatial, p_star)
+        if w.wall and self.sdf is not None:
+            e = e + w.wall * vh.energy_wall(
+                spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0
+            )
+        return e
+
+    def _eval(self, x: torch.Tensor) -> torch.Tensor:
+        trajs = self._trajs(x)
+        w = self.cfg.weights
+        energy = x.new_zeros(())
+        for k, traj in enumerate(trajs):
+            energy = energy + self._single_agent_energy(traj, traj.spatial, self.p_stars[k])
+        if self.cfg.num_agents >= 2 and w.coll:
+            energy = energy + w.coll * vh.energy_collision(
+                trajs, self.t, self.cfg.tau, self.cfg.beta
+            )
+        if self.cfg.num_agents >= 2 and w.attr:
+            energy = energy + w.attr * vh.energy_attraction(
+                trajs, self.t_attr, self.cfg.sigma, self.cfg.beta, agent_indices=[0, 1]
+            )
+        return energy
+
+    def _single_agent_grad_hess(
+        self, traj: vh.Trajectory, spatial: vh.SpatialCurve, p_star: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        w = self.cfg.weights
+        n_cg, n_cd = self.n_cg, self.n_cd
+        g_cg = torch.zeros(n_cg, dtype=torch.float64)
+        g_cd = torch.zeros(n_cd, dtype=torch.float64)
+        H = torch.zeros(n_cg + n_cd, n_cg + n_cd, dtype=torch.float64)
+
+        if w.vel:
+            gv_cg, gv_cd = vh.grad_velocity(traj, self.t)
+            Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, Hv_cd_cg = vh.hess_velocity(traj, self.t)
+            g_cg = g_cg + w.vel * gv_cg
+            g_cd = g_cd + w.vel * gv_cd
+            H += w.vel * vh._assemble_single_agent_hess(
+                Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, n_cg, n_cd
+            )
+
+        if w.len:
+            gl = vh.grad_length(spatial, self.s)
+            Hl = vh.hess_length(spatial, self.s)
+            g_cg = g_cg + w.len * gl
+            H[:n_cg, :n_cg] += w.len * Hl
+
+        if w.tgt:
+            gt = vh.grad_target(spatial, p_star)
+            Ht = vh.hess_target(spatial, p_star)
+            g_cg = g_cg + w.tgt * gt
+            H[:n_cg, :n_cg] += w.tgt * Ht
+
+        if w.wall and self.sdf is not None:
+            gw = vh.grad_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
+            Hw = vh.hess_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
+            g_cg = g_cg + w.wall * gw
+            H[:n_cg, :n_cg] += w.wall * Hw
+
+        return torch.cat([g_cg, g_cd]), H
+
+    def _pair_grad_hess(
+        self,
+        trajs: list[vh.Trajectory],
+        *,
+        pair: str,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Grad/Hess for collision or attraction (2 agents only)."""
+        w = self.cfg.weights
+        na = self.n_agent
+        n = self.cfg.num_agents * na
+        g = torch.zeros(n, dtype=torch.float64)
+        H = torch.zeros(n, n, dtype=torch.float64)
+        ta, tb = trajs[0], trajs[1]
+
+        if pair == "coll":
+            t = self.t
+            args = (self.cfg.tau, self.cfg.beta)
+            grad_fn = vh.grad_collision_pair
+            hess_fn = vh.hess_collision_pair
+            cross_fn = vh.hess_collision_cross_pair
+            weight = w.coll
+        else:
+            t = self.t_attr
+            args = (self.cfg.sigma, self.cfg.beta)
+            grad_fn = vh.grad_attraction_pair
+            hess_fn = vh.hess_attraction_pair
+            cross_fn = vh.hess_attraction_cross_pair
+            weight = w.attr
+
+        if weight == 0.0:
+            return g, H
+
+        ga_cg, ga_cd = grad_fn(ta, tb, t, *args)
+        gb_cg, gb_cd = grad_fn(tb, ta, t, *args)
+        g[:na] = torch.cat([ga_cg, ga_cd])
+        g[na:] = torch.cat([gb_cg, gb_cd])
+
+        H_aa = hess_fn(ta, tb, t, *args)
+        H_bb = hess_fn(tb, ta, t, *args)
+        H_ba_cg_cg, H_ba_cg_cd, H_ba_cd_cg, H_ba_cd_cd = cross_fn(ta, tb, t, *args)
+        H_ab_cg_cg, H_ab_cg_cd, H_ab_cd_cg, H_ab_cd_cd = cross_fn(tb, ta, t, *args)
+
+        n_cg, n_cd = self.n_cg, self.n_cd
+        _place_agent_hess(H, 0, *H_aa)
+        _place_agent_hess(H, na, *H_bb)
+
+        # B rows, A cols
+        H[na : na + n_cg, :n_cg] += H_ba_cg_cg
+        H[na + n_cg : na + n_cg + n_cd, :n_cg] += H_ba_cg_cd
+        H[na : na + n_cg, n_cg:na] += H_ba_cd_cg
+        H[na + n_cg : na + n_cg + n_cd, n_cg:na] += H_ba_cd_cd
+
+        # A rows, B cols
+        H[:n_cg, na : na + n_cg] += H_ab_cg_cg
+        H[n_cg:na, na : na + n_cg] += H_ab_cg_cd
+        H[:n_cg, na + n_cg : na + n_cg + n_cd] += H_ab_cd_cg
+        H[n_cg:na, na + n_cg : na + n_cg + n_cd] += H_ab_cd_cd
+
+        return weight * g, weight * H
+
+    def _grad_hess(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        trajs = self._trajs(x)
+        na = self.n_agent
+        n = self.cfg.num_agents * na
+        g = torch.zeros(n, dtype=torch.float64)
+        H = torch.zeros(n, n, dtype=torch.float64)
+
+        for k, traj in enumerate(trajs):
+            gk, Hk = self._single_agent_grad_hess(traj, traj.spatial, self.p_stars[k])
+            off = k * na
+            g[off : off + na] = gk
+            H[off : off + na, off : off + na] = Hk
+
+        if self.cfg.num_agents >= 2:
+            if self.cfg.weights.coll:
+                gc, Hc = self._pair_grad_hess(trajs, pair="coll")
+                g = g + gc
+                H = H + Hc
+            if self.cfg.weights.attr:
+                ga, Ha = self._pair_grad_hess(trajs, pair="attr")
+                g = g + ga
+                H = H + Ha
+
+        return g, H
+
+    def value(self, x) -> float:
+        xt = torch.as_tensor(x, dtype=torch.float64)
+        with torch.no_grad():
+            return float(self._eval(xt).item())
+
+    def gradient(self, x) -> np.ndarray:
+        xt = torch.as_tensor(x, dtype=torch.float64)
+        g, _ = self._grad_hess(xt)
+        return g.detach().cpu().numpy()
+
+    def hessian(self, x):
+        xt = torch.as_tensor(x, dtype=torch.float64)
+        _, H = self._grad_hess(xt)
+        return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
+
+
+def _targets_from_init(params_list: list[vh.TrajParams], offsets: list[tuple[float, float]]) -> list[torch.Tensor]:
+    device = torch.device("cpu")
+    one = torch.tensor(1.0, dtype=torch.float64, device=device)
+    out = []
+    for params, off in zip(params_list, offsets):
+        g1 = vh.SpatialCurve(params.cg).gamma(one)
+        out.append(g1 + torch.tensor(off, dtype=torch.float64, device=device))
+    return out
+
+
+def make_initial_params(num_agents: int) -> list[vh.TrajParams]:
+    device = torch.device("cpu")
+    pa = vh.make_viz_params(device, reparam="spline")
+    if num_agents == 1:
+        return [pa]
+    pb = vh.make_viz_params_agent_b(device, reparam="spline")
+    return [pa, pb]
+
+
+def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, float]:
+    xt = torch.as_tensor(x, dtype=torch.float64)
+    trajs = problem._trajs(xt)
+    w = problem.cfg.weights
+    out: dict[str, float] = {}
+    e_self = sum(problem._single_agent_energy(t, t.spatial, problem.p_stars[k]).item() for k, t in enumerate(trajs))
+    out["self"] = e_self
+    if problem.cfg.num_agents >= 2 and w.coll:
+        out["coll"] = (w.coll * vh.energy_collision(trajs, problem.t, problem.cfg.tau, problem.cfg.beta)).item()
+    if problem.cfg.num_agents >= 2 and w.attr:
+        out["attr"] = (
+            w.attr
+            * vh.energy_attraction(
+                trajs, problem.t_attr, problem.cfg.sigma, problem.cfg.beta, agent_indices=[0, 1]
+            )
+        ).item()
+    out["total"] = problem.value(x)
+    return out
+
+
+def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tuple[np.ndarray, dict | None]:
+    x = np.asarray(x0, dtype=np.float64).reshape(-1)
+    result = None
+    t0 = time()
+    for it in range(cfg.max_outer):
+        x_before = np.copy(x)
+        try:
+            x, result = polysolve.minimize(
+                problem,
+                x,
+                {
+                    "solver": "Newton",
+                    "max_iterations": cfg.newton_iters_early if it < cfg.max_outer - 1 else cfg.newton_iters_final,
+                    "allow_out_of_iterations": True,
+                },
+                {"solver": "Eigen::SimplicialLDLT"},
+                log_level=polysolve.LogLevel.debug,
+            )
+        except RuntimeError as e:
+            msg = str(e).lower()
+            if "nan" in msg or "inf" in msg:
+                print(f"[opt_spline] polysolve stopped ({e!r}); keeping pre-step x (outer {it}).")
+                x = x_before
+                break
+            raise
+        print(f"[outer {it}] {result}")
+    print(f"Optimization took {time() - t0:.2f}s")
+    return x, result
+
+
+def _trajectory_polylines(
+    problem: SplineTrajProblem,
+    x: np.ndarray,
+    *,
+    n_plot: int,
+) -> list[np.ndarray]:
+    trajs = problem._trajs(torch.as_tensor(x, dtype=torch.float64))
+    t = torch.linspace(0.0, problem.cfg.duration, n_plot, dtype=torch.float64)
+    return [traj.p(t).detach().cpu().numpy() for traj in trajs]
+
+
+def plot_before_after(
+    problem: SplineTrajProblem,
+    x_before: np.ndarray,
+    x_after: np.ndarray,
+    *,
+    out_path: Path,
+    n_plot: int = 200,
+    e_before: float | None = None,
+    e_after: float | None = None,
+) -> None:
+    import matplotlib.pyplot as plt
+
+    before = _trajectory_polylines(problem, x_before, n_plot=n_plot)
+    after = _trajectory_polylines(problem, x_after, n_plot=n_plot)
+    colors = ("C0", "C1", "C2", "C3")
+
+    fig, axes = plt.subplots(1, 2, figsize=(12.0, 5.2))
+
+    for ax, curves, title_suffix in zip(
+        axes,
+        (before, after),
+        ("before opt", "after opt"),
+    ):
+        for k, xy in enumerate(curves):
+            c = colors[k % len(colors)]
+            ax.plot(xy[:, 0], xy[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} $p(t)$")
+            ax.scatter([xy[0, 0]], [xy[0, 1]], s=70, c=c, marker="o", edgecolors="k", linewidths=0.3, zorder=5)
+            ax.scatter([xy[-1, 0]], [xy[-1, 1]], s=70, c=c, marker="s", edgecolors="k", linewidths=0.3, zorder=5)
+            p = problem.p_stars[k].detach().cpu().numpy()
+            ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
+        if problem.sdf is not None and hasattr(problem.sdf, "wall_x"):
+            wx = float(problem.sdf.wall_x)
+            ymin, ymax = ax.get_ylim()
+            ax.plot([wx, wx], [ymin, ymax], "k--", lw=1.2, alpha=0.6, label="wall")
+        ax.set_aspect("equal", adjustable="box")
+        ax.grid(True, alpha=0.3)
+        ax.set_xlabel("x")
+        ax.set_ylabel("y")
+        ax.set_title(title_suffix)
+        ax.legend(fontsize=8, loc="best")
+
+    e_txt = ""
+    if e_before is not None and e_after is not None:
+        e_txt = f"   ($E$: {e_before:.4g} → {e_after:.4g})"
+    fig.suptitle(rf"Trajectories $p(t)=\gamma(x(t))${e_txt}", fontsize=11)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=140)
+    plt.close(fig)
+    print(f"  saved {out_path}")
+
+    # overlay panel for direct comparison
+    fig, ax = plt.subplots(figsize=(7.0, 6.0))
+    for k, (xy0, xy1) in enumerate(zip(before, after)):
+        c = colors[k % len(colors)]
+        ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.75, label=rf"agent {k} before")
+        ax.plot(xy1[:, 0], xy1[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} after")
+        p = problem.p_stars[k].detach().cpu().numpy()
+        ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6)
+    if problem.sdf is not None and hasattr(problem.sdf, "wall_x"):
+        wx = float(problem.sdf.wall_x)
+        pad = 0.1
+        xs = [xy[:, 0].min() for xy in before + after] + [xy[:, 0].max() for xy in before + after]
+        ax.plot([wx, wx], [min(xy[:, 1].min() for xy in before + after) - pad,
+                             max(xy[:, 1].max() for xy in before + after) + pad],
+                "k--", lw=1.2, alpha=0.6, label="wall")
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title("before (dashed) vs after (solid)")
+    ax.legend(fontsize=8, loc="best")
+    fig.tight_layout()
+    overlay_path = out_path.with_name(out_path.stem + "_overlay" + out_path.suffix)
+    fig.savefig(overlay_path, dpi=140)
+    plt.close(fig)
+    print(f"  saved {overlay_path}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Spline reparam trajectory optimization (polysolve Newton)")
+    parser.add_argument("--agents", type=int, default=2, choices=(1, 2))
+    parser.add_argument("--duration", type=float, default=2.5)
+    parser.add_argument("--out-dir", default="math/opt_spline_out", help="PNG output directory")
+    parser.add_argument("--n-plot", type=int, default=200, help="Dense samples for trajectory plots")
+    parser.add_argument("--max-outer", type=int, default=5)
+    parser.add_argument("--newton-iters", type=int, default=100, help="Newton iters on final outer step")
+    args = parser.parse_args()
+
+    torch.set_default_dtype(torch.float64)
+    cfg = OptConfig(
+        num_agents=args.agents,
+        duration=args.duration,
+        max_outer=args.max_outer,
+        newton_iters_final=args.newton_iters,
+    )
+
+    init = make_initial_params(cfg.num_agents)
+    x0 = np.concatenate([p.flat().detach().cpu().numpy() for p in init])
+    print(f"DOF = {x0.size}  ({cfg.num_agents} agent(s) × {vh.N_SPATIAL_CP * 2 + vh.N_CD} = cg+cd)")
+    print(f"reparam: spline ({vh.N_TEMPORAL_CP}-pt Bézier → monomial c_d)")
+
+    offsets = [(0.0, 0.18), (0.12, -0.12)][: cfg.num_agents]
+    p_stars = _targets_from_init(init, offsets)
+    sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x) if cfg.weights.wall else None
+    problem = SplineTrajProblem(cfg, p_stars, sdf=sdf)
+
+    print("Energy before:", energy_breakdown(problem, x0))
+    e_before = problem.value(x0)
+    x_opt, result = opt_spline(cfg, x0, problem)
+    e_after = problem.value(x_opt)
+    print("Energy after:", energy_breakdown(problem, x_opt))
+    if result is not None:
+        print("Final solver result:", result)
+
+    out_dir = Path(args.out_dir)
+    plot_before_after(
+        problem, x0, x_opt,
+        out_path=out_dir / "trajectories_before_after.png",
+        n_plot=args.n_plot,
+        e_before=e_before,
+        e_after=e_after,
+    )
+
+
+if __name__ == "__main__":
+    main()
