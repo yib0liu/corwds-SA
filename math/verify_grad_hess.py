@@ -1,8 +1,8 @@
 """Verify analytical gradients/Hessians from loss.py against PyTorch autograd.
 
-γ^{c_g}(s) and x^{c_d}(t) are cubic polynomials in s and t/T (C³, with second
-derivatives everywhere we need them).  This file follows loss.py only — not
-world/test2.py spline code.  Integrals → uniform quadrature on t / s samples.
+γ^{c_g}(s) and x^{c_d}(t) are polynomials in s and t/T (monomial form of Bézier
+splines).  Spatial: 5 control points (degree 4); temporal reparam: 10 CP (degree 9).
+Integrals → uniform quadrature on t / s samples.
 
 Run:
   python3 math/verify_grad_hess.py          # numeric checks
@@ -20,8 +20,10 @@ import torch
 from torch import Tensor
 
 # ---------------------------------------------------------------------------
-# φ_k(τ) = τ^k,  k = 0 … degree  (temporal reparam stays degree=3)
-# ---------------------------------------------------------------------------
+# φ_k(τ) = τ^k,  k = 0 … degree  (spatial degree 4, temporal degree 9)
+N_SPATIAL_CP = 5
+N_TEMPORAL_CP = 10
+N_CD = N_TEMPORAL_CP
 
 
 def poly_basis(tau: Tensor, degree: int = 3) -> tuple[Tensor, Tensor, Tensor, Tensor]:
@@ -58,7 +60,7 @@ def _bk(b: Tensor, k: int) -> Tensor:
 @dataclass
 class TrajParams:
     cg: Tensor  # (K, 2) spatial monomial coefficients, K = spatial_degree + 1
-    cd: Tensor  # (4,) temporal coefficients (cubic)
+    cd: Tensor  # (N_CD,) temporal monomial coefficients (Bézier degree N_CD-1)
 
     @property
     def n_cg(self) -> int:
@@ -76,12 +78,11 @@ class TrajParams:
         return torch.cat([self.cg.reshape(-1), self.cd.reshape(-1)])
 
     @staticmethod
-    def from_flat(flat: Tensor) -> TrajParams:
+    def from_flat(flat: Tensor, n_cd: int = N_CD) -> TrajParams:
         flat = flat.reshape(-1)
-        n_cd = 4
         n_cg = flat.numel() - n_cd
         if n_cg <= 0 or n_cg % 2 != 0:
-            raise ValueError(f"flat length {flat.numel()} incompatible with 4 temporal coeffs")
+            raise ValueError(f"flat length {flat.numel()} incompatible with n_cd={n_cd}")
         return TrajParams(cg=flat[:n_cg].reshape(n_cg // 2, 2), cd=flat[n_cg:])
 
 
@@ -138,26 +139,27 @@ class SpatialCurve:
 
 
 class TemporalReparam:
-    """x^{c_d}(t) = Σ_k c_{d,k} φ_k(t/T), linear in c_d."""
+    """x^{c_d}(t) = Σ_k c_{d,k} φ_k(t/T), linear in c_d (degree = len(cd)-1)."""
 
     def __init__(self, cd: Tensor, duration: float):
-        self.cd = cd.reshape(4)
+        self.cd = cd.reshape(-1)
+        self.degree = self.cd.numel() - 1
         self.duration = duration
 
     def x(self, t: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(t / self.duration)
+        phi, _, _, _ = poly_basis(t / self.duration, self.degree)
         return torch.einsum("...k,k->...", phi, self.cd)
 
     def x_dot(self, t: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(t / self.duration)
+        _, phip, _, _ = poly_basis(t / self.duration, self.degree)
         return torch.einsum("...k,k->...", phip, self.cd) / self.duration
 
     def dx_dcd(self, t: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(t / self.duration)
+        phi, _, _, _ = poly_basis(t / self.duration, self.degree)
         return phi.reshape(-1)
 
     def dx_dot_dcd(self, t: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(t / self.duration)
+        _, phip, _, _ = poly_basis(t / self.duration, self.degree)
         return phip.reshape(-1) / self.duration
 
     def d2x_dcd2(self, t: Tensor) -> Tensor:
@@ -915,13 +917,19 @@ def make_test_params(seed: int = 0, device: torch.device | None = None) -> TrajP
     g = torch.Generator(device=device)
     g.manual_seed(seed)
     device = device or torch.device("cpu")
-    cg = torch.tensor(
-        [[0.0, 0.0], [0.35, 0.55], [0.65, 0.45], [1.0, 1.0]],
-        dtype=torch.float64,
-        device=device,
-    ) + 0.04 * torch.randn(4, 2, generator=g, dtype=torch.float64, device=device)
-    cd = torch.tensor([0.05, 0.25, 0.72, 0.98], dtype=torch.float64, device=device)
-    cd = cd + 0.02 * torch.randn(4, generator=g, dtype=torch.float64, device=device)
+    cg = bezier_control_to_monomial_cg(
+        torch.tensor(
+            [[0.0, 0.0], [0.35, 0.55], [0.55, 0.35], [0.75, 0.65], [1.0, 1.0]],
+            dtype=torch.float64,
+            device=device,
+        )
+        + 0.04 * torch.randn(N_SPATIAL_CP, 2, generator=g, dtype=torch.float64, device=device)
+    )
+    cd_cp = torch.linspace(0.0, 1.0, N_TEMPORAL_CP, dtype=torch.float64, device=device)
+    cd_cp[1:-1] = cd_cp[1:-1] + 0.06 * torch.randn(N_TEMPORAL_CP - 2, generator=g, dtype=torch.float64, device=device)
+    cd_cp, _ = torch.sort(cd_cp)
+    cd_cp[0], cd_cp[-1] = 0.0, 1.0
+    cd = bezier_control_to_monomial_1d(cd_cp)
     return TrajParams(cg=cg, cd=cd)
 
 
@@ -1088,11 +1096,12 @@ def run_collision_test() -> None:
     duration = 2.0
     t = torch.linspace(0.0, duration, 32, dtype=torch.float64, device=device)
     tau, beta = 0.4, 25.0
+    na = pa.n_cg + pa.n_cd
     x = torch.cat([pa.flat(), pb.flat()])
 
     def energy_coll_flat(flat_tensor: Tensor) -> Tensor:
-        p0 = TrajParams.from_flat(flat_tensor[:12])
-        p1 = TrajParams.from_flat(flat_tensor[12:])
+        p0 = TrajParams.from_flat(flat_tensor[:na])
+        p1 = TrajParams.from_flat(flat_tensor[na:])
         trajs = [Trajectory(p0, duration), Trajectory(p1, duration)]
         return energy_collision(trajs, t, tau, beta)
 
@@ -1114,9 +1123,9 @@ def run_collision_test() -> None:
 
     print(f"  grad  max|Δ|: {max_abs_err(g_coll_auto, g_coll_ana):.3e}")
     print(f"  hess full max|Δ|: {max_abs_err(H_coll_auto, H_coll_ana):.3e}   rel: {rel_err(H_coll_auto, H_coll_ana):.3e}")
-    print(f"  hess A-A block max|Δ|: {max_abs_err(H_coll_auto[:12, :12], H_coll_ana[:12, :12]):.3e}")
-    print(f"  hess A-B cross  max|Δ|: {max_abs_err(H_coll_auto[:12, 12:], H_coll_ana[:12, 12:]):.3e}")
-    print(f"  hess B-A cross  max|Δ|: {max_abs_err(H_coll_auto[12:, :12], H_coll_ana[12:, :12]):.3e}")
+    print(f"  hess A-A block max|Δ|: {max_abs_err(H_coll_auto[:na, :na], H_coll_ana[:na, :na]):.3e}")
+    print(f"  hess A-B cross  max|Δ|: {max_abs_err(H_coll_auto[:na, na:], H_coll_ana[:na, na:]):.3e}")
+    print(f"  hess B-A cross  max|Δ|: {max_abs_err(H_coll_auto[na:, :na], H_coll_ana[na:, :na]):.3e}")
 
 
 def run_attraction_test() -> None:
@@ -1132,11 +1141,12 @@ def run_attraction_test() -> None:
     t0, t1 = 0.4, 1.9
     t = torch.linspace(t0, t1, 28, dtype=torch.float64, device=device)
     sigma, beta = 0.55, 25.0
+    na = pa.n_cg + pa.n_cd
     x = torch.cat([pa.flat(), pb.flat()])
 
     def energy_attr_flat(flat_tensor: Tensor) -> Tensor:
-        p0 = TrajParams.from_flat(flat_tensor[:12])
-        p1 = TrajParams.from_flat(flat_tensor[12:])
+        p0 = TrajParams.from_flat(flat_tensor[:na])
+        p1 = TrajParams.from_flat(flat_tensor[na:])
         trajs = [Trajectory(p0, duration), Trajectory(p1, duration)]
         return energy_attraction(trajs, t, sigma, beta, agent_indices=[0, 1])
 
@@ -1160,28 +1170,33 @@ def run_attraction_test() -> None:
     print(f"  E_attr = {e_attr:.6e}   window [{t0}, {t1}], σ = {sigma}")
     print(f"  grad  max|Δ|: {max_abs_err(g_attr_auto, g_attr_ana):.3e}   rel: {rel_err(g_attr_auto, g_attr_ana):.3e}")
     print(f"  hess full max|Δ|: {max_abs_err(H_attr_auto, H_attr_ana):.3e}   rel: {rel_err(H_attr_auto, H_attr_ana):.3e}")
-    print(f"  hess A-A block max|Δ|: {max_abs_err(H_attr_auto[:12, :12], H_attr_ana[:12, :12]):.3e}")
-    print(f"  hess A-B cross  max|Δ|: {max_abs_err(H_attr_auto[:12, 12:], H_attr_ana[:12, 12:]):.3e}")
-    print(f"  hess B-A cross  max|Δ|: {max_abs_err(H_attr_auto[12:, :12], H_attr_ana[12:, :12]):.3e}")
+    print(f"  hess A-A block max|Δ|: {max_abs_err(H_attr_auto[:na, :na], H_attr_ana[:na, :na]):.3e}")
+    print(f"  hess A-B cross  max|Δ|: {max_abs_err(H_attr_auto[:na, na:], H_attr_ana[:na, na:]):.3e}")
+    print(f"  hess B-A cross  max|Δ|: {max_abs_err(H_attr_auto[na:, :na], H_attr_ana[na:, :na]):.3e}")
 
 
 # ---------------------------------------------------------------------------
 # Visualization (--viz): simple coeffs, few quadrature nodes, print + plot
 # ---------------------------------------------------------------------------
 
-CG_LABELS = [f"cg{k}{a}" for k in range(4) for a in ("x", "y")]
-CD_LABELS = [f"cd{k}" for k in range(4)]
-PARAM_LABELS = CG_LABELS + CD_LABELS
+CG_LABELS = [f"cg{k}{a}" for k in range(N_SPATIAL_CP) for a in ("x", "y")]
 
+
+def cd_labels(n: int = N_CD) -> list[str]:
+    return [f"cd{k}" for k in range(n)]
+
+
+CD_LABELS = cd_labels(N_CD)
 VIZ_SPATIAL_SEED = 123
+VIZ_TEMPORAL_SEED = 456
 
 
 def cg_labels(n_rows: int) -> list[str]:
     return [f"cg{k}{a}" for k in range(n_rows) for a in ("x", "y")]
 
 
-def param_labels(n_cg_rows: int) -> list[str]:
-    return cg_labels(n_cg_rows) + CD_LABELS
+def param_labels(n_cg_rows: int, n_cd: int = N_CD) -> list[str]:
+    return cg_labels(n_cg_rows) + cd_labels(n_cd)
 
 
 def bezier_control_to_monomial_cg(control: Tensor) -> Tensor:
@@ -1212,11 +1227,32 @@ def make_viz_bezier_control(device: torch.device | None = None, seed: int = VIZ_
     return cp
 
 
+def bezier_control_to_monomial_1d(control: Tensor) -> Tensor:
+    """Degree-(n-1) Bézier scalar control values (n,) → monomial coeffs (n,)."""
+    return bezier_control_to_monomial_cg(control.reshape(-1, 1))[:, 0]
+
+
+def make_viz_reparam_bezier_control(
+    device: torch.device | None = None,
+    seed: int = VIZ_TEMPORAL_SEED,
+) -> Tensor:
+    """10 Bézier CP for x^{c_d}(t): endpoints 0→1, interior monotonic with mild bend."""
+    device = device or torch.device("cpu")
+    g = torch.Generator(device=device)
+    g.manual_seed(seed)
+    n = N_TEMPORAL_CP
+    cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
+    cp[1:-1] = cp[1:-1] + 0.10 * torch.randn(n - 2, generator=g, dtype=torch.float64, device=device)
+    cp, _ = torch.sort(cp)
+    cp[0], cp[-1] = 0.0, 1.0
+    return cp
+
+
 def make_viz_params(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> TrajParams:
-    """Shared viz: 5-pt Bézier → monomial c_g; linear reparam x(t)=t/T (c_d=[0,1,0,0])."""
+    """Shared viz: 5-pt spatial Bézier → c_g; 10-pt temporal Bézier spline → c_d."""
     device = device or torch.device("cpu")
     cg = bezier_control_to_monomial_cg(make_viz_bezier_control(device, seed))
-    cd = torch.tensor([0.0, 1.0, 0.0, 0.0], dtype=torch.float64, device=device)
+    cd = bezier_control_to_monomial_1d(make_viz_reparam_bezier_control(device))
     return TrajParams(cg=cg, cd=cd)
 
 
@@ -1235,7 +1271,7 @@ def make_viz_bezier_control_b(device: torch.device | None = None, seed: int = VI
 def make_viz_params_agent_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> TrajParams:
     device = device or torch.device("cpu")
     cg = bezier_control_to_monomial_cg(make_viz_bezier_control_b(device, seed))
-    cd = torch.tensor([0.0, 1.0, 0.0, 0.0], dtype=torch.float64, device=device)
+    cd = bezier_control_to_monomial_1d(make_viz_reparam_bezier_control(device))
     return TrajParams(cg=cg, cd=cd)
 
 
@@ -1394,6 +1430,7 @@ def _plot_reparam_t_to_s(
     out_dir: Path,
     fname: str = "reparam_t_to_s",
     n_plot: int = 120,
+    reparam_cp: Tensor | None = None,
 ) -> None:
     """Visualize t → x(t)=s → γ(s)=p(t) with matching colors per quadrature node."""
     import numpy as np
@@ -1414,14 +1451,19 @@ def _plot_reparam_t_to_s(
 
     # (1) t → x(t): temporal reparam from c_d
     ax = axes[0]
-    ax.plot(t_dense_np, x_dense, "-", color="C2", lw=2, label=r"$x(t)$ from $c_d$")
+    ax.plot(t_dense_np, x_dense, "-", color="C2", lw=2, label=r"$x(t)$ spline")
+    if reparam_cp is not None:
+        cp = reparam_cp.detach().cpu().numpy()
+        t_cp = np.linspace(t0, t1, cp.shape[0])
+        ax.plot(t_cp, cp, "--", color="C3", lw=1.2, alpha=0.75, label=f"{cp.shape[0]}-pt Bézier CP polyline")
+        ax.scatter(t_cp, cp, s=45, c="C3", edgecolors="k", linewidths=0.3, zorder=3)
     for i in range(n_q):
         ax.scatter([t_q[i]], [x_q[i]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4)
     for ti in t_q:
         ax.axvline(ti, color="0.9", lw=0.35, zorder=0)
     ax.set_xlabel("time  t")
     ax.set_ylabel(r"$x(t)$  (= parameter $s$)")
-    ax.set_title(r"① $c_d$:  $t \mapsto x(t)$")
+    ax.set_title(rf"① $c_d$:  $t \mapsto x(t)$  ({N_TEMPORAL_CP}-pt spline)")
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=8)
 
@@ -1496,12 +1538,22 @@ def viz_reparam_map(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: reparameterization  t → x(t)=s → γ(s)=p(t)")
     device = torch.device("cpu")
     params = make_viz_params(device)
+    reparam_cp = make_viz_reparam_bezier_control(device)
     traj = Trajectory(params, duration=cfg.duration)
     t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
-    print("\nChain:  p(t) = γ(x(t)),  where x(t) from c_d and γ(s) from c_g.")
+    print("\nChain:  p(t) = γ(x(t)),  where x(t) is a degree-9 Bézier spline (10 CP) and γ(s) from c_g.")
     print("At quadrature time t_i, use s_i = x(t_i) as argument to γ.")
-    _print_array("c_d", params.cd, CD_LABELS, cfg.decimals)
-    _plot_reparam_t_to_s(traj, t, out_dir=out_dir, fname="reparam_t_to_s", n_plot=cfg.n_plot)
+    _print_array(
+        f"x^{{c_d}} Bézier CP ({N_TEMPORAL_CP} pts)",
+        reparam_cp,
+        [f"u{k}" for k in range(reparam_cp.numel())],
+        cfg.decimals,
+    )
+    _print_array("c_d monomial", params.cd, cd_labels(params.n_cd), cfg.decimals)
+    _plot_reparam_t_to_s(
+        traj, t, out_dir=out_dir, fname="reparam_t_to_s",
+        n_plot=cfg.n_plot, reparam_cp=reparam_cp,
+    )
 
 
 def _scatter_energy(
@@ -1540,7 +1592,7 @@ def _bar_integrand_panel(
     x = np.asarray(axis_vals, dtype=float)
     y = np.asarray(values, dtype=float)
     if x.size > 1:
-        bw = 0.85 * (x[1] - x[0])
+        bw = 0.85 * (x[-1] - x[0]) / (x.size - 1)
     else:
         bw = 0.05
     if weighted:
@@ -1817,7 +1869,7 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
     flat = params.flat().detach()
 
     _print_array(f"c_g ({params.n_cg_rows}×2)", params.cg.reshape(-1), cg_labels(params.n_cg_rows), cfg.decimals)
-    _print_array("c_d", params.cd, CD_LABELS, cfg.decimals)
+    _print_array("c_d", params.cd, cd_labels(params.n_cd), cfg.decimals)
     _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
 
     def energy_flat(z: Tensor) -> Tensor:
@@ -2069,8 +2121,8 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
     _print_matrix(
         "H_cd_cd cross (Acd×Bcd)",
         H_ana[cd_a, cd_b],
-        CD_LABELS,
-        [f"B:{c}" for c in CD_LABELS],
+        cd_labels(n_cd_a),
+        [f"B:{c}" for c in cd_labels(n_cd_a)],
         cfg.decimals,
     )
 
@@ -2092,6 +2144,7 @@ def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
     print(
         f"Viz → {out_dir.resolve()}\n"
         f"  quadrature: n_t={cfg.n_t}, n_s={cfg.n_s}  (grad/Hessian + autograd use ALL these nodes)\n"
+        f"  spatial: {N_SPATIAL_CP}-pt Bézier γ(s);  temporal: {N_TEMPORAL_CP}-pt Bézier spline x(t)\n"
         f"  plots: trajectory (color/size=$f_i$) + unweighted $f_i$ bars + weighted $w_i f_i$ bars\n"
         f"  plot curve: n_plot={cfg.n_plot}  (visualization only)"
     )
