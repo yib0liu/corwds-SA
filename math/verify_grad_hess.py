@@ -4,30 +4,46 @@
 derivatives everywhere we need them).  This file follows loss.py only — not
 world/test2.py spline code.  Integrals → uniform quadrature on t / s samples.
 
-Run:  python3 math/verify_grad_hess.py
+Run:
+  python3 math/verify_grad_hess.py          # numeric checks
+  python3 math/verify_grad_hess.py --viz    # energy integrand plots + grad/Hessian print
 """
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 import torch
 from torch import Tensor
 
 # ---------------------------------------------------------------------------
-# φ(τ) = [1, τ, τ², τ³]
+# φ_k(τ) = τ^k,  k = 0 … degree  (temporal reparam stays degree=3)
 # ---------------------------------------------------------------------------
 
 
-def poly_basis(tau: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+def poly_basis(tau: Tensor, degree: int = 3) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     o = torch.ones_like(tau)
-    p1, p2, p3 = tau, tau**2, tau**3
-    phi = torch.stack([o, p1, p2, p3], dim=-1)
-    phip = torch.stack([o * 0, o, 2 * p1, 3 * p2], dim=-1)
-    phipp = torch.stack([o * 0, o * 0, 2 * o, 6 * p1], dim=-1)
-    phippp = torch.stack([o * 0, o * 0, o * 0, 6 * o], dim=-1)
-    return phi, phip, phipp, phippp
+    phi_cols, phip_cols, phipp_cols, phippp_cols = [], [], [], []
+    for k in range(degree + 1):
+        phi_cols.append(o if k == 0 else tau**k)
+        phip_cols.append(o * 0 if k == 0 else k * tau ** (k - 1))
+        if k < 2:
+            phipp_cols.append(o * 0)
+        else:
+            phipp_cols.append(k * (k - 1) * tau ** (k - 2))
+        if k < 3:
+            phippp_cols.append(o * 0)
+        else:
+            phippp_cols.append(k * (k - 1) * (k - 2) * tau ** (k - 3))
+    return (
+        torch.stack(phi_cols, dim=-1),
+        torch.stack(phip_cols, dim=-1),
+        torch.stack(phipp_cols, dim=-1),
+        torch.stack(phippp_cols, dim=-1),
+    )
 
 
 def _bk(b: Tensor, k: int) -> Tensor:
@@ -41,8 +57,8 @@ def _bk(b: Tensor, k: int) -> Tensor:
 
 @dataclass
 class TrajParams:
-    cg: Tensor  # (4, 2) spatial coefficients
-    cd: Tensor  # (4,) temporal coefficients
+    cg: Tensor  # (K, 2) spatial monomial coefficients, K = spatial_degree + 1
+    cd: Tensor  # (4,) temporal coefficients (cubic)
 
     @property
     def n_cg(self) -> int:
@@ -52,59 +68,70 @@ class TrajParams:
     def n_cd(self) -> int:
         return self.cd.numel()
 
+    @property
+    def n_cg_rows(self) -> int:
+        return self.cg.shape[0]
+
     def flat(self) -> Tensor:
         return torch.cat([self.cg.reshape(-1), self.cd.reshape(-1)])
 
     @staticmethod
     def from_flat(flat: Tensor) -> TrajParams:
-        return TrajParams(cg=flat[:8].reshape(4, 2), cd=flat[8:12])
+        flat = flat.reshape(-1)
+        n_cd = 4
+        n_cg = flat.numel() - n_cd
+        if n_cg <= 0 or n_cg % 2 != 0:
+            raise ValueError(f"flat length {flat.numel()} incompatible with 4 temporal coeffs")
+        return TrajParams(cg=flat[:n_cg].reshape(n_cg // 2, 2), cd=flat[n_cg:])
 
 
 class SpatialCurve:
     """γ^{c_g}(s) = Σ_k c_{g,k} φ_k(s) ∈ R², linear in c_g."""
 
     def __init__(self, cg: Tensor):
-        self.cg = cg.reshape(4, 2)
+        self.cg = cg.reshape(-1, 2)
+        self.degree = self.cg.shape[0] - 1
+        self.n_basis = self.cg.shape[0]
 
     def gamma(self, s: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(s)
+        phi, _, _, _ = poly_basis(s, self.degree)
         return torch.einsum("...k,kd->...d", phi, self.cg)
 
     def gamma_s(self, s: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(s)
+        _, phip, _, _ = poly_basis(s, self.degree)
         return torch.einsum("...k,kd->...d", phip, self.cg)
 
     def gamma_ss(self, s: Tensor) -> Tensor:
-        _, _, phipp, _ = poly_basis(s)
+        _, _, phipp, _ = poly_basis(s, self.degree)
         return torch.einsum("...k,kd->...d", phipp, self.cg)
 
     def gamma_sss(self, s: Tensor) -> Tensor:
-        _, _, _, phippp = poly_basis(s)
+        _, _, _, phippp = poly_basis(s, self.degree)
         return torch.einsum("...k,kd->...d", phippp, self.cg)
 
     def dgamma_dcg(self, s: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(s)
+        phi, _, _, _ = poly_basis(s, self.degree)
         n = self.cg.numel()
         J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
-        for k in range(4):
+        for k in range(self.n_basis):
             for d in range(2):
                 J[d, k * 2 + d] = _bk(phi, k)
         return J
 
     def dgamma_s_dcg(self, s: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(s)
+        _, phip, _, _ = poly_basis(s, self.degree)
         n = self.cg.numel()
         J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
-        for k in range(4):
+        for k in range(self.n_basis):
             for d in range(2):
                 J[d, k * 2 + d] = _bk(phip, k)
         return J
 
     def dgamma_ss_dcg(self, s: Tensor) -> Tensor:
-        _, _, phipp, _ = poly_basis(s)
+        _, _, phipp, _ = poly_basis(s, self.degree)
         n = self.cg.numel()
         J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
-        for k in range(4):
+        for k in range(self.n_basis):
             for d in range(2):
                 J[d, k * 2 + d] = _bk(phipp, k)
         return J
@@ -410,6 +437,53 @@ def energy_attraction(
             d2 = (trajs[i].p(t) - trajs[j].p(t)).square().sum(dim=-1)
             e = e + (w * h_attr(d2, sigma, beta)).sum()
     return e
+
+
+def velocity_node_data(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, float]:
+    """Per-node w_i ||p_dot(t_i)||^2 and total E_vel."""
+    w = quad_weights(t)
+    density = traj.p_dot(t).square().sum(dim=-1)
+    contrib = w * density
+    return contrib, density, contrib.sum().item()
+
+
+def length_node_data(spatial: SpatialCurve, s: Tensor) -> tuple[Tensor, Tensor, float]:
+    w = quad_weights(s)
+    density = spatial.gamma_s(s).square().sum(dim=-1)
+    contrib = w * density
+    return contrib, density, contrib.sum().item()
+
+
+def wall_node_data(
+    spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
+) -> tuple[Tensor, Tensor, float]:
+    w = quad_weights(s)
+    density = s.new_zeros(s.shape)
+    for j in range(s.numel()):
+        xi = sdf.distance(spatial.gamma(s[j])) - d_wall
+        density[j] = clog(xi, x0)
+    contrib = w * density
+    return contrib, density, contrib.sum().item()
+
+
+def collision_node_data(
+    ta: Trajectory, tb: Trajectory, t: Tensor, tau: float, beta: float
+) -> tuple[Tensor, Tensor, float]:
+    w = quad_weights(t)
+    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
+    density = h_coll(d2, tau, beta)
+    contrib = w * density
+    return contrib, density, contrib.sum().item()
+
+
+def attraction_node_data(
+    ta: Trajectory, tb: Trajectory, t: Tensor, sigma: float, beta: float
+) -> tuple[Tensor, Tensor, float]:
+    w = quad_weights(t)
+    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
+    density = h_attr(d2, sigma, beta)
+    contrib = w * density
+    return contrib, density, contrib.sum().item()
 
 
 # ---------------------------------------------------------------------------
@@ -780,28 +854,33 @@ def assemble_two_agent_hess(
     H_ba_cg_cg, H_ba_cg_cd, H_ba_cd_cg, H_ba_cd_cd = hess_cross_pair_fn(traj_a, traj_b, t, *pair_args)
     H_ab_cg_cg, H_ab_cg_cd, H_ab_cd_cg, H_ab_cd_cd = hess_cross_pair_fn(traj_b, traj_a, t, *pair_args)
 
-    H[:8, :8] = H_aa_cg_cg
-    H[8:12, 8:12] = H_aa_cd_cd
-    H[:8, 8:12] = H_aa_cg_cd
-    H[8:12, :8] = H_aa_cd_cg
+    n_cg_a = traj_a.spatial.cg.numel()
+    n_cd_a = traj_a.temporal.cd.numel()
+    n_cg_b = traj_b.spatial.cg.numel()
+    n_cd_b = traj_b.temporal.cd.numel()
 
-    off = 12
-    H[off : off + 8, off : off + 8] = H_bb_cg_cg
-    H[off + 8 : off + 12, off + 8 : off + 12] = H_bb_cd_cd
-    H[off : off + 8, off + 8 : off + 12] = H_bb_cg_cd
-    H[off + 8 : off + 12, off : off + 8] = H_bb_cd_cg
+    H[:n_cg_a, :n_cg_a] = H_aa_cg_cg
+    H[n_cg_a : n_a, n_cg_a : n_a] = H_aa_cd_cd
+    H[:n_cg_a, n_cg_a : n_a] = H_aa_cg_cd
+    H[n_cg_a : n_a, :n_cg_a] = H_aa_cd_cg
+
+    off = n_a
+    H[off : off + n_cg_b, off : off + n_cg_b] = H_bb_cg_cg
+    H[off + n_cg_b : off + n_b, off + n_cg_b : off + n_b] = H_bb_cd_cd
+    H[off : off + n_cg_b, off + n_cg_b : off + n_b] = H_bb_cg_cd
+    H[off + n_cg_b : off + n_b, off : off + n_cg_b] = H_bb_cd_cg
 
     # B rows, A cols (k=A, l=B)
-    H[off : off + 8, :8] = H_ba_cg_cg
-    H[off + 8 : off + 12, :8] = H_ba_cg_cd
-    H[off : off + 8, 8:12] = H_ba_cd_cg
-    H[off + 8 : off + 12, 8:12] = H_ba_cd_cd
+    H[off : off + n_cg_b, :n_cg_a] = H_ba_cg_cg
+    H[off + n_cg_b : off + n_b, :n_cg_a] = H_ba_cg_cd
+    H[off : off + n_cg_b, n_cg_a : n_a] = H_ba_cd_cg
+    H[off + n_cg_b : off + n_b, n_cg_a : n_a] = H_ba_cd_cd
 
     # A rows, B cols (k=B, l=A)
-    H[:8, off : off + 8] = H_ab_cg_cg
-    H[8:12, off : off + 8] = H_ab_cg_cd
-    H[:8, off + 8 : off + 12] = H_ab_cd_cg
-    H[8:12, off + 8 : off + 12] = H_ab_cd_cd
+    H[:n_cg_a, off : off + n_cg_b] = H_ab_cg_cg
+    H[n_cg_a : n_a, off : off + n_cg_b] = H_ab_cg_cd
+    H[:n_cg_a, off + n_cg_b : off + n_b] = H_ab_cd_cg
+    H[n_cg_a : n_a, off + n_cg_b : off + n_b] = H_ab_cd_cd
 
     return H
 
@@ -1086,8 +1165,911 @@ def run_attraction_test() -> None:
     print(f"  hess B-A cross  max|Δ|: {max_abs_err(H_attr_auto[12:, :12], H_attr_ana[12:, :12]):.3e}")
 
 
+# ---------------------------------------------------------------------------
+# Visualization (--viz): simple coeffs, few quadrature nodes, print + plot
+# ---------------------------------------------------------------------------
+
+CG_LABELS = [f"cg{k}{a}" for k in range(4) for a in ("x", "y")]
+CD_LABELS = [f"cd{k}" for k in range(4)]
+PARAM_LABELS = CG_LABELS + CD_LABELS
+
+VIZ_SPATIAL_SEED = 123
+
+
+def cg_labels(n_rows: int) -> list[str]:
+    return [f"cg{k}{a}" for k in range(n_rows) for a in ("x", "y")]
+
+
+def param_labels(n_cg_rows: int) -> list[str]:
+    return cg_labels(n_cg_rows) + CD_LABELS
+
+
+def bezier_control_to_monomial_cg(control: Tensor) -> Tensor:
+    """Degree-(n-1) Bézier control points (n, 2) → monomial rows (n, 2)."""
+    import math
+
+    d = control.shape[0] - 1
+    n = d + 1
+    cg = torch.zeros(n, 2, dtype=control.dtype, device=control.device)
+    for k in range(n):
+        pk = control[k]
+        for j in range(d - k + 1):
+            power = k + j
+            coef = math.comb(d, k) * math.comb(d - k, j) * ((-1) ** j)
+            cg[power] = cg[power] + coef * pk
+    return cg
+
+
+def make_viz_bezier_control(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
+    """5 Bézier control points (fixed seed) → visible random bend; endpoints pinned."""
+    device = device or torch.device("cpu")
+    g = torch.Generator(device=device)
+    g.manual_seed(seed)
+    cp = torch.zeros(5, 2, dtype=torch.float64, device=device)
+    cp[0] = torch.tensor([0.0, 0.0], dtype=torch.float64, device=device)
+    cp[4] = torch.tensor([1.0, 0.72], dtype=torch.float64, device=device)
+    cp[1:4] = 0.12 + 0.76 * torch.rand(3, 2, generator=g, dtype=torch.float64, device=device)
+    return cp
+
+
+def make_viz_params(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> TrajParams:
+    """Shared viz: 5-pt Bézier → monomial c_g; linear reparam x(t)=t/T (c_d=[0,1,0,0])."""
+    device = device or torch.device("cpu")
+    cg = bezier_control_to_monomial_cg(make_viz_bezier_control(device, seed))
+    cd = torch.tensor([0.0, 1.0, 0.0, 0.0], dtype=torch.float64, device=device)
+    return TrajParams(cg=cg, cd=cd)
+
+
+@dataclass(frozen=True)
+class VizConfig:
+    """Dense quadrature for grad/Hessian; dense polyline for plots."""
+
+    n_t: int = 40          # quadrature nodes (same as numeric tests → matches autograd)
+    n_s: int = 30
+    n_plot: int = 120      # dense samples for smooth curves only
+    duration: float = 2.5
+    decimals: int = 4
+    print_quad_rows: int = 6   # max quadrature rows to print; rest summarized
+
+
+def _print_section(title: str) -> None:
+    print("\n" + "=" * 72)
+    print(title)
+    print("=" * 72)
+
+
+def _print_array(name: str, arr: Tensor, labels: list[str] | None = None, decimals: int = 4) -> None:
+    a = arr.detach().cpu().reshape(-1).tolist()
+    print(f"\n{name}  shape={tuple(arr.shape)}  sum={sum(a):.{decimals}f}")
+    if labels is None:
+        labels = [f"[{i}]" for i in range(len(a))]
+    width = max(len(l) for l in labels) + 1
+    for lab, val in zip(labels, a):
+        print(f"  {lab:>{width}}  {val:.{decimals}f}")
+
+
+def _print_matrix(
+    name: str,
+    M: Tensor,
+    row_labels: list[str] | None = None,
+    col_labels: list[str] | None = None,
+    decimals: int = 4,
+) -> None:
+    M = M.detach().cpu()
+    n, m = M.shape
+    row_labels = row_labels or [f"r{i}" for i in range(n)]
+    col_labels = col_labels or [f"c{j}" for j in range(m)]
+    print(f"\n{name}  shape=({n}, {m})")
+    col_w = max(len(c) for c in col_labels) + 1
+    header = " " * (max(len(r) for r in row_labels) + 1)
+    print(header + "".join(f"{c:>{col_w + decimals + 3}}" for c in col_labels))
+    for i in range(n):
+        row = f"{row_labels[i]:>{len(header)-1}}"
+        for j in range(m):
+            row += f"{M[i, j].item():>{col_w + decimals + 3}.{decimals}f}"
+        print(row)
+
+
+def _print_quadrature(axis_name: str, nodes: Tensor, decimals: int = 4, max_rows: int = 6) -> None:
+    w = quad_weights(nodes)
+    n = nodes.numel()
+    h = (nodes[-1] - nodes[0]).item() / max(n - 1, 1)
+    print(f"\nQuadrature on {axis_name}: [{nodes[0].item():.{decimals}f}, {nodes[-1].item():.{decimals}f}]  N={n}")
+    print(f"  h = {h:.{decimals}f}   sum(w) = {w.sum().item():.{decimals}f}  (= interval length)")
+    print(f"  (grad/Hessian sum over all {n} nodes — autograd uses the same nodes)")
+    if n <= max_rows:
+        indices = range(n)
+    else:
+        half = max_rows // 2
+        indices = list(range(half)) + list(range(n - (max_rows - half), n))
+    for i in indices:
+        print(f"  i={i:3d}  {axis_name}={nodes[i].item():.{decimals}f}  w={w[i].item():.{decimals}f}")
+    if n > max_rows:
+        print(f"  ... {n - max_rows} more nodes omitted from print (still used in E, grad, Hessian)")
+
+
+def _require_matplotlib():
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError as exc:
+        raise SystemExit("matplotlib required for --viz  (pip install matplotlib)") from exc
+    return plt
+
+
+def _save_fig(out_dir: Path, name: str) -> None:
+    plt = _require_matplotlib()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{name}.png"
+    plt.tight_layout()
+    plt.savefig(path, dpi=140)
+    plt.close()
+    print(f"  saved {path}")
+
+
+def _gamma_formula_text(spatial: SpatialCurve) -> str:
+    cg = spatial.cg.detach().cpu()
+    pow_tex = {0: "", 1: "s", 2: "s²", 3: "s³", 4: "s⁴"}
+    terms = []
+    for k in range(spatial.n_basis):
+        row = cg[k]
+        if row.abs().max() < 1e-15:
+            continue
+        if k == 0:
+            terms.append(f"({row[0]:+.3g}, {row[1]:+.3g})")
+        else:
+            terms.append(f"{pow_tex.get(k, f's^{k}')}·({row[0]:+.3g}, {row[1]:+.3g})")
+    body = " ".join(terms) if terms else "0"
+    return rf"$\gamma(s) = {body}$" + "\n" + r"$s\in[0,1]\;\mapsto\;\gamma(s)\in\mathbb{R}^2$  (one 2D plane curve)"
+
+
+def _plot_spatial_polynomial(
+    spatial: SpatialCurve,
+    *,
+    out_dir: Path,
+    fname: str = "gamma_polynomial",
+    n_plot: int = 200,
+    s_quad: Tensor | None = None,
+    title: str = "Spatial polynomial γ(s)",
+    bezier_cp: Tensor | None = None,
+) -> None:
+    """Draw γ(s) as a single 2D plane curve."""
+    plt = _require_matplotlib()
+    dtype, device = spatial.cg.dtype, spatial.cg.device
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
+    gamma = spatial.gamma(s_dense).detach().cpu().numpy()
+
+    if s_quad is None:
+        s_quad = torch.linspace(0.0, 1.0, 8, dtype=dtype, device=device)
+    gamma_q = spatial.gamma(s_quad).detach().cpu().numpy()
+
+    fig, ax = plt.subplots(figsize=(7.0, 6.0))
+    if bezier_cp is not None:
+        cp = bezier_cp.detach().cpu().numpy()
+        ax.plot(cp[:, 0], cp[:, 1], "--", color="0.55", lw=1.2, zorder=2, label="Bézier control polygon")
+        ax.scatter(cp[:, 0], cp[:, 1], s=70, c="0.45", marker="D", zorder=3, edgecolors="k", linewidths=0.4, label="5 control pts")
+    ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2.5, label=r"$\gamma(s)$, $s\in[0,1]$")
+    ax.scatter(gamma_q[:, 0], gamma_q[:, 1], s=45, c="C3", zorder=5, edgecolors="k", linewidths=0.3, label="sample s")
+    ax.scatter([gamma[0, 0]], [gamma[0, 1]], s=100, c="green", marker="o", zorder=6, label=r"$s=0$")
+    ax.scatter([gamma[-1, 0]], [gamma[-1, 1]], s=100, c="red", marker="s", zorder=6, label=r"$s=1$")
+    mid = n_plot // 3
+    ax.annotate(
+        "", xy=(gamma[mid + 5, 0], gamma[mid + 5, 1]),
+        xytext=(gamma[mid, 0], gamma[mid, 1]),
+        arrowprops=dict(arrowstyle="->", color="C0", lw=2),
+    )
+    ax.text(gamma[mid + 2, 0], gamma[mid + 2, 1], r"$s\uparrow$", fontsize=10, color="C0")
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("plane x")
+    ax.set_ylabel("plane y")
+    ax.set_title(r"$\gamma(s)$ in the plane  ($p(t)=\gamma(x(t))$ later)")
+    ax.legend(fontsize=8, loc="best")
+    fig.suptitle(title + "\n" + _gamma_formula_text(spatial), fontsize=10)
+    _save_fig(out_dir, fname)
+
+
+def _plot_reparam_t_to_s(
+    traj: Trajectory,
+    t_quad: Tensor,
+    *,
+    out_dir: Path,
+    fname: str = "reparam_t_to_s",
+    n_plot: int = 120,
+) -> None:
+    """Visualize t → x(t)=s → γ(s)=p(t) with matching colors per quadrature node."""
+    import numpy as np
+
+    plt = _require_matplotlib()
+    t0, t1 = t_quad[0].item(), t_quad[-1].item()
+    t_dense = torch.linspace(t0, t1, n_plot, dtype=t_quad.dtype, device=t_quad.device)
+    t_q = t_quad.detach().cpu().numpy()
+    x_q = traj.x(t_quad).detach().cpu().numpy()
+    p_q = traj.p(t_quad).detach().cpu().numpy()
+    x_dense = traj.x(t_dense).detach().cpu().numpy()
+    t_dense_np = t_dense.cpu().numpy()
+    t_norm = (t_q - t0) / max(t1 - t0, 1e-12)
+    n_q = t_quad.numel()
+    cmap = plt.cm.viridis(t_norm)
+
+    fig, axes = plt.subplots(1, 3, figsize=(14.0, 4.2))
+
+    # (1) t → x(t): temporal reparam from c_d
+    ax = axes[0]
+    ax.plot(t_dense_np, x_dense, "-", color="C2", lw=2, label=r"$x(t)$ from $c_d$")
+    for i in range(n_q):
+        ax.scatter([t_q[i]], [x_q[i]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4)
+    for ti in t_q:
+        ax.axvline(ti, color="0.9", lw=0.35, zorder=0)
+    ax.set_xlabel("time  t")
+    ax.set_ylabel(r"$x(t)$  (= parameter $s$)")
+    ax.set_title(r"① $c_d$:  $t \mapsto x(t)$")
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=8)
+
+    # (2) same values on s∈[0,1] axis (x(t) IS s when evaluating γ)
+    ax = axes[1]
+    ax.axhline(0, color="k", lw=1)
+    ax.plot([0, 1], [0, 0], "k-", lw=2)
+    ax.scatter(x_q, np.zeros_like(x_q), s=55, c=cmap, edgecolors="k", linewidths=0.3, zorder=4)
+    ax.scatter([0], [0], s=80, c="green", marker="o", zorder=5, label=r"$s=0$")
+    ax.scatter([1], [0], s=80, c="red", marker="s", zorder=5, label=r"$s=1$")
+    ax.set_xlim(-0.05, 1.05)
+    ax.set_ylim(-0.15, 0.15)
+    ax.set_yticks([])
+    ax.set_xlabel(r"parameter  $s = x(t)$")
+    ax.set_title(r"② same numbers as $s$ on $[0,1]$")
+    ax.grid(True, axis="x", alpha=0.3)
+    ax.legend(fontsize=8, loc="upper left")
+
+    # (3) s → γ(s) → point on plane; p(t)=γ(x(t))
+    ax = axes[2]
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=t_quad.dtype, device=t_quad.device)
+    gamma_dense = traj.spatial.gamma(s_dense).detach().cpu().numpy()
+    ax.plot(gamma_dense[:, 0], gamma_dense[:, 1], "-", color="C0", lw=2, label=r"$\gamma(s)$ from $c_g$")
+    for i in range(n_q):
+        ax.scatter([p_q[i, 0]], [p_q[i, 1]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlabel("plane x")
+    ax.set_ylabel("plane y")
+    ax.set_title(r"③ $c_g$:  $p(t)=\gamma(x(t))=\gamma(s)$")
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=8)
+
+    fig.suptitle(
+        r"Reparameterization:  $t \to x(t)=s \to \gamma(s)=p(t)$  ($c_d$ then $c_g$)"
+        + "\n(same color = same quadrature time $t_i$ → $s_i=x(t_i)$ → $p_i$)",
+        fontsize=10,
+    )
+    _save_fig(out_dir, fname)
+
+
+def viz_gamma_polynomial(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: spatial polynomial γ(s)  (2D curve, drawn FIRST)")
+    device = torch.device("cpu")
+    params = make_viz_params(device)
+    bezier_cp = make_viz_bezier_control(device)
+    spatial = SpatialCurve(params.cg)
+    s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
+    labels = cg_labels(params.n_cg_rows)
+
+    print("\nγ(s): degree-4 Bézier (5 control pts) → monomial c_g rows.")
+    print("All --viz plots share this same c_g and c_d=[0,1,0,0] (x(t)=t/T).")
+    print("Basis:  γ(s) = Σ_k c_{g,k} s^k,  each c_{g,k} ∈ R².")
+    _print_array("Bézier control pts P0…P4", bezier_cp.reshape(-1), [f"P{i}{a}" for i in range(5) for a in ("x", "y")], cfg.decimals)
+    _print_array("c_g rows (monomial)", params.cg.reshape(-1), labels, cfg.decimals)
+    g0 = spatial.gamma(torch.tensor(0.0, dtype=torch.float64))
+    g1 = spatial.gamma(torch.tensor(1.0, dtype=torch.float64))
+    _print_array("γ(0)", g0, ["x(0)", "y(0)"], cfg.decimals)
+    _print_array("γ(1)", g1, ["x(1)", "y(1)"], cfg.decimals)
+
+    _plot_spatial_polynomial(
+        spatial,
+        out_dir=out_dir,
+        fname="gamma_polynomial",
+        n_plot=cfg.n_plot,
+        s_quad=s,
+        bezier_cp=bezier_cp,
+        title="Spatial γ(s) — shared by all viz (5-pt Bézier → monomial)",
+    )
+
+
+def viz_reparam_map(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: reparameterization  t → x(t)=s → γ(s)=p(t)")
+    device = torch.device("cpu")
+    params = make_viz_params(device)
+    traj = Trajectory(params, duration=cfg.duration)
+    t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
+    print("\nChain:  p(t) = γ(x(t)),  where x(t) from c_d and γ(s) from c_g.")
+    print("At quadrature time t_i, use s_i = x(t_i) as argument to γ.")
+    _print_array("c_d", params.cd, CD_LABELS, cfg.decimals)
+    _plot_reparam_t_to_s(traj, t, out_dir=out_dir, fname="reparam_t_to_s", n_plot=cfg.n_plot)
+
+
+def _scatter_energy(
+    ax,
+    xy: "np.ndarray",
+    contrib: "np.ndarray",
+    *,
+    size_base: float = 40.0,
+    label: str = "quad nodes",
+) -> object:
+    import numpy as np
+
+    plt = _require_matplotlib()
+    c = np.asarray(contrib, dtype=float)
+    c_pos = np.maximum(c, 0.0)
+    sizes = size_base + size_base * 2.5 * (c_pos / max(c_pos.max(), 1e-30))
+    return ax.scatter(
+        xy[:, 0], xy[:, 1], s=sizes, c=c, cmap="hot",
+        norm=plt.Normalize(vmin=0, vmax=max(c.max(), 1e-30)),
+        edgecolors="k", linewidths=0.25, zorder=5, label=label,
+    )
+
+
+def _bar_contrib_panel(
+    ax,
+    axis_vals: "np.ndarray",
+    contrib: "np.ndarray",
+    *,
+    axis_name: str,
+    contrib_label: str,
+    total_e: float,
+) -> None:
+    import numpy as np
+
+    x = np.asarray(axis_vals, dtype=float)
+    y = np.asarray(contrib, dtype=float)
+    if x.size > 1:
+        bw = 0.85 * (x[1] - x[0])
+    else:
+        bw = 0.05
+    ax.bar(x, y, width=bw, color="C3", alpha=0.75, edgecolor="k", linewidth=0.3, label=rf"$w_i f_i$")
+    ax.set_xlabel(axis_name)
+    ax.set_ylabel(rf"$w_i \cdot {contrib_label}$")
+    ax.grid(True, axis="y", alpha=0.3)
+    cum = np.cumsum(y)
+    ax2 = ax.twinx()
+    ax2.plot(x, cum, "C0-o", ms=2.5, lw=1.5, label=r"$\sum_{j\le i} w_j f_j$")
+    ax2.set_ylabel("cumulative E", color="C0")
+    ax2.tick_params(axis="y", labelcolor="C0")
+    ax.text(
+        0.02, 0.98, rf"$E = \sum_i w_i f_i = {total_e:.4g}$",
+        transform=ax.transAxes, va="top", ha="left", fontsize=9,
+        bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.8),
+    )
+
+
+def _plot_spatial_energy(
+    *,
+    curve_dense: "np.ndarray",
+    curve_quad: "np.ndarray",
+    quad_axis: "np.ndarray",
+    contrib: "np.ndarray",
+    density: "np.ndarray",
+    axis_name: str,
+    density_label: str,
+    title: str,
+    total_e: float,
+    out_dir: Path,
+    fname: str,
+    extra_points: dict[str, Tensor] | None = None,
+    wall_fn=None,
+    s_quad: Tensor | None = None,
+    spatial: SpatialCurve | None = None,
+) -> None:
+    """Left: curve with nodes colored by w_i f_i; right: bar + cumulative E."""
+    import numpy as np
+
+    plt = _require_matplotlib()
+    fig, axes = plt.subplots(1, 2, figsize=(12.0, 5.2))
+
+    ax = axes[0]
+    ax.plot(curve_dense[:, 0], curve_dense[:, 1], "-", color="0.82", lw=2, zorder=1)
+    sc = _scatter_energy(ax, curve_quad, contrib, label=rf"quad ({len(contrib)} pts)")
+    fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04, label=r"quad contribution $w_i f_i$")
+    if extra_points:
+        for label, pt in extra_points.items():
+            p = pt.detach().cpu().numpy().reshape(2)
+            ax.scatter([p[0]], [p[1]], s=120, marker="*", c="C0", zorder=6, label=label)
+    if wall_fn is not None and spatial is not None and s_quad is not None:
+        xs, ys = curve_dense[:, 0], curve_dense[:, 1]
+        pad = 0.15
+        gx = np.linspace(xs.min() - pad, xs.max() + pad, 80)
+        gy = np.linspace(ys.min() - pad, ys.max() + pad, 80)
+        GX, GY = np.meshgrid(gx, gy)
+        pts = torch.tensor(np.stack([GX.ravel(), GY.ravel()], axis=1), dtype=s_quad.dtype)
+        D = wall_fn.distance(pts).reshape(GX.shape).detach().cpu().numpy()
+        ax.contour(GX, GY, D, levels=[0.0], colors="k", linestyles="--", linewidths=1.2)
+        ax.contourf(GX, GY, D, levels=[0, 0.05, 0.1, 0.2], alpha=0.12, cmap="Reds")
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title(rf"color = $w_i f_i$  ($f_i={density_label}$)")
+    ax.legend(fontsize=7, loc="best")
+
+    _bar_contrib_panel(
+        axes[1], quad_axis, contrib,
+        axis_name=axis_name, contrib_label=density_label, total_e=total_e,
+    )
+    axes[1].set_title("per-node quadrature contribution")
+
+    fig.suptitle(title + rf"   ($E={total_e:.4g}$)", fontsize=10)
+    _save_fig(out_dir, fname)
+
+
+def _plot_velocity_energy(
+    traj: Trajectory,
+    t_quad: Tensor,
+    *,
+    title: str,
+    out_dir: Path,
+    fname: str,
+    n_plot: int = 120,
+) -> None:
+    import numpy as np
+
+    plt = _require_matplotlib()
+    contrib, density, total_e = velocity_node_data(traj, t_quad)
+    contrib_np = contrib.detach().cpu().numpy()
+    density_np = density.detach().cpu().numpy()
+    t_np = t_quad.detach().cpu().numpy()
+    t0, t1 = t_np[0], t_np[-1]
+    t_dense = torch.linspace(t0, t1, n_plot, dtype=t_quad.dtype, device=t_quad.device)
+    p_dense = traj.p(t_dense).detach().cpu().numpy()
+    p_q = traj.p(t_quad).detach().cpu().numpy()
+
+    fig, axes = plt.subplots(2, 2, figsize=(12.0, 9.0))
+
+    ax = axes[0, 0]
+    ax.plot(p_dense[:, 0], p_dense[:, 1], "-", color="0.82", lw=2)
+    sc = _scatter_energy(ax, p_q, contrib_np, label=rf"$p(t_i)$ quad ({len(t_np)})")
+    fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04, label=r"$w_i\|\dot p\|^2$")
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title(r"$p(t)=\gamma(x(t))$; color = quad contribution")
+    ax.legend(fontsize=7)
+
+    _bar_contrib_panel(
+        axes[0, 1], t_np, contrib_np,
+        axis_name="t", contrib_label=r"\|\dot p\|^2", total_e=total_e,
+    )
+    axes[0, 1].set_title("E_vel quadrature")
+
+    ax = axes[1, 0]
+    ax.plot(t_np, density_np, "-o", color="C4", ms=3, lw=1.5)
+    ax.set_xlabel("t")
+    ax.set_ylabel(r"$f_i = \|\dot p(t_i)\|^2$  (unweighted)")
+    ax.set_title("integrand density (before $w_i$)")
+    ax.grid(True, alpha=0.3)
+
+    ax = axes[1, 1]
+    ax.plot(t_np, traj.x(t_quad).detach().cpu(), "-", color="C2", lw=2, label=r"$x(t)=s$")
+    ax.scatter(t_np, traj.x(t_quad).detach().cpu(), c=contrib_np, cmap="hot", s=35, edgecolors="k", linewidths=0.2)
+    ax.set_xlabel("t")
+    ax.set_ylabel(r"$s=x(t)$")
+    ax.set_title(r"reparam $c_d$  (quad uniform in $t$)")
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=7)
+
+    fig.suptitle(title + rf"   ($E_{{\mathrm{{vel}}}}={total_e:.4g}$)", fontsize=10)
+    _save_fig(out_dir, fname)
+
+
+def _plot_pair_energy(
+    trajs: list[Trajectory],
+    t_quad: Tensor,
+    contrib: Tensor,
+    *,
+    density_label: str,
+    title: str,
+    total_e: float,
+    out_dir: Path,
+    fname: str,
+    n_plot: int = 120,
+) -> None:
+    import numpy as np
+
+    plt = _require_matplotlib()
+    contrib_np = contrib.detach().cpu().numpy()
+    t_np = t_quad.detach().cpu().numpy()
+    fig, axes = plt.subplots(1, 2, figsize=(12.0, 5.2))
+    ax = axes[0]
+    colors = ("C0", "C1")
+    last_sc = None
+    for idx, traj in enumerate(trajs):
+        t_dense = torch.linspace(t_quad[0], t_quad[-1], n_plot, dtype=t_quad.dtype, device=t_quad.device)
+        p_dense = traj.p(t_dense).detach().cpu().numpy()
+        p_q = traj.p(t_quad).detach().cpu().numpy()
+        ax.plot(p_dense[:, 0], p_dense[:, 1], "-", color=colors[idx], lw=2, alpha=0.35,
+                label=rf"agent {idx} dense")
+        last_sc = _scatter_energy(ax, p_q, contrib_np, size_base=30.0, label=rf"agent {idx} quad")
+    if last_sc is not None:
+        fig.colorbar(last_sc, ax=ax, fraction=0.046, pad=0.04, label=r"pair contribution $w_i f_i$")
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title(rf"both agents; color = $w_i f_i$ ($f_i={density_label}$)")
+    ax.legend(fontsize=7)
+
+    _bar_contrib_panel(
+        axes[1], t_np, contrib_np,
+        axis_name="t", contrib_label=density_label, total_e=total_e,
+    )
+
+    fig.suptitle(title + rf"   ($E={total_e:.4g}$)", fontsize=10)
+    _save_fig(out_dir, fname)
+
+
+def _plot_target_energy(
+    spatial: SpatialCurve,
+    p_star: Tensor,
+    *,
+    title: str,
+    total_e: float,
+    out_dir: Path,
+    fname: str,
+    n_plot: int = 120,
+) -> None:
+    plt = _require_matplotlib()
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=spatial.cg.dtype, device=spatial.cg.device)
+    gamma = spatial.gamma(s_dense).detach().cpu().numpy()
+    g1 = spatial.gamma(torch.tensor(1.0, dtype=spatial.cg.dtype, device=spatial.cg.device)).detach().cpu().numpy()
+    p = p_star.detach().cpu().numpy()
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.8))
+    ax = axes[0]
+    ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2, label=r"$\gamma(s)$")
+    ax.scatter([g1[0]], [g1[1]], s=100, c="red", marker="s", zorder=5, label=r"$\gamma(1)$")
+    ax.scatter([p[0]], [p[1]], s=120, c="C0", marker="*", zorder=6, label=r"$p^*$")
+    ax.annotate("", xy=(p[0], p[1]), xytext=(g1[0], g1[1]),
+                arrowprops=dict(arrowstyle="->", color="k", lw=2))
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title(rf"$E_{{\mathrm{{tgt}}}}=\|\gamma(1)-p^*\|^2={total_e:.4g}$  (no quadrature)")
+    ax.legend(fontsize=8)
+
+    ax = axes[1]
+    ax.bar(["E_tgt"], [total_e], color="C3", edgecolor="k")
+    ax.set_ylabel("energy")
+    ax.set_title("scalar target energy (single endpoint)")
+    ax.grid(True, axis="y", alpha=0.3)
+    delta = g1 - p
+    ax.text(0, total_e, rf"$\Delta=({delta[0]:+.3g},{delta[1]:+.3g})$", ha="center", va="bottom", fontsize=9)
+
+    fig.suptitle(title, fontsize=10)
+    _save_fig(out_dir, fname)
+
+
+def _print_energy_total(name: str, total_e: float, cfg: VizConfig) -> None:
+    print(f"\n{name} = {total_e:.{cfg.decimals}e}   (= sum of plotted quad contributions)")
+
+
+def _print_grad_hess_check(name: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor, cfg: VizConfig) -> None:
+    d = cfg.decimals
+    print(f"\n{name} autograd vs analytical:")
+    print(f"  grad max|Δ| = {max_abs_err(g_auto, g_ana):.{d}e}   rel = {rel_err(g_auto, g_ana):.{d}e}")
+    print(f"  hess max|Δ| = {max_abs_err(H_auto, H_ana):.{d}e}   rel = {rel_err(H_auto, H_ana):.{d}e}")
+
+
+def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: E_vel")
+    device = torch.device("cpu")
+    params = make_viz_params(device)
+    labels = param_labels(params.n_cg_rows)
+    t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
+    w = quad_weights(t)
+    traj = Trajectory(params, duration=cfg.duration)
+    spatial = traj.spatial
+    flat = params.flat().detach()
+
+    _print_array(f"c_g ({params.n_cg_rows}×2)", params.cg.reshape(-1), cg_labels(params.n_cg_rows), cfg.decimals)
+    _print_array("c_d", params.cd, CD_LABELS, cfg.decimals)
+    _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
+
+    def energy_flat(z: Tensor) -> Tensor:
+        return energy_velocity(Trajectory(TrajParams.from_flat(z), cfg.duration), t)
+
+    g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
+    g_cg, g_cd = grad_velocity(traj, t)
+    H_cg_cg, H_cd_cd, H_cg_cd, _ = hess_velocity(traj, t)
+    g_ana = torch.cat([g_cg, g_cd])
+    H_ana = _assemble_single_agent_hess(H_cg_cg, H_cd_cd, H_cg_cd, params.n_cg, params.n_cd)
+
+    _print_grad_hess_check("E_vel", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_array("grad (analytical)", g_ana, labels, cfg.decimals)
+    _print_matrix("Hessian (analytical)", H_ana, labels, labels, cfg.decimals)
+
+    contrib, density, e_total = velocity_node_data(traj, t)
+    _print_energy_total("E_vel", e_total, cfg)
+    s_q = traj.x(t)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype, device=device)
+    _plot_spatial_energy(
+        curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
+        curve_quad=traj.p(t).detach().cpu().numpy(),
+        quad_axis=s_q.detach().cpu().numpy(),
+        contrib=contrib.detach().cpu().numpy(),
+        density=density.detach().cpu().numpy(),
+        axis_name="s = x(t_i)",
+        density_label=r"\|\dot p\|^2",
+        title="E_vel on γ(s) at s=x(t_i)",
+        total_e=e_total,
+        out_dir=out_dir,
+        fname="vel_gamma_s",
+    )
+    _plot_velocity_energy(
+        traj, t,
+        title="E_vel: p(t) colored by quadrature contribution",
+        out_dir=out_dir, fname="vel_trajectory", n_plot=cfg.n_plot,
+    )
+
+
+def viz_length(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: E_len")
+    device = torch.device("cpu")
+    params = make_viz_params(device)
+    labels = cg_labels(params.n_cg_rows)
+    s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
+    w = quad_weights(s)
+    spatial = SpatialCurve(params.cg)
+    flat = params.flat().detach()
+
+    _print_array("c_g", params.cg.reshape(-1), labels, cfg.decimals)
+    _print_quadrature("s", s, cfg.decimals, cfg.print_quad_rows)
+
+    def energy_flat(z: Tensor) -> Tensor:
+        return energy_length(SpatialCurve(TrajParams.from_flat(z).cg), s)
+
+    g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
+    g_cg = grad_length(spatial, s)
+    H_cg_cg = hess_length(spatial, s)
+    g_ana = torch.cat([g_cg, torch.zeros(params.n_cd, dtype=torch.float64)])
+    H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=params.n_cg, n_cd=params.n_cd)
+
+    _print_grad_hess_check("E_len", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_array("grad c_g (analytical)", g_cg, labels, cfg.decimals)
+    _print_matrix("Hessian c_g block (analytical)", H_cg_cg, labels, labels, cfg.decimals)
+
+    contrib, density, e_total = length_node_data(spatial, s)
+    _print_energy_total("E_len", e_total, cfg)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype, device=device)
+    _plot_spatial_energy(
+        curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
+        curve_quad=spatial.gamma(s).detach().cpu().numpy(),
+        quad_axis=s.detach().cpu().numpy(),
+        contrib=contrib.detach().cpu().numpy(),
+        density=density.detach().cpu().numpy(),
+        axis_name="s",
+        density_label=r"\|\gamma_s\|^2",
+        title="E_len: ∫ ||γ'(s)||² ds",
+        total_e=e_total,
+        out_dir=out_dir,
+        fname="len_spatial",
+    )
+
+
+def viz_target(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: E_tgt")
+    device = torch.device("cpu")
+    params = make_viz_params(device)
+    labels = cg_labels(params.n_cg_rows)
+    spatial = SpatialCurve(params.cg)
+    flat = params.flat().detach()
+    gamma1 = spatial.gamma(torch.tensor(1.0, dtype=torch.float64, device=device))
+    p_star = gamma1 + torch.tensor([0.0, 0.18], dtype=torch.float64, device=device)
+
+    _print_array("c_g", params.cg.reshape(-1), labels, cfg.decimals)
+    _print_array("p* (target)", p_star, ["x*", "y*"], cfg.decimals)
+    _print_array("γ(1)", gamma1, ["x", "y"], cfg.decimals)
+    print("\n(no quadrature — single point s=1)")
+
+    def energy_flat(z: Tensor) -> Tensor:
+        return energy_target(SpatialCurve(TrajParams.from_flat(z).cg), p_star)
+
+    g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
+    g_cg = grad_target(spatial, p_star)
+    H_cg_cg = hess_target(spatial, p_star)
+    g_ana = torch.cat([g_cg, torch.zeros(params.n_cd, dtype=torch.float64)])
+    H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=params.n_cg, n_cd=params.n_cd)
+
+    _print_grad_hess_check("E_tgt", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_array("grad c_g (analytical)", g_cg, labels, cfg.decimals)
+    _print_matrix("Hessian c_g block (analytical)", H_cg_cg, labels, labels, cfg.decimals)
+
+    e_total = energy_target(spatial, p_star).item()
+    _print_energy_total("E_tgt", e_total, cfg)
+    _plot_target_energy(
+        spatial, p_star,
+        title="E_tgt: endpoint ||γ(1)−p*||²",
+        total_e=e_total,
+        out_dir=out_dir,
+        fname="tgt_spatial",
+    )
+
+
+def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: E_wall")
+    device = torch.device("cpu")
+    params = make_viz_params(device)
+    labels = cg_labels(params.n_cg_rows)
+    spatial = SpatialCurve(params.cg)
+    s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
+    w = quad_weights(s)
+    sdf = HalfPlaneSDF(wall_x=0.15)
+    d_wall, x0 = 0.04, 0.06
+    x_flat = params.cg.reshape(-1).detach()
+
+    _print_array("c_g", params.cg.reshape(-1), labels, cfg.decimals)
+    _print_quadrature("s", s, cfg.decimals, cfg.print_quad_rows)
+
+    def energy_flat(z: Tensor) -> Tensor:
+        return energy_wall(SpatialCurve(z.reshape(params.n_cg_rows, 2)), s, sdf, d_wall, x0)
+
+    g_auto, H_auto = autograd_grad_hess(x_flat, energy_flat)
+    g_ana = grad_wall(spatial, s, sdf, d_wall, x0)
+    H_ana = hess_wall(spatial, s, sdf, d_wall, x0)
+
+    _print_grad_hess_check("E_wall", g_auto, g_ana, H_auto[: params.n_cg, : params.n_cg], H_ana, cfg)
+    _print_array("grad c_g (analytical)", g_ana, labels, cfg.decimals)
+    _print_matrix("Hessian c_g block (analytical)", H_ana, labels, labels, cfg.decimals)
+
+    contrib, density, e_total = wall_node_data(spatial, s, sdf, d_wall, x0)
+    _print_energy_total("E_wall", e_total, cfg)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype, device=device)
+    _plot_spatial_energy(
+        curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
+        curve_quad=spatial.gamma(s).detach().cpu().numpy(),
+        quad_axis=s.detach().cpu().numpy(),
+        contrib=contrib.detach().cpu().numpy(),
+        density=density.detach().cpu().numpy(),
+        axis_name="s",
+        density_label=r"\mathrm{clog}(\mathrm{SDF}-d_{\mathrm{wall}})",
+        title="E_wall: wall penalty along γ(s)",
+        total_e=e_total,
+        out_dir=out_dir,
+        fname="wall_spatial",
+        wall_fn=sdf,
+        s_quad=s,
+        spatial=spatial,
+    )
+
+
+def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: E_coll (2 agents)")
+    device = torch.device("cpu")
+    pa = make_viz_params(device)
+    pb = TrajParams(cg=pa.cg + torch.tensor([0.0, 0.6], dtype=torch.float64), cd=pa.cd.clone())
+    na = pa.n_cg + pa.n_cd
+    labels = param_labels(pa.n_cg_rows)
+    agent_labels = [f"A:{l}" for l in labels] + [f"B:{l}" for l in labels]
+    t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
+    w = quad_weights(t)
+    ta, tb = Trajectory(pa, cfg.duration), Trajectory(pb, cfg.duration)
+    x = torch.cat([pa.flat(), pb.flat()]).detach()
+
+    _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
+
+    def energy_flat(z: Tensor) -> Tensor:
+        trajs = [
+            Trajectory(TrajParams.from_flat(z[:na]), cfg.duration),
+            Trajectory(TrajParams.from_flat(z[na:]), cfg.duration),
+        ]
+        return energy_collision(trajs, t, tau=0.35, beta=25.0)
+
+    g_auto, H_auto = autograd_grad_hess(x, energy_flat)
+    g_ana = torch.cat([*grad_collision_pair(ta, tb, t, 0.35, 25.0), *grad_collision_pair(tb, ta, t, 0.35, 25.0)])
+    H_ana = assemble_two_agent_hess(ta, tb, t, hess_pair_fn=hess_collision_pair, hess_cross_pair_fn=hess_collision_cross_pair, pair_args=(0.35, 25.0))
+
+    _print_grad_hess_check("E_coll", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_array("grad (analytical)", g_ana, agent_labels, cfg.decimals)
+    _print_matrix("H_AA block", H_ana[:na, :na], agent_labels[:na], agent_labels[:na], cfg.decimals)
+    _print_matrix("H_AB cross block", H_ana[:na, na:], agent_labels[:na], agent_labels[na:], cfg.decimals)
+
+    contrib, _, e_total = collision_node_data(ta, tb, t, 0.35, 25.0)
+    _print_energy_total("E_coll", e_total, cfg)
+    _plot_pair_energy(
+        [ta, tb], t, contrib,
+        density_label=r"h_{\mathrm{coll}}(\|p_A-p_B\|^2)",
+        title="E_coll: pairwise soft collision",
+        total_e=e_total,
+        out_dir=out_dir, fname="coll_two_agent", n_plot=cfg.n_plot,
+    )
+
+
+def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: E_attr (2 agents, window [t0,t1])")
+    device = torch.device("cpu")
+    pa = make_viz_params(device)
+    pb = TrajParams(cg=pa.cg + torch.tensor([0.5, 0.4], dtype=torch.float64), cd=pa.cd.clone())
+    na = pa.n_cg + pa.n_cd
+    n_cg_a, n_cd_a = pa.n_cg, pa.n_cd
+    labels = param_labels(pa.n_cg_rows)
+    agent_labels = [f"A:{l}" for l in labels] + [f"B:{l}" for l in labels]
+    t0, t1 = 0.3, cfg.duration * 0.85
+    t = torch.linspace(t0, t1, cfg.n_t, dtype=torch.float64, device=device)
+    w = quad_weights(t)
+    ta, tb = Trajectory(pa, cfg.duration), Trajectory(pb, cfg.duration)
+    x = torch.cat([pa.flat(), pb.flat()]).detach()
+
+    _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
+
+    def energy_flat(z: Tensor) -> Tensor:
+        trajs = [
+            Trajectory(TrajParams.from_flat(z[:na]), cfg.duration),
+            Trajectory(TrajParams.from_flat(z[na:]), cfg.duration),
+        ]
+        return energy_attraction(trajs, t, sigma=0.55, beta=25.0, agent_indices=[0, 1])
+
+    g_auto, H_auto = autograd_grad_hess(x, energy_flat)
+    g_ana = torch.cat([*grad_attraction_pair(ta, tb, t, 0.55, 25.0), *grad_attraction_pair(tb, ta, t, 0.55, 25.0)])
+    H_ana = assemble_two_agent_hess(ta, tb, t, hess_pair_fn=hess_attraction_pair, hess_cross_pair_fn=hess_attraction_cross_pair, pair_args=(0.55, 25.0))
+
+    _print_grad_hess_check("E_attr", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_array("grad (analytical)", g_ana, agent_labels, cfg.decimals)
+    _print_matrix("H_AA block", H_ana[:na, :na], agent_labels[:na], agent_labels[:na], cfg.decimals)
+    cd_a = slice(n_cg_a, n_cg_a + n_cd_a)
+    cd_b = slice(na + n_cg_a, na + n_cg_a + n_cd_a)
+    _print_matrix(
+        "H_cd_cd cross (Acd×Bcd)",
+        H_ana[cd_a, cd_b],
+        CD_LABELS,
+        [f"B:{c}" for c in CD_LABELS],
+        cfg.decimals,
+    )
+
+    contrib, _, e_total = attraction_node_data(ta, tb, t, 0.55, 25.0)
+    _print_energy_total("E_attr", e_total, cfg)
+    _plot_pair_energy(
+        [ta, tb], t, contrib,
+        density_label=r"h_{\mathrm{attr}}(\|p_A-p_B\|^2)",
+        title=f"E_attr on [{t0:.2f},{t1:.2f}]",
+        total_e=e_total,
+        out_dir=out_dir, fname="attr_two_agent", n_plot=cfg.n_plot,
+    )
+
+
+def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
+    cfg = cfg or VizConfig()
+    out_dir = Path(out_dir)
+    print(
+        f"Viz → {out_dir.resolve()}\n"
+        f"  quadrature: n_t={cfg.n_t}, n_s={cfg.n_s}  (grad/Hessian + autograd use ALL these nodes)\n"
+        f"  plots: color/size = quad contribution w_i f_i; bar chart + cumulative E\n"
+        f"  plot curve: n_plot={cfg.n_plot}  (visualization only)"
+    )
+    viz_gamma_polynomial(out_dir, cfg)
+    viz_reparam_map(out_dir, cfg)
+    viz_velocity(out_dir, cfg)
+    viz_length(out_dir, cfg)
+    viz_target(out_dir, cfg)
+    viz_wall(out_dir, cfg)
+    viz_collision(out_dir, cfg)
+    viz_attraction(out_dir, cfg)
+    print("\nViz done.")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Verify loss.py grad/Hessian vs autograd")
+    parser.add_argument("--viz", action="store_true", help="Plot curves/samples; print w, grad, Hessian")
+    parser.add_argument("--viz-dir", default="math/viz_verify", help="PNG output directory for --viz")
+    parser.add_argument("--viz-n", type=int, default=40, help="Quadrature nodes for --viz (default 40, same order as numeric tests)")
+    parser.add_argument("--viz-ns", type=int, default=30, help="Spatial quadrature nodes for E_len/E_wall (default 30)")
+    parser.add_argument("--viz-plot", type=int, default=120, help="Dense points for smooth curves in PNGs (default 120)")
+    args = parser.parse_args()
+
     torch.set_default_dtype(torch.float64)
+    if args.viz:
+        run_viz_all(
+            Path(args.viz_dir),
+            VizConfig(n_t=args.viz_n, n_s=args.viz_ns, n_plot=args.viz_plot),
+        )
+        return
+
     run_velocity_test()
     run_length_test()
     run_target_test()
