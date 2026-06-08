@@ -1525,34 +1525,44 @@ def _scatter_energy(
     )
 
 
-def _bar_contrib_panel(
+def _bar_integrand_panel(
     ax,
     axis_vals: "np.ndarray",
-    contrib: "np.ndarray",
+    values: "np.ndarray",
     *,
     axis_name: str,
-    contrib_label: str,
-    total_e: float,
+    f_label: str,
+    weighted: bool,
+    total_e: float | None = None,
 ) -> None:
     import numpy as np
 
     x = np.asarray(axis_vals, dtype=float)
-    y = np.asarray(contrib, dtype=float)
+    y = np.asarray(values, dtype=float)
     if x.size > 1:
         bw = 0.85 * (x[1] - x[0])
     else:
         bw = 0.05
-    ax.bar(x, y, width=bw, color="C3", alpha=0.75, edgecolor="k", linewidth=0.3, label=rf"$w_i f_i$")
+    if weighted:
+        ax.bar(x, y, width=bw, color="C3", alpha=0.75, edgecolor="k", linewidth=0.3, label=r"$w_i f_i$")
+        ax.set_ylabel(rf"$w_i \cdot {f_label}$")
+        cum_ylabel = "cumulative E"
+        box = rf"$E = \sum_i w_i f_i = {total_e:.4g}$"
+    else:
+        ax.bar(x, y, width=bw, color="C3", alpha=0.75, edgecolor="k", linewidth=0.3, label=r"$f_i$")
+        ax.set_ylabel(rf"${f_label}$")
+        cum_ylabel = r"cumulative $\sum f_i$"
+        e_note = f"  ($E={total_e:.4g}$ with weights)" if total_e is not None else ""
+        box = rf"$\sum_i f_i = {y.sum():.4g}${e_note}"
     ax.set_xlabel(axis_name)
-    ax.set_ylabel(rf"$w_i \cdot {contrib_label}$")
     ax.grid(True, axis="y", alpha=0.3)
     cum = np.cumsum(y)
     ax2 = ax.twinx()
-    ax2.plot(x, cum, "C0-o", ms=2.5, lw=1.5, label=r"$\sum_{j\le i} w_j f_j$")
-    ax2.set_ylabel("cumulative E", color="C0")
+    ax2.plot(x, cum, "C0-o", ms=2.5, lw=1.5, label=r"$\sum_{j\le i} w_j f_j$" if weighted else r"$\sum_{j\le i} f_j$")
+    ax2.set_ylabel(cum_ylabel, color="C0")
     ax2.tick_params(axis="y", labelcolor="C0")
     ax.text(
-        0.02, 0.98, rf"$E = \sum_i w_i f_i = {total_e:.4g}$",
+        0.02, 0.98, box,
         transform=ax.transAxes, va="top", ha="left", fontsize=9,
         bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.8),
     )
@@ -1576,16 +1586,18 @@ def _plot_spatial_energy(
     s_quad: Tensor | None = None,
     spatial: SpatialCurve | None = None,
 ) -> None:
-    """Left: curve with nodes colored by w_i f_i; right: bar + cumulative E."""
+    """Left: curve colored by f_i (size+color); mid/right: f_i and w_i f_i bars."""
     import numpy as np
 
     plt = _require_matplotlib()
-    fig, axes = plt.subplots(1, 2, figsize=(12.0, 5.2))
+    contrib_np = np.asarray(contrib, dtype=float)
+    density_np = np.asarray(density, dtype=float)
+    fig, axes = plt.subplots(1, 3, figsize=(16.0, 5.2))
 
     ax = axes[0]
     ax.plot(curve_dense[:, 0], curve_dense[:, 1], "-", color="0.82", lw=2, zorder=1)
-    sc = _scatter_energy(ax, curve_quad, contrib, label=rf"quad ({len(contrib)} pts)")
-    fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04, label=r"quad contribution $w_i f_i$")
+    sc = _scatter_energy(ax, curve_quad, density_np, label=rf"quad ({len(density_np)} pts)")
+    fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04, label=rf"$f_i={density_label}$")
     if extra_points:
         for label, pt in extra_points.items():
             p = pt.detach().cpu().numpy().reshape(2)
@@ -1604,16 +1616,23 @@ def _plot_spatial_energy(
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
-    ax.set_title(rf"color = $w_i f_i$  ($f_i={density_label}$)")
+    ax.set_title(rf"color/size = $f_i$  ($f_i={density_label}$)")
     ax.legend(fontsize=7, loc="best")
 
-    _bar_contrib_panel(
-        axes[1], quad_axis, contrib,
-        axis_name=axis_name, contrib_label=density_label, total_e=total_e,
+    _bar_integrand_panel(
+        axes[1], quad_axis, density_np,
+        axis_name=axis_name, f_label=density_label, weighted=False, total_e=total_e,
     )
-    axes[1].set_title("per-node quadrature contribution")
+    axes[1].set_title("integrand $f_i$ (before $w_i$)")
 
-    fig.suptitle(title + rf"   ($E={total_e:.4g}$)", fontsize=10)
+    _bar_integrand_panel(
+        axes[2], quad_axis, contrib_np,
+        axis_name=axis_name, f_label=density_label, weighted=True, total_e=total_e,
+    )
+    axes[2].set_title("quadrature $w_i f_i$")
+
+    e_txt = rf"$\sum f_i={density_np.sum():.4g}$,  $E={total_e:.4g}$"
+    fig.suptitle(title + f"   ({e_txt})", fontsize=10)
     _save_fig(out_dir, fname)
 
 
@@ -1637,43 +1656,35 @@ def _plot_velocity_energy(
     t_dense = torch.linspace(t0, t1, n_plot, dtype=t_quad.dtype, device=t_quad.device)
     p_dense = traj.p(t_dense).detach().cpu().numpy()
     p_q = traj.p(t_quad).detach().cpu().numpy()
+    f_label = r"\|\dot p\|^2"
 
-    fig, axes = plt.subplots(2, 2, figsize=(12.0, 9.0))
+    fig, axes = plt.subplots(1, 3, figsize=(16.0, 5.2))
 
-    ax = axes[0, 0]
+    ax = axes[0]
     ax.plot(p_dense[:, 0], p_dense[:, 1], "-", color="0.82", lw=2)
-    sc = _scatter_energy(ax, p_q, contrib_np, label=rf"$p(t_i)$ quad ({len(t_np)})")
-    fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04, label=r"$w_i\|\dot p\|^2$")
+    sc = _scatter_energy(ax, p_q, density_np, label=rf"$p(t_i)$ quad ({len(t_np)})")
+    fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04, label=rf"$f_i={f_label}$")
     ax.set_aspect("equal", adjustable="box")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
-    ax.set_title(r"$p(t)=\gamma(x(t))$; color = quad contribution")
+    ax.set_title(rf"$p(t)$; color/size = $f_i$")
     ax.legend(fontsize=7)
 
-    _bar_contrib_panel(
-        axes[0, 1], t_np, contrib_np,
-        axis_name="t", contrib_label=r"\|\dot p\|^2", total_e=total_e,
+    _bar_integrand_panel(
+        axes[1], t_np, density_np,
+        axis_name="t", f_label=f_label, weighted=False, total_e=total_e,
     )
-    axes[0, 1].set_title("E_vel quadrature")
+    axes[1].set_title("integrand $f_i$ (before $w_i$)")
 
-    ax = axes[1, 0]
-    ax.plot(t_np, density_np, "-o", color="C4", ms=3, lw=1.5)
-    ax.set_xlabel("t")
-    ax.set_ylabel(r"$f_i = \|\dot p(t_i)\|^2$  (unweighted)")
-    ax.set_title("integrand density (before $w_i$)")
-    ax.grid(True, alpha=0.3)
+    _bar_integrand_panel(
+        axes[2], t_np, contrib_np,
+        axis_name="t", f_label=f_label, weighted=True, total_e=total_e,
+    )
+    axes[2].set_title("quadrature $w_i f_i$")
 
-    ax = axes[1, 1]
-    ax.plot(t_np, traj.x(t_quad).detach().cpu(), "-", color="C2", lw=2, label=r"$x(t)=s$")
-    ax.scatter(t_np, traj.x(t_quad).detach().cpu(), c=contrib_np, cmap="hot", s=35, edgecolors="k", linewidths=0.2)
-    ax.set_xlabel("t")
-    ax.set_ylabel(r"$s=x(t)$")
-    ax.set_title(r"reparam $c_d$  (quad uniform in $t$)")
-    ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=7)
-
-    fig.suptitle(title + rf"   ($E_{{\mathrm{{vel}}}}={total_e:.4g}$)", fontsize=10)
+    e_txt = rf"$\sum f_i={density_np.sum():.4g}$,  $E_{{\mathrm{{vel}}}}={total_e:.4g}$"
+    fig.suptitle(title + f"   ({e_txt})", fontsize=10)
     _save_fig(out_dir, fname)
 
 
@@ -1681,6 +1692,7 @@ def _plot_pair_energy(
     trajs: list[Trajectory],
     t_quad: Tensor,
     contrib: Tensor,
+    density: Tensor,
     *,
     density_label: str,
     title: str,
@@ -1694,10 +1706,12 @@ def _plot_pair_energy(
 
     plt = _require_matplotlib()
     contrib_np = contrib.detach().cpu().numpy()
+    density_np = density.detach().cpu().numpy()
     t_np = t_quad.detach().cpu().numpy()
-    fig, axes = plt.subplots(1, 2, figsize=(12.0, 5.2))
+    fig, axes = plt.subplots(1, 3, figsize=(16.0, 5.2))
     ax = axes[0]
     colors = ("C0", "C1")
+    last_sc = None
     for idx, traj in enumerate(trajs):
         if t_plot_full is not None:
             t_all = torch.linspace(t_plot_full[0], t_plot_full[1], n_plot, dtype=t_quad.dtype, device=t_quad.device)
@@ -1708,26 +1722,33 @@ def _plot_pair_energy(
         p_q = traj.p(t_quad).detach().cpu().numpy()
         lbl = rf"agent {idx}" + (r" (E window)" if t_plot_full else r" $\gamma^{(" + str(idx) + r")}(s(t))$")
         ax.plot(p_dense[:, 0], p_dense[:, 1], "-", color=colors[idx], lw=2.5, label=lbl)
-        ax.scatter(
-            p_q[:, 0], p_q[:, 1], s=28, c=colors[idx], alpha=0.85,
-            edgecolors="k", linewidths=0.25, zorder=4,
-        )
+        last_sc = _scatter_energy(ax, p_q, density_np, size_base=22.0, label=rf"agent {idx} quad")
+    if last_sc is not None:
+        fig.colorbar(last_sc, ax=ax, fraction=0.046, pad=0.04, label=rf"$f_i$")
     ax.set_aspect("equal", adjustable="box")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
     if t_plot_full is not None:
-        ax.set_title(r"2D trajectories: dashed=full $[0,T]$, solid=$[t_0,t_1]$ E window")
+        ax.set_title(r"2D trajectories: dashed=full $[0,T]$, solid=window; color/size=$f_i$")
     else:
-        ax.set_title(r"2D trajectories (same $t_i$; color = agent A/B)")
+        ax.set_title(r"2D trajectories; color/size = $f_i$")
     ax.legend(fontsize=8, loc="best")
 
-    _bar_contrib_panel(
-        axes[1], t_np, contrib_np,
-        axis_name="t", contrib_label=density_label, total_e=total_e,
+    _bar_integrand_panel(
+        axes[1], t_np, density_np,
+        axis_name="t", f_label=density_label, weighted=False, total_e=total_e,
     )
+    axes[1].set_title("integrand $f_i$ (before $w_i$)")
 
-    fig.suptitle(title + rf"   ($E={total_e:.4g}$)", fontsize=10)
+    _bar_integrand_panel(
+        axes[2], t_np, contrib_np,
+        axis_name="t", f_label=density_label, weighted=True, total_e=total_e,
+    )
+    axes[2].set_title("quadrature $w_i f_i$")
+
+    e_txt = rf"$\sum f_i={density_np.sum():.4g}$,  $E={total_e:.4g}$"
+    fig.suptitle(title + f"   ({e_txt})", fontsize=10)
     _save_fig(out_dir, fname)
 
 
@@ -1816,7 +1837,7 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
     _print_energy_total("E_vel", e_total, cfg)
     s_q = traj.x(t)
     s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype, device=device)
-    _plot_spatial_energy(
+    spatial_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=traj.p(t).detach().cpu().numpy(),
         quad_axis=s_q.detach().cpu().numpy(),
@@ -1827,13 +1848,13 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
         title="E_vel on γ(s) at s=x(t_i)",
         total_e=e_total,
         out_dir=out_dir,
-        fname="vel_gamma_s",
     )
-    _plot_velocity_energy(
-        traj, t,
+    _plot_spatial_energy(**spatial_kw, fname="vel_gamma_s")
+    vel_kw = dict(
+        traj=traj, t_quad=t, out_dir=out_dir, n_plot=cfg.n_plot,
         title="E_vel: p(t) colored by quadrature contribution",
-        out_dir=out_dir, fname="vel_trajectory", n_plot=cfg.n_plot,
     )
+    _plot_velocity_energy(**vel_kw, fname="vel_trajectory")
 
 
 def viz_length(out_dir: Path, cfg: VizConfig) -> None:
@@ -1865,7 +1886,7 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
     contrib, density, e_total = length_node_data(spatial, s)
     _print_energy_total("E_len", e_total, cfg)
     s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype, device=device)
-    _plot_spatial_energy(
+    len_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
         quad_axis=s.detach().cpu().numpy(),
@@ -1876,8 +1897,8 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
         title="E_len: ∫ ||γ'(s)||² ds",
         total_e=e_total,
         out_dir=out_dir,
-        fname="len_spatial",
     )
+    _plot_spatial_energy(**len_kw, fname="len_spatial")
 
 
 def viz_target(out_dir: Path, cfg: VizConfig) -> None:
@@ -1948,7 +1969,7 @@ def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
     contrib, density, e_total = wall_node_data(spatial, s, sdf, d_wall, x0)
     _print_energy_total("E_wall", e_total, cfg)
     s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype, device=device)
-    _plot_spatial_energy(
+    wall_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
         quad_axis=s.detach().cpu().numpy(),
@@ -1959,11 +1980,11 @@ def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
         title="E_wall: wall penalty along γ(s)",
         total_e=e_total,
         out_dir=out_dir,
-        fname="wall_spatial",
         wall_fn=sdf,
         s_quad=s,
         spatial=spatial,
     )
+    _plot_spatial_energy(**wall_kw, fname="wall_spatial")
 
 
 def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
@@ -1997,15 +2018,15 @@ def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
     _print_matrix("H_AA block", H_ana[:na, :na], agent_labels[:na], agent_labels[:na], cfg.decimals)
     _print_matrix("H_AB cross block", H_ana[:na, na:], agent_labels[:na], agent_labels[na:], cfg.decimals)
 
-    contrib, _, e_total = collision_node_data(ta, tb, t, 0.35, 25.0)
+    contrib, density, e_total = collision_node_data(ta, tb, t, 0.35, 25.0)
     _print_energy_total("E_coll", e_total, cfg)
-    _plot_pair_energy(
-        [ta, tb], t, contrib,
+    coll_kw = dict(
+        trajs=[ta, tb], t_quad=t, contrib=contrib, density=density,
         density_label=r"h_{\mathrm{coll}}(\|p_A-p_B\|^2)",
         title="E_coll: pairwise soft collision",
-        total_e=e_total,
-        out_dir=out_dir, fname="coll_two_agent", n_plot=cfg.n_plot,
+        total_e=e_total, out_dir=out_dir, n_plot=cfg.n_plot,
     )
+    _plot_pair_energy(**coll_kw, fname="coll_two_agent")
 
 
 def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
@@ -2053,16 +2074,16 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
         cfg.decimals,
     )
 
-    contrib, _, e_total = attraction_node_data(ta, tb, t, 0.55, 25.0)
+    contrib, density, e_total = attraction_node_data(ta, tb, t, 0.55, 25.0)
     _print_energy_total("E_attr", e_total, cfg)
-    _plot_pair_energy(
-        [ta, tb], t, contrib,
+    attr_kw = dict(
+        trajs=[ta, tb], t_quad=t, contrib=contrib, density=density,
         density_label=r"h_{\mathrm{attr}}(\|p_A-p_B\|^2)",
         title=f"E_attr on [{t0:.2f},{t1:.2f}]",
-        total_e=e_total,
-        out_dir=out_dir, fname="attr_two_agent", n_plot=cfg.n_plot,
+        total_e=e_total, out_dir=out_dir, n_plot=cfg.n_plot,
         t_plot_full=(0.0, cfg.duration),
     )
+    _plot_pair_energy(**attr_kw, fname="attr_two_agent")
 
 
 def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
@@ -2071,7 +2092,7 @@ def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
     print(
         f"Viz → {out_dir.resolve()}\n"
         f"  quadrature: n_t={cfg.n_t}, n_s={cfg.n_s}  (grad/Hessian + autograd use ALL these nodes)\n"
-        f"  plots: color/size = quad contribution w_i f_i; bar chart + cumulative E\n"
+        f"  plots: trajectory (color/size=$f_i$) + unweighted $f_i$ bars + weighted $w_i f_i$ bars\n"
         f"  plot curve: n_plot={cfg.n_plot}  (visualization only)"
     )
     viz_gamma_polynomial(out_dir, cfg)
