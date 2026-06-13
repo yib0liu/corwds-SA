@@ -13,6 +13,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -1203,6 +1204,41 @@ def run_attraction_test() -> None:
     print(f"  hess B-A cross  max|Δ|: {max_abs_err(H_attr_auto[na:, :na], H_attr_ana[na:, :na]):.3e}")
 
 
+def run_profile(reps: int = 30) -> None:
+    """E_vel: total wall time for autograd vs analytical grad+Hess."""
+    device = torch.device("cpu")
+    params = make_test_params(seed=42, device=device)
+    duration = 2.5
+    t = torch.linspace(0.0, duration, 40, dtype=torch.float64, device=device)
+    flat = params.flat().detach()
+    traj = Trajectory(params, duration)
+
+    def energy_vel_flat(flat_tensor: Tensor) -> Tensor:
+        return energy_velocity(Trajectory(TrajParams.from_flat(flat_tensor), duration), t)
+
+    for _ in range(2):
+        autograd_grad_hess(flat, energy_vel_flat)
+        grad_velocity(traj, t)
+        hess_velocity(traj, t)
+
+    t0 = time.perf_counter()
+    for _ in range(reps):
+        autograd_grad_hess(flat, energy_vel_flat)
+    t_auto = time.perf_counter() - t0
+
+    t0 = time.perf_counter()
+    for _ in range(reps):
+        grad_velocity(traj, t)
+        hess_velocity(traj, t)
+    t_ana = time.perf_counter() - t0
+
+    print("=" * 60)
+    print(f"E_vel grad+Hess  x{reps} reps")
+    print(f"  autograd:   {t_auto:.3f} s total  ({t_auto / reps * 1e3:.1f} ms/call)")
+    print(f"  analytical: {t_ana:.3f} s total  ({t_ana / reps * 1e3:.1f} ms/call)")
+    print(f"  analytical {t_auto / t_ana:.1f}x faster")
+
+
 # ---------------------------------------------------------------------------
 # Visualization (--viz): simple coeffs, few quadrature nodes, print + plot
 # ---------------------------------------------------------------------------
@@ -2258,9 +2294,13 @@ def main() -> None:
     parser.add_argument("--viz-plot", type=int, default=120, help="Dense points for smooth curves in PNGs (default 120)")
     parser.add_argument("--reparam", choices=("linear", "spline"), default="spline",
                         help="Temporal reparam for --viz: linear t/T or Bézier spline (default spline)")
+    parser.add_argument("--profile", action="store_true", help="Time autograd vs analytical (E_vel)")
     args = parser.parse_args()
 
     torch.set_default_dtype(torch.float64)
+    if args.profile:
+        run_profile()
+        return
     if args.viz:
         run_viz_all(
             Path(args.viz_dir),
