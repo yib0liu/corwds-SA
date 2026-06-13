@@ -493,6 +493,17 @@ def _trajectory_polylines(
     return [traj.p(t).detach().cpu().numpy() for traj in trajs]
 
 
+def _trajectory_time_samples(
+    problem: SplineTrajProblem,
+    x: np.ndarray,
+    *,
+    n_samples: int,
+) -> list[np.ndarray]:
+    trajs = problem._trajs(torch.as_tensor(x, dtype=torch.float64))
+    t = torch.linspace(0.0, problem.cfg.duration, n_samples, dtype=torch.float64)
+    return [traj.p(t).detach().cpu().numpy() for traj in trajs]
+
+
 def plot_trajectory_overlay(
     problem: SplineTrajProblem,
     x_before: np.ndarray,
@@ -500,14 +511,17 @@ def plot_trajectory_overlay(
     *,
     out_path: Path,
     n_plot: int = 200,
+    n_time_marks: int = 20,
     e_before: float | None = None,
     e_after: float | None = None,
 ) -> None:
-    """Before (dashed) vs after (solid) on one panel; start ○ end □."""
+    """Before (dashed) vs after (solid) on one panel; start ○ end □; uniform-t dots."""
     import matplotlib.pyplot as plt
 
     before = _trajectory_polylines(problem, x_before, n_plot=n_plot)
     after = _trajectory_polylines(problem, x_after, n_plot=n_plot)
+    before_t = _trajectory_time_samples(problem, x_before, n_samples=n_time_marks)
+    after_t = _trajectory_time_samples(problem, x_after, n_samples=n_time_marks)
     colors = ("C0", "C1", "C2", "C3")
 
     fig, ax = plt.subplots(figsize=(7.0, 6.0))
@@ -515,6 +529,11 @@ def plot_trajectory_overlay(
         c = colors[k % len(colors)]
         ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.75, label=rf"agent {k} before")
         ax.plot(xy1[:, 0], xy1[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} after")
+        for pts, alpha in ((before_t[k], 0.75), (after_t[k], 1.0)):
+            ax.scatter(
+                pts[:, 0], pts[:, 1], s=16, c=c, marker="o",
+                alpha=alpha, zorder=4, linewidths=0, edgecolors="none",
+            )
         for xy, alpha in ((xy0, 0.75), (xy1, 1.0)):
             ax.scatter(
                 [xy[0, 0]], [xy[0, 1]], s=90, c=c, marker="o",
