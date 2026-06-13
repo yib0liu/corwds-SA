@@ -1,0 +1,46 @@
+# math
+
+Trajectory energies, analytical grad/Hessian (`verify_grad_hess.py`), and spline optimizer (`opt_spline.py`).
+
+## Autograd vs analytical (timing)
+
+```bash
+python math/verify_grad_hess.py --profile
+```
+
+Benchmark: **E_vel** grad+Hess, single agent, DOF=20, 40 quadrature nodes, 30 reps.
+
+| Method     | Total | Per call |
+|------------|-------|----------|
+| autograd   | ~0.15 s | ~5 ms  |
+| analytical | ~1.6 s  | ~52 ms |
+
+At this scale **autograd is ~10× faster**. Use either backend in the optimizer:
+
+```bash
+python math/opt_spline.py --objective vel --autograd   # torch autograd grad/Hess
+python math/opt_spline.py --objective vel              # analytical (default)
+```
+
+Each run prints total optimization wall time (`Optimization took …s`).
+
+Default tests (analytical vs autograd match):
+
+```bash
+python math/verify_grad_hess.py
+```
+
+## Energy formulas (loss.py ↔ verify_grad_hess ↔ opt_spline)
+
+`loss.py` is the symbolic reference (SymPy). **`verify_grad_hess.py` implements** the energies; **`opt_spline.py` calls the same `vh.energy_*` functions** (optionally scaled by `EnergyWeights`).
+
+| Term | Formula | Integration domain | Notes |
+|------|---------|-------------------|--------|
+| **vel** | ∫ ‖ṗ(t)‖² dt | t ∈ [0, T] | `energy_velocity(traj, t)` |
+| **len** | ∫ ‖γ_s(s)‖² ds | s ∈ [0, 1] | arc-length param, not t |
+| **tgt** | ‖γ(1) − p*‖² | endpoint | `energy_target(spatial, p_star)` |
+| **wall** | ∫ clog(ξ(s); x₀) ds, ξ = SDF(γ(s)) − d_wall | s ∈ [0, 1] | same `clog` as trajopt |
+| **coll** | ∫ Σ_{k<l} softplus(β(τ²−d²))/β dt | t ∈ [0, T] | d² = ‖p_k−p_l‖²; τ from config |
+| **attr** | ∫ Σ_{k<l∈A} softplus(β(d²−σ²))/β dt | t ∈ [t₀, t₁] | window `t_attr`; agents `[0,1]` |
+
+All three use the same quadrature (`quad_weights`), temporal poly x(t/T), and spatial Bézier γ(s).
