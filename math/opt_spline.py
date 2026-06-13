@@ -17,7 +17,7 @@ import argparse
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from time import time
+from time import perf_counter
 
 import numpy as np
 import polysolve
@@ -61,6 +61,7 @@ class OptConfig:
     newton_iters_final: int = 100
     objective: str = "combined"
     fix_start: bool = True
+    use_autograd: bool = False
 
 
 # Per agent flat [c_g, c_d]: fix c_g[0] (γ(0)=p(0) when x(0)=0) and c_d[0] (x(0)=0).
@@ -387,12 +388,20 @@ class SplineTrajProblem(polysolve.Problem):
             return float(self._eval(xt).item())
 
     def gradient(self, x) -> np.ndarray:
-        xt = torch.as_tensor(x, dtype=torch.float64)
+        xt = torch.as_tensor(x, dtype=torch.float64).reshape(-1)
+        if self.cfg.use_autograd:
+            z = xt.clone().requires_grad_(True)
+            (g,) = torch.autograd.grad(self._eval(z), z)
+            return g.detach().cpu().numpy()
         g, _ = self._grad_hess(xt)
         return g.detach().cpu().numpy()
 
     def hessian(self, x):
-        xt = torch.as_tensor(x, dtype=torch.float64)
+        xt = torch.as_tensor(x, dtype=torch.float64).reshape(-1)
+        if self.cfg.use_autograd:
+            z = xt.clone().requires_grad_(True)
+            H = torch.autograd.functional.hessian(lambda zz: self._eval(zz), z)
+            return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
         _, H = self._grad_hess(xt)
         return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
 
@@ -438,7 +447,11 @@ def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, flo
     return out
 
 
-def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tuple[np.ndarray, dict | None]:
+def opt_spline(
+    cfg: OptConfig,
+    x0: np.ndarray,
+    problem: SplineTrajProblem,
+) -> tuple[np.ndarray, dict | None, float]:
     problem.reset_loss_history()
     x0 = np.asarray(x0, dtype=np.float64).reshape(-1).copy()
     if cfg.fix_start:
@@ -452,7 +465,7 @@ def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tu
         opt_problem = problem
         x = x0.copy()
     result = None
-    t0 = time()
+    t0 = perf_counter()
     for it in range(cfg.max_outer):
         x_before = np.copy(x)
         try:
@@ -475,11 +488,12 @@ def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tu
                 break
             raise
         print(f"[outer {it}] {result}")
+    elapsed = perf_counter() - t0
     if cfg.fix_start:
         assert isinstance(opt_problem, FixedStartSplineProblem)
         x = opt_problem.embed(x)
-    print(f"Optimization took {time() - t0:.2f}s")
-    return x, result
+    print(f"Optimization took {elapsed:.2f}s")
+    return x, result, elapsed
 
 
 def _trajectory_polylines(
@@ -640,7 +654,7 @@ def run_one_objective(
     out_dir: Path,
     num_agents: int,
     n_plot: int,
-) -> None:
+) -> float:
     out_dir.mkdir(parents=True, exist_ok=True)
     weights = weights_for_objective(objective)
     n_agents = max(num_agents, agents_required(objective))
@@ -663,15 +677,16 @@ def run_one_objective(
         newton_iters_final=cfg_base.newton_iters_final,
         objective=objective,
         fix_start=cfg_base.fix_start,
+        use_autograd=cfg_base.use_autograd,
     )
 
     x0, p_stars, sdf = _build_problem_setup(cfg, num_agents=n_agents)
     problem = SplineTrajProblem(cfg, p_stars, sdf=sdf)
 
-    print(f"\n{'=' * 72}\nOptimize E_{objective} only  (agents={n_agents}, DOF={x0.size})\n{'=' * 72}")
+    print(f"\n{'=' * 72}\nOptimize E_{objective} only  (agents={n_agents}, DOF={x0.size}, grad={'autograd' if cfg.use_autograd else 'analytical'})\n{'=' * 72}")
     e_before = problem.value(x0)
     print(f"E_{objective} before = {e_before:.6e}")
-    x_opt, result = opt_spline(cfg, x0, problem)
+    x_opt, result, elapsed = opt_spline(cfg, x0, problem)
     e_after = problem.value(x_opt)
     print(f"E_{objective} after  = {e_after:.6e}")
     if result is not None:
@@ -685,6 +700,7 @@ def run_one_objective(
         e_after=e_after,
     )
     plot_loss_curves(problem, save_path=out_dir / "loss_curves.png", objective=objective)
+    return elapsed
 
 
 def main() -> None:
@@ -706,6 +722,7 @@ def main() -> None:
         action="store_true",
         help="Allow c_g[0] and c_d[0] to move (p(0) not pinned)",
     )
+    parser.add_argument("--autograd", action="store_true", help="Use autograd grad/Hess (default: analytical)")
     args = parser.parse_args()
 
     torch.set_default_dtype(torch.float64)
@@ -714,23 +731,26 @@ def main() -> None:
         max_outer=args.max_outer,
         newton_iters_final=args.newton_iters,
         fix_start=not args.no_fix_start,
+        use_autograd=args.autograd,
     )
     out_root = Path(args.out_dir)
 
     if args.objective == "each":
         print(f"Per-energy runs → {out_root.resolve()}")
         print(f"reparam: spline ({vh.N_TEMPORAL_CP}-pt Bézier → monomial c_d)")
+        t_total = 0.0
         for name in ENERGY_OBJECTIVES:
             if agents_required(name) > args.agents:
                 print(f"  skip E_{name} (needs 2 agents)")
                 continue
-            run_one_objective(
+            t_total += run_one_objective(
                 name, cfg_base,
                 out_dir=out_root / f"E_{name}",
                 num_agents=args.agents,
                 n_plot=args.n_plot,
             )
         print(f"\nDone. Results under {out_root.resolve()}")
+        print(f"Total optimization time: {t_total:.2f}s")
         return
 
     if args.objective == "combined":
@@ -743,13 +763,14 @@ def main() -> None:
             newton_iters_final=cfg_base.newton_iters_final,
             objective="combined",
             fix_start=cfg_base.fix_start,
+            use_autograd=cfg_base.use_autograd,
         )
         x0, p_stars, sdf = _build_problem_setup(cfg, num_agents=args.agents)
         problem = SplineTrajProblem(cfg, p_stars, sdf=sdf)
-        print(f"Combined energy  DOF={x0.size}  agents={args.agents}")
+        print(f"Combined energy  DOF={x0.size}  agents={args.agents}  grad={'autograd' if cfg.use_autograd else 'analytical'}")
         e_before = problem.value(x0)
         print("Energy before:", energy_breakdown(problem, x0))
-        x_opt, result = opt_spline(cfg, x0, problem)
+        x_opt, result, _ = opt_spline(cfg, x0, problem)
         e_after = problem.value(x_opt)
         print("Energy after:", energy_breakdown(problem, x_opt))
         out_dir = out_root
