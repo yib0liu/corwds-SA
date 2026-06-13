@@ -464,7 +464,7 @@ def opt_spline(cfg: OptConfig, x0: np.ndarray, problem: SplineTrajProblem) -> tu
                     "max_iterations": cfg.newton_iters_early if it < cfg.max_outer - 1 else cfg.newton_iters_final,
                     "allow_out_of_iterations": True,
                 },
-                {"solver": "Eigen::SimplicialLDLT"},
+                {"solver": "Eigen::AccelerateLDLT"},
                 log_level=polysolve.LogLevel.debug,
             )
         except RuntimeError as e:
