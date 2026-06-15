@@ -1,8 +1,8 @@
 """Verify analytical gradients/Hessians from loss.py against PyTorch autograd.
 
-γ^{c_g}(s) and x^{c_d}(t) are polynomials in s and t/T (monomial form of Bézier
-splines).  Spatial: 5 control points (degree 4); temporal reparam: 10 CP (degree 9).
-Integrals → uniform quadrature on t / s samples.
+Option 1 spline reparameterization:
+  p(t) = γ(x(t)),  γ(s) and x(τ) are open clamped B-splines (order k, n control points, knots).
+Integrals → quadrature on t / s samples.
 
 Run:
   python3 math/verify_grad_hess.py          # numeric checks
@@ -13,6 +13,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,10 +23,187 @@ import torch
 from torch import Tensor
 
 # ---------------------------------------------------------------------------
-# φ_k(τ) = τ^k,  k = 0 … degree  (spatial degree 4, temporal degree 9)
-N_SPATIAL_CP = 5
-N_TEMPORAL_CP = 10
+# Open clamped B-splines: order k, n control points, knot vector length n+k.
+# Polynomial degree = k-1; interior knot continuity C^{k-2} (k=5 → C³, satisfies C²).
+#
+# Configure segment count (clamped uniform on [0,1]):
+#   n_spans = number of polynomial pieces on (0,1)
+#   n_cp    = n_spans + k - 1   (control points / basis functions)
+BSPLINE_ORDER_K = 5
+N_SPATIAL_SPANS = 2
+N_TEMPORAL_SPANS = 2
+
+
+def n_cp_from_spans(n_spans: int, k: int = BSPLINE_ORDER_K) -> int:
+    """Control-point count for clamped uniform B-spline with ``n_spans`` pieces."""
+    if n_spans < 1:
+        raise ValueError(f"n_spans must be >= 1, got {n_spans}")
+    if n_spans + k - 1 < k:
+        raise ValueError(f"invalid n_spans={n_spans} for k={k}")
+    return n_spans + k - 1
+
+
+N_SPATIAL_CP = n_cp_from_spans(N_SPATIAL_SPANS)
+N_TEMPORAL_CP = n_cp_from_spans(N_TEMPORAL_SPANS)
 N_CD = N_TEMPORAL_CP
+
+
+@dataclass(frozen=True)
+class BSplineSpec:
+    k: int  # order
+    n: int  # number of control points / basis functions
+
+    @property
+    def degree(self) -> int:
+        return self.k - 1
+
+    @property
+    def n_spans(self) -> int:
+        return self.n - self.k + 1
+
+    def knots(self, *, dtype: torch.dtype, device: torch.device) -> Tensor:
+        return make_open_uniform_knots(self.n, self.k, dtype=dtype, device=device)
+
+
+SPATIAL_BSPLINE = BSplineSpec(k=BSPLINE_ORDER_K, n=N_SPATIAL_CP)
+TEMPORAL_BSPLINE = BSplineSpec(k=BSPLINE_ORDER_K, n=N_TEMPORAL_CP)
+
+
+def make_open_uniform_knots(n: int, k: int, *, dtype: torch.dtype, device: torch.device) -> Tensor:
+    """Clamped uniform knot vector U[0..n+k-1] on [0, 1].
+
+    Inner knots in (0, 1): count = n - k = n_spans - 1, where n_spans = n - k + 1.
+    """
+    if n < k:
+        raise ValueError(f"B-spline requires n >= k, got n={n} k={k}")
+    U = torch.zeros(n + k, dtype=dtype, device=device)
+    U[n:] = 1.0
+    inner = n - k
+    if inner > 0:
+        U[k : k + inner] = torch.linspace(0.0, 1.0, inner + 2, dtype=dtype, device=device)[1:-1]
+    return U
+
+
+def _find_span(u: float, p: int, n: int, U: Tensor) -> int:
+    """Algorithm A2.1 (binary search); n = number of control points."""
+    tol = 1e-10
+    if abs(float(U[n].item()) - u) <= tol:
+        return n - 1
+    low, high = p, n
+    mid = int(round((low + high) / 2.0 + tol))
+    while (u < float(U[mid].item())) or (u >= float(U[mid + 1].item())):
+        if u < float(U[mid].item()):
+            high = mid
+        else:
+            low = mid
+        mid = int((low + high) / 2)
+    return mid
+
+
+def _basis_funs_local_torch(span: int, u: Tensor, p: int, U: Tensor) -> Tensor:
+    """Algorithm A2.2 — nonzero basis N_{span-p..span,p}(u); returns (p+1,)."""
+    left = [None] * (p + 1)
+    right = [None] * (p + 1)
+    N = [None] * (p + 1)
+    N[0] = torch.ones_like(u)
+    for j in range(1, p + 1):
+        left[j] = u - U[span + 1 - j]
+        right[j] = U[span + j] - u
+        saved = torch.zeros_like(u)
+        for r in range(j):
+            denom = right[r + 1] + left[j - r]
+            temp = N[r] / denom
+            N[r] = saved + right[r + 1] * temp
+            saved = left[j - r] * temp
+        N[j] = saved
+    return torch.stack(N)
+
+
+def _basis_funs_ders_local_torch(span: int, u: Tensor, p: int, U: Tensor, order: int) -> Tensor:
+    """Algorithm A2.3 — returns (order+1, p+1) local basis values and derivatives."""
+    ndu = [[None] * (p + 1) for _ in range(p + 1)]
+    ndu[0][0] = torch.ones_like(u)
+    left = [None] * (p + 1)
+    right = [None] * (p + 1)
+    for j in range(1, p + 1):
+        left[j] = u - U[span + 1 - j]
+        right[j] = U[span + j] - u
+        saved = torch.zeros_like(u)
+        for r in range(j):
+            ndu[j][r] = right[r + 1] + left[j - r]
+            temp = ndu[r][j - 1] / ndu[j][r]
+            ndu[r][j] = saved + right[r + 1] * temp
+            saved = left[j - r] * temp
+        ndu[j][j] = saved
+
+    ders = [[torch.zeros_like(u) for _ in range(p + 1)] for _ in range(order + 1)]
+    for j in range(p + 1):
+        ders[0][j] = ndu[j][p]
+
+    a = [[None] * (p + 1) for _ in range(2)]
+    for r in range(p + 1):
+        s1, s2 = 0, 1
+        a[0][0] = torch.ones_like(u)
+        for k in range(1, order + 1):
+            d = torch.zeros_like(u)
+            rk = r - k
+            pk = p - k
+            if r >= k:
+                a[s2][0] = a[s1][0] / ndu[pk + 1][rk]
+                d = a[s2][0] * ndu[rk][pk]
+            j1 = 1 if rk >= -1 else -rk
+            j2 = (k - 1) if (r - 1) <= pk else (p - r)
+            for j in range(j1, j2 + 1):
+                a[s2][j] = (a[s1][j] - a[s1][j - 1]) / ndu[pk + 1][rk + j]
+                d = d + a[s2][j] * ndu[rk + j][pk]
+            if r <= pk:
+                a[s2][k] = -a[s1][k - 1] / ndu[pk + 1][r]
+                d = d + a[s2][k] * ndu[r][pk]
+            ders[k][r] = d
+            s1, s2 = s2, s1
+
+    rfac = float(p)
+    for k in range(1, order + 1):
+        for j in range(p + 1):
+            ders[k][j] = ders[k][j] * rfac
+        rfac *= float(p - k)
+    return torch.stack([torch.stack(row) for row in ders])
+
+
+def bspline_basis_ders_at(u: Tensor, knots: Tensor, k: int, n: int, max_deriv: int = 3) -> Tensor:
+    """Return (max_deriv+1, n) basis values and derivatives at u (scalar tensor)."""
+    p = k - 1
+    u = u.clamp(0.0, 1.0)
+    span = _find_span(float(u.detach().item()), p, n, knots)
+    local = _basis_funs_ders_local_torch(span, u, p, knots, max_deriv)
+    out = torch.zeros(max_deriv + 1, n, dtype=knots.dtype, device=knots.device)
+    for j in range(p + 1):
+        idx = span - p + j
+        out[:, idx] = local[:, j]
+    return out
+
+
+def bspline_basis_ders_batch(
+    u: Tensor, knots: Tensor, k: int, n: int, max_deriv: int = 3
+) -> Tensor:
+    """u shape (...); return (max_deriv+1, ..., n)."""
+    orig = u.shape
+    flat = u.reshape(-1)
+    acc = torch.zeros(max_deriv + 1, flat.numel(), n, dtype=knots.dtype, device=knots.device)
+    p = k - 1
+    for qi in range(flat.numel()):
+        ui = flat[qi]
+        span = _find_span(float(ui.detach().item()), p, n, knots)
+        local = _basis_funs_ders_local_torch(span, ui, p, knots, max_deriv)
+        for j in range(p + 1):
+            acc[:, qi, span - p + j] = local[:, j]
+    tail = orig + (n,)
+    return acc.reshape((max_deriv + 1,) + orig + (n,))
+
+
+def _bk(b: Tensor, k: int) -> Tensor:
+    return b if b.ndim == 0 else b[..., k]
+
 
 # Fixed 5×5 plane for all trajectory / γ(s) / p(t) xy panels: x,y ∈ [0, 5].
 TRAJ_PLOT_XY_MAX = 5.0
@@ -37,32 +215,6 @@ def apply_fixed_traj_xy(ax) -> None:
     ax.set_aspect("equal", adjustable="box")
 
 
-def poly_basis(tau: Tensor, degree: int = 3) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-    o = torch.ones_like(tau)
-    phi_cols, phip_cols, phipp_cols, phippp_cols = [], [], [], []
-    for k in range(degree + 1):
-        phi_cols.append(o if k == 0 else tau**k)
-        phip_cols.append(o * 0 if k == 0 else k * tau ** (k - 1))
-        if k < 2:
-            phipp_cols.append(o * 0)
-        else:
-            phipp_cols.append(k * (k - 1) * tau ** (k - 2))
-        if k < 3:
-            phippp_cols.append(o * 0)
-        else:
-            phippp_cols.append(k * (k - 1) * (k - 2) * tau ** (k - 3))
-    return (
-        torch.stack(phi_cols, dim=-1),
-        torch.stack(phip_cols, dim=-1),
-        torch.stack(phipp_cols, dim=-1),
-        torch.stack(phippp_cols, dim=-1),
-    )
-
-
-def _bk(b: Tensor, k: int) -> Tensor:
-    return b if b.ndim == 0 else b[..., k]
-
-
 # ---------------------------------------------------------------------------
 # Models
 # ---------------------------------------------------------------------------
@@ -70,8 +222,8 @@ def _bk(b: Tensor, k: int) -> Tensor:
 
 @dataclass
 class TrajParams:
-    cg: Tensor  # (K, 2) spatial monomial coefficients, K = spatial_degree + 1
-    cd: Tensor  # (N_CD,) temporal monomial coefficients (Bézier degree N_CD-1)
+    cg: Tensor  # (n_g, 2) spatial B-spline control points
+    cd: Tensor  # (n_d,) temporal B-spline control values
 
     @property
     def n_cg(self) -> int:
@@ -98,80 +250,98 @@ class TrajParams:
 
 
 class SpatialCurve:
-    """γ^{c_g}(s) = Σ_k c_{g,k} φ_k(s) ∈ R², linear in c_g."""
+    """γ(s) = Σ_i N_{i,k}(s) P_i  (open clamped B-spline, linear in control points)."""
 
-    def __init__(self, cg: Tensor):
+    def __init__(self, cg: Tensor, spec: BSplineSpec = SPATIAL_BSPLINE):
         self.cg = cg.reshape(-1, 2)
-        self.degree = self.cg.shape[0] - 1
-        self.n_basis = self.cg.shape[0]
+        self.spec = spec
+        self.n_cp = self.cg.shape[0]
+        if self.n_cp != spec.n:
+            raise ValueError(f"expected {spec.n} spatial CP, got {self.n_cp}")
+        self.k = spec.k
+        self.knots = spec.knots(dtype=self.cg.dtype, device=self.cg.device)
+        self.degree = spec.degree
+        self.n_basis = self.n_cp
+
+    def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
+        return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
 
     def gamma(self, s: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(s, self.degree)
-        return torch.einsum("...k,kd->...d", phi, self.cg)
+        N0 = self._ders(s, 0)[0]
+        return torch.einsum("...i,ix->...x", N0, self.cg)
 
     def gamma_s(self, s: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(s, self.degree)
-        return torch.einsum("...k,kd->...d", phip, self.cg)
+        N1 = self._ders(s, 1)[1]
+        return torch.einsum("...i,ix->...x", N1, self.cg)
 
     def gamma_ss(self, s: Tensor) -> Tensor:
-        _, _, phipp, _ = poly_basis(s, self.degree)
-        return torch.einsum("...k,kd->...d", phipp, self.cg)
+        N2 = self._ders(s, 2)[2]
+        return torch.einsum("...i,ix->...x", N2, self.cg)
 
     def gamma_sss(self, s: Tensor) -> Tensor:
-        _, _, _, phippp = poly_basis(s, self.degree)
-        return torch.einsum("...k,kd->...d", phippp, self.cg)
+        N3 = self._ders(s, 3)[3]
+        return torch.einsum("...i,ix->...x", N3, self.cg)
 
     def dgamma_dcg(self, s: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(s, self.degree)
+        N0 = self._ders(s, 0)[0]
         n = self.cg.numel()
         J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
-        for k in range(self.n_basis):
+        for i in range(self.n_basis):
             for d in range(2):
-                J[d, k * 2 + d] = _bk(phi, k)
+                J[d, i * 2 + d] = _bk(N0, i)
         return J
 
     def dgamma_s_dcg(self, s: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(s, self.degree)
+        N1 = self._ders(s, 1)[1]
         n = self.cg.numel()
         J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
-        for k in range(self.n_basis):
+        for i in range(self.n_basis):
             for d in range(2):
-                J[d, k * 2 + d] = _bk(phip, k)
+                J[d, i * 2 + d] = _bk(N1, i)
         return J
 
     def dgamma_ss_dcg(self, s: Tensor) -> Tensor:
-        _, _, phipp, _ = poly_basis(s, self.degree)
+        N2 = self._ders(s, 2)[2]
         n = self.cg.numel()
         J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
-        for k in range(self.n_basis):
+        for i in range(self.n_basis):
             for d in range(2):
-                J[d, k * 2 + d] = _bk(phipp, k)
+                J[d, i * 2 + d] = _bk(N2, i)
         return J
 
 
 class TemporalReparam:
-    """x^{c_d}(t) = Σ_k c_{d,k} φ_k(t/T), linear in c_d (degree = len(cd)-1)."""
+    """x(t) = Σ_j N_{j,k}(t/T) u_j  (open clamped B-spline)."""
 
-    def __init__(self, cd: Tensor, duration: float):
+    def __init__(self, cd: Tensor, duration: float, spec: BSplineSpec = TEMPORAL_BSPLINE):
         self.cd = cd.reshape(-1)
-        self.degree = self.cd.numel() - 1
+        self.spec = spec
+        self.n_cp = self.cd.numel()
+        if self.n_cp != spec.n:
+            raise ValueError(f"expected {spec.n} temporal CP, got {self.n_cp}")
+        self.k = spec.k
+        self.knots = spec.knots(dtype=self.cd.dtype, device=self.cd.device)
+        self.degree = spec.degree
         self.duration = duration
 
+    def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
+        return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
+
     def x(self, t: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(t / self.duration, self.degree)
-        return torch.einsum("...k,k->...", phi, self.cd)
+        N0 = self._ders(t / self.duration, 0)[0]
+        return torch.einsum("...i,i->...", N0, self.cd)
 
     def x_dot(self, t: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(t / self.duration, self.degree)
-        return torch.einsum("...k,k->...", phip, self.cd) / self.duration
+        N1 = self._ders(t / self.duration, 1)[1]
+        return torch.einsum("...i,i->...", N1, self.cd) / self.duration
 
     def dx_dcd(self, t: Tensor) -> Tensor:
-        phi, _, _, _ = poly_basis(t / self.duration, self.degree)
-        return phi.reshape(-1)
+        N0 = self._ders(t / self.duration, 0)[0]
+        return N0.reshape(-1)
 
     def dx_dot_dcd(self, t: Tensor) -> Tensor:
-        _, phip, _, _ = poly_basis(t / self.duration, self.degree)
-        return phip.reshape(-1) / self.duration
+        N1 = self._ders(t / self.duration, 1)[1]
+        return N1.reshape(-1) / self.duration
 
     def d2x_dcd2(self, t: Tensor) -> Tensor:
         n = self.cd.numel()
@@ -942,23 +1112,49 @@ def rel_err(a: Tensor, b: Tensor, eps: float = 1e-12) -> float:
     return (a - b).norm().item() / (a.norm().item() + b.norm().item() + eps)
 
 
+def _resample_polyline_cp(waypoints: Tensor, n: int) -> Tensor:
+    """Place n control points along a polyline (uniform in cumulative chord length)."""
+    wp = waypoints.reshape(-1, waypoints.shape[-1]).to(dtype=torch.float64)
+    if n <= 1:
+        return wp[:1].clone()
+    if wp.shape[0] == 1:
+        return wp.repeat(n, 1)
+    seg = wp[1:] - wp[:-1]
+    lens = seg.norm(dim=-1)
+    cum = torch.cat([torch.zeros(1, dtype=wp.dtype, device=wp.device), lens.cumsum(0)])
+    total = cum[-1].item()
+    if total < 1e-15:
+        return wp[0:1].repeat(n, 1)
+    targets = torch.linspace(0.0, total, n, dtype=wp.dtype, device=wp.device)
+    out = torch.zeros(n, wp.shape[-1], dtype=wp.dtype, device=wp.device)
+    j = 0
+    for i, t in enumerate(targets):
+        while j + 1 < cum.numel() - 1 and float(cum[j + 1].item()) < float(t.item()):
+            j += 1
+        seg_len = float(lens[j].item())
+        if seg_len < 1e-15:
+            out[i] = wp[j]
+        else:
+            alpha = (float(t.item()) - float(cum[j].item())) / seg_len
+            out[i] = wp[j] + alpha * seg[j]
+    return out
+
+
 def make_test_params(seed: int = 0, device: torch.device | None = None) -> TrajParams:
     g = torch.Generator(device=device)
     g.manual_seed(seed)
     device = device or torch.device("cpu")
-    cg = bezier_control_to_monomial_cg(
-        torch.tensor(
-            [[0.0, 0.0], [0.35, 0.55], [0.55, 0.35], [0.75, 0.65], [1.0, 1.0]],
-            dtype=torch.float64,
-            device=device,
-        )
-        + 0.04 * torch.randn(N_SPATIAL_CP, 2, generator=g, dtype=torch.float64, device=device)
+    key = torch.tensor(
+        [[0.0, 0.0], [0.35, 0.55], [0.55, 0.35], [0.75, 0.65], [1.0, 1.0]],
+        dtype=torch.float64,
+        device=device,
     )
-    cd_cp = torch.linspace(0.0, 1.0, N_TEMPORAL_CP, dtype=torch.float64, device=device)
-    cd_cp[1:-1] = cd_cp[1:-1] + 0.06 * torch.randn(N_TEMPORAL_CP - 2, generator=g, dtype=torch.float64, device=device)
-    cd_cp, _ = torch.sort(cd_cp)
-    cd_cp[0], cd_cp[-1] = 0.0, 1.0
-    cd = bezier_control_to_monomial_1d(cd_cp)
+    cg = _resample_polyline_cp(key, N_SPATIAL_CP)
+    cg = cg + 0.04 * torch.randn(N_SPATIAL_CP, 2, generator=g, dtype=torch.float64, device=device)
+    cd = torch.linspace(0.0, 1.0, N_TEMPORAL_CP, dtype=torch.float64, device=device)
+    cd[1:-1] = cd[1:-1] + 0.06 * torch.randn(N_TEMPORAL_CP - 2, generator=g, dtype=torch.float64, device=device)
+    cd, _ = torch.sort(cd)
+    cd[0], cd[-1] = 0.0, 1.0
     return TrajParams(cg=cg, cd=cd)
 
 
@@ -966,10 +1162,12 @@ def _assemble_single_agent_hess(
     H_cg_cg: Tensor,
     H_cd_cd: Tensor | None = None,
     H_cg_cd: Tensor | None = None,
-    n_cg: int = 8,
-    n_cd: int = 4,
+    n_cg: int | None = None,
+    n_cd: int | None = None,
 ) -> Tensor:
-    """12×12 Hessian for x=[c_g, c_d]; missing blocks default to zero."""
+    """Hessian for x=[c_g, c_d]; missing blocks default to zero."""
+    n_cg = n_cg if n_cg is not None else H_cg_cg.shape[0]
+    n_cd = n_cd if n_cd is not None else (H_cd_cd.shape[0] if H_cd_cd is not None else N_CD)
     H = torch.zeros(n_cg + n_cd, n_cg + n_cd, dtype=H_cg_cg.dtype, device=H_cg_cg.device)
     H[:n_cg, :n_cg] = H_cg_cg
     if H_cd_cd is not None:
@@ -1065,17 +1263,19 @@ def run_wall_test() -> None:
     d_wall, x0 = 0.04, 0.06
 
     # Case A — half-plane wall at x=0.15
-    cg_half = torch.tensor(
+    cg_key_half = torch.tensor(
         [[0.22, 0.35], [0.40, 0.50], [0.72, 0.58], [0.90, 0.62]],
         dtype=torch.float64,
         device=device,
     )
+    cg_half = _resample_polyline_cp(cg_key_half, N_SPATIAL_CP)
     spatial_half = SpatialCurve(cg_half)
     sdf_half = HalfPlaneSDF(wall_x=0.15)
     x_half = cg_half.reshape(-1).detach()
+    n_cg_half = cg_half.numel()
 
     def energy_wall_half_flat(flat_tensor: Tensor) -> Tensor:
-        cg = flat_tensor.reshape(4, 2)
+        cg = flat_tensor.reshape(-1, 2)
         return energy_wall(SpatialCurve(cg), s, sdf_half, d_wall, x0)
 
     g_wall_half_auto, H_wall_half_auto = autograd_grad_hess(x_half, energy_wall_half_flat)
@@ -1084,23 +1284,25 @@ def run_wall_test() -> None:
 
     print("  [half-plane SDF (∂²d/∂γ² = 0)]")
     print(f"    grad (c_g only)  max|Δ|: {max_abs_err(g_wall_half_auto, g_wall_half_ana):.3e}   rel: {rel_err(g_wall_half_auto, g_wall_half_ana):.3e}")
-    print(f"    hess (c_g block) max|Δ|: {max_abs_err(H_wall_half_auto[:8, :8], H_wall_half_ana):.3e}   rel: {rel_err(H_wall_half_auto[:8, :8], H_wall_half_ana):.3e}")
+    print(f"    hess (c_g block) max|Δ|: {max_abs_err(H_wall_half_auto[:n_cg_half, :n_cg_half], H_wall_half_ana):.3e}   rel: {rel_err(H_wall_half_auto[:n_cg_half, :n_cg_half], H_wall_half_ana):.3e}")
     e_wall_half = energy_wall(spatial_half, s, sdf_half, d_wall, x0).item()
     print(f"    E_wall = {e_wall_half:.6e}")
 
     # Case B — quadratic bowl
-    cg_quad = torch.tensor(
+    cg_key_quad = torch.tensor(
         [[0.58, 0.48], [0.62, 0.50], [0.66, 0.52], [0.70, 0.54]],
         dtype=torch.float64,
         device=device,
     )
+    cg_quad = _resample_polyline_cp(cg_key_quad, N_SPATIAL_CP)
     spatial_quad = SpatialCurve(cg_quad)
     sdf_quad = QuadraticSDF(cx=0.6, cy=0.5, ax=0.5, by=0.4, c=0.08)
     x_quad = cg_quad.reshape(-1).detach()
+    n_cg_quad = cg_quad.numel()
     d_wall_quad, x0_quad = 0.05, 0.08
 
     def energy_wall_quad_flat(flat_tensor: Tensor) -> Tensor:
-        cg = flat_tensor.reshape(4, 2)
+        cg = flat_tensor.reshape(-1, 2)
         return energy_wall(SpatialCurve(cg), s, sdf_quad, d_wall_quad, x0_quad)
 
     g_wall_quad_auto, H_wall_quad_auto = autograd_grad_hess(x_quad, energy_wall_quad_flat)
@@ -1109,7 +1311,7 @@ def run_wall_test() -> None:
 
     print("  [quadratic SDF (nonzero ∂²d/∂γ²)]")
     print(f"    grad (c_g only)  max|Δ|: {max_abs_err(g_wall_quad_auto, g_wall_quad_ana):.3e}   rel: {rel_err(g_wall_quad_auto, g_wall_quad_ana):.3e}")
-    print(f"    hess (c_g block) max|Δ|: {max_abs_err(H_wall_quad_auto[:8, :8], H_wall_quad_ana):.3e}   rel: {rel_err(H_wall_quad_auto[:8, :8], H_wall_quad_ana):.3e}")
+    print(f"    hess (c_g block) max|Δ|: {max_abs_err(H_wall_quad_auto[:n_cg_quad, :n_cg_quad], H_wall_quad_ana):.3e}   rel: {rel_err(H_wall_quad_auto[:n_cg_quad, :n_cg_quad], H_wall_quad_ana):.3e}")
     e_wall_quad = energy_wall(spatial_quad, s, sdf_quad, d_wall_quad, x0_quad).item()
     print(f"    E_wall = {e_wall_quad:.6e}")
 
@@ -1263,49 +1465,25 @@ def param_labels(n_cg_rows: int, n_cd: int = N_CD) -> list[str]:
     return cg_labels(n_cg_rows) + cd_labels(n_cd)
 
 
-def bezier_control_to_monomial_cg(control: Tensor) -> Tensor:
-    """Degree-(n-1) Bézier control points (n, 2) → monomial rows (n, 2)."""
-    import math
-
-    d = control.shape[0] - 1
-    n = d + 1
-    cg = torch.zeros(n, 2, dtype=control.dtype, device=control.device)
-    for k in range(n):
-        pk = control[k]
-        for j in range(d - k + 1):
-            power = k + j
-            coef = math.comb(d, k) * math.comb(d - k, j) * ((-1) ** j)
-            cg[power] = cg[power] + coef * pk
-    return cg
+ReparamKind = Literal["linear", "spline"]
 
 
-def make_viz_bezier_control(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
-    """5 Bézier CP in [0,5]²; init ``p(0).x > 0.4`` (outside wall at x≈0.15)."""
+def make_viz_spatial_cp(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
+    """Spatial B-spline CP in [0,5]²; init ``p(0).x > 0.4``."""
     device = device or torch.device("cpu")
-    cp = torch.tensor(
-        [
-            [0.70, 0.50],
-            [1.50, 3.80],
-            [3.20, 1.20],
-            [2.00, 4.50],
-            [4.60, 4.30],
-        ],
+    key = torch.tensor(
+        [[0.70, 0.50], [1.50, 3.80], [3.20, 1.20], [2.00, 4.50], [4.60, 4.30]],
         dtype=torch.float64,
         device=device,
     )
-    return cp
+    return _resample_polyline_cp(key, N_SPATIAL_CP)
 
 
-def bezier_control_to_monomial_1d(control: Tensor) -> Tensor:
-    """Degree-(n-1) Bézier scalar control values (n,) → monomial coeffs (n,)."""
-    return bezier_control_to_monomial_cg(control.reshape(-1, 1))[:, 0]
-
-
-def make_viz_reparam_bezier_control(
+def make_viz_temporal_cp(
     device: torch.device | None = None,
     seed: int = VIZ_TEMPORAL_SEED,
 ) -> Tensor:
-    """10 Bézier CP for x^{c_d}(t): endpoints 0→1, interior monotonic with mild bend."""
+    """Temporal B-spline CP: x(0)=0, x(1)=1, interior mildly bent."""
     device = device or torch.device("cpu")
     g = torch.Generator(device=device)
     g.manual_seed(seed)
@@ -1317,21 +1495,16 @@ def make_viz_reparam_bezier_control(
     return cp
 
 
-ReparamKind = Literal["linear", "spline"]
-
-
 def linear_temporal_cd(device: torch.device | None = None, n: int = N_CD) -> Tensor:
-    """x(t)=t/T  →  monomial c_d = [0, 1, 0, …] (works for any basis size n)."""
+    """x(t)=t/T on clamped B-spline: u_i = i/(n-1)."""
     device = device or torch.device("cpu")
-    cd = torch.zeros(n, dtype=torch.float64, device=device)
-    cd[1] = 1.0
-    return cd
+    return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
 
 
 def make_temporal_cd(kind: ReparamKind, device: torch.device | None = None, seed: int = VIZ_TEMPORAL_SEED) -> Tensor:
     if kind == "linear":
         return linear_temporal_cd(device)
-    return bezier_control_to_monomial_1d(make_viz_reparam_bezier_control(device, seed))
+    return make_viz_temporal_cp(device, seed)
 
 
 def make_viz_params(
@@ -1340,30 +1513,21 @@ def make_viz_params(
     *,
     reparam: ReparamKind = "spline",
 ) -> TrajParams:
-    """Shared viz: 5-pt spatial Bézier → c_g; temporal c_d from linear or spline reparam."""
     device = device or torch.device("cpu")
-    cg = bezier_control_to_monomial_cg(make_viz_bezier_control(device, seed))
-    cd = make_temporal_cd(reparam, device)
-    params = TrajParams(cg=cg, cd=cd)
+    params = TrajParams(cg=make_viz_spatial_cp(device, seed), cd=make_temporal_cd(reparam, device))
     assert_init_traj_start_x(params)
     return params
 
 
-def make_viz_bezier_control_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
-    """Agent B: [0,5]² path crossing agent A; init ``p(0).x > 0.4``."""
+def make_viz_spatial_cp_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
+    """Agent B spatial B-spline CP in [0,5]²."""
     device = device or torch.device("cpu")
-    cp = torch.tensor(
-        [
-            [0.55, 4.10],
-            [4.20, 3.00],
-            [1.00, 1.50],
-            [3.80, 0.60],
-            [4.50, 0.90],
-        ],
+    key = torch.tensor(
+        [[0.55, 4.10], [4.20, 3.00], [1.00, 1.50], [3.80, 0.60], [4.50, 0.90]],
         dtype=torch.float64,
         device=device,
     )
-    return cp
+    return _resample_polyline_cp(key, N_SPATIAL_CP)
 
 
 def make_viz_params_agent_b(
@@ -1373,9 +1537,7 @@ def make_viz_params_agent_b(
     reparam: ReparamKind = "spline",
 ) -> TrajParams:
     device = device or torch.device("cpu")
-    cg = bezier_control_to_monomial_cg(make_viz_bezier_control_b(device, seed))
-    cd = make_temporal_cd(reparam, device)
-    params = TrajParams(cg=cg, cd=cd)
+    params = TrajParams(cg=make_viz_spatial_cp_b(device, seed), cd=make_temporal_cd(reparam, device))
     assert_init_traj_start_x(params)
     return params
 
@@ -1473,19 +1635,14 @@ def _save_fig(out_dir: Path, name: str) -> None:
 
 
 def _gamma_formula_text(spatial: SpatialCurve) -> str:
-    cg = spatial.cg.detach().cpu()
-    pow_tex = {0: "", 1: "s", 2: "s²", 3: "s³", 4: "s⁴"}
-    terms = []
-    for k in range(spatial.n_basis):
-        row = cg[k]
-        if row.abs().max() < 1e-15:
-            continue
-        if k == 0:
-            terms.append(f"({row[0]:+.3g}, {row[1]:+.3g})")
-        else:
-            terms.append(f"{pow_tex.get(k, f's^{k}')}·({row[0]:+.3g}, {row[1]:+.3g})")
-    body = " ".join(terms) if terms else "0"
-    return rf"$\gamma(s) = {body}$" + "\n" + r"$s\in[0,1]\;\mapsto\;\gamma(s)\in\mathbb{R}^2$  (one 2D plane curve)"
+    k, n = spatial.k, spatial.n_cp
+    p = spatial.degree
+    return (
+        rf"$\gamma(s)=\sum_{{i=0}}^{{{n-1}}} N_{{i,{k}}}(s)\,P_i$  "
+        rf"(order $k={k}$, degree ${p}$, $n={n}$ CP)"
+        + "\n"
+        + r"$s\in[0,1]\;\mapsto\;\gamma(s)\in\mathbb{R}^2$  (open clamped B-spline)"
+    )
 
 
 def _plot_spatial_polynomial(
@@ -1495,8 +1652,8 @@ def _plot_spatial_polynomial(
     fname: str = "gamma_polynomial",
     n_plot: int = 200,
     s_quad: Tensor | None = None,
-    title: str = "Spatial polynomial γ(s)",
-    bezier_cp: Tensor | None = None,
+    title: str = "Spatial B-spline γ(s)",
+    spatial_cp: Tensor | None = None,
 ) -> None:
     """Draw γ(s) as a single 2D plane curve."""
     plt = _require_matplotlib()
@@ -1509,10 +1666,10 @@ def _plot_spatial_polynomial(
     gamma_q = spatial.gamma(s_quad).detach().cpu().numpy()
 
     fig, ax = plt.subplots(figsize=(7.0, 6.0))
-    if bezier_cp is not None:
-        cp = bezier_cp.detach().cpu().numpy()
-        ax.plot(cp[:, 0], cp[:, 1], "--", color="0.55", lw=1.2, zorder=2, label="Bézier control polygon")
-        ax.scatter(cp[:, 0], cp[:, 1], s=70, c="0.45", marker="D", zorder=3, edgecolors="k", linewidths=0.4, label="5 control pts")
+    if spatial_cp is not None:
+        cp = spatial_cp.detach().cpu().numpy()
+        ax.plot(cp[:, 0], cp[:, 1], "--", color="0.55", lw=1.2, zorder=2, label="B-spline control polygon")
+        ax.scatter(cp[:, 0], cp[:, 1], s=70, c="0.45", marker="D", zorder=3, edgecolors="k", linewidths=0.4, label=f"{cp.shape[0]} control pts")
     ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2.5, label=r"$\gamma(s)$, $s\in[0,1]$")
     ax.scatter(gamma_q[:, 0], gamma_q[:, 1], s=45, c="C3", zorder=5, edgecolors="k", linewidths=0.3, label="sample s")
     ax.scatter([gamma[0, 0]], [gamma[0, 1]], s=100, c="green", marker="o", zorder=6, label=r"$s=0$")
@@ -1566,7 +1723,7 @@ def _plot_reparam_t_to_s(
     if reparam_cp is not None:
         cp = reparam_cp.detach().cpu().numpy()
         t_cp = np.linspace(t0, t1, cp.shape[0])
-        ax.plot(t_cp, cp, "--", color="C3", lw=1.2, alpha=0.75, label=f"{cp.shape[0]}-pt Bézier CP polyline")
+        ax.plot(t_cp, cp, "--", color="C3", lw=1.2, alpha=0.75, label=f"{cp.shape[0]}-pt B-spline CP polyline")
         ax.scatter(t_cp, cp, s=45, c="C3", edgecolors="k", linewidths=0.3, zorder=3)
     for i in range(n_q):
         ax.scatter([t_q[i]], [x_q[i]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4)
@@ -1619,20 +1776,22 @@ def _plot_reparam_t_to_s(
 
 
 def viz_gamma_polynomial(out_dir: Path, cfg: VizConfig) -> None:
-    _print_section("VIZ: spatial polynomial γ(s)  (2D curve, drawn FIRST)")
+    _print_section("VIZ: spatial B-spline γ(s)  (2D curve, drawn FIRST)")
     device = torch.device("cpu")
     params = _viz_params(device, cfg)
-    bezier_cp = make_viz_bezier_control(device)
+    spatial_cp = make_viz_spatial_cp(device)
     spatial = SpatialCurve(params.cg)
     s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
     labels = cg_labels(params.n_cg_rows)
+    k, n = spatial.k, spatial.n_cp
 
-    print("\nγ(s): degree-4 Bézier (5 control pts) → monomial c_g rows.")
-    reparam_note = "x(t)=t/T" if cfg.reparam == "linear" else f"{N_TEMPORAL_CP}-pt Bézier spline x(t)"
+    print(f"\nγ(s): open clamped B-spline (k={k}, n={n}, degree={spatial.degree}).")
+    reparam_note = "x(t)=t/T" if cfg.reparam == "linear" else f"B-spline x(t) (k={BSPLINE_ORDER_K}, n={N_TEMPORAL_CP})"
     print(f"All --viz plots share this c_g; temporal reparam: {reparam_note}.")
-    print("Basis:  γ(s) = Σ_k c_{g,k} s^k,  each c_{g,k} ∈ R².")
-    _print_array("Bézier control pts P0…P4", bezier_cp.reshape(-1), [f"P{i}{a}" for i in range(5) for a in ("x", "y")], cfg.decimals)
-    _print_array("c_g rows (monomial)", params.cg.reshape(-1), labels, cfg.decimals)
+    print("Basis:  γ(s) = Σ_i N_{i,k}(s) P_i,  each P_i ∈ R².")
+    cp_labels = [f"P{i}{a}" for i in range(n) for a in ("x", "y")]
+    _print_array(f"spatial B-spline CP P0…P{n-1}", spatial_cp.reshape(-1), cp_labels, cfg.decimals)
+    _print_array("c_g (control points)", params.cg.reshape(-1), labels, cfg.decimals)
     g0 = spatial.gamma(torch.tensor(0.0, dtype=torch.float64))
     g1 = spatial.gamma(torch.tensor(1.0, dtype=torch.float64))
     _print_array("γ(0)", g0, ["x(0)", "y(0)"], cfg.decimals)
@@ -1644,8 +1803,8 @@ def viz_gamma_polynomial(out_dir: Path, cfg: VizConfig) -> None:
         fname="gamma_polynomial",
         n_plot=cfg.n_plot,
         s_quad=s,
-        bezier_cp=bezier_cp,
-        title="Spatial γ(s) — shared by all viz (5-pt Bézier → monomial)",
+        spatial_cp=spatial_cp,
+        title=f"Spatial γ(s) — B-spline k={k}, n={n}",
     )
 
 
@@ -1659,19 +1818,19 @@ def viz_reparam_map(out_dir: Path, cfg: VizConfig) -> None:
     if cfg.reparam == "linear":
         print("\nChain:  p(t) = γ(x(t)),  x(t) = t/T (linear reparam),  γ(s) from c_g.")
     else:
-        reparam_cp = make_viz_reparam_bezier_control(device)
+        reparam_cp = make_viz_temporal_cp(device)
         print(
-            f"\nChain:  p(t) = γ(x(t)),  x(t) is degree-{N_TEMPORAL_CP - 1} Bézier spline "
-            f"({N_TEMPORAL_CP} CP),  γ(s) from c_g."
+            f"\nChain:  p(t) = γ(x(t)),  x(t) is open clamped B-spline "
+            f"(k={BSPLINE_ORDER_K}, n={N_TEMPORAL_CP}),  γ(s) from c_g."
         )
         _print_array(
-            f"x^{{c_d}} Bézier CP ({N_TEMPORAL_CP} pts)",
+            f"x(t) B-spline CP ({N_TEMPORAL_CP} pts)",
             reparam_cp,
             [f"u{k}" for k in range(reparam_cp.numel())],
             cfg.decimals,
         )
     print("At quadrature time t_i, use s_i = x(t_i) as argument to γ.")
-    _print_array("c_d monomial", params.cd, cd_labels(params.n_cd), cfg.decimals)
+    _print_array("c_d (temporal CP)", params.cd, cd_labels(params.n_cd), cfg.decimals)
     _plot_reparam_t_to_s(
         traj, t, out_dir=out_dir, fname="reparam_t_to_s",
         n_plot=cfg.n_plot, reparam_cp=reparam_cp,
@@ -2265,12 +2424,12 @@ def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
     reparam_desc = (
         f"linear x(t)=t/T"
         if cfg.reparam == "linear"
-        else f"{N_TEMPORAL_CP}-pt Bézier spline x(t)"
+        else f"B-spline x(t) k={BSPLINE_ORDER_K} n={N_TEMPORAL_CP}"
     )
     print(
         f"Viz → {out_dir.resolve()}\n"
         f"  quadrature: n_t={cfg.n_t}, n_s={cfg.n_s}  (grad/Hessian + autograd use ALL these nodes)\n"
-        f"  spatial: {N_SPATIAL_CP}-pt Bézier γ(s);  temporal: {reparam_desc}\n"
+        f"  spatial: B-spline γ(s) k={BSPLINE_ORDER_K} n={N_SPATIAL_CP};  temporal: {reparam_desc}\n"
         f"  plots: trajectory (color/size=$f_i$) + unweighted $f_i$ bars + weighted $w_i f_i$ bars\n"
         f"  plot curve: n_plot={cfg.n_plot}  (visualization only)"
     )
@@ -2293,7 +2452,7 @@ def main() -> None:
     parser.add_argument("--viz-ns", type=int, default=30, help="Spatial quadrature nodes for E_len/E_wall (default 30)")
     parser.add_argument("--viz-plot", type=int, default=120, help="Dense points for smooth curves in PNGs (default 120)")
     parser.add_argument("--reparam", choices=("linear", "spline"), default="spline",
-                        help="Temporal reparam for --viz: linear t/T or Bézier spline (default spline)")
+                        help="Temporal reparam for --viz: linear t/T or B-spline (default spline)")
     parser.add_argument("--profile", action="store_true", help="Time autograd vs analytical (E_vel)")
     args = parser.parse_args()
 
