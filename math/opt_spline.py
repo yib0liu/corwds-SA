@@ -4,16 +4,15 @@ Uses energies / grad / Hessian from verify_grad_hess.py (Option 1: γ(s) + x^{c_
 Decision variable per agent: flat [c_g, c_d].  Two agents: concat(flat_A, flat_B).
 
 Run from repo root:
-  python math/opt_spline.py --agents 2                       # all losses, preset weights
-  python math/opt_spline.py --agents 2 --losses vel
-  python math/opt_spline.py --agents 2 --losses vel coll attr
+  python math/opt_spline.py --agents 2
+  python math/opt_spline.py --losses vel coll --weights 1.0 2.0
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 
@@ -45,18 +44,6 @@ from spline_trajectory import (  # noqa: E402
 import waypoint_spline_init as wsi  # noqa: E402
 
 ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
-PAIR_ENERGY_OBJECTIVES = frozenset({"coll", "attr"})
-INIT_UNIFORM_ALIASES = frozenset({"viz", "uniform", "bspline"})
-
-
-@dataclass
-class EnergyWeights:
-    vel: float = 1.0
-    len: float = 1.0
-    tgt: float = 1.0
-    wall: float = 1.0
-    coll: float = 1.0
-    attr: float = 1.0
 
 
 @dataclass
@@ -64,7 +51,8 @@ class OptConfig:
     duration: float = 2.5
     n_t: int = 40
     n_s: int = 30
-    weights: EnergyWeights = field(default_factory=EnergyWeights)
+    losses: tuple[str, ...] = ENERGY_OBJECTIVES
+    weights: tuple[float, ...] = tuple(1.0 for _ in ENERGY_OBJECTIVES)
     tau: float = 0.35
     beta: float = 25.0
     sigma: float = 0.55
@@ -77,7 +65,6 @@ class OptConfig:
     max_outer: int = 5
     newton_iters_early: int = 5
     newton_iters_final: int = 100
-    losses: tuple[str, ...] = ENERGY_OBJECTIVES
     fix_start: bool = True
     use_autograd: bool = False
     # Spline geometry (explicit; no reliance on module globals at runtime)
@@ -85,9 +72,8 @@ class OptConfig:
     n_spatial_spans: int = DEFAULT_N_SPATIAL_SPANS
     n_temporal_spans: int = DEFAULT_N_TEMPORAL_SPANS
     spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT
-    init: str = "uniform"  # uniform|viz|bspline | waypoints
+    init: str = "uniform"  # "uniform" | "waypoints"
     temporal_reparam: str = "spline"  # "linear" | "spline" for c_d init
-    verbose: bool = False
 
 
 # Per agent flat [c_g, c_d]: fix c_g[0] (γ(0)=p(0) when x(0)=0) and c_d[0] (x(0)=0).
@@ -145,66 +131,6 @@ def trajectory_start_xy(problem: SplineTrajProblem, x: np.ndarray) -> list[np.nd
 
 
 
-def normalize_init(init: str) -> str:
-    if init == "waypoints":
-        return "waypoints"
-    if init in INIT_UNIFORM_ALIASES:
-        return "uniform"
-    raise ValueError(f"unknown init {init!r}")
-
-
-def parse_losses(raw: list[str] | None) -> list[str]:
-    """Validate names, dedupe preserving order. ``None`` → all terms."""
-    if raw is None:
-        return list(ENERGY_OBJECTIVES)
-    if not raw:
-        raise ValueError("--losses requires at least one term (or omit for all terms)")
-    out: list[str] = []
-    for item in raw:
-        if item in ENERGY_OBJECTIVES:
-            out.append(item)
-        else:
-            raise ValueError(
-                f"unknown loss {item!r}; choose from {', '.join(ENERGY_OBJECTIVES)}"
-            )
-    seen: set[str] = set()
-    deduped: list[str] = []
-    for name in out:
-        if name not in seen:
-            seen.add(name)
-            deduped.append(name)
-    return deduped
-
-
-def losses_label(losses: list[str] | tuple[str, ...]) -> str:
-    names = list(losses)
-    if not names:
-        return "none"
-    if set(names) == set(ENERGY_OBJECTIVES):
-        return "combined"
-    if len(names) == 1:
-        return names[0]
-    return "+".join(names)
-
-
-def weights_from_losses(losses: list[str]) -> EnergyWeights:
-    """Selected terms weight 1.0; others zero."""
-    z = 0.0
-    selected = set(losses)
-    return EnergyWeights(
-        vel=1.0 if "vel" in selected else z,
-        len=1.0 if "len" in selected else z,
-        tgt=1.0 if "tgt" in selected else z,
-        wall=1.0 if "wall" in selected else z,
-        coll=1.0 if "coll" in selected else z,
-        attr=1.0 if "attr" in selected else z,
-    )
-
-
-def agents_required_for_losses(losses: list[str]) -> int:
-    return 2 if any(name in PAIR_ENERGY_OBJECTIVES for name in losses) else 1
-
-
 def _empty_loss_history() -> dict[str, list[float]]:
     return {
         "total": [],
@@ -241,8 +167,13 @@ class SplineTrajProblem(polysolve.Problem):
         self.agent_sizes = [s.n_agent for s in agent_specs]
         self.offsets = agent_offsets(self.agent_sizes)
         self.n_dof = sum(self.agent_sizes)
-        self.objective_name = losses_label(cfg.losses)
+        self.objective_name = "+".join(cfg.losses)
         self.loss_history = _empty_loss_history()
+
+    def _w(self, name: str) -> float:
+        if name not in self.cfg.losses:
+            return 0.0
+        return self.cfg.weights[self.cfg.losses.index(name)]
 
     def reset_loss_history(self) -> None:
         self.loss_history = _empty_loss_history()
@@ -273,32 +204,30 @@ class SplineTrajProblem(polysolve.Problem):
     def _single_agent_energy(
         self, traj: Trajectory, spatial: SpatialCurve, p_star: torch.Tensor
     ) -> torch.Tensor:
-        w = self.cfg.weights
         e = traj.spatial.cg.new_zeros(())
-        if w.vel:
-            e = e + w.vel * vh.energy_velocity(traj, self.t)
-        if w.len:
-            e = e + w.len * vh.energy_length(spatial, self.s)
-        if w.tgt:
-            e = e + w.tgt * vh.energy_target(spatial, p_star)
-        if w.wall and self.sdf is not None:
-            e = e + w.wall * vh.energy_wall(
+        if (w := self._w("vel")):
+            e = e + w * vh.energy_velocity(traj, self.t)
+        if (w := self._w("len")):
+            e = e + w * vh.energy_length(spatial, self.s)
+        if (w := self._w("tgt")):
+            e = e + w * vh.energy_target(spatial, p_star)
+        if (w := self._w("wall")) and self.sdf is not None:
+            e = e + w * vh.energy_wall(
                 spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0
             )
         return e
 
     def _eval(self, x: torch.Tensor) -> torch.Tensor:
         trajs = self._trajs(x)
-        w = self.cfg.weights
         energy = x.new_zeros(())
         for k, traj in enumerate(trajs):
             energy = energy + self._single_agent_energy(traj, traj.spatial, self.p_stars[k])
-        if self.cfg.num_agents >= 2 and w.coll:
-            energy = energy + w.coll * vh.energy_collision(
+        if self.cfg.num_agents >= 2 and (w := self._w("coll")):
+            energy = energy + w * vh.energy_collision(
                 trajs, self.t, self.cfg.tau, self.cfg.beta
             )
-        if self.cfg.num_agents >= 2 and w.attr:
-            energy = energy + w.attr * vh.energy_attraction(
+        if self.cfg.num_agents >= 2 and (w := self._w("attr")):
+            energy = energy + w * vh.energy_attraction(
                 trajs, self.t_attr, self.cfg.sigma, self.cfg.beta, agent_indices=[0, 1]
             )
         return energy
@@ -310,38 +239,38 @@ class SplineTrajProblem(polysolve.Problem):
         p_star: torch.Tensor,
         spec: AgentSplineSpec,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        w = self.cfg.weights
+        losses = self.cfg.losses
         n_cg, n_cd = spec.n_cg, spec.n_cd
         g_cg = torch.zeros(n_cg, dtype=torch.float64)
         g_cd = torch.zeros(n_cd, dtype=torch.float64)
         H = torch.zeros(n_cg + n_cd, n_cg + n_cd, dtype=torch.float64)
 
-        if w.vel:
+        if (w := self._w("vel")):
             gv_cg, gv_cd = vh.grad_velocity(traj, self.t)
             Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, Hv_cd_cg = vh.hess_velocity(traj, self.t)
-            g_cg = g_cg + w.vel * gv_cg
-            g_cd = g_cd + w.vel * gv_cd
-            H += w.vel * vh._assemble_single_agent_hess(
+            g_cg = g_cg + w * gv_cg
+            g_cd = g_cd + w * gv_cd
+            H += w * vh._assemble_single_agent_hess(
                 Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, n_cg, n_cd
             )
 
-        if w.len:
+        if (w := self._w("len")):
             gl = vh.grad_length(spatial, self.s)
             Hl = vh.hess_length(spatial, self.s)
-            g_cg = g_cg + w.len * gl
-            H[:n_cg, :n_cg] += w.len * Hl
+            g_cg = g_cg + w * gl
+            H[:n_cg, :n_cg] += w * Hl
 
-        if w.tgt:
+        if (w := self._w("tgt")):
             gt = vh.grad_target(spatial, p_star)
             Ht = vh.hess_target(spatial, p_star)
-            g_cg = g_cg + w.tgt * gt
-            H[:n_cg, :n_cg] += w.tgt * Ht
+            g_cg = g_cg + w * gt
+            H[:n_cg, :n_cg] += w * Ht
 
-        if w.wall and self.sdf is not None:
+        if (w := self._w("wall")) and self.sdf is not None:
             gw = vh.grad_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
             Hw = vh.hess_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
-            g_cg = g_cg + w.wall * gw
-            H[:n_cg, :n_cg] += w.wall * Hw
+            g_cg = g_cg + w * gw
+            H[:n_cg, :n_cg] += w * Hw
 
         return torch.cat([g_cg, g_cd]), H
 
@@ -352,10 +281,11 @@ class SplineTrajProblem(polysolve.Problem):
         pair: str,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Grad/Hess for collision or attraction (2 agents only, variable block sizes)."""
-        w = self.cfg.weights
+        w = self._w(pair)
         n = self.n_dof
-        g = torch.zeros(n, dtype=torch.float64)
-        H = torch.zeros(n, n, dtype=torch.float64)
+        if w == 0.0:
+            return torch.zeros(n, dtype=torch.float64), torch.zeros(n, n, dtype=torch.float64)
+
         ta, tb = trajs[0], trajs[1]
 
         if pair == "coll":
@@ -364,17 +294,12 @@ class SplineTrajProblem(polysolve.Problem):
             grad_fn = vh.grad_collision_pair
             hess_fn = vh.hess_collision_pair
             cross_fn = vh.hess_collision_cross_pair
-            weight = w.coll
         else:
             t = self.t_attr
             args = (self.cfg.sigma, self.cfg.beta)
             grad_fn = vh.grad_attraction_pair
             hess_fn = vh.hess_attraction_pair
             cross_fn = vh.hess_attraction_cross_pair
-            weight = w.attr
-
-        if weight == 0.0:
-            return g, H
 
         g_pair = vh.assemble_two_agent_grad(ta, tb, t, grad_pair_fn=grad_fn, pair_args=args)
         H_pair = vh.assemble_two_agent_hess(
@@ -385,7 +310,7 @@ class SplineTrajProblem(polysolve.Problem):
             hess_cross_pair_fn=cross_fn,
             pair_args=args,
         )
-        return weight * g_pair, weight * H_pair
+        return w * g_pair, w * H_pair
 
     def _grad_hess(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         trajs = self._trajs(x)
@@ -401,11 +326,11 @@ class SplineTrajProblem(polysolve.Problem):
             H[off : off + na, off : off + na] = Hk
 
         if self.cfg.num_agents >= 2:
-            if self.cfg.weights.coll:
+            if self._w("coll"):
                 gc, Hc = self._pair_grad_hess(trajs, pair="coll")
                 g = g + gc
                 H = H + Hc
-            if self.cfg.weights.attr:
+            if self._w("attr"):
                 ga, Ha = self._pair_grad_hess(trajs, pair="attr")
                 g = g + ga
                 H = H + Ha
@@ -494,7 +419,7 @@ def make_initial_params(
     temporal_spec = _temporal_spec(cfg)
     cd = _make_temporal_cd(cfg, device)
 
-    if normalize_init(cfg.init) == "waypoints":
+    if cfg.init == "waypoints":
         waypoint_lists = [wsi.demo_astar_waypoints(device)]
         if num_agents >= 2:
             waypoint_lists.append(wsi.demo_waypoints_agent_b(device))
@@ -548,40 +473,29 @@ def make_initial_params(
 def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, float]:
     xt = torch.as_tensor(x, dtype=torch.float64)
     trajs = problem._trajs(xt)
-    w = problem.cfg.weights
     out: dict[str, float] = {}
 
-    if w.vel:
-        out["vel"] = sum(
-            (w.vel * vh.energy_velocity(traj, problem.t)).item() for traj in trajs
-        )
-    if w.len:
-        out["len"] = sum(
-            (w.len * vh.energy_length(traj.spatial, problem.s)).item() for traj in trajs
-        )
-    if w.tgt:
-        out["tgt"] = sum(
-            (w.tgt * vh.energy_target(traj.spatial, problem.p_stars[k])).item()
+    if (w := problem._w("vel")):
+        out["vel"] = w * sum(vh.energy_velocity(traj, problem.t).item() for traj in trajs)
+    if (w := problem._w("len")):
+        out["len"] = w * sum(vh.energy_length(traj.spatial, problem.s).item() for traj in trajs)
+    if (w := problem._w("tgt")):
+        out["tgt"] = w * sum(
+            vh.energy_target(traj.spatial, problem.p_stars[k]).item()
             for k, traj in enumerate(trajs)
         )
-    if w.wall and problem.sdf is not None:
-        out["wall"] = sum(
-            (
-                w.wall
-                * vh.energy_wall(
-                    traj.spatial, problem.s, problem.sdf, problem.cfg.d_wall, problem.cfg.wall_x0
-                )
+    if (w := problem._w("wall")) and problem.sdf is not None:
+        out["wall"] = w * sum(
+            vh.energy_wall(
+                traj.spatial, problem.s, problem.sdf, problem.cfg.d_wall, problem.cfg.wall_x0
             ).item()
             for traj in trajs
         )
-    if problem.cfg.num_agents >= 2 and w.coll:
-        out["coll"] = (w.coll * vh.energy_collision(trajs, problem.t, problem.cfg.tau, problem.cfg.beta)).item()
-    if problem.cfg.num_agents >= 2 and w.attr:
-        out["attr"] = (
-            w.attr
-            * vh.energy_attraction(
-                trajs, problem.t_attr, problem.cfg.sigma, problem.cfg.beta, agent_indices=[0, 1]
-            )
+    if problem.cfg.num_agents >= 2 and (w := problem._w("coll")):
+        out["coll"] = w * vh.energy_collision(trajs, problem.t, problem.cfg.tau, problem.cfg.beta).item()
+    if problem.cfg.num_agents >= 2 and (w := problem._w("attr")):
+        out["attr"] = w * vh.energy_attraction(
+            trajs, problem.t_attr, problem.cfg.sigma, problem.cfg.beta, agent_indices=[0, 1]
         ).item()
     out["total"] = problem.value(x)
     return out
@@ -618,7 +532,7 @@ def opt_spline(
                     "allow_out_of_iterations": True,
                 },
                 {"solver": "Eigen::AccelerateLDLT"},
-                log_level=polysolve.LogLevel.debug if cfg.verbose else polysolve.LogLevel.info,
+                log_level=polysolve.LogLevel.debug,
             )
         except RuntimeError as e:
             msg = str(e).lower()
@@ -716,7 +630,7 @@ def plot_trajectory_overlay(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=140)
     plt.close(fig)
-    print(f"  saved {out_path}")
+    print(f"  saved {out_path.resolve()}")
 
 
 def plot_loss_curves(
@@ -770,7 +684,7 @@ def plot_loss_curves(
     save_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(save_path, dpi=120, bbox_inches="tight")
     plt.close(fig)
-    print(f"  saved {save_path}")
+    print(f"  saved {save_path.resolve()}")
 
 
 def _build_problem_setup(
@@ -782,124 +696,9 @@ def _build_problem_setup(
     x0 = pack_flats(init).detach().cpu().numpy()
     offsets = [(0.40, 0.35), (0.35, -0.45)][:num_agents]
     p_stars = _targets_from_init(init, agent_specs, offsets)
-    use_wall = cfg.weights.wall > 0.0
+    use_wall = "wall" in cfg.losses
     sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x) if use_wall else None
     return x0, p_stars, agent_specs, sdf
-
-
-def _make_cfg_for_losses(
-    cfg_base: OptConfig,
-    losses: list[str],
-    *,
-    num_agents: int,
-) -> OptConfig:
-    n_agents = max(num_agents, agents_required_for_losses(losses))
-    return OptConfig(
-        duration=cfg_base.duration,
-        n_t=cfg_base.n_t,
-        n_s=cfg_base.n_s,
-        weights=weights_from_losses(losses),
-        tau=cfg_base.tau,
-        beta=cfg_base.beta,
-        sigma=cfg_base.sigma,
-        attr_t0=cfg_base.attr_t0,
-        attr_t1_frac=cfg_base.attr_t1_frac,
-        wall_x=cfg_base.wall_x,
-        d_wall=cfg_base.d_wall,
-        wall_x0=cfg_base.wall_x0,
-        num_agents=n_agents,
-        max_outer=cfg_base.max_outer,
-        newton_iters_early=cfg_base.newton_iters_early,
-        newton_iters_final=cfg_base.newton_iters_final,
-        losses=tuple(losses),
-        fix_start=cfg_base.fix_start,
-        use_autograd=cfg_base.use_autograd,
-        k=cfg_base.k,
-        n_spatial_spans=cfg_base.n_spatial_spans,
-        n_temporal_spans=cfg_base.n_temporal_spans,
-        spans_per_segment=cfg_base.spans_per_segment,
-        init=cfg_base.init,
-        temporal_reparam=cfg_base.temporal_reparam,
-        verbose=cfg_base.verbose,
-    )
-
-
-def run_optimization(
-    cfg_base: OptConfig,
-    losses: list[str],
-    *,
-    out_dir: Path,
-    num_agents: int,
-    n_plot: int,
-) -> float:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    cfg = _make_cfg_for_losses(cfg_base, losses, num_agents=num_agents)
-    label = losses_label(losses)
-
-    x0, p_stars, agent_specs, sdf = _build_problem_setup(cfg, num_agents=cfg.num_agents)
-    problem = SplineTrajProblem(cfg, p_stars, agent_specs, sdf=sdf)
-
-    w_desc = ", ".join(
-        f"{name}={getattr(cfg.weights, name):g}"
-        for name in losses
-        if getattr(cfg.weights, name) != 0.0
-    )
-    sp_desc = ", ".join(f"A{k} n={s.spatial_spec.n}" for k, s in enumerate(agent_specs))
-    print(
-        f"\n{'=' * 72}\nOptimize E_{label}  "
-        f"(agents={cfg.num_agents}, init={normalize_init(cfg.init)}, losses=[{', '.join(losses)}], "
-        f"weights: {w_desc}, k={cfg.k}, spatial [{sp_desc}], "
-        f"temporal n={agent_specs[0].n_cd}, DOF={x0.size}, "
-        f"grad={'autograd' if cfg.use_autograd else 'analytical'})\n{'=' * 72}"
-    )
-    e_before = problem.value(x0)
-    print(f"E before = {e_before:.6e}")
-    breakdown_before = energy_breakdown(problem, x0)
-    if len(breakdown_before) > 2:
-        print(f"  breakdown: {breakdown_before}")
-    x_opt, result, elapsed = opt_spline(cfg, x0, problem)
-    e_after = problem.value(x_opt)
-    print(f"E after  = {e_after:.6e}")
-    breakdown_after = energy_breakdown(problem, x_opt)
-    if len(breakdown_after) > 2:
-        print(f"  breakdown: {breakdown_after}")
-    if result is not None:
-        print(f"  solver: iters={result.get('iterations')} gradNorm={result.get('gradNorm')}")
-
-    plot_trajectory_overlay(
-        problem, x0, x_opt,
-        out_path=out_dir / "trajectories_overlay.png",
-        n_plot=n_plot,
-        e_before=e_before,
-        e_after=e_after,
-    )
-    plot_loss_curves(problem, save_path=out_dir / "loss_curves.png", objective=label)
-    return elapsed
-
-
-def _out_subdir_for_losses(losses: list[str]) -> str:
-    label = losses_label(losses)
-    if label == "combined":
-        return "combined"
-    if len(losses) == 1:
-        return f"E_{losses[0]}"
-    return f"E_{label}"
-
-
-def _resolve_losses_arg(
-    losses: list[str] | None,
-    objective: list[str] | None,
-) -> list[str] | None:
-    if losses is not None and objective is not None:
-        raise ValueError("use --losses only (--objective is a deprecated alias)")
-    raw = losses if losses is not None else objective
-    if raw is None:
-        return None
-    if len(raw) == 1 and raw[0] == "combined":
-        return None
-    if "each" in raw:
-        raise ValueError("--objective each was removed; run separate commands with --losses vel etc.")
-    return raw
 
 
 def main() -> None:
@@ -909,24 +708,20 @@ def main() -> None:
     parser.add_argument(
         "--losses",
         nargs="+",
+        choices=ENERGY_OBJECTIVES,
         default=None,
         metavar="LOSS",
-        help=(
-            "Energy terms to minimize. "
-            f"Choices: {', '.join(ENERGY_OBJECTIVES)}. "
-            "Omit for all terms (weight 1.0 each). "
-            "Example: --losses vel coll attr"
-        ),
+        help=f"Energy terms (default: all). Choices: {', '.join(ENERGY_OBJECTIVES)}",
     )
     parser.add_argument(
-        "--objective",
+        "--weights",
         nargs="+",
+        type=float,
         default=None,
-        metavar="LOSS",
-        help=argparse.SUPPRESS,
+        metavar="W",
+        help="Weight per loss, same order/length as --losses (default: 1.0 each)",
     )
-    parser.add_argument("--verbose", action="store_true", help="Verbose polysolve logging (debug)")
-    parser.add_argument("--out-dir", default="math/opt_spline_by_energy", help="PNG output root directory")
+    parser.add_argument("--out-dir", default="opt_spline_by_energy", help="PNG output root directory")
     parser.add_argument("--n-plot", type=int, default=200, help="Dense samples for trajectory plots")
     parser.add_argument("--max-outer", type=int, default=5)
     parser.add_argument("--newton-iters", type=int, default=100, help="Newton iters on final outer step")
@@ -938,9 +733,9 @@ def main() -> None:
     parser.add_argument("--autograd", action="store_true", help="Use autograd grad/Hess (default: analytical)")
     parser.add_argument(
         "--init",
-        choices=("uniform", "viz", "bspline", "waypoints"),
+        choices=("uniform", "waypoints"),
         default="uniform",
-        help="uniform|viz|bspline: demo polylines; waypoints: A* per agent (slower)",
+        help="uniform: demo polylines; waypoints: A* per agent",
     )
     parser.add_argument("--k", type=int, default=DEFAULT_K, help="B-spline order")
     parser.add_argument("--n-spatial-spans", type=int, default=DEFAULT_N_SPATIAL_SPANS, help="Uniform init: spatial spans")
@@ -959,14 +754,18 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    try:
-        losses = parse_losses(_resolve_losses_arg(args.losses, args.objective))
-    except ValueError as e:
-        parser.error(str(e))
+    losses = tuple(args.losses) if args.losses is not None else ENERGY_OBJECTIVES
+    if args.weights is not None and len(args.weights) != len(losses):
+        parser.error(f"--weights length {len(args.weights)} != --losses length {len(losses)}")
+    weights = tuple(float(w) for w in args.weights) if args.weights is not None else tuple(1.0 for _ in losses)
+    num_agents = max(args.agents, 2 if {"coll", "attr"} & set(losses) else 1)
 
     torch.set_default_dtype(torch.float64)
-    cfg_base = OptConfig(
+    cfg = OptConfig(
         duration=args.duration,
+        losses=losses,
+        weights=weights,
+        num_agents=num_agents,
         max_outer=args.max_outer,
         newton_iters_final=args.newton_iters,
         fix_start=not args.no_fix_start,
@@ -977,18 +776,50 @@ def main() -> None:
         spans_per_segment=args.spans_per_segment,
         init=args.init,
         temporal_reparam=args.temporal_reparam,
-        verbose=args.verbose,
-        losses=tuple(losses),
     )
-    out_root = Path(args.out_dir)
-    subdir = _out_subdir_for_losses(losses)
-    run_optimization(
-        cfg_base,
-        losses,
-        out_dir=out_root / subdir,
-        num_agents=args.agents,
+
+    if set(losses) == set(ENERGY_OBJECTIVES):
+        out_dir = Path(args.out_dir) / "combined"
+    elif len(losses) == 1:
+        out_dir = Path(args.out_dir) / f"E_{losses[0]}"
+    else:
+        out_dir = Path(args.out_dir) / f"E_{'+'.join(losses)}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    w_desc = ", ".join(f"{n}={w:g}" for n, w in zip(losses, weights))
+    x0, p_stars, agent_specs, sdf = _build_problem_setup(cfg, num_agents=num_agents)
+    problem = SplineTrajProblem(cfg, p_stars, agent_specs, sdf=sdf)
+
+    label = "+".join(losses)
+    sp_desc = ", ".join(f"A{k} n={s.spatial_spec.n}" for k, s in enumerate(agent_specs))
+    print(
+        f"\n{'=' * 72}\nOptimize E_{label}  "
+        f"(agents={num_agents}, init={cfg.init}, losses={losses}, weights=[{w_desc}], "
+        f"k={cfg.k}, spatial [{sp_desc}], temporal n={agent_specs[0].n_cd}, DOF={x0.size}, "
+        f"grad={'autograd' if cfg.use_autograd else 'analytical'})\n{'=' * 72}"
+    )
+    e_before = problem.value(x0)
+    print(f"E before = {e_before:.6e}")
+    breakdown = energy_breakdown(problem, x0)
+    if len(breakdown) > 2:
+        print(f"  breakdown: {breakdown}")
+    x_opt, result, elapsed = opt_spline(cfg, x0, problem)
+    e_after = problem.value(x_opt)
+    print(f"E after  = {e_after:.6e}")
+    breakdown = energy_breakdown(problem, x_opt)
+    if len(breakdown) > 2:
+        print(f"  breakdown: {breakdown}")
+    if result is not None:
+        print(f"  solver: iters={result.get('iterations')} gradNorm={result.get('gradNorm')}")
+
+    plot_trajectory_overlay(
+        problem, x0, x_opt,
+        out_path=out_dir / "trajectories_overlay.png",
         n_plot=args.n_plot,
+        e_before=e_before,
+        e_after=e_after,
     )
+    plot_loss_curves(problem, save_path=out_dir / "loss_curves.png", objective=label)
 
 
 if __name__ == "__main__":

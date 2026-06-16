@@ -31,12 +31,19 @@ At this scale **analytical is ~10× faster**. Use either backend in the optimize
 ```bash
 python math/opt_spline.py --losses vel --autograd   # torch autograd grad/Hess
 python math/opt_spline.py --losses vel              # analytical (default)
-python math/opt_spline.py --agents 2                  # all losses (weight 1.0 each)
-python math/opt_spline.py --losses vel coll attr    # subset
-python math/opt_spline.py --init waypoints --losses coll  # waypoint init (slow)
+python math/opt_spline.py --agents 2                # all losses
+python math/opt_spline.py --losses vel coll attr
+python math/opt_spline.py --init waypoints --losses coll
 ```
 
-(`--objective` is still accepted as a deprecated alias for `--losses`.)
+**Quick smoke test** (uniform init, minimal DOF — 12 total for 2 agents with `k=2`, 1 span):
+
+```bash
+cd math
+python opt_spline.py --agents 2 --losses coll --k 2 --n-spatial-spans 1 --n-temporal-spans 1 --newton-iters 100 --max-outer 1 --out-dir quick
+```
+
+Output: `math/quick/E_coll/trajectories_overlay.png`, `loss_curves.png`.
 
 Each run prints total optimization wall time (`Optimization took …s`).
 
@@ -48,7 +55,7 @@ python math/verify_grad_hess.py
 
 ## Energy formulas (loss.py ↔ verify_grad_hess ↔ opt_spline)
 
-`loss.py` is the symbolic reference (SymPy). **`verify_grad_hess.py` implements** the energies; **`opt_spline.py` calls the same `vh.energy_*` functions** (optionally scaled by `EnergyWeights`).
+`loss.py` is the symbolic reference (SymPy). **`verify_grad_hess.py` implements** the energies; **`opt_spline.py` sums the selected `--losses` terms** via the same `vh.energy_*` functions.
 
 | Term | Formula | Integration domain | Notes |
 |------|---------|-------------------|--------|
