@@ -29,9 +29,14 @@ Benchmark: **E_vel** grad+Hess, single agent, DOF=20, 40 quadrature nodes, 30 re
 At this scale **analytical is ~10× faster**. Use either backend in the optimizer:
 
 ```bash
-python math/opt_spline.py --objective vel --autograd   # torch autograd grad/Hess
-python math/opt_spline.py --objective vel              # analytical (default)
+python math/opt_spline.py --losses vel --autograd   # torch autograd grad/Hess
+python math/opt_spline.py --losses vel              # analytical (default)
+python math/opt_spline.py --agents 2                  # all losses (weight 1.0 each)
+python math/opt_spline.py --losses vel coll attr    # subset
+python math/opt_spline.py --init waypoints --losses coll  # waypoint init (slow)
 ```
+
+(`--objective` is still accepted as a deprecated alias for `--losses`.)
 
 Each run prints total optimization wall time (`Optimization took …s`).
 
