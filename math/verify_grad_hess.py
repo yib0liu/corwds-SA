@@ -30,8 +30,8 @@ from torch import Tensor
 #   n_spans = number of polynomial pieces on (0,1)
 #   n_cp    = n_spans + k - 1   (control points / basis functions)
 BSPLINE_ORDER_K = 5
-N_SPATIAL_SPANS = 2
-N_TEMPORAL_SPANS = 2
+N_SPATIAL_SPANS = 4
+N_TEMPORAL_SPANS = 4
 
 
 def n_cp_from_spans(n_spans: int, k: int = BSPLINE_ORDER_K) -> int:
@@ -1634,6 +1634,121 @@ def _save_fig(out_dir: Path, name: str) -> None:
     print(f"  saved {path}")
 
 
+def _span_intervals(U: Tensor, k: int, n: int) -> list[tuple[float, float]]:
+    """Polynomial pieces on [U[k-1], U[n]]: span i uses knot interval [U[p+i], U[p+i+1]]."""
+    p = k - 1
+    return [(float(U[p + i].item()), float(U[p + i + 1].item())) for i in range(n - k + 1)]
+
+
+def _print_bspline_knots(spec: BSplineSpec, name: str, *, decimals: int = 6) -> None:
+    """Print clamped-uniform knot vector and derived span count."""
+    device = torch.device("cpu")
+    U = spec.knots(dtype=torch.float64, device=device)
+    k, n = spec.k, spec.n
+    spans = _span_intervals(U, k, n)
+    print(f"\n{name}")
+    print(f"  k={k}  degree={spec.degree}  n={n} CP  n_spans={spec.n_spans}")
+    print(f"  rule: open clamped uniform on [0,1];  inner knots in (0,1): max(0, n-k)={max(0, n - k)}")
+    print(f"  param domain [U[{k-1}], U[{n}]] = [{U[k - 1].item():.{decimals}f}, {U[n].item():.{decimals}f}]")
+    for si, (lo, hi) in enumerate(spans):
+        print(f"  span {si}: u in [{lo:.{decimals}f}, {hi:.{decimals}f}]  (degree-{spec.degree} piece)")
+    labels = [f"U[{i}]" for i in range(U.numel())]
+    _print_array(f"  knot vector (length n+k={U.numel()})", U, labels, decimals)
+    u_test = torch.tensor([0.0, 0.5, 1.0], dtype=torch.float64, device=device)
+    B = bspline_basis_ders_batch(u_test, U, k, n, max_deriv=0)[0]
+    for ui, row in zip(u_test, B):
+        print(f"  partition of unity at u={ui.item():.{decimals}f}: sum N_i = {row.sum().item():.{decimals}f}")
+
+
+def _plot_bspline_basis_spans(spec: BSplineSpec, ax, *, n_plot: int = 300, title: str = "") -> None:
+    """Basis functions with shaded polynomial spans and internal breakpoints."""
+    device = torch.device("cpu")
+    dtype = torch.float64
+    U = spec.knots(dtype=dtype, device=device)
+    k, n = spec.k, spec.n
+    spans = _span_intervals(U, k, n)
+    u = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
+    B = bspline_basis_ders_batch(u, U, k, n, max_deriv=0)[0].detach().cpu().numpy()
+    u_np = u.detach().cpu().numpy()
+
+    for si, (lo, hi) in enumerate(spans):
+        ax.axvspan(lo, hi, alpha=0.18, color=f"C{si}", zorder=0, label=rf"span {si}: $[{lo:g},{hi:g}]$")
+        if si > 0:
+            ax.axvline(lo, color="k", lw=2.0, ls="--", alpha=0.85, zorder=1)
+            ax.text(lo, 1.02, rf"break@{lo:g}", fontsize=8, ha="center", va="bottom", color="k")
+
+    for i in range(n):
+        ax.plot(u_np, B[:, i], "-", color=f"C{(i + 2) % 10}", lw=1.8, zorder=2, label=rf"$N_{{{i},{k}}}$")
+
+    ax.set_xlim(-0.02, 1.02)
+    ax.set_ylim(-0.05, 1.08)
+    ax.set_xlabel(r"parameter $u$")
+    ax.set_ylabel(r"basis value")
+    ax.grid(True, alpha=0.25)
+    ax.legend(fontsize=6, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.28))
+    ax.set_title(title or rf"$k={k}$, $n={n}$, {spec.n_spans} spans (shaded = polynomial pieces)", fontsize=9)
+
+
+def _plot_knot_vector_all(spec: BSplineSpec, ax, *, title: str = "") -> None:
+    """Stem plot: every knot index U[0]..U[n+k-1] (repeats visible as stacked values)."""
+    device = torch.device("cpu")
+    U = spec.knots(dtype=torch.float64, device=device)
+    k, n = spec.k, spec.n
+    j = list(range(U.numel()))
+    kv = U.detach().cpu().numpy()
+
+    ax.stem(j, kv, linefmt="C0-", markerfmt="C0o", basefmt=" ", label="U[j]")
+    for jj, v in enumerate(kv):
+        ax.annotate(f"{v:g}", (jj, v), textcoords="offset points", xytext=(0, 5), ha="center", fontsize=7)
+
+    for si, (lo, hi) in enumerate(_span_intervals(U, k, n)):
+        ax.axhspan(lo, hi, alpha=0.08, color=f"C{si}", zorder=0)
+
+    ax.set_xlim(-0.5, U.numel() - 0.5)
+    ax.set_ylim(-0.08, 1.12)
+    ax.set_xticks(j)
+    ax.set_xlabel(r"knot index $j$  (vector length $n+k$)")
+    ax.set_ylabel(r"$U[j]$")
+    ax.grid(True, axis="y", alpha=0.3)
+    ax.set_title(
+        title
+        or rf"all {U.numel()} knots (clamped: $U[0..{k-1}]={kv[0]:g}$, $U[{n}..{U.numel()-1}]={kv[-1]:g}$)",
+        fontsize=9,
+    )
+
+
+
+def viz_bspline_basis_knots(out_dir: Path, cfg: VizConfig) -> None:
+    _print_section("VIZ: B-spline knots & basis functions (spatial + temporal)")
+    _print_bspline_knots(SPATIAL_BSPLINE, "Spatial γ(s)", decimals=cfg.decimals)
+    _print_bspline_knots(TEMPORAL_BSPLINE, "Temporal x(t)  (internal u=t/T)", decimals=cfg.decimals)
+
+    plt = _require_matplotlib()
+    fig, axes = plt.subplots(2, 2, figsize=(14.0, 9.0), gridspec_kw={"height_ratios": [1.4, 1.0]})
+    n_plot = max(cfg.n_plot, 200)
+    _plot_bspline_basis_spans(
+        SPATIAL_BSPLINE,
+        axes[0, 0],
+        n_plot=n_plot,
+        title=rf"Spatial $\gamma(s)$: {N_SPATIAL_SPANS} spans",
+    )
+    _plot_bspline_basis_spans(
+        TEMPORAL_BSPLINE,
+        axes[0, 1],
+        n_plot=n_plot,
+        title=rf"Temporal $x(t)$: {N_TEMPORAL_SPANS} spans",
+    )
+    _plot_knot_vector_all(SPATIAL_BSPLINE, axes[1, 0], title=rf"Spatial knots ($n+k={N_SPATIAL_CP + BSPLINE_ORDER_K}$ entries)")
+    _plot_knot_vector_all(TEMPORAL_BSPLINE, axes[1, 1], title=rf"Temporal knots ($n+k={N_TEMPORAL_CP + BSPLINE_ORDER_K}$ entries)")
+    fig.suptitle(
+        r"Top: basis on $u$ with shaded polynomial spans;  bottom: full knot vector $U[j]$"
+        + "\n"
+        + r"(clamped repeats at $0$ and $1$ collapse on the top plot; see bottom for all indices)",
+        fontsize=10,
+    )
+    _save_fig(out_dir, "bspline_basis_knots")
+
+
 def _gamma_formula_text(spatial: SpatialCurve) -> str:
     k, n = spatial.k, spatial.n_cp
     p = spatial.degree
@@ -2433,6 +2548,7 @@ def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
         f"  plots: trajectory (color/size=$f_i$) + unweighted $f_i$ bars + weighted $w_i f_i$ bars\n"
         f"  plot curve: n_plot={cfg.n_plot}  (visualization only)"
     )
+    viz_bspline_basis_knots(out_dir, cfg)
     viz_gamma_polynomial(out_dir, cfg)
     viz_reparam_map(out_dir, cfg)
     viz_velocity(out_dir, cfg)
