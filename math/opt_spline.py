@@ -4,12 +4,12 @@ Uses energies / grad / Hessian from verify_grad_hess.py (Option 1: γ(s) + x^{c_
 Decision variable per agent: flat [c_g, c_d].  Two agents: concat(flat_A, flat_B).
 
 Run from repo root:
-  python math/opt_spline.py
-  python math/opt_spline.py --agents 1
-  python math/opt_spline.py --init waypoints --agents 1 --objective combined
-  python math/opt_spline.py --objective each --out-dir math/opt_spline_by_energy
-  python math/opt_spline.py --objective vel
-  python math/opt_spline.py --objective combined --out-dir math/opt_spline_out
+  python opt_spline.py
+  python opt_spline.py --agents 1
+  python opt_spline.py --init waypoints --agents 1 --objective combined
+  python opt_spline.py --objective each --out-dir opt_spline_by_energy
+  python opt_spline.py --objective vel
+  python opt_spline.py --objective combined --out-dir opt_spline_out
 """
 
 from __future__ import annotations
