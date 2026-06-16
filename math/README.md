@@ -2,6 +2,17 @@
 
 Trajectory energies, analytical grad/Hessian (`verify_grad_hess.py`), and spline optimizer (`opt_spline.py`).
 
+## Module layout
+
+| File | Role |
+|------|------|
+| `bspline.py` | B-spline core: knots, basis evaluation, default sizes (`BSPLINE_ORDER_K`, `N_SPATIAL_CP`, …) |
+| `spline_trajectory.py` | `TrajParams`, `SpatialCurve`, `TemporalReparam`, `Trajectory`, polyline resampling, **structure viz** (`run_spline_viz`) |
+| `verify_grad_hess.py` | Energy / grad / Hessian vs autograd; `--viz` plots |
+| `waypoint_spline_init.py` | A* waypoints → spatial `c_g` init + plot |
+| `opt_spline.py` | Newton optimizer (polysolve) on flat `[c_g, c_d]` |
+| `loss.py` | SymPy symbolic reference |
+
 ## Autograd vs analytical (timing)
 
 ```bash

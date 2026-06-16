@@ -21,7 +21,14 @@ _MATH_DIR = Path(__file__).resolve().parent
 if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
-import verify_grad_hess as vh  # noqa: E402
+from bspline import (  # noqa: E402
+    BSPLINE_ORDER_K,
+    BSplineSpec,
+    N_CD,
+    apply_fixed_traj_xy,
+    n_cp_from_spans,
+)
+from spline_trajectory import SpatialCurve, TrajParams, resample_polyline_cp  # noqa: E402
 
 DEFAULT_SPANS_PER_SEGMENT = 4
 
@@ -38,12 +45,12 @@ def spatial_spec_for_waypoints(
     waypoints: Tensor,
     *,
     spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
-    k: int = vh.BSPLINE_ORDER_K,
-) -> vh.BSplineSpec:
+    k: int = BSPLINE_ORDER_K,
+) -> BSplineSpec:
     """Build spatial BSplineSpec: n_cp = n_spans + k - 1."""
     n_spans = n_spans_for_waypoints(int(waypoints.shape[0]), spans_per_segment)
-    n_cp = vh.n_cp_from_spans(n_spans, k)
-    return vh.BSplineSpec(k=k, n=n_cp)
+    n_cp = n_cp_from_spans(n_spans, k)
+    return BSplineSpec(k=k, n=n_cp)
 
 
 def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
@@ -85,17 +92,12 @@ def resample_polyline(waypoints: Tensor, s_query: Tensor) -> Tensor:
     return out
 
 
-def resample_polyline_cp(waypoints: Tensor, n: int) -> Tensor:
-    s = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=waypoints.device)
-    return resample_polyline(waypoints, s)
-
-
 def init_spatial_cg_from_waypoints(
     waypoints: Tensor,
     *,
     spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
-    spec: vh.BSplineSpec | None = None,
-) -> tuple[Tensor, vh.BSplineSpec]:
+    spec: BSplineSpec | None = None,
+) -> tuple[Tensor, BSplineSpec]:
     """Init c_g on polyline (chord) + snap interior waypoints to nearest CP.
 
     Returns (cg, spec).  spec is derived from waypoints unless passed explicitly.
@@ -116,13 +118,13 @@ def init_spatial_cg_from_waypoints(
     return cg, spec
 
 
-def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, spec: vh.BSplineSpec) -> Tensor:
-    spatial = vh.SpatialCurve(cg, spec=spec)
+def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, spec: BSplineSpec) -> Tensor:
+    spatial = SpatialCurve(cg, spec=spec)
     s_wp, _ = chord_length_params(waypoints)
     return spatial.gamma(s_wp)
 
 
-def linear_temporal_cd(n: int = vh.N_CD, device: torch.device | None = None) -> Tensor:
+def linear_temporal_cd(n: int = N_CD, device: torch.device | None = None) -> Tensor:
     device = device or torch.device("cpu")
     return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
 
@@ -132,13 +134,13 @@ def traj_params_from_waypoints(
     *,
     device: torch.device | None = None,
     spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
-) -> tuple[vh.TrajParams, vh.BSplineSpec]:
+) -> tuple[TrajParams, BSplineSpec]:
     device = device or torch.device("cpu")
     cg, spec = init_spatial_cg_from_waypoints(
         waypoints.to(device=device), spans_per_segment=spans_per_segment
     )
     cd = linear_temporal_cd(device=device)
-    return vh.TrajParams(cg=cg, cd=cd), spec
+    return TrajParams(cg=cg, cd=cd), spec
 
 
 def demo_astar_waypoints(device: torch.device | None = None) -> Tensor:
@@ -169,7 +171,7 @@ def _require_matplotlib():
 def plot_waypoint_spline_init(
     waypoints: Tensor,
     cg: Tensor,
-    spec: vh.BSplineSpec,
+    spec: BSplineSpec,
     *,
     out_path: Path,
     n_plot: int = 200,
@@ -180,7 +182,7 @@ def plot_waypoint_spline_init(
     device = cg.device
     dtype = cg.dtype
     wp = waypoints.detach().cpu().numpy()
-    spatial = vh.SpatialCurve(cg, spec=spec)
+    spatial = SpatialCurve(cg, spec=spec)
     s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
     gamma = spatial.gamma(s_dense).detach().cpu().numpy()
     cp = cg.detach().cpu().numpy()
@@ -203,7 +205,7 @@ def plot_waypoint_spline_init(
     ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2.5, zorder=4, label=r"$\gamma(s)$")
     ax.plot(cp[:, 0], cp[:, 1], ":", color="0.55", lw=1.5, zorder=3, label="control polygon")
     ax.scatter(cp[:, 0], cp[:, 1], s=40, c="0.5", marker="o", edgecolors="k", linewidths=0.35, zorder=3)
-    vh.apply_fixed_traj_xy(ax)
+    apply_fixed_traj_xy(ax)
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
@@ -227,7 +229,7 @@ def plot_waypoint_spline_init(
 def _print_init_summary(
     waypoints: Tensor,
     cg: Tensor,
-    spec: vh.BSplineSpec,
+    spec: BSplineSpec,
     *,
     spans_per_segment: int,
 ) -> None:
