@@ -11,19 +11,93 @@ from torch import Tensor
 
 from bspline import (
     BSplineSpec,
-    N_CD,
-    N_TEMPORAL_CP,
-    SPATIAL_BSPLINE,
-    TEMPORAL_BSPLINE,
     _bk,
     apply_fixed_traj_xy,
     bspline_basis_ders_batch,
+    n_cp_from_spans,
 )
 
 ReparamKind = Literal["linear", "spline"]
 
 DEFAULT_TRAJ_DURATION = 2.5
 INIT_TRAJ_START_X_MIN = 0.4
+
+
+@dataclass(frozen=True)
+class AgentSplineSpec:
+    """Per-agent B-spline geometry: spatial γ(s) and temporal x(t) specs."""
+
+    spatial_spec: BSplineSpec
+    temporal_spec: BSplineSpec
+
+    @classmethod
+    def uniform(cls, *, k: int, n_spatial_spans: int, n_temporal_spans: int) -> AgentSplineSpec:
+        return cls(
+            spatial_spec=BSplineSpec(k=k, n=n_cp_from_spans(n_spatial_spans, k)),
+            temporal_spec=BSplineSpec(k=k, n=n_cp_from_spans(n_temporal_spans, k)),
+        )
+
+    @property
+    def k(self) -> int:
+        return self.spatial_spec.k
+
+    @property
+    def n_cg(self) -> int:
+        return self.spatial_spec.n * 2
+
+    @property
+    def n_cd(self) -> int:
+        return self.temporal_spec.n
+
+    @property
+    def n_agent(self) -> int:
+        return self.n_cg + self.n_cd
+
+
+# Back-compat alias
+SplineLayout = AgentSplineSpec
+
+
+def agent_offsets(agent_sizes: list[int]) -> list[int]:
+    """Start index of each agent block in concatenated flat [A, B, …]."""
+    offsets = [0]
+    for s in agent_sizes[:-1]:
+        offsets.append(offsets[-1] + s)
+    return offsets
+
+
+def split_flat(flat: Tensor, specs: list[AgentSplineSpec]) -> list[TrajParams]:
+    flat = flat.reshape(-1)
+    params: list[TrajParams] = []
+    off = 0
+    for spec in specs:
+        n = spec.n_agent
+        params.append(TrajParams.from_flat(flat[off : off + n], n_cd=spec.n_cd))
+        off += n
+    if off != flat.numel():
+        raise ValueError(f"flat length {flat.numel()} != sum of agent blocks {off}")
+    return params
+
+
+def pack_flats(params: list[TrajParams]) -> Tensor:
+    return torch.cat([p.flat() for p in params])
+
+
+def make_trajectory(params: TrajParams, duration: float, spec: AgentSplineSpec) -> Trajectory:
+    return Trajectory(
+        params,
+        duration,
+        spatial_spec=spec.spatial_spec,
+        temporal_spec=spec.temporal_spec,
+    )
+
+
+def fixed_start_indices(specs: list[AgentSplineSpec]) -> list[int]:
+    """Flat indices pinned when fixing p(0): c_g[0,0], c_g[0,1], c_d[0] per agent."""
+    idx: list[int] = []
+    for off, spec in zip(agent_offsets([s.n_agent for s in specs]), specs):
+        idx.extend([off + 0, off + 1, off + spec.n_cg])
+    return idx
 
 
 @dataclass
@@ -47,7 +121,7 @@ class TrajParams:
         return torch.cat([self.cg.reshape(-1), self.cd.reshape(-1)])
 
     @staticmethod
-    def from_flat(flat: Tensor, n_cd: int = N_CD) -> TrajParams:
+    def from_flat(flat: Tensor, n_cd: int) -> TrajParams:
         flat = flat.reshape(-1)
         n_cg = flat.numel() - n_cd
         if n_cg <= 0 or n_cg % 2 != 0:
@@ -58,7 +132,7 @@ class TrajParams:
 class SpatialCurve:
     """γ(s) = Σ_i N_{i,k}(s) P_i  (open clamped B-spline, linear in control points)."""
 
-    def __init__(self, cg: Tensor, spec: BSplineSpec = SPATIAL_BSPLINE):
+    def __init__(self, cg: Tensor, *, spec: BSplineSpec):
         self.cg = cg.reshape(-1, 2)
         self.spec = spec
         self.n_cp = self.cg.shape[0]
@@ -120,7 +194,7 @@ class SpatialCurve:
 class TemporalReparam:
     """x(t) = Σ_j N_{j,k}(t/T) u_j  (open clamped B-spline)."""
 
-    def __init__(self, cd: Tensor, duration: float, spec: BSplineSpec = TEMPORAL_BSPLINE):
+    def __init__(self, cd: Tensor, duration: float, *, spec: BSplineSpec):
         self.cd = cd.reshape(-1)
         self.spec = spec
         self.n_cp = self.cd.numel()
@@ -164,14 +238,20 @@ class TemporalReparam:
 
 
 class Trajectory:
-    def __init__(self, params: TrajParams, duration: float, *, spatial_spec: BSplineSpec | None = None):
-        spec = spatial_spec or SPATIAL_BSPLINE
+    def __init__(
+        self,
+        params: TrajParams,
+        duration: float,
+        *,
+        spatial_spec: BSplineSpec,
+        temporal_spec: BSplineSpec,
+    ):
         self.params = params
         self.cg = params.cg
         self.cd = params.cd
         self.duration = duration
-        self.spatial = SpatialCurve(params.cg, spec=spec)
-        self.temporal = TemporalReparam(params.cd, duration)
+        self.spatial = SpatialCurve(params.cg, spec=spatial_spec)
+        self.temporal = TemporalReparam(params.cd, duration, spec=temporal_spec)
 
     def x(self, t: Tensor) -> Tensor:
         return self.temporal.x(t)
@@ -224,11 +304,18 @@ def assert_init_traj_start_x(
     duration: float = DEFAULT_TRAJ_DURATION,
     *,
     x_min: float = INIT_TRAJ_START_X_MIN,
-    spatial_spec: BSplineSpec | None = None,
+    spatial_spec: BSplineSpec,
+    temporal_spec: BSplineSpec,
 ) -> None:
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
     t0 = torch.tensor(0.0, dtype=params.cg.dtype, device=params.cg.device)
-    p0_x = float(Trajectory(params, duration, spatial_spec=spatial_spec).p(t0)[0].item())
+    traj = Trajectory(
+        params,
+        duration,
+        spatial_spec=spatial_spec,
+        temporal_spec=temporal_spec,
+    )
+    p0_x = float(traj.p(t0)[0].item())
     if p0_x <= x_min:
         raise ValueError(f"init trajectory start p(0).x={p0_x:.4g} must be > {x_min}")
 
@@ -368,8 +455,8 @@ def viz_bspline_basis_knots(
     spatial_spec: BSplineSpec | None = None,
     temporal_spec: BSplineSpec | None = None,
 ) -> None:
-    spatial = spatial_spec or SPATIAL_BSPLINE
-    temporal = temporal_spec or TEMPORAL_BSPLINE
+    spatial = spatial_spec
+    temporal = temporal_spec
     _viz_print_section("VIZ: B-spline knots & basis functions (spatial + temporal)")
     _print_bspline_knots(spatial, "Spatial γ(s)", decimals=cfg.decimals)
     _print_bspline_knots(temporal, "Temporal x(t)  (internal u=t/T)", decimals=cfg.decimals)
@@ -466,7 +553,7 @@ def _plot_reparam_t_to_s(
     fname: str = "reparam_t_to_s",
     n_plot: int = 120,
     reparam_cp: Tensor | None = None,
-    n_temporal_cp: int = N_TEMPORAL_CP,
+    n_temporal_cp: int | None = None,
 ) -> None:
     import numpy as np
 
@@ -521,19 +608,23 @@ def _plot_reparam_t_to_s(
     ax = axes[2]
     s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=t_quad.dtype, device=t_quad.device)
     gamma_dense = traj.spatial.gamma(s_dense).detach().cpu().numpy()
-    ax.plot(gamma_dense[:, 0], gamma_dense[:, 1], "-", color="C0", lw=2, label=r"$\gamma(s)$ from $c_g$")
+    ax.plot(
+        gamma_dense[:, 0], gamma_dense[:, 1], "-", color="C0", lw=2,
+        label=r"$\gamma(s)$ uniform $s\in[0,1]$",
+    )
     for i in range(n_q):
-        ax.scatter([p_q[i, 0]], [p_q[i, 1]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4)
+        ax.scatter([p_q[i, 0]], [p_q[i, 1]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4,
+                   label=r"$p(t_i)=\gamma(x(t_i))$" if i == 0 else None)
     apply_fixed_traj_xy(ax)
     ax.set_xlabel("plane x")
     ax.set_ylabel("plane y")
-    ax.set_title(r"③ $c_g$:  $p(t)=\gamma(x(t))=\gamma(s)$")
+    ax.set_title(r"③ $\gamma(s)$ + $p(t)=\gamma(x(t))$ at uniform $t_i$")
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=8)
 
     fig.suptitle(
-        r"Reparameterization:  $t \to x(t)=s \to \gamma(s)=p(t)$  ($c_d$ then $c_g$)"
-        + "\n(same color = same quadrature time $t_i$ → $s_i=x(t_i)$ → $p_i$)",
+        r"Reparameterization:  $t \to x(t)=s \to p(t)=\gamma(x(t))=\gamma(s)$  ($c_d$ then $c_g$)"
+        + "\n(same color = same $t_i$; dots on $\gamma(s)$; non-uniform spacing = effect of $x(t)$)",
         fontsize=10,
     )
     _viz_save_fig(out_dir, fname)
@@ -603,13 +694,27 @@ def viz_reparam_map(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> No
     )
 
 
-def run_spline_viz(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> None:
-    """Knots/basis, γ(s) curve, and t→x(t)→γ(s) chain (trajectory structure only)."""
-    out_dir = Path(out_dir)
+def run_spline_viz(
+    out_dir: Path,
+    traj: Trajectory,
+    cfg: SplineVizConfig,
+    *,
+    label: str | None = None,
+) -> None:
+    """Knots/basis, γ(s) curve, and t→x(t)→γ(s) chain (trajectory structure only).
+
+    If ``label`` is set (e.g. ``agent_A``), PNGs go under ``out_dir/label/``.
+    """
+    save_dir = Path(out_dir) / label if label else Path(out_dir)
+    if label:
+        _viz_print_section(
+            f"VIZ: spline structure [{label}]  "
+            f"spatial n={traj.cg.shape[0]}  temporal n={traj.cd.numel()}"
+        )
     viz_bspline_basis_knots(
-        out_dir, cfg,
+        save_dir, cfg,
         spatial_spec=traj.spatial.spec,
         temporal_spec=traj.temporal.spec,
     )
-    viz_gamma_polynomial(out_dir, traj, cfg)
-    viz_reparam_map(out_dir, traj, cfg)
+    viz_gamma_polynomial(save_dir, traj, cfg)
+    viz_reparam_map(save_dir, traj, cfg)

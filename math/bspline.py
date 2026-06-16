@@ -12,12 +12,13 @@ from torch import Tensor
 #   n_cp = n_spans + k - 1
 # Polynomial degree = k-1; interior knot continuity C^{k-2} (k=5 → C³, satisfies C²).
 # ---------------------------------------------------------------------------
-BSPLINE_ORDER_K = 5
-N_SPATIAL_SPANS = 4
-N_TEMPORAL_SPANS = 4
+# Default sizes for scripts/CLI only — not used inside spline evaluation.
+DEFAULT_K = 5
+DEFAULT_N_SPATIAL_SPANS = 4
+DEFAULT_N_TEMPORAL_SPANS = 4
 
 
-def n_cp_from_spans(n_spans: int, k: int = BSPLINE_ORDER_K) -> int:
+def n_cp_from_spans(n_spans: int, k: int) -> int:
     """Control-point count for clamped uniform B-spline with ``n_spans`` pieces."""
     if n_spans < 1:
         raise ValueError(f"n_spans must be >= 1, got {n_spans}")
@@ -26,9 +27,12 @@ def n_cp_from_spans(n_spans: int, k: int = BSPLINE_ORDER_K) -> int:
     return n_spans + k - 1
 
 
-N_SPATIAL_CP = n_cp_from_spans(N_SPATIAL_SPANS)
-N_TEMPORAL_CP = n_cp_from_spans(N_TEMPORAL_SPANS)
-N_CD = N_TEMPORAL_CP
+def default_spatial_spec(k: int = DEFAULT_K, n_spatial_spans: int = DEFAULT_N_SPATIAL_SPANS) -> BSplineSpec:
+    return BSplineSpec(k=k, n=n_cp_from_spans(n_spatial_spans, k))
+
+
+def default_temporal_spec(k: int = DEFAULT_K, n_temporal_spans: int = DEFAULT_N_TEMPORAL_SPANS) -> BSplineSpec:
+    return BSplineSpec(k=k, n=n_cp_from_spans(n_temporal_spans, k))
 
 
 @dataclass(frozen=True)
@@ -46,10 +50,6 @@ class BSplineSpec:
 
     def knots(self, *, dtype: torch.dtype, device: torch.device) -> Tensor:
         return make_open_uniform_knots(self.n, self.k, dtype=dtype, device=device)
-
-
-SPATIAL_BSPLINE = BSplineSpec(k=BSPLINE_ORDER_K, n=N_SPATIAL_CP)
-TEMPORAL_BSPLINE = BSplineSpec(k=BSPLINE_ORDER_K, n=N_TEMPORAL_CP)
 
 
 def make_open_uniform_knots(n: int, k: int, *, dtype: torch.dtype, device: torch.device) -> Tensor:

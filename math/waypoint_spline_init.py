@@ -22,9 +22,8 @@ if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
 from bspline import (  # noqa: E402
-    BSPLINE_ORDER_K,
     BSplineSpec,
-    N_CD,
+    DEFAULT_K,
     apply_fixed_traj_xy,
     n_cp_from_spans,
 )
@@ -45,7 +44,7 @@ def spatial_spec_for_waypoints(
     waypoints: Tensor,
     *,
     spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
-    k: int = BSPLINE_ORDER_K,
+    k: int = DEFAULT_K,
 ) -> BSplineSpec:
     """Build spatial BSplineSpec: n_cp = n_spans + k - 1."""
     n_spans = n_spans_for_waypoints(int(waypoints.shape[0]), spans_per_segment)
@@ -124,7 +123,7 @@ def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, spec: BSplineSpec) -> T
     return spatial.gamma(s_wp)
 
 
-def linear_temporal_cd(n: int = N_CD, device: torch.device | None = None) -> Tensor:
+def linear_temporal_cd(n: int, device: torch.device | None = None) -> Tensor:
     device = device or torch.device("cpu")
     return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
 
@@ -134,12 +133,17 @@ def traj_params_from_waypoints(
     *,
     device: torch.device | None = None,
     spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
+    cd: Tensor | None = None,
+    n_temporal_cp: int | None = None,
 ) -> tuple[TrajParams, BSplineSpec]:
     device = device or torch.device("cpu")
     cg, spec = init_spatial_cg_from_waypoints(
         waypoints.to(device=device), spans_per_segment=spans_per_segment
     )
-    cd = linear_temporal_cd(device=device)
+    if cd is None:
+        if n_temporal_cp is None:
+            raise ValueError("traj_params_from_waypoints requires cd or n_temporal_cp")
+        cd = linear_temporal_cd(n=n_temporal_cp, device=device)
     return TrajParams(cg=cg, cd=cd), spec
 
 
@@ -154,6 +158,21 @@ def demo_astar_waypoints(device: torch.device | None = None) -> Tensor:
             [3.8, 3.5],
             [4.5, 1.0],
             [4.6, 4.3],
+        ],
+        dtype=torch.float64,
+        device=device,
+    )
+
+
+def demo_waypoints_agent_b(device: torch.device | None = None) -> Tensor:
+    """Shorter second-agent polyline → fewer spatial CP than demo_astar_waypoints."""
+    device = device or torch.device("cpu")
+    return torch.tensor(
+        [
+            [0.55, 4.10],
+            [4.20, 3.00],
+            [1.00, 1.50],
+            [4.50, 0.90],
         ],
         dtype=torch.float64,
         device=device,

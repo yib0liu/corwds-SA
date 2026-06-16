@@ -10,7 +10,7 @@ Trajectory energies, analytical grad/Hessian (`verify_grad_hess.py`), and spline
 | `spline_trajectory.py` | `TrajParams`, `SpatialCurve`, `TemporalReparam`, `Trajectory`, polyline resampling, **structure viz** (`run_spline_viz`) |
 | `verify_grad_hess.py` | Energy / grad / Hessian vs autograd; `--viz` plots |
 | `waypoint_spline_init.py` | A* waypoints → spatial `c_g` init + plot |
-| `opt_spline.py` | Newton optimizer (polysolve) on flat `[c_g, c_d]` |
+| `opt_spline.py` | Newton optimizer; `--init waypoints` uses A* polyline → c_g, then optimizes flat `[c_g, c_d]` |
 | `loss.py` | SymPy symbolic reference |
 
 ## Autograd vs analytical (timing)
@@ -23,10 +23,10 @@ Benchmark: **E_vel** grad+Hess, single agent, DOF=20, 40 quadrature nodes, 30 re
 
 | Method     | Total | Per call |
 |------------|-------|----------|
-| autograd   | ~0.15 s | ~5 ms  |
-| analytical | ~1.6 s  | ~52 ms |
+| autograd   | ~32 s | ~1060 ms |
+| analytical | ~3 s  | ~104 ms  |
 
-At this scale **autograd is ~10× faster**. Use either backend in the optimizer:
+At this scale **analytical is ~10× faster**. Use either backend in the optimizer:
 
 ```bash
 python math/opt_spline.py --objective vel --autograd   # torch autograd grad/Hess
