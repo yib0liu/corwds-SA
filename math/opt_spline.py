@@ -737,7 +737,7 @@ def main() -> None:
 
     if args.objective == "each":
         print(f"Per-energy runs → {out_root.resolve()}")
-        print(f"reparam: spline ({vh.N_TEMPORAL_CP}-pt Bézier → monomial c_d)")
+        print(f"reparam: open clamped B-spline (k={vh.BSPLINE_ORDER_K}, spatial n={vh.N_SPATIAL_CP}, temporal n={vh.N_TEMPORAL_CP})")
         t_total = 0.0
         for name in ENERGY_OBJECTIVES:
             if agents_required(name) > args.agents:
