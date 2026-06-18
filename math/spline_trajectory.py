@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 import torch
 from torch import Tensor
@@ -17,8 +16,6 @@ from bspline import (
     n_cp_from_spans,
 )
 
-ReparamKind = Literal["linear", "spline"]
-
 DEFAULT_TRAJ_DURATION = 2.5
 INIT_TRAJ_START_X_MIN = 0.4
 
@@ -29,12 +26,21 @@ class AgentSplineSpec:
 
     spatial_spec: BSplineSpec
     temporal_spec: BSplineSpec
+    reparam: str = "spline"
 
     @classmethod
-    def uniform(cls, *, k: int, n_spatial_spans: int, n_temporal_spans: int) -> AgentSplineSpec:
+    def uniform(
+        cls,
+        *,
+        k: int,
+        n_spatial_spans: int,
+        n_temporal_spans: int,
+        reparam: str = "spline",
+    ) -> AgentSplineSpec:
         return cls(
             spatial_spec=BSplineSpec(k=k, n=n_cp_from_spans(n_spatial_spans, k)),
             temporal_spec=BSplineSpec(k=k, n=n_cp_from_spans(n_temporal_spans, k)),
+            reparam=reparam,
         )
 
     @property
@@ -47,7 +53,7 @@ class AgentSplineSpec:
 
     @property
     def n_cd(self) -> int:
-        return self.temporal_spec.n
+        return 0 if self.reparam == "linear" else self.temporal_spec.n
 
     @property
     def n_agent(self) -> int:
@@ -89,14 +95,17 @@ def make_trajectory(params: TrajParams, duration: float, spec: AgentSplineSpec) 
         duration,
         spatial_spec=spec.spatial_spec,
         temporal_spec=spec.temporal_spec,
+        reparam=spec.reparam,
     )
 
 
 def fixed_start_indices(specs: list[AgentSplineSpec]) -> list[int]:
-    """Flat indices pinned when fixing p(0): c_g[0,0], c_g[0,1], c_d[0] per agent."""
+    """Flat indices pinned when fixing p(0): c_g[0] (and c_d[0] if spline reparam)."""
     idx: list[int] = []
     for off, spec in zip(agent_offsets([s.n_agent for s in specs]), specs):
-        idx.extend([off + 0, off + 1, off + spec.n_cg])
+        idx.extend([off + 0, off + 1])
+        if spec.reparam == "spline":
+            idx.append(off + spec.n_cg)
     return idx
 
 
@@ -123,6 +132,11 @@ class TrajParams:
     @staticmethod
     def from_flat(flat: Tensor, n_cd: int) -> TrajParams:
         flat = flat.reshape(-1)
+        if n_cd == 0:
+            n_cg = flat.numel()
+            if n_cg <= 0 or n_cg % 2 != 0:
+                raise ValueError(f"flat length {flat.numel()} incompatible with linear reparam (n_cd=0)")
+            return TrajParams(cg=flat.reshape(n_cg // 2, 2), cd=flat.new_zeros(0))
         n_cg = flat.numel() - n_cd
         if n_cg <= 0 or n_cg % 2 != 0:
             raise ValueError(f"flat length {flat.numel()} incompatible with n_cd={n_cd}")
@@ -191,6 +205,35 @@ class SpatialCurve:
         return J
 
 
+class LinearTemporalReparam:
+    """Fixed linear reparam: x(t) = t/T, ẋ = 1/T (no c_d DOF)."""
+
+    def __init__(self, duration: float, *, dtype: torch.dtype, device: torch.device):
+        self.duration = duration
+        self.cd = torch.zeros(0, dtype=dtype, device=device)
+
+    def x(self, t: Tensor) -> Tensor:
+        return t / self.duration
+
+    def x_dot(self, t: Tensor) -> Tensor:
+        return torch.ones_like(t) / self.duration
+
+    def dx_dcd(self, t: Tensor) -> Tensor:
+        return self.cd
+
+    def dx_dot_dcd(self, t: Tensor) -> Tensor:
+        return self.cd
+
+    def d2x_dcd2(self, t: Tensor) -> Tensor:
+        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+
+    def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
+        return self.cd
+
+    def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
+        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+
+
 class TemporalReparam:
     """x(t) = Σ_j N_{j,k}(t/T) u_j  (open clamped B-spline)."""
 
@@ -244,14 +287,23 @@ class Trajectory:
         duration: float,
         *,
         spatial_spec: BSplineSpec,
-        temporal_spec: BSplineSpec,
+        temporal_spec: BSplineSpec | None = None,
+        reparam: str = "spline",
     ):
         self.params = params
         self.cg = params.cg
         self.cd = params.cd
         self.duration = duration
+        self.reparam = reparam
         self.spatial = SpatialCurve(params.cg, spec=spatial_spec)
-        self.temporal = TemporalReparam(params.cd, duration, spec=temporal_spec)
+        if reparam == "linear":
+            self.temporal = LinearTemporalReparam(
+                duration, dtype=params.cg.dtype, device=params.cg.device
+            )
+        else:
+            if temporal_spec is None:
+                raise ValueError("temporal_spec required for spline reparam")
+            self.temporal = TemporalReparam(params.cd, duration, spec=temporal_spec)
 
     def x(self, t: Tensor) -> Tensor:
         return self.temporal.x(t)
@@ -306,6 +358,7 @@ def assert_init_traj_start_x(
     x_min: float = INIT_TRAJ_START_X_MIN,
     spatial_spec: BSplineSpec,
     temporal_spec: BSplineSpec,
+    reparam: str = "spline",
 ) -> None:
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
     t0 = torch.tensor(0.0, dtype=params.cg.dtype, device=params.cg.device)
@@ -314,6 +367,7 @@ def assert_init_traj_start_x(
         duration,
         spatial_spec=spatial_spec,
         temporal_spec=temporal_spec,
+        reparam=reparam,
     )
     p0_x = float(traj.p(t0)[0].item())
     if p0_x <= x_min:
@@ -332,7 +386,7 @@ class SplineVizConfig:
     n_plot: int = 120
     duration: float = 2.5
     decimals: int = 4
-    reparam: ReparamKind = "spline"
+    reparam: str = "spline"
 
 
 def _viz_print_section(title: str) -> None:

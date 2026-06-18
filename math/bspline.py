@@ -13,7 +13,7 @@ from torch import Tensor
 # Polynomial degree = k-1; interior knot continuity C^{k-2} (k=5 → C³, satisfies C²).
 # ---------------------------------------------------------------------------
 # Default sizes for scripts/CLI only — not used inside spline evaluation.
-DEFAULT_K = 5
+DEFAULT_K = 2
 DEFAULT_N_SPATIAL_SPANS = 4
 DEFAULT_N_TEMPORAL_SPANS = 4
 
@@ -70,7 +70,11 @@ def make_open_uniform_knots(n: int, k: int, *, dtype: torch.dtype, device: torch
 def _find_span(u: float, p: int, n: int, U: Tensor) -> int:
     """Algorithm A2.1 (binary search); n = number of control points."""
     tol = 1e-10
-    if abs(float(U[n].item()) - u) <= tol:
+    u_lo = float(U[p].item())
+    u_hi = float(U[n].item())
+    if u <= u_lo + tol:
+        return p
+    if u >= u_hi - tol:
         return n - 1
     low, high = p, n
     mid = int(round((low + high) / 2.0 + tol))
@@ -175,7 +179,7 @@ def bspline_basis_ders_batch(
     acc = torch.zeros(max_deriv + 1, flat.numel(), n, dtype=knots.dtype, device=knots.device)
     p = k - 1
     for qi in range(flat.numel()):
-        ui = flat[qi]
+        ui = flat[qi].clamp(0.0, 1.0)
         span = _find_span(float(ui.detach().item()), p, n, knots)
         local = _basis_funs_ders_local_torch(span, ui, p, knots, max_deriv)
         for j in range(p + 1):

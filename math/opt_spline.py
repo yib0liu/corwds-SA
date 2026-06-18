@@ -73,7 +73,7 @@ class OptConfig:
     n_temporal_spans: int = DEFAULT_N_TEMPORAL_SPANS
     spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT
     init: str = "uniform"  # "uniform" | "waypoints"
-    temporal_reparam: str = "spline"  # "linear" | "spline" for c_d init
+    temporal_reparam: str = "spline"  # "linear": x(t)=t/T; "spline": B-spline x(t)
 
 
 # Per agent flat [c_g, c_d]: fix c_g[0] (γ(0)=p(0) when x(0)=0) and c_d[0] (x(0)=0).
@@ -370,13 +370,18 @@ def _default_agent_spec(cfg: OptConfig) -> AgentSplineSpec:
         k=cfg.k,
         n_spatial_spans=cfg.n_spatial_spans,
         n_temporal_spans=cfg.n_temporal_spans,
+        reparam=cfg.temporal_reparam,
     )
 
 
+def _empty_cd(device: torch.device) -> torch.Tensor:
+    return torch.zeros(0, dtype=torch.float64, device=device)
+
+
 def _make_temporal_cd(cfg: OptConfig, device: torch.device) -> torch.Tensor:
-    n = n_cp_from_spans(cfg.n_temporal_spans, cfg.k)
     if cfg.temporal_reparam == "linear":
-        return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
+        return _empty_cd(device)
+    n = n_cp_from_spans(cfg.n_temporal_spans, cfg.k)
     g = torch.Generator(device=device)
     g.manual_seed(456)
     cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
@@ -432,12 +437,17 @@ def make_initial_params(
                 spans_per_segment=cfg.spans_per_segment,
                 cd=cd.clone(),
             )
-            agent_spec = AgentSplineSpec(spatial_spec=spatial_spec, temporal_spec=temporal_spec)
+            agent_spec = AgentSplineSpec(
+                spatial_spec=spatial_spec,
+                temporal_spec=temporal_spec,
+                reparam=cfg.temporal_reparam,
+            )
             assert_init_traj_start_x(
                 p,
                 cfg.duration,
                 spatial_spec=spatial_spec,
                 temporal_spec=temporal_spec,
+                reparam=cfg.temporal_reparam,
             )
             params.append(p)
             specs.append(agent_spec)
@@ -454,6 +464,7 @@ def make_initial_params(
         cfg.duration,
         spatial_spec=spec,
         temporal_spec=temporal_spec,
+        reparam=cfg.temporal_reparam,
     )
     if num_agents == 1:
         return [pa], [uniform]
@@ -466,6 +477,7 @@ def make_initial_params(
         cfg.duration,
         spatial_spec=spec,
         temporal_spec=temporal_spec,
+        reparam=cfg.temporal_reparam,
     )
     return [pa, pb], [uniform, uniform]
 
@@ -512,7 +524,7 @@ def opt_spline(
         opt_problem: polysolve.Problem = FixedStartSplineProblem(problem, x0)
         x = x0[opt_problem._free_idx].copy()
         n_fix = len(opt_problem._fixed_idx)
-        print(f"fix p(0): {n_fix} DOF pinned (c_g[0] + c_d[0] per agent); free DOF={x.size}")
+        print(f"fix p(0): {n_fix} DOF pinned; free DOF={x.size}")
         for k, p0 in enumerate(trajectory_start_xy(problem, x0)):
             print(f"  agent {k} p(0) = ({p0[0]:.4f}, {p0[1]:.4f})")
     else:
@@ -750,7 +762,7 @@ def main() -> None:
         "--temporal-reparam",
         choices=("linear", "spline"),
         default="spline",
-        help="Initial temporal c_d: linear t/T or bent B-spline",
+        help="Temporal reparam: linear x(t)=t/T (no c_d DOF) or B-spline x(t) (optimize c_d)",
     )
     args = parser.parse_args()
 
@@ -791,11 +803,20 @@ def main() -> None:
     problem = SplineTrajProblem(cfg, p_stars, agent_specs, sdf=sdf)
 
     label = "+".join(losses)
-    sp_desc = ", ".join(f"A{k} n={s.spatial_spec.n}" for k, s in enumerate(agent_specs))
+    sp_desc = ", ".join(
+        f"A{k} n_cg={s.n_cg} ({s.spatial_spec.n_spans} spans)"
+        for k, s in enumerate(agent_specs)
+    )
+    s0 = agent_specs[0]
+    tr_desc = (
+        "linear x(t)=t/T"
+        if cfg.temporal_reparam == "linear"
+        else f"{s0.temporal_spec.n_spans} spans, n_cd={s0.n_cd}"
+    )
     print(
         f"\n{'=' * 72}\nOptimize E_{label}  "
         f"(agents={num_agents}, init={cfg.init}, losses={losses}, weights=[{w_desc}], "
-        f"k={cfg.k}, spatial [{sp_desc}], temporal n={agent_specs[0].n_cd}, DOF={x0.size}, "
+        f"k={cfg.k}, spatial [{sp_desc}], temporal {tr_desc}, DOF={x0.size}, "
         f"grad={'autograd' if cfg.use_autograd else 'analytical'})\n{'=' * 72}"
     )
     e_before = problem.value(x0)
