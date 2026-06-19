@@ -26,10 +26,9 @@ if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
 import verify_grad_hess as vh  # noqa: E402
-from bspline import BSplineSpec, DEFAULT_K, DEFAULT_N_SPATIAL_SPANS, DEFAULT_N_TEMPORAL_SPANS, n_cp_from_spans  # noqa: E402
+from bspline import BSplineSpec, n_cp_from_spans  # noqa: E402
 from spline_trajectory import (  # noqa: E402
     AgentSplineSpec,
-    DEFAULT_TRAJ_DURATION,
     SpatialCurve,
     TrajParams,
     Trajectory,
@@ -48,6 +47,11 @@ ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
 
 @dataclass
 class OptConfig:
+    k: int
+    n_spatial_spans: int
+    n_temporal_spans: int
+    spans_per_segment: int
+    init_x_min: float
     duration: float = 2.5
     n_t: int = 40
     n_s: int = 30
@@ -67,11 +71,6 @@ class OptConfig:
     newton_iters_final: int = 100
     fix_start: bool = True
     use_autograd: bool = False
-    # Spline geometry (explicit; no reliance on module globals at runtime)
-    k: int = DEFAULT_K
-    n_spatial_spans: int = DEFAULT_N_SPATIAL_SPANS
-    n_temporal_spans: int = DEFAULT_N_TEMPORAL_SPANS
-    spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT
     init: str = "uniform"  # "uniform" | "waypoints"
     temporal_reparam: str = "spline"  # "linear": x(t)=t/T; "spline": B-spline x(t)
     vel_target: float = 1.0
@@ -432,6 +431,7 @@ def make_initial_params(
                 wp,
                 device=device,
                 spans_per_segment=cfg.spans_per_segment,
+                k=cfg.k,
                 cd=cd.clone(),
             )
             agent_spec = AgentSplineSpec(
@@ -445,6 +445,7 @@ def make_initial_params(
                 spatial_spec=spatial_spec,
                 temporal_spec=temporal_spec,
                 reparam=cfg.temporal_reparam,
+                x_min=cfg.init_x_min,
             )
             params.append(p)
             specs.append(agent_spec)
@@ -462,6 +463,7 @@ def make_initial_params(
         spatial_spec=spec,
         temporal_spec=temporal_spec,
         reparam=cfg.temporal_reparam,
+        x_min=cfg.init_x_min,
     )
     if num_agents == 1:
         return [pa], [uniform]
@@ -475,6 +477,7 @@ def make_initial_params(
         spatial_spec=spec,
         temporal_spec=temporal_spec,
         reparam=cfg.temporal_reparam,
+        x_min=cfg.init_x_min,
     )
     return [pa, pb], [uniform, uniform]
 
@@ -749,15 +752,16 @@ def main() -> None:
         default="uniform",
         help="uniform: demo polylines; waypoints: A* per agent",
     )
-    parser.add_argument("--k", type=int, default=DEFAULT_K, help="B-spline order")
-    parser.add_argument("--n-spatial-spans", type=int, default=DEFAULT_N_SPATIAL_SPANS, help="Uniform init: spatial spans")
-    parser.add_argument("--n-temporal-spans", type=int, default=DEFAULT_N_TEMPORAL_SPANS, help="Temporal spans (c_d size)")
+    parser.add_argument("--k", type=int, default=2, help="B-spline order")
+    parser.add_argument("--n-spatial-spans", type=int, default=4, help="Uniform init: spatial spans")
+    parser.add_argument("--n-temporal-spans", type=int, default=4, help="Temporal spans (c_d size)")
     parser.add_argument(
         "--spans-per-segment",
         type=int,
-        default=wsi.DEFAULT_SPANS_PER_SEGMENT,
+        default=4,
         help="Waypoint init: spans per A* segment",
     )
+    parser.add_argument("--init-x-min", type=float, default=0.4, help="Require init p(0).x > this")
     parser.add_argument("--vel-target", type=float, default=1.0, help="E_vel target ||p_dot||")
     parser.add_argument(
         "--temporal-reparam",
@@ -787,6 +791,7 @@ def main() -> None:
         n_spatial_spans=args.n_spatial_spans,
         n_temporal_spans=args.n_temporal_spans,
         spans_per_segment=args.spans_per_segment,
+        init_x_min=args.init_x_min,
         init=args.init,
         temporal_reparam=args.temporal_reparam,
         vel_target=args.vel_target,

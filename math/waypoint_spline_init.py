@@ -32,7 +32,7 @@ from spline_trajectory import SpatialCurve, TrajParams, resample_polyline_cp  # 
 DEFAULT_SPANS_PER_SEGMENT = 4
 
 
-def n_spans_for_waypoints(num_waypoints: int, spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT) -> int:
+def n_spans_for_waypoints(num_waypoints: int, spans_per_segment: int) -> int:
     """Total B-spline spans on [0,1] for a polyline with ``num_waypoints`` vertices."""
     if spans_per_segment < 1:
         raise ValueError(f"spans_per_segment must be >= 1, got {spans_per_segment}")
@@ -43,8 +43,8 @@ def n_spans_for_waypoints(num_waypoints: int, spans_per_segment: int = DEFAULT_S
 def spatial_spec_for_waypoints(
     waypoints: Tensor,
     *,
-    spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
-    k: int = DEFAULT_K,
+    spans_per_segment: int,
+    k: int,
 ) -> BSplineSpec:
     """Build spatial BSplineSpec: n_cp = n_spans + k - 1."""
     n_spans = n_spans_for_waypoints(int(waypoints.shape[0]), spans_per_segment)
@@ -94,7 +94,8 @@ def resample_polyline(waypoints: Tensor, s_query: Tensor) -> Tensor:
 def init_spatial_cg_from_waypoints(
     waypoints: Tensor,
     *,
-    spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
+    spans_per_segment: int,
+    k: int,
     spec: BSplineSpec | None = None,
 ) -> tuple[Tensor, BSplineSpec]:
     """Init c_g on polyline (chord) + snap interior waypoints to nearest CP.
@@ -102,7 +103,7 @@ def init_spatial_cg_from_waypoints(
     Returns (cg, spec).  spec is derived from waypoints unless passed explicitly.
     """
     wp = waypoints.reshape(-1, waypoints.shape[-1]).to(dtype=torch.float64)
-    spec = spec or spatial_spec_for_waypoints(wp, spans_per_segment=spans_per_segment)
+    spec = spec or spatial_spec_for_waypoints(wp, spans_per_segment=spans_per_segment, k=k)
     n = spec.n
     cg = resample_polyline_cp(wp, n)
     cg[0] = wp[0]
@@ -132,13 +133,14 @@ def traj_params_from_waypoints(
     waypoints: Tensor,
     *,
     device: torch.device | None = None,
-    spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
+    spans_per_segment: int,
+    k: int,
     cd: Tensor | None = None,
     n_temporal_cp: int | None = None,
 ) -> tuple[TrajParams, BSplineSpec]:
     device = device or torch.device("cpu")
     cg, spec = init_spatial_cg_from_waypoints(
-        waypoints.to(device=device), spans_per_segment=spans_per_segment
+        waypoints.to(device=device), spans_per_segment=spans_per_segment, k=k
     )
     if cd is None:
         if n_temporal_cp is None:
@@ -194,7 +196,7 @@ def plot_waypoint_spline_init(
     *,
     out_path: Path,
     n_plot: int = 200,
-    spans_per_segment: int = DEFAULT_SPANS_PER_SEGMENT,
+    spans_per_segment: int,
     title: str | None = None,
 ) -> None:
     plt = _require_matplotlib()
@@ -281,7 +283,9 @@ def main() -> None:
 
     torch.set_default_dtype(torch.float64)
     waypoints = demo_astar_waypoints()
-    cg, spec = init_spatial_cg_from_waypoints(waypoints, spans_per_segment=args.spans_per_segment)
+    cg, spec = init_spatial_cg_from_waypoints(
+        waypoints, spans_per_segment=args.spans_per_segment, k=DEFAULT_K
+    )
 
     print("Spatial c_g init: n_spans from waypoints + chord polyline + snap CP to waypoints")
     _print_init_summary(waypoints, cg, spec, spans_per_segment=args.spans_per_segment)

@@ -1045,6 +1045,7 @@ def make_waypoint_two_agent_setup(
             wp,
             device=device,
             spans_per_segment=spans_per_segment,
+            k=TEST_K,
             cd=cd.clone(),
         )
         agent_spec = AgentSplineSpec(spatial_spec=spatial_spec, temporal_spec=temporal_spec)

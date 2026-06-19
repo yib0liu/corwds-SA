@@ -31,11 +31,10 @@ _MATH_DIR = Path(__file__).resolve().parent
 if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
-from bspline import BSplineSpec, DEFAULT_K, n_cp_from_spans  # noqa: E402
+from bspline import BSplineSpec, n_cp_from_spans  # noqa: E402
 import verify_grad_hess as vh  # noqa: E402
 from spline_trajectory import (  # noqa: E402
     AgentSplineSpec,
-    DEFAULT_TRAJ_DURATION,
     SplineVizConfig,
     TrajParams,
     Trajectory,
@@ -49,14 +48,14 @@ import waypoint_spline_init as wsi  # noqa: E402
 
 @dataclass
 class BenchConfig:
-    duration: float = DEFAULT_TRAJ_DURATION
+    duration: float
+    k: int
+    n_spatial_spans: int
+    n_temporal_spans: int
+    spans_per_segment: int
     n_t: int = 40
-    k: int = DEFAULT_K
-    n_spatial_spans: int = 20
-    n_temporal_spans: int = 1
     temporal_reparam: str = "spline"
     init: str = "waypoints"
-    spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT
     vel_target: float = 1.0
     agent_index: int = 0
 
@@ -88,6 +87,7 @@ def build_trajectory_setup(cfg: BenchConfig) -> tuple[TrajParams, AgentSplineSpe
             wsi.demo_astar_waypoints(device),
             device=device,
             spans_per_segment=cfg.spans_per_segment,
+            k=cfg.k,
             cd=cd.clone(),
         )
         spec = AgentSplineSpec(
@@ -233,9 +233,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Bench E_vel: build trajectory (spline_trajectory), measure (verify_grad_hess)",
     )
-    parser.add_argument("--duration", type=float, default=DEFAULT_TRAJ_DURATION)
+    parser.add_argument("--duration", type=float, default=2.5)
     parser.add_argument("--n-t", type=int, default=40, help="Temporal quadrature nodes")
-    parser.add_argument("--k", type=int, default=DEFAULT_K)
+    parser.add_argument("--k", type=int, default=2)
     parser.add_argument("--n-spatial-spans", type=int, default=20, help="Uniform init only")
     parser.add_argument("--n-temporal-spans", type=int, default=1)
     parser.add_argument(
@@ -244,7 +244,7 @@ def main() -> None:
         default="spline",
     )
     parser.add_argument("--init", choices=("uniform", "waypoints"), default="waypoints")
-    parser.add_argument("--spans-per-segment", type=int, default=wsi.DEFAULT_SPANS_PER_SEGMENT)
+    parser.add_argument("--spans-per-segment", type=int, default=4)
     parser.add_argument("--vel-target", type=float, default=1.0)
     parser.add_argument("--reps", type=int, default=30, help="Timing repetitions")
     parser.add_argument("--cprofile", action="store_true", help="Print cProfile for one analytical call")
