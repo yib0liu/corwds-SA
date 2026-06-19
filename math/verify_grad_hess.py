@@ -262,9 +262,10 @@ def _d_dcd_gscg_dn(
 # ---------------------------------------------------------------------------
 
 
-def energy_velocity(traj: Trajectory, t: Tensor) -> Tensor:
+def energy_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> Tensor:
     w = quad_weights(t)
-    return (w * traj.p_dot(t).square().sum(dim=-1)).sum()
+    spd = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
+    return (w * (spd - v_target).square()).sum()
 
 
 def energy_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
@@ -370,7 +371,16 @@ def attraction_node_data(
 # ---------------------------------------------------------------------------
 
 
-def grad_velocity(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor]:
+def _rebuild_traj(traj: Trajectory, flat: Tensor) -> Trajectory:
+    n_cd = traj.temporal.cd.numel()
+    p = TrajParams.from_flat(flat, n_cd=n_cd)
+    kw: dict = {"spatial_spec": traj.spatial.spec, "reparam": traj.reparam}
+    if traj.reparam == "spline":
+        kw["temporal_spec"] = traj.temporal.spec
+    return Trajectory(p, traj.duration, **kw)
+
+
+def _grad_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     g_cg = torch.zeros(n_cg, dtype=traj.spatial.cg.dtype, device=traj.spatial.cg.device)
@@ -392,7 +402,21 @@ def grad_velocity(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor]:
     return g_cg, g_cd
 
 
-def hess_velocity(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+def grad_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0) -> tuple[Tensor, Tensor]:
+    if v_target == 0.0:
+        return _grad_velocity_sq(traj, t)
+    flat = traj.params.flat().clone().detach().requires_grad_(True)
+
+    def e(f: Tensor) -> Tensor:
+        return energy_velocity(_rebuild_traj(traj, f), t, v_target=v_target)
+
+    (g,) = torch.autograd.grad(e(flat), flat)
+    n_cd = traj.temporal.cd.numel()
+    n_cg = g.numel() - n_cd
+    return g[:n_cg], g[n_cg:]
+
+
+def _hess_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """Discrete Hessian blocks for E_v (loss.py, matches autograd)."""
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
@@ -428,6 +452,20 @@ def hess_velocity(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tensor, 
         H_cg_cd = H_cg_cd + wi * (torch.outer(g_cg, d_xdot2) + (xdot**2) * d_dcd)
 
     return H_cg_cg, H_cd_cd, H_cg_cd, H_cg_cd.T
+
+
+def hess_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    if v_target == 0.0:
+        return _hess_velocity_sq(traj, t)
+    flat = traj.params.flat().clone().detach().requires_grad_(True)
+
+    def e(f: Tensor) -> Tensor:
+        return energy_velocity(_rebuild_traj(traj, f), t, v_target=v_target)
+
+    H = torch.autograd.functional.hessian(e, flat)
+    n_cd = traj.temporal.cd.numel()
+    n_cg = H.shape[0] - n_cd
+    return H[:n_cg, :n_cg], H[n_cg:, n_cg:], H[:n_cg, n_cg:], H[n_cg:, :n_cg]
 
 
 def grad_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
@@ -861,11 +899,11 @@ def run_velocity_test() -> None:
 
     def energy_vel_flat(flat_tensor: Tensor) -> Tensor:
         p = TrajParams.from_flat(flat_tensor, n_cd=TEST_N_CD)
-        return energy_velocity(_test_traj(p, duration), t)
+        return energy_velocity(_test_traj(p, duration), t, v_target=0.0)
 
     g_vel_auto, H_vel_auto = autograd_grad_hess(flat, energy_vel_flat)
-    g_vel_cg, g_vel_cd = grad_velocity(traj, t)
-    H_vel_cg_cg, H_vel_cd_cd, H_vel_cg_cd, H_vel_cd_cg = hess_velocity(traj, t)
+    g_vel_cg, g_vel_cd = grad_velocity(traj, t, v_target=0.0)
+    H_vel_cg_cg, H_vel_cd_cd, H_vel_cg_cd, H_vel_cd_cg = hess_velocity(traj, t, v_target=0.0)
     g_vel_ana = torch.cat([g_vel_cg, g_vel_cd])
     H_vel_ana = _assemble_single_agent_hess(H_vel_cg_cg, H_vel_cd_cd, H_vel_cg_cd, n_cg, n_cd)
 

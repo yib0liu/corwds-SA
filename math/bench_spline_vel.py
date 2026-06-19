@@ -57,6 +57,7 @@ class BenchConfig:
     temporal_reparam: str = "spline"
     init: str = "waypoints"
     spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT
+    vel_target: float = 1.0
     agent_index: int = 0
 
 
@@ -68,14 +69,7 @@ def _make_temporal_cd(cfg: BenchConfig, device: torch.device) -> Tensor:
     if cfg.temporal_reparam == "linear":
         return torch.zeros(0, dtype=torch.float64, device=device)
     n = n_cp_from_spans(cfg.n_temporal_spans, cfg.k)
-    g = torch.Generator(device=device)
-    g.manual_seed(456)
-    cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
-    if n > 2:
-        cp[1:-1] = cp[1:-1] + 0.10 * torch.randn(n - 2, generator=g, dtype=torch.float64, device=device)
-        cp, _ = torch.sort(cp)
-    cp[0], cp[-1] = 0.0, 1.0
-    return cp
+    return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
 
 
 def _viz_spatial_key(device: torch.device) -> Tensor:
@@ -140,11 +134,11 @@ def verify_e_vel(
 
     def energy_vel_flat(flat_tensor: Tensor) -> Tensor:
         p = TrajParams.from_flat(flat_tensor, n_cd=n_cd)
-        return vh.energy_velocity(make_traj(p, spec, cfg.duration), t)
+        return vh.energy_velocity(make_traj(p, spec, cfg.duration), t, v_target=cfg.vel_target)
 
     g_auto, H_auto = vh.autograd_grad_hess(flat, energy_vel_flat)
-    g_cg, g_cd = vh.grad_velocity(traj, t)
-    H_cg_cg, H_cd_cd, H_cg_cd, _ = vh.hess_velocity(traj, t)
+    g_cg, g_cd = vh.grad_velocity(traj, t, v_target=cfg.vel_target)
+    H_cg_cg, H_cd_cd, H_cg_cd, _ = vh.hess_velocity(traj, t, v_target=cfg.vel_target)
     g_ana = torch.cat([g_cg, g_cd])
     H_ana = vh._assemble_single_agent_hess(H_cg_cg, H_cd_cd, H_cg_cd, n_cg, n_cd)
 
@@ -182,7 +176,7 @@ def profile_e_vel(
 
     def energy_vel_flat(flat_tensor: Tensor) -> Tensor:
         p = TrajParams.from_flat(flat_tensor, n_cd=n_cd)
-        return vh.energy_velocity(make_traj(p, spec, cfg.duration), t)
+        return vh.energy_velocity(make_traj(p, spec, cfg.duration), t, v_target=cfg.vel_target)
 
     for _ in range(2):
         vh.autograd_grad_hess(flat, energy_vel_flat)
@@ -231,6 +225,7 @@ def _cfg_from_args(args: argparse.Namespace) -> BenchConfig:
         temporal_reparam=args.temporal_reparam,
         init=args.init,
         spans_per_segment=args.spans_per_segment,
+        vel_target=args.vel_target,
     )
 
 
@@ -250,6 +245,7 @@ def main() -> None:
     )
     parser.add_argument("--init", choices=("uniform", "waypoints"), default="waypoints")
     parser.add_argument("--spans-per-segment", type=int, default=wsi.DEFAULT_SPANS_PER_SEGMENT)
+    parser.add_argument("--vel-target", type=float, default=1.0)
     parser.add_argument("--reps", type=int, default=30, help="Timing repetitions")
     parser.add_argument("--cprofile", action="store_true", help="Print cProfile for one analytical call")
     parser.add_argument(

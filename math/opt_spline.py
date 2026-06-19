@@ -74,6 +74,7 @@ class OptConfig:
     spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT
     init: str = "uniform"  # "uniform" | "waypoints"
     temporal_reparam: str = "spline"  # "linear": x(t)=t/T; "spline": B-spline x(t)
+    vel_target: float = 1.0
 
 
 # Per agent flat [c_g, c_d]: fix c_g[0] (γ(0)=p(0) when x(0)=0) and c_d[0] (x(0)=0).
@@ -206,7 +207,7 @@ class SplineTrajProblem(polysolve.Problem):
     ) -> torch.Tensor:
         e = traj.spatial.cg.new_zeros(())
         if (w := self._w("vel")):
-            e = e + w * vh.energy_velocity(traj, self.t)
+            e = e + w * vh.energy_velocity(traj, self.t, v_target=self.cfg.vel_target)
         if (w := self._w("len")):
             e = e + w * vh.energy_length(spatial, self.s)
         if (w := self._w("tgt")):
@@ -246,8 +247,10 @@ class SplineTrajProblem(polysolve.Problem):
         H = torch.zeros(n_cg + n_cd, n_cg + n_cd, dtype=torch.float64)
 
         if (w := self._w("vel")):
-            gv_cg, gv_cd = vh.grad_velocity(traj, self.t)
-            Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, Hv_cd_cg = vh.hess_velocity(traj, self.t)
+            gv_cg, gv_cd = vh.grad_velocity(traj, self.t, v_target=self.cfg.vel_target)
+            Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, Hv_cd_cg = vh.hess_velocity(
+                traj, self.t, v_target=self.cfg.vel_target
+            )
             g_cg = g_cg + w * gv_cg
             g_cd = g_cd + w * gv_cd
             H += w * vh._assemble_single_agent_hess(
@@ -382,13 +385,7 @@ def _make_temporal_cd(cfg: OptConfig, device: torch.device) -> torch.Tensor:
     if cfg.temporal_reparam == "linear":
         return _empty_cd(device)
     n = n_cp_from_spans(cfg.n_temporal_spans, cfg.k)
-    g = torch.Generator(device=device)
-    g.manual_seed(456)
     cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
-    if n > 2:
-        cp[1:-1] = cp[1:-1] + 0.10 * torch.randn(n - 2, generator=g, dtype=torch.float64, device=device)
-        cp, _ = torch.sort(cp)
-    cp[0], cp[-1] = 0.0, 1.0
     return cp
 
 
@@ -488,7 +485,10 @@ def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, flo
     out: dict[str, float] = {}
 
     if (w := problem._w("vel")):
-        out["vel"] = w * sum(vh.energy_velocity(traj, problem.t).item() for traj in trajs)
+        out["vel"] = w * sum(
+            vh.energy_velocity(traj, problem.t, v_target=problem.cfg.vel_target).item()
+            for traj in trajs
+        )
     if (w := problem._w("len")):
         out["len"] = w * sum(vh.energy_length(traj.spatial, problem.s).item() for traj in trajs)
     if (w := problem._w("tgt")):
@@ -758,6 +758,7 @@ def main() -> None:
         default=wsi.DEFAULT_SPANS_PER_SEGMENT,
         help="Waypoint init: spans per A* segment",
     )
+    parser.add_argument("--vel-target", type=float, default=1.0, help="E_vel target ||p_dot||")
     parser.add_argument(
         "--temporal-reparam",
         choices=("linear", "spline"),
@@ -788,6 +789,7 @@ def main() -> None:
         spans_per_segment=args.spans_per_segment,
         init=args.init,
         temporal_reparam=args.temporal_reparam,
+        vel_target=args.vel_target,
     )
 
     if set(losses) == set(ENERGY_OBJECTIVES):
