@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from time import perf_counter
 
@@ -167,7 +167,8 @@ class SplineTrajProblem(polysolve.Problem):
         t1 = cfg.duration * cfg.attr_t1_frac
         self.t_attr = torch.linspace(cfg.attr_t0, t1, cfg.n_t, dtype=torch.float64, device=self.device)
         assert cfg.num_agents == len(agent_specs)
-        assert cfg.num_agents in (1, 2)
+        if {"coll", "attr"} & set(cfg.losses):
+            assert cfg.num_agents == 2, "coll/attr require exactly 2 agents"
         self.agent_sizes = [s.n_agent for s in agent_specs]
         self.offsets = agent_offsets(self.agent_sizes)
         self.n_dof = sum(self.agent_sizes)
@@ -427,16 +428,25 @@ def make_initial_params(
     cfg: OptConfig,
     *,
     device: torch.device | None = None,
+    waypoint_lists: list[torch.Tensor] | None = None,
 ) -> tuple[list[TrajParams], list[AgentSplineSpec]]:
     device = device or torch.device("cpu")
 
     if cfg.init == "waypoints":
-        waypoint_lists = [wsi.demo_astar_waypoints(device)]
-        if num_agents >= 2:
-            waypoint_lists.append(wsi.demo_waypoints_agent_b(device))
+        if waypoint_lists is not None:
+            wp_lists = waypoint_lists[:num_agents]
+        else:
+            wp_lists = [wsi.demo_astar_waypoints(device)]
+            if num_agents >= 2:
+                wp_lists.append(wsi.demo_waypoints_agent_b(device))
+            if num_agents > len(wp_lists):
+                raise ValueError(
+                    f"need waypoint_lists for {num_agents} agents (only {len(wp_lists)} demo polylines)"
+                )
+            wp_lists = wp_lists[:num_agents]
         params: list[TrajParams] = []
         specs: list[AgentSplineSpec] = []
-        for wp in waypoint_lists[:num_agents]:
+        for wp in wp_lists:
             cg, spatial_spec = wsi.init_spatial_cg_from_waypoints(
                 wp,
                 spans_per_segment=cfg.spans_per_segment,
@@ -725,11 +735,18 @@ def _build_problem_setup(
     cfg: OptConfig,
     *,
     num_agents: int,
+    waypoint_lists: list[torch.Tensor] | None = None,
+    p_stars: list[torch.Tensor] | None = None,
 ) -> tuple[np.ndarray, list[torch.Tensor], list[AgentSplineSpec], vh.AnalyticSDF | None]:
-    init, agent_specs = make_initial_params(num_agents, cfg)
+    init, agent_specs = make_initial_params(
+        num_agents, cfg, waypoint_lists=waypoint_lists
+    )
     x0 = pack_flats(init).detach().cpu().numpy()
-    offsets = [(0.40, 0.35), (0.35, -0.45)][:num_agents]
-    p_stars = _targets_from_init(init, agent_specs, offsets)
+    if p_stars is None:
+        offsets = [(0.40, 0.35), (0.35, -0.45)]
+        while len(offsets) < num_agents:
+            offsets.append((0.0, 0.0))
+        p_stars = _targets_from_init(init, agent_specs, offsets[:num_agents])
     use_wall = "wall" in cfg.losses
     if not use_wall:
         return x0, p_stars, agent_specs, None
@@ -741,6 +758,31 @@ def _build_problem_setup(
     else:
         sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x)
     return x0, p_stars, agent_specs, sdf
+
+
+def optimize_spline(
+    cfg: OptConfig,
+    *,
+    num_agents: int,
+    waypoint_lists: list[torch.Tensor] | None = None,
+    p_stars: list[torch.Tensor] | None = None,
+) -> tuple[np.ndarray, SplineTrajProblem, dict]:
+    """Build problem from cfg, run Newton optimization, return x_opt and diagnostics."""
+    cfg = replace(cfg, num_agents=num_agents)
+    x0, p_stars_built, agent_specs, sdf = _build_problem_setup(
+        cfg,
+        num_agents=num_agents,
+        waypoint_lists=waypoint_lists,
+        p_stars=p_stars,
+    )
+    problem = SplineTrajProblem(cfg, p_stars_built, agent_specs, sdf=sdf)
+    x_opt, result, elapsed = opt_spline(cfg, x0, problem)
+    return x_opt, problem, {
+        "result": result,
+        "elapsed": elapsed,
+        "x0": x0,
+        "agent_specs": agent_specs,
+    }
 
 
 def main() -> None:
