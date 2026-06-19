@@ -389,6 +389,8 @@ def _empty_cd(device: torch.device) -> torch.Tensor:
 def _make_temporal_cd(cfg: OptConfig, device: torch.device, *, n_temporal_spans: int) -> torch.Tensor:
     if cfg.temporal_reparam == "linear":
         return _empty_cd(device)
+    # TODO: enforce monotone c_d in [0,1] (e.g. cumsum or box) so x(t) stays in-domain;
+    #       without this, spline temporal reparam can leave [0,1] and break γ(s) sampling.
     n = n_cp_from_spans(n_temporal_spans, cfg.k)
     cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
     return cp
