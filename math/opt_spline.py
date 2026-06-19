@@ -49,9 +49,9 @@ ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
 class OptConfig:
     k: int
     n_spatial_spans: int
-    n_temporal_spans: int
     spans_per_segment: int
     init_x_min: float
+    n_temporal_spans: int | None = None  # None: waypoints → match spatial.n_spans; uniform → 4
     duration: float = 2.5
     n_t: int = 40
     n_s: int = 30
@@ -363,15 +363,21 @@ class SplineTrajProblem(polysolve.Problem):
         return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
 
 
-def _temporal_spec(cfg: OptConfig) -> BSplineSpec:
-    return BSplineSpec(k=cfg.k, n=n_cp_from_spans(cfg.n_temporal_spans, cfg.k))
+def _temporal_spec(cfg: OptConfig, n_temporal_spans: int) -> BSplineSpec:
+    return BSplineSpec(k=cfg.k, n=n_cp_from_spans(n_temporal_spans, cfg.k))
+
+
+def _uniform_n_temporal_spans(cfg: OptConfig) -> int:
+    if cfg.n_temporal_spans is not None:
+        return cfg.n_temporal_spans
+    return 4
 
 
 def _default_agent_spec(cfg: OptConfig) -> AgentSplineSpec:
     return AgentSplineSpec.uniform(
         k=cfg.k,
         n_spatial_spans=cfg.n_spatial_spans,
-        n_temporal_spans=cfg.n_temporal_spans,
+        n_temporal_spans=_uniform_n_temporal_spans(cfg),
         reparam=cfg.temporal_reparam,
     )
 
@@ -380,10 +386,10 @@ def _empty_cd(device: torch.device) -> torch.Tensor:
     return torch.zeros(0, dtype=torch.float64, device=device)
 
 
-def _make_temporal_cd(cfg: OptConfig, device: torch.device) -> torch.Tensor:
+def _make_temporal_cd(cfg: OptConfig, device: torch.device, *, n_temporal_spans: int) -> torch.Tensor:
     if cfg.temporal_reparam == "linear":
         return _empty_cd(device)
-    n = n_cp_from_spans(cfg.n_temporal_spans, cfg.k)
+    n = n_cp_from_spans(n_temporal_spans, cfg.k)
     cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
     return cp
 
@@ -417,8 +423,6 @@ def make_initial_params(
     device: torch.device | None = None,
 ) -> tuple[list[TrajParams], list[AgentSplineSpec]]:
     device = device or torch.device("cpu")
-    temporal_spec = _temporal_spec(cfg)
-    cd = _make_temporal_cd(cfg, device)
 
     if cfg.init == "waypoints":
         waypoint_lists = [wsi.demo_astar_waypoints(device)]
@@ -427,13 +431,19 @@ def make_initial_params(
         params: list[TrajParams] = []
         specs: list[AgentSplineSpec] = []
         for wp in waypoint_lists[:num_agents]:
-            p, spatial_spec = wsi.traj_params_from_waypoints(
+            cg, spatial_spec = wsi.init_spatial_cg_from_waypoints(
                 wp,
-                device=device,
                 spans_per_segment=cfg.spans_per_segment,
                 k=cfg.k,
-                cd=cd.clone(),
             )
+            n_temp = (
+                cfg.n_temporal_spans
+                if cfg.n_temporal_spans is not None
+                else spatial_spec.n_spans
+            )
+            temporal_spec = _temporal_spec(cfg, n_temp)
+            cd = _make_temporal_cd(cfg, device, n_temporal_spans=n_temp)
+            p = TrajParams(cg=cg, cd=cd)
             agent_spec = AgentSplineSpec(
                 spatial_spec=spatial_spec,
                 temporal_spec=temporal_spec,
@@ -451,6 +461,9 @@ def make_initial_params(
             specs.append(agent_spec)
         return params, specs
 
+    n_temp = _uniform_n_temporal_spans(cfg)
+    temporal_spec = _temporal_spec(cfg, n_temp)
+    cd = _make_temporal_cd(cfg, device, n_temporal_spans=n_temp)
     uniform = _default_agent_spec(cfg)
     spec = uniform.spatial_spec
     pa = TrajParams(
@@ -754,7 +767,12 @@ def main() -> None:
     )
     parser.add_argument("--k", type=int, default=2, help="B-spline order")
     parser.add_argument("--n-spatial-spans", type=int, default=4, help="Uniform init: spatial spans")
-    parser.add_argument("--n-temporal-spans", type=int, default=4, help="Temporal spans (c_d size)")
+    parser.add_argument(
+        "--n-temporal-spans",
+        type=int,
+        default=None,
+        help="Temporal spans (c_d size); waypoints default: match spatial spans per agent",
+    )
     parser.add_argument(
         "--spans-per-segment",
         type=int,
@@ -815,11 +833,15 @@ def main() -> None:
         for k, s in enumerate(agent_specs)
     )
     s0 = agent_specs[0]
-    tr_desc = (
-        "linear x(t)=t/T"
-        if cfg.temporal_reparam == "linear"
-        else f"{s0.temporal_spec.n_spans} spans, n_cd={s0.n_cd}"
-    )
+    if cfg.temporal_reparam == "linear":
+        tr_desc = "linear x(t)=t/T"
+    elif len(agent_specs) == 1:
+        tr_desc = f"{s0.temporal_spec.n_spans} spans, n_cd={s0.n_cd}"
+    else:
+        tr_desc = ", ".join(
+            f"A{k} {s.temporal_spec.n_spans} spans n_cd={s.n_cd}"
+            for k, s in enumerate(agent_specs)
+        )
     print(
         f"\n{'=' * 72}\nOptimize E_{label}  "
         f"(agents={num_agents}, init={cfg.init}, losses={losses}, weights=[{w_desc}], "
