@@ -76,7 +76,7 @@ class OptConfig:
     fix_start: bool = True
     use_autograd: bool = False
     init: str = "uniform"  # "uniform" | "waypoints"
-    temporal_reparam: str = "spline"  # "linear": x(t)=t/T; "spline": B-spline x(t)
+    temporal_reparam: str = "spline"  # "linear": x(t)=t/T; "constant": x(t)=0; "spline": B-spline
     vel_target: float = 1.0
 
 
@@ -392,7 +392,7 @@ def _empty_cd(device: torch.device) -> torch.Tensor:
 
 
 def _make_temporal_cd(cfg: OptConfig, device: torch.device, *, n_temporal_spans: int) -> torch.Tensor:
-    if cfg.temporal_reparam == "linear":
+    if cfg.temporal_reparam != "spline":
         return _empty_cd(device)
     # TODO: enforce monotone c_d in [0,1] (e.g. cumsum or box) so x(t) stays in-domain;
     #       without this, spline temporal reparam can leave [0,1] and break γ(s) sampling.
@@ -847,9 +847,9 @@ def main() -> None:
     parser.add_argument("--world-size", type=float, default=30.0, help="Map extent for grid SDF")
     parser.add_argument(
         "--temporal-reparam",
-        choices=("linear", "spline"),
+        choices=("linear", "constant", "spline"),
         default="spline",
-        help="Temporal reparam: linear x(t)=t/T (no c_d DOF) or B-spline x(t) (optimize c_d)",
+        help="Temporal reparam: linear x(t)=t/T, constant x(t)=0, or B-spline x(t) (optimize c_d)",
     )
     args = parser.parse_args()
 
@@ -902,6 +902,8 @@ def main() -> None:
     s0 = agent_specs[0]
     if cfg.temporal_reparam == "linear":
         tr_desc = "linear x(t)=t/T"
+    elif cfg.temporal_reparam == "constant":
+        tr_desc = "constant x(t)=0"
     elif len(agent_specs) == 1:
         tr_desc = f"{s0.temporal_spec.n_spans} spans, n_cd={s0.n_cd}"
     else:

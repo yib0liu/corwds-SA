@@ -53,7 +53,7 @@ class AgentSplineSpec:
 
     @property
     def n_cd(self) -> int:
-        return 0 if self.reparam == "linear" else self.temporal_spec.n
+        return 0 if self.reparam in ("linear", "constant") else self.temporal_spec.n
 
     @property
     def n_agent(self) -> int:
@@ -234,6 +234,35 @@ class LinearTemporalReparam:
         return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
 
 
+class ConstantTemporalReparam:
+    """Fixed reparam: x(t) = 0, ẋ = 0 (no c_d DOF)."""
+
+    def __init__(self, duration: float, *, dtype: torch.dtype, device: torch.device):
+        self.duration = duration
+        self.cd = torch.zeros(0, dtype=dtype, device=device)
+
+    def x(self, t: Tensor) -> Tensor:
+        return torch.zeros_like(t)
+
+    def x_dot(self, t: Tensor) -> Tensor:
+        return torch.zeros_like(t)
+
+    def dx_dcd(self, t: Tensor) -> Tensor:
+        return self.cd
+
+    def dx_dot_dcd(self, t: Tensor) -> Tensor:
+        return self.cd
+
+    def d2x_dcd2(self, t: Tensor) -> Tensor:
+        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+
+    def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
+        return self.cd
+
+    def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
+        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+
+
 class TemporalReparam:
     """x(t) = Σ_j N_{j,k}(t/T) u_j  (open clamped B-spline)."""
 
@@ -298,6 +327,10 @@ class Trajectory:
         self.spatial = SpatialCurve(params.cg, spec=spatial_spec)
         if reparam == "linear":
             self.temporal = LinearTemporalReparam(
+                duration, dtype=params.cg.dtype, device=params.cg.device
+            )
+        elif reparam == "constant":
+            self.temporal = ConstantTemporalReparam(
                 duration, dtype=params.cg.dtype, device=params.cg.device
             )
         else:

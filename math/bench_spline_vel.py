@@ -65,7 +65,7 @@ def _temporal_spec(cfg: BenchConfig) -> BSplineSpec:
 
 
 def _make_temporal_cd(cfg: BenchConfig, device: torch.device) -> Tensor:
-    if cfg.temporal_reparam == "linear":
+    if cfg.temporal_reparam != "spline":
         return torch.zeros(0, dtype=torch.float64, device=device)
     n = n_cp_from_spans(cfg.n_temporal_spans, cfg.k)
     return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
@@ -240,7 +240,7 @@ def main() -> None:
     parser.add_argument("--n-temporal-spans", type=int, default=1)
     parser.add_argument(
         "--temporal-reparam",
-        choices=("linear", "spline"),
+        choices=("linear", "constant", "spline"),
         default="spline",
     )
     parser.add_argument("--init", choices=("uniform", "waypoints"), default="waypoints")
