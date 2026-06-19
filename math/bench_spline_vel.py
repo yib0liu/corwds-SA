@@ -7,7 +7,10 @@ Modules:
 Run (matches opt_spline waypoint + spline reparam):
   cd math
   python bench_spline_vel.py --init waypoints --temporal-reparam spline --k 2 --n-temporal-spans 1
-  python bench_spline_vel.py --init waypoints --temporal-reparam linear --k 2 --compare-linear
+  python bench_spline_vel.py --init waypoints --temporal-reparam spline --k 2 --n-temporal-spans 5 --viz-dir bench_viz
+
+Note: bench calls verify_grad_hess for grad/Hess only, not verify --viz.
+      Use --viz-dir to call spline_trajectory.run_spline_viz directly.
 """
 
 from __future__ import annotations
@@ -33,11 +36,13 @@ import verify_grad_hess as vh  # noqa: E402
 from spline_trajectory import (  # noqa: E402
     AgentSplineSpec,
     DEFAULT_TRAJ_DURATION,
+    SplineVizConfig,
     TrajParams,
     Trajectory,
     assert_init_traj_start_x,
     make_trajectory,
     resample_polyline_cp,
+    run_spline_viz,
 )
 import waypoint_spline_init as wsi  # noqa: E402
 
@@ -253,6 +258,8 @@ def main() -> None:
         help="Also profile linear reparam (same spatial init)",
     )
     parser.add_argument("--skip-verify", action="store_true")
+    parser.add_argument("--viz-dir", default=None, help="If set, write spline structure PNGs via run_spline_viz")
+    parser.add_argument("--viz-plot", type=int, default=120)
     args = parser.parse_args()
 
     torch.set_default_dtype(torch.float64)
@@ -264,6 +271,18 @@ def main() -> None:
     if not args.skip_verify:
         verify_e_vel(params, spec, cfg)
     profile_e_vel(params, spec, cfg, reps=args.reps, cprofile=args.cprofile, label=label)
+
+    if args.viz_dir:
+        out = Path(args.viz_dir)
+        traj = make_traj(params, spec, cfg.duration)
+        viz_cfg = SplineVizConfig(
+            n_t=cfg.n_t,
+            duration=cfg.duration,
+            n_plot=args.viz_plot,
+            reparam=cfg.temporal_reparam,
+        )
+        run_spline_viz(out, traj, viz_cfg, label="agent_0")
+        print(f"Viz → {out.resolve()}/agent_0/")
 
     if args.compare_linear and cfg.temporal_reparam != "linear":
         cfg_lin = BenchConfig(
