@@ -41,6 +41,7 @@ from spline_trajectory import (  # noqa: E402
     split_flat,
 )
 import waypoint_spline_init as wsi  # noqa: E402
+import grid_sdf as gsdf  # noqa: E402
 
 ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
 
@@ -65,6 +66,9 @@ class OptConfig:
     wall_x: float = 0.15
     d_wall: float = 0.04
     wall_x0: float = 0.06
+    wall_sdf: str = "halfplane"  # "halfplane" | "grid"
+    map_path: str | None = None
+    world_size: float = 30.0
     num_agents: int = 2
     max_outer: int = 5
     newton_iters_early: int = 5
@@ -721,13 +725,21 @@ def _build_problem_setup(
     cfg: OptConfig,
     *,
     num_agents: int,
-) -> tuple[np.ndarray, list[torch.Tensor], list[AgentSplineSpec], vh.HalfPlaneSDF | None]:
+) -> tuple[np.ndarray, list[torch.Tensor], list[AgentSplineSpec], vh.AnalyticSDF | None]:
     init, agent_specs = make_initial_params(num_agents, cfg)
     x0 = pack_flats(init).detach().cpu().numpy()
     offsets = [(0.40, 0.35), (0.35, -0.45)][:num_agents]
     p_stars = _targets_from_init(init, agent_specs, offsets)
     use_wall = "wall" in cfg.losses
-    sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x) if use_wall else None
+    if not use_wall:
+        return x0, p_stars, agent_specs, None
+    if cfg.wall_sdf == "grid":
+        if not cfg.map_path:
+            raise ValueError("--map is required when --wall-sdf grid and losses include wall")
+        occ = gsdf.load_occ_map(cfg.map_path)
+        sdf: vh.AnalyticSDF = gsdf.build_grid_sdf(occ, world_size=cfg.world_size)
+    else:
+        sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x)
     return x0, p_stars, agent_specs, sdf
 
 
@@ -784,6 +796,14 @@ def main() -> None:
     parser.add_argument("--init-x-min", type=float, default=0.4, help="Require init p(0).x > this")
     parser.add_argument("--vel-target", type=float, default=1.0, help="E_vel target ||p_dot||")
     parser.add_argument(
+        "--wall-sdf",
+        choices=("halfplane", "grid"),
+        default="halfplane",
+        help="Wall SDF: halfplane (demo) or grid (C² map SDF, requires --map)",
+    )
+    parser.add_argument("--map", dest="map_path", default=None, help="Occupancy map.txt for --wall-sdf grid")
+    parser.add_argument("--world-size", type=float, default=30.0, help="Map extent for grid SDF")
+    parser.add_argument(
         "--temporal-reparam",
         choices=("linear", "spline"),
         default="spline",
@@ -815,6 +835,9 @@ def main() -> None:
         init=args.init,
         temporal_reparam=args.temporal_reparam,
         vel_target=args.vel_target,
+        wall_sdf=args.wall_sdf,
+        map_path=args.map_path,
+        world_size=args.world_size,
     )
 
     if set(losses) == set(ENERGY_OBJECTIVES):
