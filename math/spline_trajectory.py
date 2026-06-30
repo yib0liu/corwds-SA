@@ -13,6 +13,7 @@ from utils import CONFIG
 _CONFIG = CONFIG
 
 from bspline import (
+    Bspline,
     _bk,
     bspline_basis_ders_batch,
     make_open_uniform_knots,
@@ -147,62 +148,54 @@ class TrajParams:
         return TrajParams(cg=flat[:n_cg].reshape(n_cg // 2, 2), cd=flat[n_cg:])
 
 
-class SpatialCurve:
+class SpatialCurve(Bspline):
     """γ(s) = Σ_i N_{i,k}(s) P_i  (open clamped B-spline, linear in control points)."""
 
     def __init__(self, cg: Tensor, *, k: int, n: int):
+        super().__init__(k, n)
         self.cg = cg.reshape(-1, 2)
-        self.k = k
-        self.n_cp = n
         if self.cg.shape[0] != n:
             raise ValueError(f"expected {n} spatial CP, got {self.cg.shape[0]}")
-        self.knots = make_open_uniform_knots(n, k)
-        self.degree = k - 1
-        self.n_basis = n
-        self.n_spans = n_cp2n_spans(k, n)
-
-    def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
-        return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
 
     def gamma(self, s: Tensor) -> Tensor:
-        N0 = self._ders(s, 0)[0]
+        N0 = self.basis_ders(s, 0)[0]
         return torch.einsum("...i,ix->...x", N0, self.cg)
 
     def gamma_s(self, s: Tensor) -> Tensor:
-        N1 = self._ders(s, 1)[1]
+        N1 = self.basis_ders(s, 1)[1]
         return torch.einsum("...i,ix->...x", N1, self.cg)
 
     def gamma_ss(self, s: Tensor) -> Tensor:
-        N2 = self._ders(s, 2)[2]
+        N2 = self.basis_ders(s, 2)[2]
         return torch.einsum("...i,ix->...x", N2, self.cg)
 
     def gamma_sss(self, s: Tensor) -> Tensor:
-        N3 = self._ders(s, 3)[3]
+        N3 = self.basis_ders(s, 3)[3]
         return torch.einsum("...i,ix->...x", N3, self.cg)
 
     def dgamma_dcg(self, s: Tensor) -> Tensor:
-        N0 = self._ders(s, 0)[0]
+        N0 = self.basis_ders(s, 0)[0]
         n = self.cg.numel()
         J = self.cg.new_zeros(2, n)
-        for i in range(self.n_basis):
+        for i in range(self.n):
             for d in range(2):
                 J[d, i * 2 + d] = _bk(N0, i)
         return J
 
     def dgamma_s_dcg(self, s: Tensor) -> Tensor:
-        N1 = self._ders(s, 1)[1]
+        N1 = self.basis_ders(s, 1)[1]
         n = self.cg.numel()
         J = self.cg.new_zeros(2, n)
-        for i in range(self.n_basis):
+        for i in range(self.n):
             for d in range(2):
                 J[d, i * 2 + d] = _bk(N1, i)
         return J
 
     def dgamma_ss_dcg(self, s: Tensor) -> Tensor:
-        N2 = self._ders(s, 2)[2]
+        N2 = self.basis_ders(s, 2)[2]
         n = self.cg.numel()
         J = self.cg.new_zeros(2, n)
-        for i in range(self.n_basis):
+        for i in range(self.n):
             for d in range(2):
                 J[d, i * 2 + d] = _bk(N2, i)
         return J
@@ -266,37 +259,30 @@ class ConstantTemporalReparam:
         return self.cd.new_zeros(0, 0)
 
 
-class TemporalReparam:
+class TemporalReparam(Bspline):
     """x(t) = Σ_j N_{j,k}(t/T) u_j  (open clamped B-spline)."""
 
     def __init__(self, cd: Tensor, duration: float, *, k: int, n: int):
+        super().__init__(k, n)
         self.cd = cd.reshape(-1)
-        self.k = k
-        self.n_cp = n
+        self.duration = duration
         if self.cd.numel() != n:
             raise ValueError(f"expected {n} temporal CP, got {self.cd.numel()}")
-        self.knots = make_open_uniform_knots(n, k)
-        self.degree = k-1
-        self.duration = duration
-        self.n_spans = n_cp2n_spans(k, n)
-
-    def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
-        return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
 
     def x(self, t: Tensor) -> Tensor:
-        N0 = self._ders(t / self.duration, 0)[0]
+        N0 = self.basis_ders(t / self.duration, 0)[0]
         return torch.einsum("...i,i->...", N0, self.cd)
 
     def x_dot(self, t: Tensor) -> Tensor:
-        N1 = self._ders(t / self.duration, 1)[1]
+        N1 = self.basis_ders(t / self.duration, 1)[1]
         return torch.einsum("...i,i->...", N1, self.cd) / self.duration
 
     def dx_dcd(self, t: Tensor) -> Tensor:
-        N0 = self._ders(t / self.duration, 0)[0]
+        N0 = self.basis_ders(t / self.duration, 0)[0]
         return N0.reshape(-1)
 
     def dx_dot_dcd(self, t: Tensor) -> Tensor:
-        N1 = self._ders(t / self.duration, 1)[1]
+        N1 = self.basis_ders(t / self.duration, 1)[1]
         return N1.reshape(-1) / self.duration
 
     def d2x_dcd2(self, t: Tensor) -> Tensor:
@@ -577,11 +563,10 @@ def viz_bspline_basis_knots(
 
 
 def _gamma_formula_text(spatial: SpatialCurve) -> str:
-    k, n = spatial.k, spatial.n_cp
-    p = spatial.degree
+    k, n = spatial.k, spatial.n
     return (
         rf"$\gamma(s)=\sum_{{i=0}}^{{{n-1}}} N_{{i,{k}}}(s)\,P_i$  "
-        rf"(order $k={k}$, degree ${p}$, $n={n}$ CP)"
+        rf"(order $k={k}$, degree ${k - 1}$, $n={n}$ CP)"
         + "\n"
         + r"$s\in[0,1]\;\mapsto\;\gamma(s)\in\mathbb{R}^2$  (open clamped B-spline)"
     )
@@ -736,10 +721,15 @@ def viz_gamma_polynomial(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) 
     spatial = traj.spatial
     s = torch.linspace(0.0, 1.0, cfg.n_s)
     labels = _cg_labels(traj.cg.shape[0])
-    k, n = spatial.k, spatial.n_cp
+    k, n = spatial.k, spatial.n
 
-    print(f"\nγ(s): open clamped B-spline (k={k}, n={n}, degree={spatial.degree}).")
-    reparam_note = "x(t)=t/T" if cfg.reparam == "linear" else f"B-spline x(t) (k={k}, n={traj.cd.numel()})"
+    print(f"\nγ(s): open clamped B-spline (k={k}, n={n}, degree={k - 1}).")
+    temporal = traj.temporal
+    reparam_note = (
+        "x(t)=t/T"
+        if cfg.reparam == "linear"
+        else f"B-spline x(t) (k={temporal.k}, n={temporal.n})"
+    )
     print(f"All --viz plots share this c_g; temporal reparam: {reparam_note}.")
     print("Basis:  γ(s) = Σ_i N_{i,k}(s) P_i,  each P_i ∈ R².")
     cp_labels = [f"P{i}{a}" for i in range(n) for a in ("x", "y")]
@@ -769,9 +759,10 @@ def viz_reparam_map(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> No
         print("\nChain:  p(t) = γ(x(t)),  x(t) = t/T (linear reparam),  γ(s) from c_g.")
     else:
         reparam_cp = traj.cd
+        temporal = traj.temporal
         print(
             f"\nChain:  p(t) = γ(x(t)),  x(t) is open clamped B-spline "
-            f"(k={traj.temporal.k}, n={traj.cd.numel()}),  γ(s) from c_g."
+            f"(k={temporal.k}, n={temporal.n}),  γ(s) from c_g."
         )
         _viz_print_array(
             f"x(t) B-spline CP ({traj.cd.numel()} pts)",

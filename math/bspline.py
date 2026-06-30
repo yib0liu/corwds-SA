@@ -12,13 +12,15 @@ from torch import Tensor
 # ---------------------------------------------------------------------------
 
 class Bspline:
+    """Fixed open clamped uniform B-spline structure (k, n, knots). No control points."""
+
     def __init__(self, k: int, n: int):
         self.k = k
         self.n = n
-        self.n_spans = n-k+1
-        self.n_knots = n+k        
         self.knots = make_open_uniform_knots(n, k)
 
+    def basis_ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
+        return bspline_basis_ders_batch(u, self.knots, self.k, self.n, max_deriv)
 
 def n_spans2n_cp(n_spans: int, k: int) -> int:
     assert n_spans >= 1
