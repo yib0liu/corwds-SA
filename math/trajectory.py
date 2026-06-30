@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
 import torch
@@ -11,8 +10,6 @@ from torch import Tensor
 from utils import CONFIG
 
 _CONFIG = CONFIG
-_TRAJ_DURATION = float(CONFIG["traj_duration"])
-_INIT_TRAJ_START_X_MIN = float(CONFIG["init_traj_start_x_min"])
 
 from bspline import (
     Bspline,
@@ -21,9 +18,6 @@ from bspline import (
     n_cp2n_spans,
 )
 
-
-_K = int(CONFIG["k"])
-_REPARAM = str(CONFIG["reparam"])
 
 
 class SpatialCurve(Bspline):
@@ -288,7 +282,7 @@ def assert_init_traj_start_x(
     *,
     x_min: float,
     reparam: str,
-    k: int = _K,
+    k: int,
 ) -> None:
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
     traj = make_trajectory(cg, cd, duration, k=k, reparam=reparam)
@@ -301,16 +295,6 @@ def assert_init_traj_start_x(
 # ---------------------------------------------------------------------------
 # Structure visualization (knots/basis, γ(s), reparam chain)
 # ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class SplineVizConfig:
-    n_t: int = 40
-    n_s: int = 30
-    n_plot: int = 120
-    duration: float = _TRAJ_DURATION
-    decimals: int = 4
-    reparam: str = "spline"
 
 
 def _viz_print_section(title: str) -> None:
@@ -423,20 +407,21 @@ def _plot_knot_vector_all(k: int, n: int, ax, *, title: str = "") -> None:
 
 def viz_bspline_basis_knots(
     out_dir: Path,
-    cfg: SplineVizConfig,
     *,
     spatial_k: int,
     spatial_n: int,
     temporal_k: int,
     temporal_n: int,
+    decimals: int,
+    n_plot: int,
 ) -> None:
+    n_plot = max(n_plot, 200)
     _viz_print_section("VIZ: B-spline knots & basis functions (spatial + temporal)")
-    _print_bspline_knots(spatial_k, spatial_n, "Spatial γ(s)", decimals=cfg.decimals)
-    _print_bspline_knots(temporal_k, temporal_n, "Temporal x(t)  (internal u=t/T)", decimals=cfg.decimals)
+    _print_bspline_knots(spatial_k, spatial_n, "Spatial γ(s)", decimals=decimals)
+    _print_bspline_knots(temporal_k, temporal_n, "Temporal x(t)  (internal u=t/T)", decimals=decimals)
 
     plt = _viz_require_matplotlib()
     fig, axes = plt.subplots(2, 2, figsize=(14.0, 9.0), gridspec_kw={"height_ratios": [1.4, 1.0]})
-    n_plot = max(cfg.n_plot, 200)
     _plot_bspline_basis_spans(
         spatial_k, spatial_n, axes[0, 0], n_plot=n_plot,
         title=rf"Spatial $\gamma(s)$: {n_cp2n_spans(spatial_k, spatial_n)} spans",
@@ -616,10 +601,18 @@ def _cd_labels(n: int) -> list[str]:
     return [f"cd{k}" for k in range(n)]
 
 
-def viz_gamma_polynomial(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> None:
+def viz_gamma_polynomial(
+    out_dir: Path,
+    traj: Trajectory,
+    *,
+    reparam: str,
+    n_s: int,
+    n_plot: int,
+    decimals: int,
+) -> None:
     _viz_print_section("VIZ: spatial B-spline γ(s)  (2D curve, drawn FIRST)")
     spatial = traj.spatial
-    s = torch.linspace(0.0, 1.0, cfg.n_s)
+    s = torch.linspace(0.0, 1.0, n_s)
     labels = _cg_labels(traj.cg.shape[0])
     k, n = spatial.k, spatial.n
 
@@ -627,35 +620,44 @@ def viz_gamma_polynomial(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) 
     temporal = traj.temporal
     reparam_note = (
         "x(t)=t/T"
-        if cfg.reparam == "linear"
+        if reparam == "linear"
         else f"B-spline x(t) (k={temporal.k}, n={temporal.n})"
     )
     print(f"All --viz plots share this c_g; temporal reparam: {reparam_note}.")
     print("Basis:  γ(s) = Σ_i N_{i,k}(s) P_i,  each P_i ∈ R².")
     cp_labels = [f"P{i}{a}" for i in range(n) for a in ("x", "y")]
-    _viz_print_array(f"spatial B-spline CP P0…P{n-1}", traj.cg.reshape(-1), cp_labels, cfg.decimals)
-    _viz_print_array("c_g (control points)", traj.cg.reshape(-1), labels, cfg.decimals)
+    _viz_print_array(f"spatial B-spline CP P0…P{n-1}", traj.cg.reshape(-1), cp_labels, decimals)
+    _viz_print_array("c_g (control points)", traj.cg.reshape(-1), labels, decimals)
     g0 = spatial.gamma(torch.tensor(0.0))
     g1 = spatial.gamma(torch.tensor(1.0))
-    _viz_print_array("γ(0)", g0, ["x(0)", "y(0)"], cfg.decimals)
-    _viz_print_array("γ(1)", g1, ["x(1)", "y(1)"], cfg.decimals)
+    _viz_print_array("γ(0)", g0, ["x(0)", "y(0)"], decimals)
+    _viz_print_array("γ(1)", g1, ["x(1)", "y(1)"], decimals)
 
     _plot_spatial_polynomial(
         spatial,
         out_dir=out_dir,
         fname="gamma_polynomial",
-        n_plot=cfg.n_plot,
+        n_plot=n_plot,
         s_quad=s,
         spatial_cp=traj.cg,
         title=f"Spatial γ(s) — B-spline k={k}, n={n}",
     )
 
 
-def viz_reparam_map(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> None:
+def viz_reparam_map(
+    out_dir: Path,
+    traj: Trajectory,
+    *,
+    duration: float,
+    reparam: str,
+    n_t: int,
+    n_plot: int,
+    decimals: int,
+) -> None:
     _viz_print_section("VIZ: reparameterization  t → x(t)=s → γ(s)=p(t)")
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
+    t = torch.linspace(0.0, duration, n_t)
     reparam_cp = None
-    if cfg.reparam == "linear":
+    if reparam == "linear":
         print("\nChain:  p(t) = γ(x(t)),  x(t) = t/T (linear reparam),  γ(s) from c_g.")
     else:
         reparam_cp = traj.cd
@@ -668,22 +670,27 @@ def viz_reparam_map(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> No
             f"x(t) B-spline CP ({traj.cd.numel()} pts)",
             reparam_cp,
             [f"u{k}" for k in range(reparam_cp.numel())],
-            cfg.decimals,
+            decimals,
         )
     print("At quadrature time t_i, use s_i = x(t_i) as argument to γ.")
-    _viz_print_array("c_d (temporal CP)", traj.cd, _cd_labels(traj.cd.numel()), cfg.decimals)
+    _viz_print_array("c_d (temporal CP)", traj.cd, _cd_labels(traj.cd.numel()), decimals)
     _plot_reparam_t_to_s(
         traj, t, out_dir=out_dir, fname="reparam_t_to_s",
-        n_plot=cfg.n_plot, reparam_cp=reparam_cp, n_temporal_cp=traj.cd.numel(),
+        n_plot=n_plot, reparam_cp=reparam_cp, n_temporal_cp=traj.cd.numel(),
     )
 
 
 def run_spline_viz(
     out_dir: Path,
     traj: Trajectory,
-    cfg: SplineVizConfig,
     *,
-    label: str | None = None,
+    duration: float,
+    reparam: str,
+    label: str | None,
+    n_t: int,
+    n_s: int,
+    n_plot: int,
+    decimals: int,
 ) -> None:
     """Knots/basis, γ(s) curve, and t→x(t)→γ(s) chain (trajectory structure only).
 
@@ -696,13 +703,21 @@ def run_spline_viz(
             f"spatial n={traj.cg.shape[0]}  temporal n={traj.cd.numel()}"
         )
     viz_bspline_basis_knots(
-        save_dir, cfg,
+        save_dir,
         spatial_k=traj.spatial.k,
         spatial_n=traj.spatial.n,
-        temporal_k=traj.temporal.k if isinstance(traj.temporal, TemporalReparam) else traj.spatial.k,
-        temporal_n=traj.temporal.n if isinstance(traj.temporal, TemporalReparam) else n_spans2n_cp(
+        temporal_k=traj.temporal.k if reparam == "spline" else traj.spatial.k,
+        temporal_n=traj.temporal.n if reparam == "spline" else n_spans2n_cp(
             int(_CONFIG["n_spans_temporal"]), traj.spatial.k
         ),
+        decimals=decimals,
+        n_plot=n_plot,
     )
-    viz_gamma_polynomial(save_dir, traj, cfg)
-    viz_reparam_map(save_dir, traj, cfg)
+    viz_gamma_polynomial(
+        save_dir, traj, reparam=reparam,
+        n_s=n_s, n_plot=n_plot, decimals=decimals,
+    )
+    viz_reparam_map(
+        save_dir, traj, duration=duration, reparam=reparam,
+        n_t=n_t, n_plot=n_plot, decimals=decimals,
+    )

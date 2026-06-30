@@ -5,10 +5,9 @@ Option 1 spline reparameterization:
 Integrals → quadrature on t / s samples.
 
 Run:
-  python3 math/verify_grad_hess.py          # numeric checks (uniform + waypoint two-agent)
-  python3 math/verify_grad_hess.py --viz    # energy integrand plots + grad/Hessian print
-  python3 math/verify_grad_hess.py --viz --waypoint-init --viz-dir math/viz_verify_waypoint
-  python3 math/verify_grad_hess.py --viz --reparam linear --viz-dir math/viz_verify_linear
+  python3 math/verify_grad_hess.py          # numeric checks (params from config.yml)
+  python3 math/verify_grad_hess.py --viz --viz-dir math/viz_verify --viz-n 40 --viz-ns 30 --viz-plot 120 --reparam spline
+  python3 math/verify_grad_hess.py --viz --waypoint-init --viz-dir math/viz_verify_waypoint --viz-n 40 --viz-ns 30 --viz-plot 120 --reparam spline
 """
 
 from __future__ import annotations
@@ -29,14 +28,8 @@ from bspline import (
     n_cp2n_spans,
 )
 
-_K = int(CONFIG["k"])
-_N_SPANS_SPATIAL = int(CONFIG["n_spans_spatial"])
-_N_SPANS_TEMPORAL = int(CONFIG["n_spans_temporal"])
-_TRAJ_DURATION = float(CONFIG["traj_duration"])
-_INIT_X_MIN = float(CONFIG["init_traj_start_x_min"])
 from trajectory import (
     SpatialCurve,
-    SplineVizConfig,
     TemporalReparam,
     Trajectory,
     assert_init_traj_start_x,
@@ -48,10 +41,14 @@ from trajectory import (
 
 import waypoint_spline_init as wsi
 
-_N_SPATIAL_CP = n_spans2n_cp(_N_SPANS_SPATIAL, _K)
-_N_TEMPORAL_CP = n_spans2n_cp(_N_SPANS_TEMPORAL, _K)
-_REPARAM = str(CONFIG["reparam"])
-_N_CD = _N_TEMPORAL_CP
+
+
+def _n_spatial_cp() -> int:
+    return n_spans2n_cp(int(CONFIG["n_spans_spatial"]), int(CONFIG["k"]))
+
+
+def _n_temporal_cp() -> int:
+    return n_spans2n_cp(int(CONFIG["n_spans_temporal"]), int(CONFIG["k"]))
 
 
 def agent_flat(cg: Tensor, cd: Tensor) -> Tensor:
@@ -104,8 +101,10 @@ def split_flat(
     return out_cgs, out_cds
 
 
-def _test_traj(cg: Tensor, cd: Tensor, duration: float, reparam: str) -> Trajectory:
-    return make_trajectory(cg, cd, duration, k=_K, reparam=reparam)
+def _test_traj(
+    cg: Tensor, cd: Tensor, duration: float, *, k: int, reparam: str
+) -> Trajectory:
+    return make_trajectory(cg, cd, duration, k=k, reparam=reparam)
 
 
 # ---------------------------------------------------------------------------
@@ -877,15 +876,17 @@ def rel_err(a: Tensor, b: Tensor, eps: float = 1e-12) -> float:
     return (a - b).norm().item() / (a.norm().item() + b.norm().item() + eps)
 
 
-def make_test_params(seed: int = 0) -> tuple[Tensor, Tensor]:
+def make_test_params(seed: int) -> tuple[Tensor, Tensor]:
     torch.manual_seed(seed)
+    n_s = _n_spatial_cp()
+    n_t = _n_temporal_cp()
     key = torch.tensor(
         [[0.0, 0.0], [0.35, 0.55], [0.55, 0.35], [0.75, 0.65], [1.0, 1.0]],
     )
-    cg = resample_polyline_cp(key, _N_SPATIAL_CP)
-    cg = cg + 0.04 * torch.randn(_N_SPATIAL_CP, 2)
-    cd = torch.linspace(0.0, 1.0, _N_TEMPORAL_CP)
-    cd[1:-1] = cd[1:-1] + 0.06 * torch.randn(_N_TEMPORAL_CP - 2)
+    cg = resample_polyline_cp(key, n_s)
+    cg = cg + 0.04 * torch.randn(n_s, 2)
+    cd = torch.linspace(0.0, 1.0, n_t)
+    cd[1:-1] = cd[1:-1] + 0.06 * torch.randn(n_t - 2)
     cd, _ = torch.sort(cd)
     cd[0], cd[-1] = 0.0, 1.0
     return cg, cd
@@ -900,7 +901,7 @@ def _assemble_single_agent_hess(
 ) -> Tensor:
     """Hessian for x=[c_g, c_d]; missing blocks default to zero."""
     n_cg = n_cg if n_cg is not None else H_cg_cg.shape[0]
-    n_cd = n_cd if n_cd is not None else (H_cd_cd.shape[0] if H_cd_cd is not None else _N_CD)
+    n_cd = n_cd if n_cd is not None else (H_cd_cd.shape[0] if H_cd_cd is not None else 0)
     H = torch.zeros(n_cg + n_cd, n_cg + n_cd, dtype=H_cg_cg.dtype, device=H_cg_cg.device)
     H[:n_cg, :n_cg] = H_cg_cg
     if H_cd_cd is not None:
@@ -912,19 +913,22 @@ def _assemble_single_agent_hess(
 
 
 def run_velocity_test() -> None:
+    reparam = str(CONFIG["reparam"])
     print("=" * 60)
     print("Single agent: E_vel")
     print("=" * 60)
     cg, cd = make_test_params(seed=42)
-    duration = 2.5
+    duration = float(CONFIG["traj_duration"])
     t = torch.linspace(0.0, duration, 40)
     flat = agent_flat(cg, cd).detach()
-    traj = _test_traj(cg, cd, duration, _REPARAM)
+    traj = _test_traj(cg, cd, duration, k=int(CONFIG["k"]), reparam=reparam)
     n_cg, n_cd = cg.numel(), cd.numel()
 
     def energy_vel_flat(flat_tensor: Tensor) -> Tensor:
-        cg_f, cd_f = agent_from_flat(flat_tensor, _N_CD)
-        return energy_velocity(_test_traj(cg_f, cd_f, duration, _REPARAM), t, v_target=0.0)
+        cg_f, cd_f = agent_from_flat(flat_tensor, _n_temporal_cp())
+        return energy_velocity(
+            _test_traj(cg_f, cd_f, duration, k=int(CONFIG["k"]), reparam=reparam), t, v_target=0.0
+        )
 
     g_vel_auto, H_vel_auto = autograd_grad_hess(flat, energy_vel_flat)
     g_vel_cg, g_vel_cd = grad_velocity(traj, t, v_target=0.0)
@@ -943,12 +947,12 @@ def run_length_test() -> None:
     cg, cd = make_test_params(seed=42)
     s = torch.linspace(0.0, 1.0, 30)
     flat = agent_flat(cg, cd).detach()
-    spatial = SpatialCurve(cg, k=_K, n=_N_SPATIAL_CP)
+    spatial = SpatialCurve(cg, k=int(CONFIG["k"]), n=_n_spatial_cp())
     n_cg, n_cd = cg.numel(), cd.numel()
 
     def energy_len_flat(flat_tensor: Tensor) -> Tensor:
-        cg_f, _ = agent_from_flat(flat_tensor, _N_CD)
-        return energy_length(SpatialCurve(cg_f, k=_K, n=_N_SPATIAL_CP), s)
+        cg_f, _ = agent_from_flat(flat_tensor, _n_temporal_cp())
+        return energy_length(SpatialCurve(cg_f, k=int(CONFIG["k"]), n=_n_spatial_cp()), s)
 
     g_len_auto, H_len_auto = autograd_grad_hess(flat, energy_len_flat)
     g_len_cg = grad_length(spatial, s)
@@ -967,12 +971,12 @@ def run_target_test() -> None:
     cg, cd = make_test_params(seed=42)
     p_star = torch.tensor([1.02, 0.98])
     flat = agent_flat(cg, cd).detach()
-    spatial = SpatialCurve(cg, k=_K, n=_N_SPATIAL_CP)
+    spatial = SpatialCurve(cg, k=int(CONFIG["k"]), n=_n_spatial_cp())
     n_cg, n_cd = cg.numel(), cd.numel()
 
     def energy_tgt_flat(flat_tensor: Tensor) -> Tensor:
-        cg_f, _ = agent_from_flat(flat_tensor, _N_CD)
-        return energy_target(SpatialCurve(cg_f, k=_K, n=_N_SPATIAL_CP), p_star)
+        cg_f, _ = agent_from_flat(flat_tensor, _n_temporal_cp())
+        return energy_target(SpatialCurve(cg_f, k=int(CONFIG["k"]), n=_n_spatial_cp()), p_star)
 
     g_tgt_auto, H_tgt_auto = autograd_grad_hess(flat, energy_tgt_flat)
     g_tgt_cg = grad_target(spatial, p_star)
@@ -995,15 +999,15 @@ def run_wall_test() -> None:
     cg_key_half = torch.tensor(
         [[0.22, 0.35], [0.40, 0.50], [0.72, 0.58], [0.90, 0.62]],
             )
-    cg_half = resample_polyline_cp(cg_key_half, _N_SPATIAL_CP)
-    spatial_half = SpatialCurve(cg_half, k=_K, n=_N_SPATIAL_CP)
+    cg_half = resample_polyline_cp(cg_key_half, _n_spatial_cp())
+    spatial_half = SpatialCurve(cg_half, k=int(CONFIG["k"]), n=_n_spatial_cp())
     sdf_half = HalfPlaneSDF(wall_x=0.15)
     x_half = cg_half.reshape(-1).detach()
     n_cg_half = cg_half.numel()
 
     def energy_wall_half_flat(flat_tensor: Tensor) -> Tensor:
         cg = flat_tensor.reshape(-1, 2)
-        return energy_wall(SpatialCurve(cg, k=_K, n=_N_SPATIAL_CP), s, sdf_half, d_wall, x0)
+        return energy_wall(SpatialCurve(cg, k=int(CONFIG["k"]), n=_n_spatial_cp()), s, sdf_half, d_wall, x0)
 
     g_wall_half_auto, H_wall_half_auto = autograd_grad_hess(x_half, energy_wall_half_flat)
     g_wall_half_ana = grad_wall(spatial_half, s, sdf_half, d_wall, x0)
@@ -1019,8 +1023,8 @@ def run_wall_test() -> None:
     cg_key_quad = torch.tensor(
         [[0.58, 0.48], [0.62, 0.50], [0.66, 0.52], [0.70, 0.54]],
             )
-    cg_quad = resample_polyline_cp(cg_key_quad, _N_SPATIAL_CP)
-    spatial_quad = SpatialCurve(cg_quad, k=_K, n=_N_SPATIAL_CP)
+    cg_quad = resample_polyline_cp(cg_key_quad, _n_spatial_cp())
+    spatial_quad = SpatialCurve(cg_quad, k=int(CONFIG["k"]), n=_n_spatial_cp())
     sdf_quad = QuadraticSDF(cx=0.6, cy=0.5, ax=0.5, by=0.4, c=0.08)
     x_quad = cg_quad.reshape(-1).detach()
     n_cg_quad = cg_quad.numel()
@@ -1028,7 +1032,7 @@ def run_wall_test() -> None:
 
     def energy_wall_quad_flat(flat_tensor: Tensor) -> Tensor:
         cg = flat_tensor.reshape(-1, 2)
-        return energy_wall(SpatialCurve(cg, k=_K, n=_N_SPATIAL_CP), s, sdf_quad, d_wall_quad, x0_quad)
+        return energy_wall(SpatialCurve(cg, k=int(CONFIG["k"]), n=_n_spatial_cp()), s, sdf_quad, d_wall_quad, x0_quad)
 
     g_wall_quad_auto, H_wall_quad_auto = autograd_grad_hess(x_quad, energy_wall_quad_flat)
     g_wall_quad_ana = grad_wall(spatial_quad, s, sdf_quad, d_wall_quad, x0_quad)
@@ -1045,10 +1049,12 @@ def _trajs_from_cgs_cds(
     cgs: list[Tensor],
     cds: list[Tensor],
     duration: float,
+    *,
+    k: int,
     reparam: str,
 ) -> list[Trajectory]:
     return [
-        make_trajectory(cg, cd, duration, k=_K, reparam=reparam)
+        make_trajectory(cg, cd, duration, k=k, reparam=reparam)
         for cg, cd in zip(cgs, cds)
     ]
 
@@ -1056,11 +1062,14 @@ def _trajs_from_cgs_cds(
 def make_waypoint_two_agent_setup(
     duration: float,
     *,
-    n_temporal_spans: int = _N_SPANS_TEMPORAL,
-    spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT,
+    init_x_min: float,
+    k: int,
+    reparam: str,
+    n_temporal_spans: int,
+    spans_per_segment: int,
 ) -> tuple[list[Tensor], list[Tensor]]:
     """Same init as opt_spline --init waypoints --agents 2 (heterogeneous spatial n_cp)."""
-    n_t = n_spans2n_cp(n_temporal_spans, _K)
+    n_t = n_spans2n_cp(n_temporal_spans, k)
     cd = torch.linspace(0.0, 1.0, n_t)
     cgs: list[Tensor] = []
     cds: list[Tensor] = []
@@ -1068,11 +1077,11 @@ def make_waypoint_two_agent_setup(
         cg, cd_i = wsi.traj_params_from_waypoints(
             wp,
             spans_per_segment=spans_per_segment,
-            k=_K,
+            k=k,
             cd=cd.clone(),
         )
         assert_init_traj_start_x(
-            cg, cd_i, duration, x_min=_INIT_X_MIN, reparam=_REPARAM, k=_K
+            cg, cd_i, duration, x_min=init_x_min, reparam=reparam, k=k
         )
         cgs.append(cg)
         cds.append(cd_i)
@@ -1080,13 +1089,21 @@ def make_waypoint_two_agent_setup(
 
 
 def run_waypoint_collision_test() -> None:
+    reparam = str(CONFIG["reparam"])
     print("=" * 60)
     print("Waypoint init, 2 agents (heterogeneous n_cp): E_coll")
     print("=" * 60)
     duration = 2.0
-    cgs, cds = make_waypoint_two_agent_setup(duration=duration)
-    na = n_agent_dof(cgs[0], cds[0], _REPARAM)
-    nb = n_agent_dof(cgs[1], cds[1], _REPARAM)
+    cgs, cds = make_waypoint_two_agent_setup(
+        duration=duration,
+        init_x_min=float(CONFIG["init_traj_start_x_min"]),
+        k=int(CONFIG["k"]),
+        reparam=reparam,
+        n_temporal_spans=int(CONFIG["n_spans_temporal"]),
+        spans_per_segment=wsi.DEFAULT_SPANS_PER_SEGMENT,
+    )
+    na = n_agent_dof(cgs[0], cds[0], reparam)
+    nb = n_agent_dof(cgs[1], cds[1], reparam)
     print(
         f"  agent 0: spatial n={cgs[0].shape[0]}  DOF={na}  |  "
         f"agent 1: spatial n={cgs[1].shape[0]}  DOF={nb}  |  total={na + nb}"
@@ -1096,12 +1113,12 @@ def run_waypoint_collision_test() -> None:
     x = pack_flat(cgs, cds).detach()
 
     def energy_coll_flat(flat_tensor: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, _REPARAM)
-        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, _REPARAM)
+        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, reparam)
+        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, k=int(CONFIG["k"]), reparam=reparam)
         return energy_collision(trajs, t, tau, beta)
 
     g_coll_auto, H_coll_auto = autograd_grad_hess(x, energy_coll_flat)
-    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, _REPARAM)
+    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, k=int(CONFIG["k"]), reparam=reparam)
 
     g_coll_cg_a, g_coll_cd_a = grad_collision_pair(ta, tb, t, tau, beta)
     g_coll_cg_b, g_coll_cd_b = grad_collision_pair(tb, ta, t, tau, beta)
@@ -1124,13 +1141,21 @@ def run_waypoint_collision_test() -> None:
 
 
 def run_waypoint_attraction_test() -> None:
+    reparam = str(CONFIG["reparam"])
     print("=" * 60)
     print("Waypoint init, 2 agents (heterogeneous n_cp): E_attr")
     print("=" * 60)
-    duration = 2.5
-    cgs, cds = make_waypoint_two_agent_setup(duration=duration)
-    na = n_agent_dof(cgs[0], cds[0], _REPARAM)
-    nb = n_agent_dof(cgs[1], cds[1], _REPARAM)
+    duration = float(CONFIG["traj_duration"])
+    cgs, cds = make_waypoint_two_agent_setup(
+        duration=duration,
+        init_x_min=float(CONFIG["init_traj_start_x_min"]),
+        k=int(CONFIG["k"]),
+        reparam=reparam,
+        n_temporal_spans=int(CONFIG["n_spans_temporal"]),
+        spans_per_segment=wsi.DEFAULT_SPANS_PER_SEGMENT,
+    )
+    na = n_agent_dof(cgs[0], cds[0], reparam)
+    nb = n_agent_dof(cgs[1], cds[1], reparam)
     print(
         f"  agent 0: spatial n={cgs[0].shape[0]}  DOF={na}  |  "
         f"agent 1: spatial n={cgs[1].shape[0]}  DOF={nb}  |  total={na + nb}"
@@ -1141,12 +1166,12 @@ def run_waypoint_attraction_test() -> None:
     x = pack_flat(cgs, cds).detach()
 
     def energy_attr_flat(flat_tensor: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, _REPARAM)
-        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, _REPARAM)
+        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, reparam)
+        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, k=int(CONFIG["k"]), reparam=reparam)
         return energy_attraction(trajs, t, sigma, beta, agent_indices=[0, 1])
 
     g_attr_auto, H_attr_auto = autograd_grad_hess(x, energy_attr_flat)
-    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, _REPARAM)
+    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, k=int(CONFIG["k"]), reparam=reparam)
 
     g_attr_cg_a, g_attr_cd_a = grad_attraction_pair(ta, tb, t, sigma, beta)
     g_attr_cg_b, g_attr_cd_b = grad_attraction_pair(tb, ta, t, sigma, beta)
@@ -1182,41 +1207,46 @@ def _p_star_from_traj(traj: Trajectory, offset: tuple[float, float]) -> Tensor:
 
 def _viz_single_agent_losses(
     agent_dir: Path,
-    cfg: VizConfig,
+    *,
+    reparam: str,
+    n_t: int,
+    n_s: int,
+    n_plot: int,
     cg: Tensor,
     cd: Tensor,
     traj: Trajectory,
-    *,
     agent_label: str,
     p_star: Tensor,
 ) -> None:
     """E_vel, E_len, E_tgt, E_wall plots into ``agent_dir/`` (per-agent folder)."""
     agent_dir = Path(agent_dir)
     agent_dir.mkdir(parents=True, exist_ok=True)
-    k_s, n_s = _K, cg.shape[0]
+    k_s, n_s = int(CONFIG["k"]), cg.shape[0]
     spatial = traj.spatial
-    n_cg, n_d = cg.numel(), n_cd_dof(cd, cfg.reparam)
+    n_cg, n_d = cg.numel(), n_cd_dof(cd, reparam)
     flat = agent_flat(cg, cd).detach()
 
     _print_section(f"VIZ (waypoint {agent_label}): single-agent losses → {agent_dir.name}/")
 
     # --- E_vel ---
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
+    t = torch.linspace(0.0, float(CONFIG["traj_duration"]), n_t)
 
     def energy_vel_flat(z: Tensor) -> Tensor:
         cg_f, cd_f = agent_from_flat(z, n_d)
-        return energy_velocity(make_trajectory(cg_f, cd_f, cfg.duration, k=_K, reparam=cfg.reparam), t)
+        return energy_velocity(
+            make_trajectory(cg_f, cd_f, float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam), t
+        )
 
     g_auto, H_auto = autograd_grad_hess(flat, energy_vel_flat)
     g_cg, g_cd = grad_velocity(traj, t)
     H_cg_cg, H_cd_cd, H_cg_cd, _ = hess_velocity(traj, t)
     g_ana = torch.cat([g_cg, g_cd])
     H_ana = _assemble_single_agent_hess(H_cg_cg, H_cd_cd, H_cg_cd, n_cg, n_d)
-    _print_grad_hess_check(f"E_vel ({agent_label})", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_grad_hess_check(f"E_vel ({agent_label})", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
     contrib, density, e_vel = velocity_node_data(traj, t)
-    _print_energy_total(f"E_vel ({agent_label})", e_vel, cfg)
+    _print_energy_total(f"E_vel ({agent_label})", e_vel, int(CONFIG["viz_decimals"]))
     s_q = traj.x(t)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype)
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=t.dtype)
     _plot_spatial_energy(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=traj.p(t).detach().cpu().numpy(),
@@ -1231,13 +1261,13 @@ def _viz_single_agent_losses(
         fname="vel_gamma_s",
     )
     _plot_velocity_energy(
-        traj=traj, t_quad=t, out_dir=agent_dir, n_plot=cfg.n_plot,
+        traj=traj, t_quad=t, out_dir=agent_dir, n_plot=n_plot,
         title=f"E_vel ({agent_label}): p(t) by quadrature contribution",
         fname="vel_trajectory",
     )
 
     # --- E_len ---
-    s = torch.linspace(0.0, 1.0, cfg.n_s)
+    s = torch.linspace(0.0, 1.0, n_s)
 
     def energy_len_flat(z: Tensor) -> Tensor:
         cg_f, _ = agent_from_flat(z, n_d)
@@ -1248,10 +1278,10 @@ def _viz_single_agent_losses(
     H_cg_cg = hess_length(spatial, s)
     g_ana = torch.cat([g_cg, torch.zeros(n_d)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=n_cg, n_cd=n_d)
-    _print_grad_hess_check(f"E_len ({agent_label})", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_grad_hess_check(f"E_len ({agent_label})", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
     contrib, density, e_len = length_node_data(spatial, s)
-    _print_energy_total(f"E_len ({agent_label})", e_len, cfg)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype)
+    _print_energy_total(f"E_len ({agent_label})", e_len, int(CONFIG["viz_decimals"]))
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=s.dtype)
     _plot_spatial_energy(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
@@ -1277,9 +1307,9 @@ def _viz_single_agent_losses(
     H_cg_cg = hess_target(spatial, p_star)
     g_ana = torch.cat([g_cg, torch.zeros(n_d)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=n_cg, n_cd=n_d)
-    _print_grad_hess_check(f"E_tgt ({agent_label})", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_grad_hess_check(f"E_tgt ({agent_label})", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
     e_tgt = energy_target(spatial, p_star).item()
-    _print_energy_total(f"E_tgt ({agent_label})", e_tgt, cfg)
+    _print_energy_total(f"E_tgt ({agent_label})", e_tgt, int(CONFIG["viz_decimals"]))
     _plot_target_energy(
         spatial, p_star,
         title=f"E_tgt ({agent_label}): ||γ(1)−p*||²",
@@ -1300,9 +1330,9 @@ def _viz_single_agent_losses(
     g_auto, H_auto = autograd_grad_hess(x_flat, energy_wall_flat)
     g_ana = grad_wall(spatial, s, sdf, d_wall, x0)
     H_ana = hess_wall(spatial, s, sdf, d_wall, x0)
-    _print_grad_hess_check(f"E_wall ({agent_label})", g_auto, g_ana, H_auto[:n_cg, :n_cg], H_ana, cfg)
+    _print_grad_hess_check(f"E_wall ({agent_label})", g_auto, g_ana, H_auto[:n_cg, :n_cg], H_ana, int(CONFIG["viz_decimals"]))
     contrib, density, e_wall = wall_node_data(spatial, s, sdf, d_wall, x0)
-    _print_energy_total(f"E_wall ({agent_label})", e_wall, cfg)
+    _print_energy_total(f"E_wall ({agent_label})", e_wall, int(CONFIG["viz_decimals"]))
     _plot_spatial_energy(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
@@ -1321,49 +1351,53 @@ def _viz_single_agent_losses(
     )
 
 
-def run_viz_waypoint_two_agent(out_dir: Path, cfg: VizConfig) -> None:
+def run_viz_waypoint_two_agent(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     """Spline structure + E_coll/E_attr viz for waypoint-init heterogeneous two-agent setup."""
     out_dir = Path(out_dir)
-    cgs, cds = make_waypoint_two_agent_setup(duration=cfg.duration)
-    viz_cfg = SplineVizConfig(
-        n_t=cfg.n_t,
-        n_s=cfg.n_s,
-        n_plot=cfg.n_plot,
-        duration=cfg.duration,
-        decimals=cfg.decimals,
-        reparam=cfg.reparam,
+    cgs, cds = make_waypoint_two_agent_setup(
+        duration=float(CONFIG["traj_duration"]),
+        init_x_min=float(CONFIG["init_traj_start_x_min"]),
+        k=int(CONFIG["k"]),
+        reparam=reparam,
+        n_temporal_spans=int(CONFIG["n_spans_temporal"]),
+        spans_per_segment=wsi.DEFAULT_SPANS_PER_SEGMENT,
     )
     labels = ("agent_0", "agent_1")
-    wp_cfg = VizConfig(
-        n_t=cfg.n_t,
-        n_s=cfg.n_s,
-        n_plot=cfg.n_plot,
-        duration=cfg.duration,
-        decimals=cfg.decimals,
-        reparam=cfg.reparam,
-    )
     p_star_offsets = [(0.40, 0.35), (0.35, -0.45)]
     print(f"Viz (waypoint init) → {out_dir.resolve()}")
     for label, cg, cd, off in zip(labels, cgs, cds, p_star_offsets):
-        traj = make_trajectory(cg, cd, cfg.duration, k=_K, reparam=cfg.reparam)
+        traj = make_trajectory(cg, cd, float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
         agent_dir = out_dir / label
         print(
-            f"  {label}: spatial n={cg.shape[0]}  temporal n={n_cd_dof(cd, cfg.reparam)}  "
-            f"DOF={n_agent_dof(cg, cd, cfg.reparam)}  n_spans={n_cp2n_spans(_K, cg.shape[0])}"
+            f"  {label}: spatial n={cg.shape[0]}  temporal n={n_cd_dof(cd, reparam)}  "
+            f"DOF={n_agent_dof(cg, cd, reparam)}  n_spans={n_cp2n_spans(int(CONFIG['k']), cg.shape[0])}"
         )
-        run_spline_viz(out_dir, traj, viz_cfg, label=label)
+        run_spline_viz(
+            out_dir,
+            traj,
+            duration=float(CONFIG["traj_duration"]),
+            reparam=reparam,
+            label=label,
+            n_t=n_t,
+            n_s=n_s,
+            n_plot=n_plot,
+            decimals=int(CONFIG["viz_decimals"]),
+        )
         _viz_single_agent_losses(
             agent_dir,
-            wp_cfg,
-            cg,
-            cd,
-            traj,
+            reparam=reparam,
+            n_t=n_t,
+            n_s=n_s,
+            n_plot=n_plot,
+            cg=cg,
+            cd=cd,
+            traj=traj,
             agent_label=label,
             p_star=_p_star_from_traj(traj, off),
         )
 
-    _viz_waypoint_collision(out_dir, wp_cfg, cgs, cds)
-    _viz_waypoint_attraction(out_dir, wp_cfg, cgs, cds)
+    _viz_waypoint_collision(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot, cgs=cgs, cds=cds)
+    _viz_waypoint_attraction(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot, cgs=cgs, cds=cds)
     print("\nViz (waypoint init) done.")
     print(
         "  per-agent: agent_*/{vel_gamma_s,vel_trajectory,len_spatial,tgt_spatial,wall_spatial}.png"
@@ -1372,24 +1406,28 @@ def run_viz_waypoint_two_agent(out_dir: Path, cfg: VizConfig) -> None:
 
 def _viz_waypoint_collision(
     out_dir: Path,
-    cfg: VizConfig,
+    *,
+    reparam: str,
+    n_t: int,
+    n_s: int,
+    n_plot: int,
     cgs: list[Tensor],
     cds: list[Tensor],
 ) -> None:
     _print_section("VIZ (waypoint): E_coll (2 agents, heterogeneous n_cp)")
-    duration = cfg.duration
-    na = n_agent_dof(cgs[0], cds[0], cfg.reparam)
-    nb = n_agent_dof(cgs[1], cds[1], cfg.reparam)
-    labels0 = param_labels(cgs[0].shape[0], n_cd_dof(cds[0], cfg.reparam))
-    labels1 = param_labels(cgs[1].shape[0], n_cd_dof(cds[1], cfg.reparam))
+    duration = float(CONFIG["traj_duration"])
+    na = n_agent_dof(cgs[0], cds[0], reparam)
+    nb = n_agent_dof(cgs[1], cds[1], reparam)
+    labels0 = param_labels(cgs[0].shape[0], n_cd_dof(cds[0], reparam))
+    labels1 = param_labels(cgs[1].shape[0], n_cd_dof(cds[1], reparam))
     agent_labels = [f"0:{l}" for l in labels0] + [f"1:{l}" for l in labels1]
-    t = torch.linspace(0.0, duration, cfg.n_t)
-    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, reparam=cfg.reparam)
+    t = torch.linspace(0.0, duration, n_t)
+    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, k=int(CONFIG["k"]), reparam=reparam)
     x = pack_flat(cgs, cds).detach()
 
     def energy_flat(z: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(z, cgs, cds, cfg.reparam)
-        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, reparam=cfg.reparam)
+        cgs_f, cds_f = split_flat(z, cgs, cds, reparam)
+        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, k=int(CONFIG["k"]), reparam=reparam)
         return energy_collision(trajs, t, tau=0.35, beta=25.0)
 
     g_auto, H_auto = autograd_grad_hess(x, energy_flat)
@@ -1400,35 +1438,39 @@ def _viz_waypoint_collision(
         hess_cross_pair_fn=hess_collision_cross_pair,
         pair_args=(0.35, 25.0),
     )
-    _print_grad_hess_check("E_coll (waypoint)", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_grad_hess_check("E_coll (waypoint)", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
     contrib, density, e_total = collision_node_data(ta, tb, t, 0.35, 25.0)
-    _print_energy_total("E_coll (waypoint)", e_total, cfg)
+    _print_energy_total("E_coll (waypoint)", e_total, int(CONFIG["viz_decimals"]))
     coll_kw = dict(
         trajs=[ta, tb], t_quad=t, contrib=contrib, density=density,
         density_label=r"h_{\mathrm{coll}}(\|p_A-p_B\|^2)",
         title="E_coll (waypoint init, heterogeneous n_cp)",
-        total_e=e_total, out_dir=out_dir, n_plot=cfg.n_plot,
+        total_e=e_total, out_dir=out_dir, n_plot=n_plot,
     )
     _plot_pair_energy(**coll_kw, fname="coll_two_agent_waypoint")
 
 
 def _viz_waypoint_attraction(
     out_dir: Path,
-    cfg: VizConfig,
+    *,
+    reparam: str,
+    n_t: int,
+    n_s: int,
+    n_plot: int,
     cgs: list[Tensor],
     cds: list[Tensor],
 ) -> None:
     _print_section("VIZ (waypoint): E_attr (2 agents, heterogeneous n_cp)")
-    duration = cfg.duration
-    na = n_agent_dof(cgs[0], cds[0], cfg.reparam)
+    duration = float(CONFIG["traj_duration"])
+    na = n_agent_dof(cgs[0], cds[0], reparam)
     t0, t1 = 0.3, duration * 0.85
-    t = torch.linspace(t0, t1, cfg.n_t)
-    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, reparam=cfg.reparam)
+    t = torch.linspace(t0, t1, n_t)
+    ta, tb = _trajs_from_cgs_cds(cgs, cds, duration, k=int(CONFIG["k"]), reparam=reparam)
     x = pack_flat(cgs, cds).detach()
 
     def energy_flat(z: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(z, cgs, cds, cfg.reparam)
-        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, reparam=cfg.reparam)
+        cgs_f, cds_f = split_flat(z, cgs, cds, reparam)
+        trajs = _trajs_from_cgs_cds(cgs_f, cds_f, duration, k=int(CONFIG["k"]), reparam=reparam)
         return energy_attraction(trajs, t, sigma=0.55, beta=25.0, agent_indices=[0, 1])
 
     g_auto, H_auto = autograd_grad_hess(x, energy_flat)
@@ -1439,20 +1481,21 @@ def _viz_waypoint_attraction(
         hess_cross_pair_fn=hess_attraction_cross_pair,
         pair_args=(0.55, 25.0),
     )
-    _print_grad_hess_check("E_attr (waypoint)", g_auto, g_ana, H_auto, H_ana, cfg)
+    _print_grad_hess_check("E_attr (waypoint)", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
     contrib, density, e_total = attraction_node_data(ta, tb, t, 0.55, 25.0)
-    _print_energy_total("E_attr (waypoint)", e_total, cfg)
+    _print_energy_total("E_attr (waypoint)", e_total, int(CONFIG["viz_decimals"]))
     attr_kw = dict(
         trajs=[ta, tb], t_quad=t, contrib=contrib, density=density,
         density_label=r"h_{\mathrm{attr}}(\|p_A-p_B\|^2)",
         title=f"E_attr waypoint init [{t0:.2f},{t1:.2f}]",
-        total_e=e_total, out_dir=out_dir, n_plot=cfg.n_plot,
+        total_e=e_total, out_dir=out_dir, n_plot=n_plot,
         t_plot_full=(0.0, duration),
     )
     _plot_pair_energy(**attr_kw, fname="attr_two_agent_waypoint")
 
 
 def run_collision_test() -> None:
+    reparam = str(CONFIG["reparam"])
     print("=" * 60)
     print("Two agents: E_coll  (diag + cross-agent Hessian vs autograd)")
     print("=" * 60)
@@ -1463,16 +1506,22 @@ def run_collision_test() -> None:
     duration = 2.0
     t = torch.linspace(0.0, duration, 32)
     tau, beta = 0.4, 25.0
-    na = n_agent_dof(cgs[0], cds[0], _REPARAM)
+    na = n_agent_dof(cgs[0], cds[0], reparam)
     x = pack_flat(cgs, cds).detach()
 
     def energy_coll_flat(flat_tensor: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, _REPARAM)
-        trajs = [_test_traj(cgs_f[0], cds_f[0], duration, _REPARAM), _test_traj(cgs_f[1], cds_f[1], duration, _REPARAM)]
+        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, reparam)
+        trajs = [
+            _test_traj(cgs_f[0], cds_f[0], duration, k=int(CONFIG["k"]), reparam=reparam),
+            _test_traj(cgs_f[1], cds_f[1], duration, k=int(CONFIG["k"]), reparam=reparam),
+        ]
         return energy_collision(trajs, t, tau, beta)
 
     g_coll_auto, H_coll_auto = autograd_grad_hess(x, energy_coll_flat)
-    ta, tb = _test_traj(cgs[0], cds[0], duration, _REPARAM), _test_traj(cgs[1], cds[1], duration, _REPARAM)
+    ta, tb = (
+        _test_traj(cgs[0], cds[0], duration, k=int(CONFIG["k"]), reparam=reparam),
+        _test_traj(cgs[1], cds[1], duration, k=int(CONFIG["k"]), reparam=reparam),
+    )
 
     g_coll_cg_a, g_coll_cd_a = grad_collision_pair(ta, tb, t, tau, beta)
     g_coll_cg_b, g_coll_cd_b = grad_collision_pair(tb, ta, t, tau, beta)
@@ -1495,6 +1544,7 @@ def run_collision_test() -> None:
 
 
 def run_attraction_test() -> None:
+    reparam = str(CONFIG["reparam"])
     print("=" * 60)
     print("Two agents: E_attr on [t0,t1]  (diag + cross-agent Hessian vs autograd)")
     print("=" * 60)
@@ -1502,20 +1552,26 @@ def run_attraction_test() -> None:
     cg1, cd1 = make_test_params(seed=4)
     cgs = [cg0, cg1 + torch.tensor([1.6, 1.4])]
     cds = [cd0, cd1]
-    duration = 2.5
+    duration = float(CONFIG["traj_duration"])
     t0, t1 = 0.4, 1.9
     t = torch.linspace(t0, t1, 28)
     sigma, beta = 0.55, 25.0
-    na = n_agent_dof(cgs[0], cds[0], _REPARAM)
+    na = n_agent_dof(cgs[0], cds[0], reparam)
     x = pack_flat(cgs, cds).detach()
 
     def energy_attr_flat(flat_tensor: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, _REPARAM)
-        trajs = [_test_traj(cgs_f[0], cds_f[0], duration, _REPARAM), _test_traj(cgs_f[1], cds_f[1], duration, _REPARAM)]
+        cgs_f, cds_f = split_flat(flat_tensor, cgs, cds, reparam)
+        trajs = [
+            _test_traj(cgs_f[0], cds_f[0], duration, k=int(CONFIG["k"]), reparam=reparam),
+            _test_traj(cgs_f[1], cds_f[1], duration, k=int(CONFIG["k"]), reparam=reparam),
+        ]
         return energy_attraction(trajs, t, sigma, beta, agent_indices=[0, 1])
 
     g_attr_auto, H_attr_auto = autograd_grad_hess(x, energy_attr_flat)
-    ta, tb = _test_traj(cgs[0], cds[0], duration, _REPARAM), _test_traj(cgs[1], cds[1], duration, _REPARAM)
+    ta, tb = (
+        _test_traj(cgs[0], cds[0], duration, k=int(CONFIG["k"]), reparam=reparam),
+        _test_traj(cgs[1], cds[1], duration, k=int(CONFIG["k"]), reparam=reparam),
+    )
 
     g_attr_cg_a, g_attr_cd_a = grad_attraction_pair(ta, tb, t, sigma, beta)
     g_attr_cg_b, g_attr_cd_b = grad_attraction_pair(tb, ta, t, sigma, beta)
@@ -1539,17 +1595,20 @@ def run_attraction_test() -> None:
     print(f"  hess 1-0 cross  max|Δ|: {max_abs_err(H_attr_auto[na:, :na], H_attr_ana[na:, :na]):.3e}")
 
 
-def run_profile(reps: int = 30) -> None:
+def run_profile(reps: int) -> None:
     """E_vel: total wall time for autograd vs analytical grad+Hess."""
+    reparam = str(CONFIG["reparam"])
     cg, cd = make_test_params(seed=42)
-    duration = 2.5
+    duration = float(CONFIG["traj_duration"])
     t = torch.linspace(0.0, duration, 40)
     flat = agent_flat(cg, cd).detach()
-    traj = _test_traj(cg, cd, duration, _REPARAM)
+    traj = _test_traj(cg, cd, duration, k=int(CONFIG["k"]), reparam=reparam)
 
     def energy_vel_flat(flat_tensor: Tensor) -> Tensor:
-        cg_f, cd_f = agent_from_flat(flat_tensor, _N_CD)
-        return energy_velocity(_test_traj(cg_f, cd_f, duration, _REPARAM), t)
+        cg_f, cd_f = agent_from_flat(flat_tensor, _n_temporal_cp())
+        return energy_velocity(
+            _test_traj(cg_f, cd_f, duration, k=int(CONFIG["k"]), reparam=reparam), t
+        )
 
     for _ in range(2):
         autograd_grad_hess(flat, energy_vel_flat)
@@ -1578,14 +1637,11 @@ def run_profile(reps: int = 30) -> None:
 # Visualization (--viz): simple coeffs, few quadrature nodes, print + plot
 # ---------------------------------------------------------------------------
 
-CG_LABELS = [f"cg{k}{a}" for k in range(_N_SPATIAL_CP) for a in ("x", "y")]
 
-
-def cd_labels(n: int = _N_CD) -> list[str]:
+def cd_labels(n: int) -> list[str]:
     return [f"cd{k}" for k in range(n)]
 
 
-CD_LABELS = cd_labels(_N_CD)
 VIZ_SPATIAL_SEED = 123
 VIZ_TEMPORAL_SEED = 456
 
@@ -1594,27 +1650,25 @@ def cg_labels(n_rows: int) -> list[str]:
     return [f"cg{k}{a}" for k in range(n_rows) for a in ("x", "y")]
 
 
-def param_labels(n_cg_rows: int, n_cd: int = _N_CD) -> list[str]:
+def param_labels(n_cg_rows: int, n_cd: int) -> list[str]:
     return cg_labels(n_cg_rows) + cd_labels(n_cd)
 
 
 ReparamKind = Literal["linear", "spline"]
 
 
-def make_viz_spatial_cp(seed: int = VIZ_SPATIAL_SEED) -> Tensor:
+def make_viz_spatial_cp(n_spatial_cp: int, seed: int) -> Tensor:
     """Spatial B-spline CP in [0,5]²; init ``p(0).x > 0.4``."""
     key = torch.tensor(
         [[0.70, 0.50], [1.50, 3.80], [3.20, 1.20], [2.00, 4.50], [4.60, 4.30]],
             )
-    return resample_polyline_cp(key, _N_SPATIAL_CP)
+    return resample_polyline_cp(key, n_spatial_cp)
 
 
-def make_viz_temporal_cp(
-    seed: int = VIZ_TEMPORAL_SEED,
-) -> Tensor:
+def make_viz_temporal_cp(n_temporal_cp: int, seed: int) -> Tensor:
     """Temporal B-spline CP: x(0)=0, x(1)=1, interior mildly bent."""
     torch.manual_seed(seed)
-    n = _N_TEMPORAL_CP
+    n = n_temporal_cp
     cp = torch.linspace(0.0, 1.0, n)
     cp[1:-1] = cp[1:-1] + 0.10 * torch.randn(n - 2)
     cp, _ = torch.sort(cp)
@@ -1622,58 +1676,44 @@ def make_viz_temporal_cp(
     return cp
 
 
-def linear_temporal_cd(n: int = _N_CD) -> Tensor:
+def linear_temporal_cd(n: int) -> Tensor:
     """x(t)=t/T on clamped B-spline: u_i = i/(n-1)."""
     return torch.linspace(0.0, 1.0, n)
 
 
-def make_temporal_cd(kind: ReparamKind, seed: int = VIZ_TEMPORAL_SEED) -> Tensor:
+def make_temporal_cd(kind: ReparamKind, n_temporal_cp: int, seed: int) -> Tensor:
     if kind == "linear":
-        return linear_temporal_cd()
-    return make_viz_temporal_cp(seed)
+        return linear_temporal_cd(n_temporal_cp)
+    return make_viz_temporal_cp(n_temporal_cp, seed)
 
 
-_DEMO_SPATIAL_KEYS = (
-    torch.tensor([[0.70, 0.50], [1.50, 3.80], [3.20, 1.20], [2.00, 4.50], [4.60, 4.30]]),
-    torch.tensor([[0.55, 4.10], [4.20, 3.00], [1.00, 1.50], [3.80, 0.60], [4.50, 0.90]]),
-)
-
-
-def make_viz_cg(i: int = 0, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
-    if i == 0:
-        return make_viz_spatial_cp(seed)
-    return resample_polyline_cp(_DEMO_SPATIAL_KEYS[i], _N_SPATIAL_CP)
-
-
-def make_viz_cgs_cds(cfg: VizConfig, n: int) -> tuple[list[Tensor], list[Tensor]]:
+def make_viz_cgs_cds(n: int, *, reparam: str) -> tuple[list[Tensor], list[Tensor]]:
+    n_spatial_cp = n_spans2n_cp(int(CONFIG["n_spans_spatial"]), int(CONFIG["k"]))
+    agent1_polyline = torch.tensor(
+        [[0.55, 4.10], [4.20, 3.00], [1.00, 1.50], [3.80, 0.60], [4.50, 0.90]],
+    )
     cgs: list[Tensor] = []
     cds: list[Tensor] = []
     for i in range(n):
-        cg = make_viz_cg(i)
-        cd = make_temporal_cd(cfg.reparam)
+        if i == 0:
+            cg = make_viz_spatial_cp(n_spatial_cp, VIZ_SPATIAL_SEED)
+        else:
+            cg = resample_polyline_cp(agent1_polyline, n_spatial_cp)
+        cd = make_temporal_cd(reparam, n_spans2n_cp(int(CONFIG["n_spans_temporal"]), int(CONFIG["k"])), VIZ_TEMPORAL_SEED)
         assert_init_traj_start_x(
-            cg, cd, cfg.duration, x_min=_INIT_X_MIN, reparam=cfg.reparam, k=_K
+            cg, cd, float(CONFIG["traj_duration"]), x_min=float(CONFIG["init_traj_start_x_min"]), reparam=reparam, k=int(CONFIG["k"])
         )
         cgs.append(cg)
         cds.append(cd)
     return cgs, cds
 
 
-@dataclass(frozen=True)
-class VizConfig:
-    """Dense quadrature for grad/Hessian; dense polyline for plots."""
-
-    n_t: int = 40          # quadrature nodes (same as numeric tests → matches autograd)
-    n_s: int = 30
-    n_plot: int = 120      # dense samples for smooth curves only
-    duration: float = _TRAJ_DURATION
-    decimals: int = 4
-    print_quad_rows: int = 6   # max quadrature rows to print; rest summarized
-    reparam: ReparamKind = "spline"
 
 
-def _traj_for_viz(cg: Tensor, cd: Tensor, duration: float, reparam: str) -> Trajectory:
-    return make_trajectory(cg, cd, duration, k=_K, reparam=reparam)
+def _traj_for_viz(
+    cg: Tensor, cd: Tensor, duration: float, *, k: int, reparam: str
+) -> Trajectory:
+    return make_trajectory(cg, cd, duration, k=k, reparam=reparam)
 
 
 def _print_section(title: str) -> None:
@@ -2051,37 +2091,41 @@ def _plot_target_energy(
     _save_fig(out_dir, fname)
 
 
-def _print_energy_total(name: str, total_e: float, cfg: VizConfig) -> None:
-    print(f"\n{name} = {total_e:.{cfg.decimals}e}   (= sum of plotted quad contributions)")
+def _print_energy_total(name: str, total_e: float, decimals: int) -> None:
+    print(f"\n{name} = {total_e:.{decimals}e}   (= sum of plotted quad contributions)")
 
 
-def _print_grad_hess_check(name: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor, cfg: VizConfig) -> None:
-    d = cfg.decimals
+def _print_grad_hess_check(
+    name: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor, decimals: int
+) -> None:
+    d = decimals
     print(f"\n{name} autograd vs analytical:")
     print(f"  grad max|Δ| = {max_abs_err(g_auto, g_ana):.{d}e}   rel = {rel_err(g_auto, g_ana):.{d}e}")
     print(f"  hess max|Δ| = {max_abs_err(H_auto, H_ana):.{d}e}   rel = {rel_err(H_auto, H_ana):.{d}e}")
 
 
-def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
+def viz_velocity(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     _print_section("VIZ: E_vel")
-    cgs, cds = make_viz_cgs_cds(cfg, 1)
+    cgs, cds = make_viz_cgs_cds(1, reparam=reparam)
     cg, cd = cgs[0], cds[0]
     n_cg_rows = cg.shape[0]
-    n_cg, n_cd_n = cg.numel(), n_cd_dof(cd, cfg.reparam)
+    n_cg, n_cd_n = cg.numel(), n_cd_dof(cd, reparam)
     labels = param_labels(n_cg_rows)
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
+    t = torch.linspace(0.0, float(CONFIG["traj_duration"]), n_t)
     w = quad_weights(t)
-    traj = _traj_for_viz(cg, cd, duration=cfg.duration, reparam=cfg.reparam)
+    traj = _traj_for_viz(cg, cd, duration=float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
     spatial = traj.spatial
     flat = agent_flat(cg, cd).detach()
 
-    _print_array(f"c_g ({n_cg_rows}×2)", cg.reshape(-1), cg_labels(n_cg_rows), cfg.decimals)
-    _print_array("c_d", cd, cd_labels(n_cd_n), cfg.decimals)
-    _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
+    _print_array(f"c_g ({n_cg_rows}×2)", cg.reshape(-1), cg_labels(n_cg_rows), int(CONFIG["viz_decimals"]))
+    _print_array("c_d", cd, cd_labels(n_cd_n), int(CONFIG["viz_decimals"]))
+    _print_quadrature("t", t, int(CONFIG["viz_decimals"]), int(CONFIG["viz_print_quad_rows"]))
 
     def energy_flat(z: Tensor) -> Tensor:
-        cg_f, cd_f = agent_from_flat(z, n_cd_dof(cd, cfg.reparam))
-        return energy_velocity(_traj_for_viz(cg_f, cd_f, cfg.duration, reparam=cfg.reparam), t)
+        cg_f, cd_f = agent_from_flat(z, n_cd_dof(cd, reparam))
+        return energy_velocity(
+            _traj_for_viz(cg_f, cd_f, float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam), t
+        )
 
     g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
     g_cg, g_cd = grad_velocity(traj, t)
@@ -2089,14 +2133,14 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
     g_ana = torch.cat([g_cg, g_cd])
     H_ana = _assemble_single_agent_hess(H_cg_cg, H_cd_cd, H_cg_cd, n_cg, n_cd_n)
 
-    _print_grad_hess_check("E_vel", g_auto, g_ana, H_auto, H_ana, cfg)
-    _print_array("grad (analytical)", g_ana, labels, cfg.decimals)
-    _print_matrix("Hessian (analytical)", H_ana, labels, labels, cfg.decimals)
+    _print_grad_hess_check("E_vel", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
+    _print_array("grad (analytical)", g_ana, labels, int(CONFIG["viz_decimals"]))
+    _print_matrix("Hessian (analytical)", H_ana, labels, labels, int(CONFIG["viz_decimals"]))
 
     contrib, density, e_total = velocity_node_data(traj, t)
-    _print_energy_total("E_vel", e_total, cfg)
+    _print_energy_total("E_vel", e_total, int(CONFIG["viz_decimals"]))
     s_q = traj.x(t)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype)
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=t.dtype)
     spatial_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=traj.p(t).detach().cpu().numpy(),
@@ -2111,30 +2155,31 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
     )
     _plot_spatial_energy(**spatial_kw, fname="vel_gamma_s")
     vel_kw = dict(
-        traj=traj, t_quad=t, out_dir=out_dir, n_plot=cfg.n_plot,
+        traj=traj, t_quad=t, out_dir=out_dir, n_plot=n_plot,
         title="E_vel: p(t) colored by quadrature contribution",
     )
     _plot_velocity_energy(**vel_kw, fname="vel_trajectory")
 
 
-def viz_length(out_dir: Path, cfg: VizConfig) -> None:
+def viz_length(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     _print_section("VIZ: E_len")
-    cgs, cds = make_viz_cgs_cds(cfg, 1)
+    cgs, cds = make_viz_cgs_cds(1, reparam=reparam)
     cg, cd = cgs[0], cds[0]
     n_cg_rows = cg.shape[0]
-    n_cg, n_cd_n = cg.numel(), n_cd_dof(cd, cfg.reparam)
+    n_cg, n_cd_n = cg.numel(), n_cd_dof(cd, reparam)
     labels = cg_labels(n_cg_rows)
-    s = torch.linspace(0.0, 1.0, cfg.n_s)
+    s = torch.linspace(0.0, 1.0, n_s)
     w = quad_weights(s)
-    spatial = SpatialCurve(cg, k=_K, n=_N_SPATIAL_CP)
+    n_spatial_cp = n_spans2n_cp(int(CONFIG["n_spans_spatial"]), int(CONFIG["k"]))
+    spatial = SpatialCurve(cg, k=int(CONFIG["k"]), n=n_spatial_cp)
     flat = agent_flat(cg, cd).detach()
 
-    _print_array("c_g", cg.reshape(-1), labels, cfg.decimals)
-    _print_quadrature("s", s, cfg.decimals, cfg.print_quad_rows)
+    _print_array("c_g", cg.reshape(-1), labels, int(CONFIG["viz_decimals"]))
+    _print_quadrature("s", s, int(CONFIG["viz_decimals"]), int(CONFIG["viz_print_quad_rows"]))
 
     def energy_flat(z: Tensor) -> Tensor:
-        cg_f, _ = agent_from_flat(z, n_cd_dof(cd, cfg.reparam))
-        return energy_length(SpatialCurve(cg_f, k=_K, n=_N_SPATIAL_CP), s)
+        cg_f, _ = agent_from_flat(z, n_cd_dof(cd, reparam))
+        return energy_length(SpatialCurve(cg_f, k=int(CONFIG["k"]), n=n_spatial_cp), s)
 
     g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
     g_cg = grad_length(spatial, s)
@@ -2142,13 +2187,13 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
     g_ana = torch.cat([g_cg, torch.zeros(n_cd_n)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=n_cg, n_cd=n_cd_n)
 
-    _print_grad_hess_check("E_len", g_auto, g_ana, H_auto, H_ana, cfg)
-    _print_array("grad c_g (analytical)", g_cg, labels, cfg.decimals)
-    _print_matrix("Hessian c_g block (analytical)", H_cg_cg, labels, labels, cfg.decimals)
+    _print_grad_hess_check("E_len", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
+    _print_array("grad c_g (analytical)", g_cg, labels, int(CONFIG["viz_decimals"]))
+    _print_matrix("Hessian c_g block (analytical)", H_cg_cg, labels, labels, int(CONFIG["viz_decimals"]))
 
     contrib, density, e_total = length_node_data(spatial, s)
-    _print_energy_total("E_len", e_total, cfg)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype)
+    _print_energy_total("E_len", e_total, int(CONFIG["viz_decimals"]))
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=s.dtype)
     len_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
@@ -2164,26 +2209,27 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
     _plot_spatial_energy(**len_kw, fname="len_spatial")
 
 
-def viz_target(out_dir: Path, cfg: VizConfig) -> None:
+def viz_target(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     _print_section("VIZ: E_tgt")
-    cgs, cds = make_viz_cgs_cds(cfg, 1)
+    cgs, cds = make_viz_cgs_cds(1, reparam=reparam)
     cg, cd = cgs[0], cds[0]
     n_cg_rows = cg.shape[0]
-    n_cg, n_cd_n = cg.numel(), n_cd_dof(cd, cfg.reparam)
+    n_cg, n_cd_n = cg.numel(), n_cd_dof(cd, reparam)
     labels = cg_labels(n_cg_rows)
-    spatial = SpatialCurve(cg, k=_K, n=_N_SPATIAL_CP)
+    n_spatial_cp = n_spans2n_cp(int(CONFIG["n_spans_spatial"]), int(CONFIG["k"]))
+    spatial = SpatialCurve(cg, k=int(CONFIG["k"]), n=n_spatial_cp)
     flat = agent_flat(cg, cd).detach()
     gamma1 = spatial.gamma(torch.tensor(1.0))
     p_star = gamma1 + torch.tensor([0.0, 0.18])
 
-    _print_array("c_g", cg.reshape(-1), labels, cfg.decimals)
-    _print_array("p* (target)", p_star, ["x*", "y*"], cfg.decimals)
-    _print_array("γ(1)", gamma1, ["x", "y"], cfg.decimals)
+    _print_array("c_g", cg.reshape(-1), labels, int(CONFIG["viz_decimals"]))
+    _print_array("p* (target)", p_star, ["x*", "y*"], int(CONFIG["viz_decimals"]))
+    _print_array("γ(1)", gamma1, ["x", "y"], int(CONFIG["viz_decimals"]))
     print("\n(no quadrature — single point s=1)")
 
     def energy_flat(z: Tensor) -> Tensor:
-        cg_f, _ = agent_from_flat(z, n_cd_dof(cd, cfg.reparam))
-        return energy_target(SpatialCurve(cg_f, k=_K, n=_N_SPATIAL_CP), p_star)
+        cg_f, _ = agent_from_flat(z, n_cd_dof(cd, reparam))
+        return energy_target(SpatialCurve(cg_f, k=int(CONFIG["k"]), n=n_spatial_cp), p_star)
 
     g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
     g_cg = grad_target(spatial, p_star)
@@ -2191,12 +2237,12 @@ def viz_target(out_dir: Path, cfg: VizConfig) -> None:
     g_ana = torch.cat([g_cg, torch.zeros(n_cd_n)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=n_cg, n_cd=n_cd_n)
 
-    _print_grad_hess_check("E_tgt", g_auto, g_ana, H_auto, H_ana, cfg)
-    _print_array("grad c_g (analytical)", g_cg, labels, cfg.decimals)
-    _print_matrix("Hessian c_g block (analytical)", H_cg_cg, labels, labels, cfg.decimals)
+    _print_grad_hess_check("E_tgt", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
+    _print_array("grad c_g (analytical)", g_cg, labels, int(CONFIG["viz_decimals"]))
+    _print_matrix("Hessian c_g block (analytical)", H_cg_cg, labels, labels, int(CONFIG["viz_decimals"]))
 
     e_total = energy_target(spatial, p_star).item()
-    _print_energy_total("E_tgt", e_total, cfg)
+    _print_energy_total("E_tgt", e_total, int(CONFIG["viz_decimals"]))
     _plot_target_energy(
         spatial, p_star,
         title="E_tgt: endpoint ||γ(1)−p*||²",
@@ -2206,37 +2252,40 @@ def viz_target(out_dir: Path, cfg: VizConfig) -> None:
     )
 
 
-def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
+def viz_wall(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     _print_section("VIZ: E_wall")
-    cgs, cds = make_viz_cgs_cds(cfg, 1)
+    cgs, cds = make_viz_cgs_cds(1, reparam=reparam)
     cg, cd = cgs[0], cds[0]
     n_cg_rows = cg.shape[0]
     n_cg = cg.numel()
     labels = cg_labels(n_cg_rows)
-    spatial = SpatialCurve(cg, k=_K, n=_N_SPATIAL_CP)
-    s = torch.linspace(0.0, 1.0, cfg.n_s)
+    n_spatial_cp = n_spans2n_cp(int(CONFIG["n_spans_spatial"]), int(CONFIG["k"]))
+    spatial = SpatialCurve(cg, k=int(CONFIG["k"]), n=n_spatial_cp)
+    s = torch.linspace(0.0, 1.0, n_s)
     w = quad_weights(s)
     sdf = HalfPlaneSDF(wall_x=0.15)
     d_wall, x0 = 0.04, 0.06
     x_flat = cg.reshape(-1).detach()
 
-    _print_array("c_g", cg.reshape(-1), labels, cfg.decimals)
-    _print_quadrature("s", s, cfg.decimals, cfg.print_quad_rows)
+    _print_array("c_g", cg.reshape(-1), labels, int(CONFIG["viz_decimals"]))
+    _print_quadrature("s", s, int(CONFIG["viz_decimals"]), int(CONFIG["viz_print_quad_rows"]))
 
     def energy_flat(z: Tensor) -> Tensor:
-        return energy_wall(SpatialCurve(z.reshape(n_cg_rows, 2), k=_K, n=_N_SPATIAL_CP), s, sdf, d_wall, x0)
+        return energy_wall(
+            SpatialCurve(z.reshape(n_cg_rows, 2), k=int(CONFIG["k"]), n=n_spatial_cp), s, sdf, d_wall, x0
+        )
 
     g_auto, H_auto = autograd_grad_hess(x_flat, energy_flat)
     g_ana = grad_wall(spatial, s, sdf, d_wall, x0)
     H_ana = hess_wall(spatial, s, sdf, d_wall, x0)
 
-    _print_grad_hess_check("E_wall", g_auto, g_ana, H_auto[:n_cg, :n_cg], H_ana, cfg)
-    _print_array("grad c_g (analytical)", g_ana, labels, cfg.decimals)
-    _print_matrix("Hessian c_g block (analytical)", H_ana, labels, labels, cfg.decimals)
+    _print_grad_hess_check("E_wall", g_auto, g_ana, H_auto[:n_cg, :n_cg], H_ana, int(CONFIG["viz_decimals"]))
+    _print_array("grad c_g (analytical)", g_ana, labels, int(CONFIG["viz_decimals"]))
+    _print_matrix("Hessian c_g block (analytical)", H_ana, labels, labels, int(CONFIG["viz_decimals"]))
 
     contrib, density, e_total = wall_node_data(spatial, s, sdf, d_wall, x0)
-    _print_energy_total("E_wall", e_total, cfg)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype)
+    _print_energy_total("E_wall", e_total, int(CONFIG["viz_decimals"]))
+    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=s.dtype)
     wall_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
@@ -2255,25 +2304,25 @@ def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
     _plot_spatial_energy(**wall_kw, fname="wall_spatial")
 
 
-def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
+def viz_collision(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     _print_section("VIZ: E_coll (2 agents)")
-    cgs, cds = make_viz_cgs_cds(cfg, 2)
-    na = n_agent_dof(cgs[0], cds[0], cfg.reparam)
+    cgs, cds = make_viz_cgs_cds(2, reparam=reparam)
+    na = n_agent_dof(cgs[0], cds[0], reparam)
     labels = param_labels(cgs[0].shape[0])
     agent_labels = [f"0:{l}" for l in labels] + [f"1:{l}" for l in labels]
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
+    t = torch.linspace(0.0, float(CONFIG["traj_duration"]), n_t)
     w = quad_weights(t)
-    ta = _traj_for_viz(cgs[0], cds[0], cfg.duration, reparam=cfg.reparam)
-    tb = _traj_for_viz(cgs[1], cds[1], cfg.duration, reparam=cfg.reparam)
+    ta = _traj_for_viz(cgs[0], cds[0], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
+    tb = _traj_for_viz(cgs[1], cds[1], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
     x = pack_flat(cgs, cds).detach()
 
-    _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
+    _print_quadrature("t", t, int(CONFIG["viz_decimals"]), int(CONFIG["viz_print_quad_rows"]))
 
     def energy_flat(z: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(z, cgs, cds, cfg.reparam)
+        cgs_f, cds_f = split_flat(z, cgs, cds, reparam)
         trajs = [
-            _traj_for_viz(cgs_f[0], cds_f[0], cfg.duration, reparam=cfg.reparam),
-            _traj_for_viz(cgs_f[1], cds_f[1], cfg.duration, reparam=cfg.reparam),
+            _traj_for_viz(cgs_f[0], cds_f[0], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam),
+            _traj_for_viz(cgs_f[1], cds_f[1], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam),
         ]
         return energy_collision(trajs, t, tau=0.35, beta=25.0)
 
@@ -2281,48 +2330,48 @@ def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
     g_ana = torch.cat([*grad_collision_pair(ta, tb, t, 0.35, 25.0), *grad_collision_pair(tb, ta, t, 0.35, 25.0)])
     H_ana = assemble_two_agent_hess(ta, tb, t, hess_pair_fn=hess_collision_pair, hess_cross_pair_fn=hess_collision_cross_pair, pair_args=(0.35, 25.0))
 
-    _print_grad_hess_check("E_coll", g_auto, g_ana, H_auto, H_ana, cfg)
-    _print_array("grad (analytical)", g_ana, agent_labels, cfg.decimals)
-    _print_matrix("H_AA block", H_ana[:na, :na], agent_labels[:na], agent_labels[:na], cfg.decimals)
-    _print_matrix("H_AB cross block", H_ana[:na, na:], agent_labels[:na], agent_labels[na:], cfg.decimals)
+    _print_grad_hess_check("E_coll", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
+    _print_array("grad (analytical)", g_ana, agent_labels, int(CONFIG["viz_decimals"]))
+    _print_matrix("H_AA block", H_ana[:na, :na], agent_labels[:na], agent_labels[:na], int(CONFIG["viz_decimals"]))
+    _print_matrix("H_AB cross block", H_ana[:na, na:], agent_labels[:na], agent_labels[na:], int(CONFIG["viz_decimals"]))
 
     contrib, density, e_total = collision_node_data(ta, tb, t, 0.35, 25.0)
-    _print_energy_total("E_coll", e_total, cfg)
+    _print_energy_total("E_coll", e_total, int(CONFIG["viz_decimals"]))
     coll_kw = dict(
         trajs=[ta, tb], t_quad=t, contrib=contrib, density=density,
         density_label=r"h_{\mathrm{coll}}(\|p_A-p_B\|^2)",
         title="E_coll: pairwise soft collision",
-        total_e=e_total, out_dir=out_dir, n_plot=cfg.n_plot,
+        total_e=e_total, out_dir=out_dir, n_plot=n_plot,
     )
     _plot_pair_energy(**coll_kw, fname="coll_two_agent")
 
 
-def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
+def viz_attraction(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     _print_section("VIZ: E_attr (2 agents, window [t0,t1])")
-    cgs, cds = make_viz_cgs_cds(cfg, 2)
-    na = n_agent_dof(cgs[0], cds[0], cfg.reparam)
+    cgs, cds = make_viz_cgs_cds(2, reparam=reparam)
+    na = n_agent_dof(cgs[0], cds[0], reparam)
     n_cg0 = cgs[0].numel()
-    n_cd0 = n_cd_dof(cds[0], cfg.reparam)
+    n_cd0 = n_cd_dof(cds[0], reparam)
     labels = param_labels(cgs[0].shape[0])
     agent_labels = [f"0:{l}" for l in labels] + [f"1:{l}" for l in labels]
-    t0, t1 = 0.3, cfg.duration * 0.85
-    t = torch.linspace(t0, t1, cfg.n_t)
+    t0, t1 = 0.3, float(CONFIG["traj_duration"]) * 0.85
+    t = torch.linspace(t0, t1, n_t)
     w = quad_weights(t)
-    ta = _traj_for_viz(cgs[0], cds[0], cfg.duration, reparam=cfg.reparam)
-    tb = _traj_for_viz(cgs[1], cds[1], cfg.duration, reparam=cfg.reparam)
+    ta = _traj_for_viz(cgs[0], cds[0], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
+    tb = _traj_for_viz(cgs[1], cds[1], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
     x = pack_flat(cgs, cds).detach()
 
-    _print_quadrature("t", t, cfg.decimals, cfg.print_quad_rows)
+    _print_quadrature("t", t, int(CONFIG["viz_decimals"]), int(CONFIG["viz_print_quad_rows"]))
     print(
         f"\nNote: agents cross near t≈0.08 (s≈0.03), BEFORE this window [{t0}, {t1}]."
         "\n  Left plot: dashed=full trajectory [0,T]; solid=segment in E_attr window only."
     )
 
     def energy_flat(z: Tensor) -> Tensor:
-        cgs_f, cds_f = split_flat(z, cgs, cds, cfg.reparam)
+        cgs_f, cds_f = split_flat(z, cgs, cds, reparam)
         trajs = [
-            _traj_for_viz(cgs_f[0], cds_f[0], cfg.duration, reparam=cfg.reparam),
-            _traj_for_viz(cgs_f[1], cds_f[1], cfg.duration, reparam=cfg.reparam),
+            _traj_for_viz(cgs_f[0], cds_f[0], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam),
+            _traj_for_viz(cgs_f[1], cds_f[1], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam),
         ]
         return energy_attraction(trajs, t, sigma=0.55, beta=25.0, agent_indices=[0, 1])
 
@@ -2330,9 +2379,9 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
     g_ana = torch.cat([*grad_attraction_pair(ta, tb, t, 0.55, 25.0), *grad_attraction_pair(tb, ta, t, 0.55, 25.0)])
     H_ana = assemble_two_agent_hess(ta, tb, t, hess_pair_fn=hess_attraction_pair, hess_cross_pair_fn=hess_attraction_cross_pair, pair_args=(0.55, 25.0))
 
-    _print_grad_hess_check("E_attr", g_auto, g_ana, H_auto, H_ana, cfg)
-    _print_array("grad (analytical)", g_ana, agent_labels, cfg.decimals)
-    _print_matrix("H_AA block", H_ana[:na, :na], agent_labels[:na], agent_labels[:na], cfg.decimals)
+    _print_grad_hess_check("E_attr", g_auto, g_ana, H_auto, H_ana, int(CONFIG["viz_decimals"]))
+    _print_array("grad (analytical)", g_ana, agent_labels, int(CONFIG["viz_decimals"]))
+    _print_matrix("H_AA block", H_ana[:na, :na], agent_labels[:na], agent_labels[:na], int(CONFIG["viz_decimals"]))
     cd0_slice = slice(n_cg0, n_cg0 + n_cd0)
     cd1_slice = slice(na + n_cg0, na + n_cg0 + n_cd0)
     _print_matrix(
@@ -2340,75 +2389,80 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
         H_ana[cd0_slice, cd1_slice],
         cd_labels(n_cd0),
         [f"1:{c}" for c in cd_labels(n_cd0)],
-        cfg.decimals,
+        int(CONFIG["viz_decimals"]),
     )
 
     contrib, density, e_total = attraction_node_data(ta, tb, t, 0.55, 25.0)
-    _print_energy_total("E_attr", e_total, cfg)
+    _print_energy_total("E_attr", e_total, int(CONFIG["viz_decimals"]))
     attr_kw = dict(
         trajs=[ta, tb], t_quad=t, contrib=contrib, density=density,
         density_label=r"h_{\mathrm{attr}}(\|p_A-p_B\|^2)",
         title=f"E_attr on [{t0:.2f},{t1:.2f}]",
-        total_e=e_total, out_dir=out_dir, n_plot=cfg.n_plot,
-        t_plot_full=(0.0, cfg.duration),
+        total_e=e_total, out_dir=out_dir, n_plot=n_plot,
+        t_plot_full=(0.0, float(CONFIG["traj_duration"])),
     )
     _plot_pair_energy(**attr_kw, fname="attr_two_agent")
 
 
-def run_viz_all(out_dir: Path, cfg: VizConfig) -> None:
+def run_viz_all(out_dir: Path, *, reparam: str, n_t: int, n_s: int, n_plot: int) -> None:
     out_dir = Path(out_dir)
-    viz_cfg = SplineVizConfig(
-        n_t=cfg.n_t,
-        n_s=cfg.n_s,
-        n_plot=cfg.n_plot,
-        duration=cfg.duration,
-        decimals=cfg.decimals,
-        reparam=cfg.reparam,
-    )
-    cgs, cds = make_viz_cgs_cds(cfg, 2)
+    cgs, cds = make_viz_cgs_cds(2, reparam=reparam)
     agent_lines: list[str] = []
     for i in range(2):
-        traj = _traj_for_viz(cgs[i], cds[i], cfg.duration, reparam=cfg.reparam)
+        traj = _traj_for_viz(cgs[i], cds[i], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
         reparam_desc = (
             "linear x(t)=t/T"
-            if cfg.reparam == "linear"
-            else f"B-spline x(t) k={_K} n={traj.cd.numel()}"
+            if reparam == "linear"
+            else f"B-spline x(t) k={int(CONFIG['k'])} n={traj.cd.numel()}"
         )
         agent_lines.append(
-            f"  agent_{i}: spatial γ(s) k={_K} n={traj.cg.shape[0]}; temporal {reparam_desc}"
+            f"  agent_{i}: spatial γ(s) k={int(CONFIG['k'])} n={traj.cg.shape[0]}; temporal {reparam_desc}"
         )
 
     print(
         f"Viz → {out_dir.resolve()}\n"
-        f"  quadrature: n_t={cfg.n_t}, n_s={cfg.n_s}  (grad/Hessian + autograd use ALL these nodes)\n"
+        f"  quadrature: n_t={n_t}, n_s={n_s}  (grad/Hessian + autograd use ALL these nodes)\n"
         + "\n".join(agent_lines)
         + "\n"
         f"  per-agent spline PNGs: {{agent_0,agent_1}}/bspline_basis_knots.png, gamma_polynomial.png, reparam_t_to_s.png\n"
         f"  plots: trajectory (color/size=$f_i$) + unweighted $f_i$ bars + weighted $w_i f_i$ bars\n"
-        f"  plot curve: n_plot={cfg.n_plot}  (visualization only)"
+        f"  plot curve: n_plot={n_plot}  (visualization only)"
     )
 
     for i in range(2):
-        traj = _traj_for_viz(cgs[i], cds[i], cfg.duration, reparam=cfg.reparam)
-        run_spline_viz(out_dir, traj, viz_cfg, label=f"agent_{i}")
-    viz_velocity(out_dir, cfg)
-    viz_length(out_dir, cfg)
-    viz_target(out_dir, cfg)
-    viz_wall(out_dir, cfg)
-    viz_collision(out_dir, cfg)
-    viz_attraction(out_dir, cfg)
+        traj = _traj_for_viz(cgs[i], cds[i], float(CONFIG["traj_duration"]), k=int(CONFIG["k"]), reparam=reparam)
+        run_spline_viz(
+            out_dir,
+            traj,
+            duration=float(CONFIG["traj_duration"]),
+            reparam=reparam,
+            label=f"agent_{i}",
+            n_t=n_t,
+            n_s=n_s,
+            n_plot=n_plot,
+            decimals=int(CONFIG["viz_decimals"]),
+        )
+    viz_velocity(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot)
+    viz_length(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot)
+    viz_target(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot)
+    viz_wall(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot)
+    viz_collision(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot)
+    viz_attraction(out_dir, reparam=reparam, n_t=n_t, n_s=n_s, n_plot=n_plot)
     print("\nViz done.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verify loss.py grad/Hessian vs autograd")
     parser.add_argument("--viz", action="store_true", help="Plot curves/samples; print w, grad, Hessian")
-    parser.add_argument("--viz-dir", default="math/viz_verify", help="PNG output directory for --viz")
-    parser.add_argument("--viz-n", type=int, default=40, help="Quadrature nodes for --viz (default 40, same order as numeric tests)")
-    parser.add_argument("--viz-ns", type=int, default=30, help="Spatial quadrature nodes for E_len/E_wall (default 30)")
-    parser.add_argument("--viz-plot", type=int, default=120, help="Dense points for smooth curves in PNGs (default 120)")
-    parser.add_argument("--reparam", choices=("linear", "spline"), default="spline",
-                        help="Temporal reparam for --viz: linear t/T or B-spline (default spline)")
+    parser.add_argument("--viz-dir", help="PNG output directory for --viz")
+    parser.add_argument("--viz-n", type=int, help="Quadrature nodes for --viz")
+    parser.add_argument("--viz-ns", type=int, help="Spatial quadrature nodes for E_len/E_wall")
+    parser.add_argument("--viz-plot", type=int, help="Dense points for smooth curves in PNGs")
+    parser.add_argument(
+        "--reparam",
+        choices=("linear", "spline"),
+        help="Temporal reparam for --viz: linear t/T or B-spline",
+    )
     parser.add_argument("--profile", action="store_true", help="Time autograd vs analytical (E_vel)")
     parser.add_argument(
         "--waypoint-init",
@@ -2418,14 +2472,32 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.profile:
-        run_profile()
+        run_profile(30)
         return
     if args.viz:
-        viz_cfg = VizConfig(n_t=args.viz_n, n_s=args.viz_ns, n_plot=args.viz_plot, reparam=args.reparam)
+        missing = [
+            name
+            for name, val in (
+                ("viz-dir", args.viz_dir),
+                ("viz-n", args.viz_n),
+                ("viz-ns", args.viz_ns),
+                ("viz-plot", args.viz_plot),
+                ("reparam", args.reparam),
+            )
+            if val is None
+        ]
+        if missing:
+            parser.error(f"--viz requires: {', '.join('--' + m for m in missing)}")
+        viz_kw = dict(
+            reparam=args.reparam,
+            n_t=args.viz_n,
+            n_s=args.viz_ns,
+            n_plot=args.viz_plot,
+        )
         if args.waypoint_init:
-            run_viz_waypoint_two_agent(Path(args.viz_dir), viz_cfg)
+            run_viz_waypoint_two_agent(Path(args.viz_dir), **viz_kw)
         else:
-            run_viz_all(Path(args.viz_dir), viz_cfg)
+            run_viz_all(Path(args.viz_dir), **viz_kw)
         return
 
     if args.waypoint_init:

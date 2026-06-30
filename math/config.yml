@@ -5,5 +5,10 @@ reparam: "spline"
 traj_duration: 2.5
 init_traj_start_x_min: 0.4
 traj_plot_xy_max: 30.0
+viz_n_t: 40
+viz_n_s: 30
+viz_n_plot: 120
+viz_decimals: 4
+viz_print_quad_rows: 6
 dtype: float32
 device: cpu  # cpu | mps | cuda
