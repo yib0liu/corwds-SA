@@ -22,11 +22,13 @@ if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
 from bspline import (  # noqa: E402
-    BSplineSpec,
     DEFAULT_K,
-    apply_fixed_traj_xy,
-    n_cp_from_spans,
+    n_spans2n_cp,
+    n_spans,
 )
+from utils import load_config  # noqa: E402
+
+_CONFIG = load_config(_MATH_DIR / "config.yml")
 from spline_trajectory import SpatialCurve, TrajParams, resample_polyline_cp  # noqa: E402
 
 DEFAULT_SPANS_PER_SEGMENT = 4
@@ -40,16 +42,16 @@ def n_spans_for_waypoints(num_waypoints: int, spans_per_segment: int) -> int:
     return n_seg * spans_per_segment
 
 
-def spatial_spec_for_waypoints(
+def spatial_kn_for_waypoints(
     waypoints: Tensor,
     *,
     spans_per_segment: int,
     k: int,
-) -> BSplineSpec:
-    """Build spatial BSplineSpec: n_cp = n_spans + k - 1."""
-    n_spans = n_spans_for_waypoints(int(waypoints.shape[0]), spans_per_segment)
-    n_cp = n_cp_from_spans(n_spans, k)
-    return BSplineSpec(k=k, n=n_cp)
+) -> tuple[int, int]:
+    """Build spatial (k, n): n_cp = n_spans + k - 1."""
+    n_sp = n_spans_for_waypoints(int(waypoints.shape[0]), spans_per_segment)
+    n_cp = n_spans2n_cp(n_sp, k)
+    return (k, n_cp)
 
 
 def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
@@ -96,15 +98,15 @@ def init_spatial_cg_from_waypoints(
     *,
     spans_per_segment: int,
     k: int,
-    spec: BSplineSpec | None = None,
-) -> tuple[Tensor, BSplineSpec]:
+    kn: tuple[int, int] | None = None,
+) -> tuple[Tensor, tuple[int, int]]:
     """Init c_g on polyline (chord) + snap interior waypoints to nearest CP.
 
-    Returns (cg, spec).  spec is derived from waypoints unless passed explicitly.
+    Returns (cg, (k, n)).  kn is derived from waypoints unless passed explicitly.
     """
     wp = waypoints.reshape(-1, waypoints.shape[-1]).to(dtype=torch.float64)
-    spec = spec or spatial_spec_for_waypoints(wp, spans_per_segment=spans_per_segment, k=k)
-    n = spec.n
+    kn = kn or spatial_kn_for_waypoints(wp, spans_per_segment=spans_per_segment, k=k)
+    _, n = kn
     cg = resample_polyline_cp(wp, n)
     cg[0] = wp[0]
     cg[-1] = wp[-1]
@@ -115,11 +117,11 @@ def init_spatial_cg_from_waypoints(
         i = int((s_cp - sj).abs().argmin().item())
         i = max(1, min(n - 2, i))
         cg[i] = wj
-    return cg, spec
+    return cg, kn
 
 
-def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, spec: BSplineSpec) -> Tensor:
-    spatial = SpatialCurve(cg, spec=spec)
+def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, k: int, n: int) -> Tensor:
+    spatial = SpatialCurve(cg, k=k, n=n)
     s_wp, _ = chord_length_params(waypoints)
     return spatial.gamma(s_wp)
 
@@ -137,16 +139,16 @@ def traj_params_from_waypoints(
     k: int,
     cd: Tensor | None = None,
     n_temporal_cp: int | None = None,
-) -> tuple[TrajParams, BSplineSpec]:
+) -> tuple[TrajParams, tuple[int, int]]:
     device = device or torch.device("cpu")
-    cg, spec = init_spatial_cg_from_waypoints(
+    cg, kn = init_spatial_cg_from_waypoints(
         waypoints.to(device=device), spans_per_segment=spans_per_segment, k=k
     )
     if cd is None:
         if n_temporal_cp is None:
             raise ValueError("traj_params_from_waypoints requires cd or n_temporal_cp")
         cd = linear_temporal_cd(n=n_temporal_cp, device=device)
-    return TrajParams(cg=cg, cd=cd), spec
+    return TrajParams(cg=cg, cd=cd), kn
 
 
 def demo_astar_waypoints(device: torch.device | None = None) -> Tensor:
@@ -192,7 +194,7 @@ def _require_matplotlib():
 def plot_waypoint_spline_init(
     waypoints: Tensor,
     cg: Tensor,
-    spec: BSplineSpec,
+    kn: tuple[int, int],
     *,
     out_path: Path,
     n_plot: int = 200,
@@ -203,7 +205,8 @@ def plot_waypoint_spline_init(
     device = cg.device
     dtype = cg.dtype
     wp = waypoints.detach().cpu().numpy()
-    spatial = SpatialCurve(cg, spec=spec)
+    k, n = kn
+    spatial = SpatialCurve(cg, k=k, n=n)
     s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
     gamma = spatial.gamma(s_dense).detach().cpu().numpy()
     cp = cg.detach().cpu().numpy()
@@ -226,7 +229,10 @@ def plot_waypoint_spline_init(
     ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2.5, zorder=4, label=r"$\gamma(s)$")
     ax.plot(cp[:, 0], cp[:, 1], ":", color="0.55", lw=1.5, zorder=3, label="control polygon")
     ax.scatter(cp[:, 0], cp[:, 1], s=40, c="0.5", marker="o", edgecolors="k", linewidths=0.35, zorder=3)
-    apply_fixed_traj_xy(ax)
+    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    ax.set_xlim(0.0, xy_max)
+    ax.set_ylim(0.0, xy_max)
+    ax.set_aspect("equal", adjustable="box")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
     ax.set_ylabel("y")
@@ -235,7 +241,7 @@ def plot_waypoint_spline_init(
         title
         or (
             rf"{n_seg} seg × {spans_per_segment} spans/seg → "
-            rf"$k={spec.k}$, $n={spec.n}$, {spec.n_spans} spans"
+            rf"$k={k}$, $n={n}$, {n_cp2n_spans(k, n)} spans"
         ),
         fontsize=9,
     )
@@ -250,18 +256,19 @@ def plot_waypoint_spline_init(
 def _print_init_summary(
     waypoints: Tensor,
     cg: Tensor,
-    spec: BSplineSpec,
+    kn: tuple[int, int],
     *,
     spans_per_segment: int,
 ) -> None:
     _, cum = chord_length_params(waypoints)
-    g_wp = gamma_at_waypoints(cg, waypoints, spec=spec)
+    k, n = kn
+    g_wp = gamma_at_waypoints(cg, waypoints, k=k, n=n)
     err = (g_wp - waypoints).norm(dim=-1)
     n_seg = max(int(waypoints.shape[0]) - 1, 1)
     print(f"waypoints: {waypoints.shape[0]}   A* segments: {n_seg}   chord length: {cum[-1].item():.4f}")
     print(
-        f"  spans_per_segment={spans_per_segment}  →  n_spans={spec.n_spans}  "
-        f"n_cp={spec.n}  k={spec.k}  (DOF c_g = {spec.n * 2})"
+        f"  spans_per_segment={spans_per_segment}  →  n_spans={n_cp2n_spans(k, n)}  "
+        f"n_cp={n}  k={k}  (DOF c_g = {n * 2})"
     )
     print("  |γ(s_j)-W_j| at chord-length s_j:")
     for j, ej in enumerate(err):
@@ -283,17 +290,17 @@ def main() -> None:
 
     torch.set_default_dtype(torch.float64)
     waypoints = demo_astar_waypoints()
-    cg, spec = init_spatial_cg_from_waypoints(
+    cg, kn = init_spatial_cg_from_waypoints(
         waypoints, spans_per_segment=args.spans_per_segment, k=DEFAULT_K
     )
 
     print("Spatial c_g init: n_spans from waypoints + chord polyline + snap CP to waypoints")
-    _print_init_summary(waypoints, cg, spec, spans_per_segment=args.spans_per_segment)
+    _print_init_summary(waypoints, cg, kn, spans_per_segment=args.spans_per_segment)
 
     plot_waypoint_spline_init(
         waypoints,
         cg,
-        spec,
+        kn,
         out_path=Path(args.out_dir) / "waypoint_spline_init.png",
         n_plot=args.n_plot,
         spans_per_segment=args.spans_per_segment,

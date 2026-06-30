@@ -1,8 +1,6 @@
-"""Open clamped B-splines: knots, basis evaluation, default specs."""
+"""Open clamped B-splines: knots, basis evaluation."""
 
 from __future__ import annotations
-
-from dataclasses import dataclass
 
 import torch
 from torch import Tensor
@@ -12,45 +10,13 @@ from torch import Tensor
 #   n_cp = n_spans + k - 1
 # Polynomial degree = k-1; interior knot continuity C^{k-2} (k=5 → C³, satisfies C²).
 # ---------------------------------------------------------------------------
-# Default sizes for scripts/CLI only — not used inside spline evaluation.
-DEFAULT_K = 2
-DEFAULT_N_SPATIAL_SPANS = 4
-DEFAULT_N_TEMPORAL_SPANS = 4
 
-
-def n_cp_from_spans(n_spans: int, k: int) -> int:
-    """Control-point count for clamped uniform B-spline with ``n_spans`` pieces."""
-    if n_spans < 1:
-        raise ValueError(f"n_spans must be >= 1, got {n_spans}")
-    if n_spans + k - 1 < k:
-        raise ValueError(f"invalid n_spans={n_spans} for k={k}")
+def n_spans2n_cp(n_spans: int, k: int) -> int:
+    assert n_spans >= 1
     return n_spans + k - 1
 
-
-def default_spatial_spec(k: int = DEFAULT_K, n_spatial_spans: int = DEFAULT_N_SPATIAL_SPANS) -> BSplineSpec:
-    return BSplineSpec(k=k, n=n_cp_from_spans(n_spatial_spans, k))
-
-
-def default_temporal_spec(k: int = DEFAULT_K, n_temporal_spans: int = DEFAULT_N_TEMPORAL_SPANS) -> BSplineSpec:
-    return BSplineSpec(k=k, n=n_cp_from_spans(n_temporal_spans, k))
-
-
-@dataclass(frozen=True)
-class BSplineSpec:
-    k: int  # order
-    n: int  # number of control points / basis functions
-
-    @property
-    def degree(self) -> int:
-        return self.k - 1
-
-    @property
-    def n_spans(self) -> int:
-        return self.n - self.k + 1
-
-    def knots(self, *, dtype: torch.dtype, device: torch.device) -> Tensor:
-        return make_open_uniform_knots(self.n, self.k, dtype=dtype, device=device)
-
+def n_cp2n_spans(k: int, n: int) -> int:
+    return n - k + 1
 
 def make_open_uniform_knots(n: int, k: int, *, dtype: torch.dtype, device: torch.device) -> Tensor:
     """Clamped uniform knot vector U[0..n+k-1] on [0, 1].
@@ -87,23 +53,23 @@ def _find_span(u: float, p: int, n: int, U: Tensor) -> int:
     return mid
 
 
-def _basis_funs_local_torch(span: int, u: Tensor, p: int, U: Tensor) -> Tensor:
-    """Algorithm A2.2 — nonzero basis N_{span-p..span,p}(u); returns (p+1,)."""
-    left = [None] * (p + 1)
-    right = [None] * (p + 1)
-    N = [None] * (p + 1)
-    N[0] = torch.ones_like(u)
-    for j in range(1, p + 1):
-        left[j] = u - U[span + 1 - j]
-        right[j] = U[span + j] - u
-        saved = torch.zeros_like(u)
-        for r in range(j):
-            denom = right[r + 1] + left[j - r]
-            temp = N[r] / denom
-            N[r] = saved + right[r + 1] * temp
-            saved = left[j - r] * temp
-        N[j] = saved
-    return torch.stack(N)
+# def _basis_funs_local_torch(span: int, u: Tensor, p: int, U: Tensor) -> Tensor:
+#     """Algorithm A2.2 — nonzero basis N_{span-p..span,p}(u); returns (p+1,)."""
+#     left = [None] * (p + 1)
+#     right = [None] * (p + 1)
+#     N = [None] * (p + 1)
+#     N[0] = torch.ones_like(u)
+#     for j in range(1, p + 1):
+#         left[j] = u - U[span + 1 - j]
+#         right[j] = U[span + j] - u
+#         saved = torch.zeros_like(u)
+#         for r in range(j):
+#             denom = right[r + 1] + left[j - r]
+#             temp = N[r] / denom
+#             N[r] = saved + right[r + 1] * temp
+#             saved = left[j - r] * temp
+#         N[j] = saved
+#     return torch.stack(N)
 
 
 def _basis_funs_ders_local_torch(span: int, u: Tensor, p: int, U: Tensor, order: int) -> Tensor:
@@ -157,17 +123,17 @@ def _basis_funs_ders_local_torch(span: int, u: Tensor, p: int, U: Tensor, order:
     return torch.stack([torch.stack(row) for row in ders])
 
 
-def bspline_basis_ders_at(u: Tensor, knots: Tensor, k: int, n: int, max_deriv: int = 3) -> Tensor:
-    """Return (max_deriv+1, n) basis values and derivatives at u (scalar tensor)."""
-    p = k - 1
-    u = u.clamp(0.0, 1.0)
-    span = _find_span(float(u.detach().item()), p, n, knots)
-    local = _basis_funs_ders_local_torch(span, u, p, knots, max_deriv)
-    out = torch.zeros(max_deriv + 1, n, dtype=knots.dtype, device=knots.device)
-    for j in range(p + 1):
-        idx = span - p + j
-        out[:, idx] = local[:, j]
-    return out
+# def bspline_basis_ders_at(u: Tensor, knots: Tensor, k: int, n: int, max_deriv: int = 3) -> Tensor:
+#     """Return (max_deriv+1, n) basis values and derivatives at u (scalar tensor)."""
+#     p = k - 1
+#     u = u.clamp(0.0, 1.0)
+#     span = _find_span(float(u.detach().item()), p, n, knots)
+#     local = _basis_funs_ders_local_torch(span, u, p, knots, max_deriv)
+#     out = torch.zeros(max_deriv + 1, n, dtype=knots.dtype, device=knots.device)
+#     for j in range(p + 1):
+#         idx = span - p + j
+#         out[:, idx] = local[:, j]
+#     return out
 
 
 def bspline_basis_ders_batch(
@@ -189,14 +155,5 @@ def bspline_basis_ders_batch(
 
 
 def _bk(b: Tensor, k: int) -> Tensor:
+    """Index the k-th basis entry; 0-d b is already scalar."""
     return b if b.ndim == 0 else b[..., k]
-
-
-# Fixed 5×5 plane for all trajectory / γ(s) / p(t) xy panels: x,y ∈ [0, 5].
-TRAJ_PLOT_XY_MAX = 5.0
-
-
-def apply_fixed_traj_xy(ax) -> None:
-    ax.set_xlim(0.0, TRAJ_PLOT_XY_MAX)
-    ax.set_ylim(0.0, TRAJ_PLOT_XY_MAX)
-    ax.set_aspect("equal", adjustable="box")

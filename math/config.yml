@@ -1,0 +1,5 @@
+k: 4
+n_spans_spatial: 4
+n_spans_temporal: 4
+reparam: "spline"
+traj_plot_xy_max: 30.0

@@ -8,12 +8,16 @@ from pathlib import Path
 import torch
 from torch import Tensor
 
+from utils import load_config
+
+_CONFIG = load_config(Path(__file__).resolve().parent / "config.yml")
+
 from bspline import (
-    BSplineSpec,
     _bk,
-    apply_fixed_traj_xy,
     bspline_basis_ders_batch,
-    n_cp_from_spans,
+    make_open_uniform_knots,
+    n_spans2n_cp,
+    n_spans as bspline_n_spans,
 )
 
 DEFAULT_TRAJ_DURATION = 2.5
@@ -22,10 +26,10 @@ INIT_TRAJ_START_X_MIN = 0.4
 
 @dataclass(frozen=True)
 class AgentSplineSpec:
-    """Per-agent B-spline geometry: spatial γ(s) and temporal x(t) specs."""
+    """Per-agent B-spline geometry: spatial γ(s) and temporal x(t) as (k, n) tuples."""
 
-    spatial_spec: BSplineSpec
-    temporal_spec: BSplineSpec
+    spatial_kn: tuple[int, int]
+    temporal_kn: tuple[int, int]
     reparam: str = "spline"
 
     @classmethod
@@ -38,22 +42,22 @@ class AgentSplineSpec:
         reparam: str = "spline",
     ) -> AgentSplineSpec:
         return cls(
-            spatial_spec=BSplineSpec(k=k, n=n_cp_from_spans(n_spatial_spans, k)),
-            temporal_spec=BSplineSpec(k=k, n=n_cp_from_spans(n_temporal_spans, k)),
+            spatial_kn=(k, n_spans2n_cp(n_spatial_spans, k)),
+            temporal_kn=(k, n_spans2n_cp(n_temporal_spans, k)),
             reparam=reparam,
         )
 
     @property
     def k(self) -> int:
-        return self.spatial_spec.k
+        return self.spatial_kn[0]
 
     @property
     def n_cg(self) -> int:
-        return self.spatial_spec.n * 2
+        return self.spatial_kn[1] * 2
 
     @property
     def n_cd(self) -> int:
-        return 0 if self.reparam in ("linear", "constant") else self.temporal_spec.n
+        return 0 if self.reparam in ("linear", "constant") else self.temporal_kn[1]
 
     @property
     def n_agent(self) -> int:
@@ -93,8 +97,8 @@ def make_trajectory(params: TrajParams, duration: float, spec: AgentSplineSpec) 
     return Trajectory(
         params,
         duration,
-        spatial_spec=spec.spatial_spec,
-        temporal_spec=spec.temporal_spec,
+        spatial_kn=spec.spatial_kn,
+        temporal_kn=spec.temporal_kn,
         reparam=spec.reparam,
     )
 
@@ -146,17 +150,16 @@ class TrajParams:
 class SpatialCurve:
     """γ(s) = Σ_i N_{i,k}(s) P_i  (open clamped B-spline, linear in control points)."""
 
-    def __init__(self, cg: Tensor, *, spec: BSplineSpec):
+    def __init__(self, cg: Tensor, *, k: int, n: int):
         self.cg = cg.reshape(-1, 2)
-        self.spec = spec
-        self.n_cp = self.cg.shape[0]
-        if self.n_cp != spec.n:
-            raise ValueError(f"expected {spec.n} spatial CP, got {self.n_cp}")
-        self.k = spec.k
-        self.knots = spec.knots(dtype=self.cg.dtype, device=self.cg.device)
-        self.degree = spec.degree
-        self.n_basis = self.n_cp
-        self.n_spans = spec.n_spans
+        self.k = k
+        self.n_cp = n
+        if self.cg.shape[0] != n:
+            raise ValueError(f"expected {n} spatial CP, got {self.cg.shape[0]}")
+        self.knots = make_open_uniform_knots(n, k, dtype=self.cg.dtype, device=self.cg.device)
+        self.degree = k - 1
+        self.n_basis = n
+        self.n_spans = bspline_n_spans(k, n)
 
     def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
         return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
@@ -266,17 +269,16 @@ class ConstantTemporalReparam:
 class TemporalReparam:
     """x(t) = Σ_j N_{j,k}(t/T) u_j  (open clamped B-spline)."""
 
-    def __init__(self, cd: Tensor, duration: float, *, spec: BSplineSpec):
+    def __init__(self, cd: Tensor, duration: float, *, k: int, n: int):
         self.cd = cd.reshape(-1)
-        self.spec = spec
-        self.n_cp = self.cd.numel()
-        if self.n_cp != spec.n:
-            raise ValueError(f"expected {spec.n} temporal CP, got {self.n_cp}")
-        self.k = spec.k
-        self.knots = spec.knots(dtype=self.cd.dtype, device=self.cd.device)
-        self.degree = spec.degree
+        self.k = k
+        self.n_cp = n
+        if self.cd.numel() != n:
+            raise ValueError(f"expected {n} temporal CP, got {self.cd.numel()}")
+        self.knots = make_open_uniform_knots(n, k, dtype=self.cd.dtype, device=self.cd.device)
+        self.degree = k-1
         self.duration = duration
-        self.n_spans = spec.n_spans
+        self.n_spans = bspline_n_spans(k, n)
 
     def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
         return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
@@ -315,8 +317,8 @@ class Trajectory:
         params: TrajParams,
         duration: float,
         *,
-        spatial_spec: BSplineSpec,
-        temporal_spec: BSplineSpec | None = None,
+        spatial_kn: tuple[int, int],
+        temporal_kn: tuple[int, int] | None = None,
         reparam: str = "spline",
     ):
         self.params = params
@@ -324,7 +326,10 @@ class Trajectory:
         self.cd = params.cd
         self.duration = duration
         self.reparam = reparam
-        self.spatial = SpatialCurve(params.cg, spec=spatial_spec)
+        self.spatial_kn = spatial_kn
+        self.temporal_kn = temporal_kn
+        k_s, n_s = spatial_kn
+        self.spatial = SpatialCurve(params.cg, k=k_s, n=n_s)
         if reparam == "linear":
             self.temporal = LinearTemporalReparam(
                 duration, dtype=params.cg.dtype, device=params.cg.device
@@ -334,9 +339,10 @@ class Trajectory:
                 duration, dtype=params.cg.dtype, device=params.cg.device
             )
         else:
-            if temporal_spec is None:
-                raise ValueError("temporal_spec required for spline reparam")
-            self.temporal = TemporalReparam(params.cd, duration, spec=temporal_spec)
+            if temporal_kn is None:
+                raise ValueError("temporal_kn required for spline reparam")
+            k_t, n_t = temporal_kn
+            self.temporal = TemporalReparam(params.cd, duration, k=k_t, n=n_t)
 
     def x(self, t: Tensor) -> Tensor:
         return self.temporal.x(t)
@@ -389,8 +395,8 @@ def assert_init_traj_start_x(
     duration: float = DEFAULT_TRAJ_DURATION,
     *,
     x_min: float = INIT_TRAJ_START_X_MIN,
-    spatial_spec: BSplineSpec,
-    temporal_spec: BSplineSpec,
+    spatial_kn: tuple[int, int],
+    temporal_kn: tuple[int, int],
     reparam: str = "spline",
 ) -> None:
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
@@ -398,8 +404,8 @@ def assert_init_traj_start_x(
     traj = Trajectory(
         params,
         duration,
-        spatial_spec=spatial_spec,
-        temporal_spec=temporal_spec,
+        spatial_kn=spatial_kn,
+        temporal_kn=temporal_kn,
         reparam=reparam,
     )
     p0_x = float(traj.p(t0)[0].item())
@@ -461,17 +467,17 @@ def _span_intervals(U: Tensor, k: int, n: int) -> list[tuple[float, float]]:
     return [(float(U[p + i].item()), float(U[p + i + 1].item())) for i in range(n - k + 1)]
 
 
-def _print_bspline_knots(spec: BSplineSpec, name: str, *, decimals: int = 6) -> None:
+def _print_bspline_knots(kn: tuple[int, int], name: str, *, decimals: int = 6) -> None:
     device = torch.device("cpu")
-    U = spec.knots(dtype=torch.float64, device=device)
-    k, n = spec.k, spec.n
+    k, n = kn
+    U = make_open_uniform_knots(n, k, dtype=torch.float64, device=device)
     spans = _span_intervals(U, k, n)
     print(f"\n{name}")
-    print(f"  k={k}  degree={spec.degree}  n={n} CP  n_spans={spec.n_spans}")
+    print(f"  k={k}  degree={k-1}  n={n} CP  n_spans={bspline_n_spans(k, n)}")
     print(f"  rule: open clamped uniform on [0,1];  inner knots in (0,1): max(0, n-k)={max(0, n - k)}")
     print(f"  param domain [U[{k-1}], U[{n}]] = [{U[k - 1].item():.{decimals}f}, {U[n].item():.{decimals}f}]")
     for si, (lo, hi) in enumerate(spans):
-        print(f"  span {si}: u in [{lo:.{decimals}f}, {hi:.{decimals}f}]  (degree-{spec.degree} piece)")
+        print(f"  span {si}: u in [{lo:.{decimals}f}, {hi:.{decimals}f}]  (degree-{k-1} piece)")
     labels = [f"U[{i}]" for i in range(U.numel())]
     _viz_print_array(f"  knot vector (length n+k={U.numel()})", U, labels, decimals)
     u_test = torch.tensor([0.0, 0.5, 1.0], dtype=torch.float64, device=device)
@@ -480,11 +486,11 @@ def _print_bspline_knots(spec: BSplineSpec, name: str, *, decimals: int = 6) -> 
         print(f"  partition of unity at u={ui.item():.{decimals}f}: sum N_i = {row.sum().item():.{decimals}f}")
 
 
-def _plot_bspline_basis_spans(spec: BSplineSpec, ax, *, n_plot: int = 300, title: str = "") -> None:
+def _plot_bspline_basis_spans(kn: tuple[int, int], ax, *, n_plot: int = 300, title: str = "") -> None:
     dtype = torch.float64
     device = torch.device("cpu")
-    U = spec.knots(dtype=dtype, device=device)
-    k, n = spec.k, spec.n
+    k, n = kn
+    U = make_open_uniform_knots(n, k, dtype=dtype, device=device)
     spans = _span_intervals(U, k, n)
     u = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
     B = bspline_basis_ders_batch(u, U, k, n, max_deriv=0)[0].detach().cpu().numpy()
@@ -505,13 +511,13 @@ def _plot_bspline_basis_spans(spec: BSplineSpec, ax, *, n_plot: int = 300, title
     ax.set_ylabel(r"basis value")
     ax.grid(True, alpha=0.25)
     ax.legend(fontsize=6, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.28))
-    ax.set_title(title or rf"$k={k}$, $n={n}$, {spec.n_spans} spans (shaded = polynomial pieces)", fontsize=9)
+    ax.set_title(title or rf"$k={k}$, $n={n}$, {bspline_n_spans(k, n)} spans (shaded = polynomial pieces)", fontsize=9)
 
 
-def _plot_knot_vector_all(spec: BSplineSpec, ax, *, title: str = "") -> None:
+def _plot_knot_vector_all(kn: tuple[int, int], ax, *, title: str = "") -> None:
     device = torch.device("cpu")
-    U = spec.knots(dtype=torch.float64, device=device)
-    k, n = spec.k, spec.n
+    k, n = kn
+    U = make_open_uniform_knots(n, k, dtype=torch.float64, device=device)
     j = list(range(U.numel()))
     kv = U.detach().cpu().numpy()
 
@@ -539,11 +545,11 @@ def viz_bspline_basis_knots(
     out_dir: Path,
     cfg: SplineVizConfig,
     *,
-    spatial_spec: BSplineSpec | None = None,
-    temporal_spec: BSplineSpec | None = None,
+    spatial_kn: tuple[int, int] | None = None,
+    temporal_kn: tuple[int, int] | None = None,
 ) -> None:
-    spatial = spatial_spec
-    temporal = temporal_spec
+    spatial = spatial_kn
+    temporal = temporal_kn
     _viz_print_section("VIZ: B-spline knots & basis functions (spatial + temporal)")
     _print_bspline_knots(spatial, "Spatial γ(s)", decimals=cfg.decimals)
     _print_bspline_knots(temporal, "Temporal x(t)  (internal u=t/T)", decimals=cfg.decimals)
@@ -551,21 +557,23 @@ def viz_bspline_basis_knots(
     plt = _viz_require_matplotlib()
     fig, axes = plt.subplots(2, 2, figsize=(14.0, 9.0), gridspec_kw={"height_ratios": [1.4, 1.0]})
     n_plot = max(cfg.n_plot, 200)
+    sk, sn = spatial
+    tk, tn = temporal
     _plot_bspline_basis_spans(
         spatial, axes[0, 0], n_plot=n_plot,
-        title=rf"Spatial $\gamma(s)$: {spatial.n_spans} spans",
+        title=rf"Spatial $\gamma(s)$: {bspline_n_spans(sk, sn)} spans",
     )
     _plot_bspline_basis_spans(
         temporal, axes[0, 1], n_plot=n_plot,
-        title=rf"Temporal $x(t)$: {temporal.n_spans} spans",
+        title=rf"Temporal $x(t)$: {bspline_n_spans(tk, tn)} spans",
     )
     _plot_knot_vector_all(
         spatial, axes[1, 0],
-        title=rf"Spatial knots ($n+k={spatial.n + spatial.k}$ entries)",
+        title=rf"Spatial knots ($n+k={sn + sk}$ entries)",
     )
     _plot_knot_vector_all(
         temporal, axes[1, 1],
-        title=rf"Temporal knots ($n+k={temporal.n + temporal.k}$ entries)",
+        title=rf"Temporal knots ($n+k={tn + tk}$ entries)",
     )
     fig.suptitle(
         r"Top: basis on $u$ with shaded polynomial spans;  bottom: full knot vector $U[j]$"
@@ -622,7 +630,10 @@ def _plot_spatial_polynomial(
         arrowprops=dict(arrowstyle="->", color="C0", lw=2),
     )
     ax.text(gamma[mid + 2, 0], gamma[mid + 2, 1], r"$s\uparrow$", fontsize=10, color="C0")
-    apply_fixed_traj_xy(ax)
+    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    ax.set_xlim(0.0, xy_max)
+    ax.set_ylim(0.0, xy_max)
+    ax.set_aspect("equal", adjustable="box")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("plane x")
     ax.set_ylabel("plane y")
@@ -702,7 +713,10 @@ def _plot_reparam_t_to_s(
     for i in range(n_q):
         ax.scatter([p_q[i, 0]], [p_q[i, 1]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4,
                    label=r"$p(t_i)=\gamma(x(t_i))$" if i == 0 else None)
-    apply_fixed_traj_xy(ax)
+    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    ax.set_xlim(0.0, xy_max)
+    ax.set_ylim(0.0, xy_max)
+    ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel("plane x")
     ax.set_ylabel("plane y")
     ax.set_title(r"③ $\gamma(s)$ + $p(t)=\gamma(x(t))$ at uniform $t_i$")
@@ -800,8 +814,8 @@ def run_spline_viz(
         )
     viz_bspline_basis_knots(
         save_dir, cfg,
-        spatial_spec=traj.spatial.spec,
-        temporal_spec=traj.temporal.spec,
+        spatial_kn=traj.spatial_kn,
+        temporal_kn=traj.temporal_kn,
     )
     viz_gamma_polynomial(save_dir, traj, cfg)
     viz_reparam_map(save_dir, traj, cfg)

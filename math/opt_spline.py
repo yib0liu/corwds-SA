@@ -26,7 +26,10 @@ if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
 import verify_grad_hess as vh  # noqa: E402
-from bspline import BSplineSpec, n_cp_from_spans  # noqa: E402
+from bspline import n_spans2n_cp, n_spans  # noqa: E402
+from utils import load_config  # noqa: E402
+
+_CONFIG = load_config(_MATH_DIR / "config.yml")
 from spline_trajectory import (  # noqa: E402
     AgentSplineSpec,
     SpatialCurve,
@@ -368,8 +371,8 @@ class SplineTrajProblem(polysolve.Problem):
         return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
 
 
-def _temporal_spec(cfg: OptConfig, n_temporal_spans: int) -> BSplineSpec:
-    return BSplineSpec(k=cfg.k, n=n_cp_from_spans(n_temporal_spans, cfg.k))
+def _temporal_kn(cfg: OptConfig, n_temporal_spans: int) -> tuple[int, int]:
+    return (cfg.k, n_spans2n_cp(n_temporal_spans, cfg.k))
 
 
 def _uniform_n_temporal_spans(cfg: OptConfig) -> int:
@@ -396,7 +399,7 @@ def _make_temporal_cd(cfg: OptConfig, device: torch.device, *, n_temporal_spans:
         return _empty_cd(device)
     # TODO: enforce monotone c_d in [0,1] (e.g. cumsum or box) so x(t) stays in-domain;
     #       without this, spline temporal reparam can leave [0,1] and break γ(s) sampling.
-    n = n_cp_from_spans(n_temporal_spans, cfg.k)
+    n = n_spans2n_cp(n_temporal_spans, cfg.k)
     cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
     return cp
 
@@ -418,7 +421,8 @@ def _targets_from_init(
     one = torch.tensor(1.0, dtype=torch.float64, device=device)
     out = []
     for params, spec, off in zip(params_list, agent_specs, offsets):
-        g1 = SpatialCurve(params.cg, spec=spec.spatial_spec).gamma(one)
+        k_s, n_s = spec.spatial_kn
+        g1 = SpatialCurve(params.cg, k=k_s, n=n_s).gamma(one)
         out.append(g1 + torch.tensor(off, dtype=torch.float64, device=device))
     return out
 
@@ -447,7 +451,7 @@ def make_initial_params(
         params: list[TrajParams] = []
         specs: list[AgentSplineSpec] = []
         for wp in wp_lists:
-            cg, spatial_spec = wsi.init_spatial_cg_from_waypoints(
+            cg, spatial_kn = wsi.init_spatial_cg_from_waypoints(
                 wp,
                 spans_per_segment=cfg.spans_per_segment,
                 k=cfg.k,
@@ -455,21 +459,21 @@ def make_initial_params(
             n_temp = (
                 cfg.n_temporal_spans
                 if cfg.n_temporal_spans is not None
-                else spatial_spec.n_spans
+                else n_cp2n_spans(*spatial_kn)
             )
-            temporal_spec = _temporal_spec(cfg, n_temp)
+            temporal_kn = _temporal_kn(cfg, n_temp)
             cd = _make_temporal_cd(cfg, device, n_temporal_spans=n_temp)
             p = TrajParams(cg=cg, cd=cd)
             agent_spec = AgentSplineSpec(
-                spatial_spec=spatial_spec,
-                temporal_spec=temporal_spec,
+                spatial_kn=spatial_kn,
+                temporal_kn=temporal_kn,
                 reparam=cfg.temporal_reparam,
             )
             assert_init_traj_start_x(
                 p,
                 cfg.duration,
-                spatial_spec=spatial_spec,
-                temporal_spec=temporal_spec,
+                spatial_kn=spatial_kn,
+                temporal_kn=temporal_kn,
                 reparam=cfg.temporal_reparam,
                 x_min=cfg.init_x_min,
             )
@@ -478,33 +482,33 @@ def make_initial_params(
         return params, specs
 
     n_temp = _uniform_n_temporal_spans(cfg)
-    temporal_spec = _temporal_spec(cfg, n_temp)
+    temporal_kn = _temporal_kn(cfg, n_temp)
     cd = _make_temporal_cd(cfg, device, n_temporal_spans=n_temp)
     uniform = _default_agent_spec(cfg)
-    spec = uniform.spatial_spec
+    _, n_s = uniform.spatial_kn
     pa = TrajParams(
-        cg=resample_polyline_cp(_viz_spatial_key(False, device), spec.n),
+        cg=resample_polyline_cp(_viz_spatial_key(False, device), n_s),
         cd=cd.clone(),
     )
     assert_init_traj_start_x(
         pa,
         cfg.duration,
-        spatial_spec=spec,
-        temporal_spec=temporal_spec,
+        spatial_kn=uniform.spatial_kn,
+        temporal_kn=temporal_kn,
         reparam=cfg.temporal_reparam,
         x_min=cfg.init_x_min,
     )
     if num_agents == 1:
         return [pa], [uniform]
     pb = TrajParams(
-        cg=resample_polyline_cp(_viz_spatial_key(True, device), spec.n),
+        cg=resample_polyline_cp(_viz_spatial_key(True, device), n_s),
         cd=cd.clone(),
     )
     assert_init_traj_start_x(
         pb,
         cfg.duration,
-        spatial_spec=spec,
-        temporal_spec=temporal_spec,
+        spatial_kn=uniform.spatial_kn,
+        temporal_kn=temporal_kn,
         reparam=cfg.temporal_reparam,
         x_min=cfg.init_x_min,
     )
@@ -659,7 +663,7 @@ def plot_trajectory_overlay(
         ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
     if problem.sdf is not None and hasattr(problem.sdf, "wall_x"):
         wx = float(problem.sdf.wall_x)
-        hi = vh.TRAJ_PLOT_XY_MAX
+        hi = float(_CONFIG["traj_plot_xy_max"])
         ax.plot([wx, wx], [0.0, hi], "k--", lw=1.2, alpha=0.6, label="wall")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
@@ -670,7 +674,10 @@ def plot_trajectory_overlay(
     ax.set_title(rf"before (dashed) vs after (solid){e_txt}")
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()
-    vh.apply_fixed_traj_xy(ax)
+    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    ax.set_xlim(0.0, xy_max)
+    ax.set_ylim(0.0, xy_max)
+    ax.set_aspect("equal", adjustable="box")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_path, dpi=140)
     plt.close(fig)
@@ -896,7 +903,7 @@ def main() -> None:
 
     label = "+".join(losses)
     sp_desc = ", ".join(
-        f"A{k} n_cg={s.n_cg} ({s.spatial_spec.n_spans} spans)"
+        f"A{k} n_cg={s.n_cg} ({n_cp2n_spans(*s.spatial_kn)} spans)"
         for k, s in enumerate(agent_specs)
     )
     s0 = agent_specs[0]
@@ -905,10 +912,10 @@ def main() -> None:
     elif cfg.temporal_reparam == "constant":
         tr_desc = "constant x(t)=0"
     elif len(agent_specs) == 1:
-        tr_desc = f"{s0.temporal_spec.n_spans} spans, n_cd={s0.n_cd}"
+        tr_desc = f"{n_cp2n_spans(*s0.temporal_kn)} spans, n_cd={s0.n_cd}"
     else:
         tr_desc = ", ".join(
-            f"A{k} {s.temporal_spec.n_spans} spans n_cd={s.n_cd}"
+            f"A{k} {n_cp2n_spans(*s.temporal_kn)} spans n_cd={s.n_cd}"
             for k, s in enumerate(agent_specs)
         )
     print(
