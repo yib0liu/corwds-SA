@@ -22,87 +22,8 @@ from bspline import (
 )
 
 
-@dataclass(frozen=True)
-class AgentSplineSpec:
-    """Per-agent B-spline geometry: spatial γ(s) and temporal x(t) as (k, n) tuples."""
-
-    spatial_kn: tuple[int, int]
-    temporal_kn: tuple[int, int]
-    reparam: str = "spline"
-
-    @classmethod
-    def uniform(
-        cls,
-        *,
-        k: int,
-        n_spatial_spans: int,
-        n_temporal_spans: int,
-        reparam: str = "spline",
-    ) -> AgentSplineSpec:
-        return cls(
-            spatial_kn=(k, n_spans2n_cp(n_spatial_spans, k)),
-            temporal_kn=(k, n_spans2n_cp(n_temporal_spans, k)),
-            reparam=reparam,
-        )
-
-    @property
-    def k(self) -> int:
-        return self.spatial_kn[0]
-
-    @property
-    def n_cg(self) -> int:
-        return self.spatial_kn[1] * 2
-
-    @property
-    def n_cd(self) -> int:
-        return 0 if self.reparam in ("linear", "constant") else self.temporal_kn[1]
-
-    @property
-    def n_agent(self) -> int:
-        return self.n_cg + self.n_cd
-
-
-# Back-compat alias
-SplineLayout = AgentSplineSpec
-
-
-def agent_offsets(agent_sizes: list[int]) -> list[int]:
-    """Start index of each agent block in concatenated flat [A, B, …]."""
-    offsets = [0]
-    for s in agent_sizes[:-1]:
-        offsets.append(offsets[-1] + s)
-    return offsets
-
-
-def split_flat(flat: Tensor, specs: list[AgentSplineSpec]) -> list[TrajParams]:
-    flat = flat.reshape(-1)
-    params: list[TrajParams] = []
-    off = 0
-    for spec in specs:
-        n = spec.n_agent
-        params.append(TrajParams.from_flat(flat[off : off + n], n_cd=spec.n_cd))
-        off += n
-    if off != flat.numel():
-        raise ValueError(f"flat length {flat.numel()} != sum of agent blocks {off}")
-    return params
-
-
-def pack_flats(params: list[TrajParams]) -> Tensor:
-    return torch.cat([p.flat() for p in params])
-
-
-def make_trajectory(params: TrajParams, duration: float, spec: AgentSplineSpec) -> Trajectory:
-    return Trajectory.from_spec(params, duration, spec)
-
-
-def fixed_start_indices(specs: list[AgentSplineSpec]) -> list[int]:
-    """Flat indices pinned when fixing p(0): c_g[0] (and c_d[0] if spline reparam)."""
-    idx: list[int] = []
-    for off, spec in zip(agent_offsets([s.n_agent for s in specs]), specs):
-        idx.extend([off + 0, off + 1])
-        if spec.reparam == "spline":
-            idx.append(off + spec.n_cg)
-    return idx
+_K = int(CONFIG["k"])
+_REPARAM = str(CONFIG["reparam"])
 
 
 @dataclass
@@ -291,45 +212,12 @@ class TemporalReparam(Bspline):
 TemporalReparamLike = LinearTemporalReparam | ConstantTemporalReparam | TemporalReparam
 
 
-def make_spatial_curve(params: TrajParams, spatial_kn: tuple[int, int]) -> SpatialCurve:
-    k, n = spatial_kn
-    return SpatialCurve(params.cg, k=k, n=n)
-
-
-def make_temporal_reparam(
-    params: TrajParams,
-    duration: float,
-    spec: AgentSplineSpec,
-) -> TemporalReparamLike:
-    if spec.reparam == "linear":
-        return LinearTemporalReparam(duration)
-    if spec.reparam == "constant":
-        return ConstantTemporalReparam(duration)
-    k, n = spec.temporal_kn
-    return TemporalReparam(params.cd, duration, k=k, n=n)
-
-
-def rebuild_trajectory(traj: Trajectory, params: TrajParams) -> Trajectory:
-    """Same spatial/temporal structure, new control points."""
-    temporal = traj.temporal
-    if isinstance(temporal, TemporalReparam):
-        temporal = TemporalReparam(params.cd, traj.duration, k=temporal.k, n=temporal.n)
-    return Trajectory(make_spatial_curve(params, traj.spatial_kn), temporal)
-
-
 class Trajectory:
     """p(t) = γ(x(t)); composed from a spatial curve and a temporal reparam."""
 
     def __init__(self, spatial: SpatialCurve, temporal: TemporalReparamLike):
         self.spatial = spatial
         self.temporal = temporal
-
-    @classmethod
-    def from_spec(cls, params: TrajParams, duration: float, spec: AgentSplineSpec) -> Trajectory:
-        return cls(
-            make_spatial_curve(params, spec.spatial_kn),
-            make_temporal_reparam(params, duration, spec),
-        )
 
     @property
     def duration(self) -> float:
@@ -383,6 +271,36 @@ class Trajectory:
         return torch.einsum("d,c->dc", gs, self.temporal.dx_dcd(t))
 
 
+def make_trajectory(
+    params: TrajParams,
+    duration: float,
+    *,
+    k: int = _K,
+    reparam: str | None = None,
+) -> Trajectory:
+    reparam = _REPARAM if reparam is None else reparam
+    spatial = SpatialCurve(params.cg, k=k, n=params.cg.shape[0])
+    if reparam == "linear":
+        temporal: TemporalReparamLike = LinearTemporalReparam(duration)
+    elif reparam == "constant":
+        temporal = ConstantTemporalReparam(duration)
+    else:
+        temporal = TemporalReparam(params.cd, duration, k=k, n=params.cd.numel())
+    return Trajectory(spatial, temporal)
+
+
+def rebuild_trajectory(traj: Trajectory, params: TrajParams) -> Trajectory:
+    """Same B-spline structure (k, n), new control points."""
+    k, n = traj.spatial.k, traj.spatial.n
+    if isinstance(traj.temporal, TemporalReparam):
+        temporal: TemporalReparamLike = TemporalReparam(
+            params.cd, traj.duration, k=traj.temporal.k, n=traj.temporal.n
+        )
+    else:
+        temporal = traj.temporal
+    return Trajectory(SpatialCurve(params.cg, k=k, n=n), temporal)
+
+
 def resample_polyline_cp(waypoints: Tensor, n: int) -> Tensor:
     """Place n control points along a polyline (uniform in cumulative chord length)."""
     wp = waypoints.reshape(-1, waypoints.shape[-1])
@@ -416,15 +334,12 @@ def assert_init_traj_start_x(
     duration: float | None = None,
     *,
     x_min: float | None = None,
-    spatial_kn: tuple[int, int],
-    temporal_kn: tuple[int, int],
-    reparam: str = "spline",
+    reparam: str | None = None,
 ) -> None:
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
     duration = _TRAJ_DURATION if duration is None else duration
     x_min = _INIT_TRAJ_START_X_MIN if x_min is None else x_min
-    spec = AgentSplineSpec(spatial_kn=spatial_kn, temporal_kn=temporal_kn, reparam=reparam)
-    traj = make_trajectory(params, duration, spec)
+    traj = make_trajectory(params, duration, reparam=reparam)
     t0 = torch.tensor(0.0)
     p0_x = float(traj.p(t0)[0].item())
     if p0_x <= x_min:
