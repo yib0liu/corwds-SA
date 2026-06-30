@@ -23,16 +23,15 @@ from typing import Literal, Protocol
 import torch
 from torch import Tensor
 
+from utils import CONFIG
 from bspline import (
     n_spans2n_cp,
-    n_spans,
+    n_cp2n_spans,
 )
-from utils import load_config
 
-_CONFIG = load_config(Path(__file__).resolve().parent / "config.yml")
-_K = int(_CONFIG["k"])
-_N_SPANS_SPATIAL = int(_CONFIG["n_spans_spatial"])
-_N_SPANS_TEMPORAL = int(_CONFIG["n_spans_temporal"])
+_K = int(CONFIG["k"])
+_N_SPANS_SPATIAL = int(CONFIG["n_spans_spatial"])
+_N_SPANS_TEMPORAL = int(CONFIG["n_spans_temporal"])
 from spline_trajectory import (
     DEFAULT_TRAJ_DURATION,
     INIT_TRAJ_START_X_MIN,
@@ -416,9 +415,9 @@ def _hess_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tens
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     dtype, device = traj.spatial.cg.dtype, traj.spatial.cg.device
-    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype, device=device)
-    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype, device=device)
-    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype, device=device)
+    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype)
+    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype)
+    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype)
 
     for i in range(t.numel()):
         ti, wi = t[i], w[i]
@@ -552,10 +551,10 @@ def hess_collision_pair(
     w = quad_weights(t)
     n_cg, n_cd = traj_k.spatial.cg.numel(), traj_k.temporal.cd.numel()
     dtype, device = traj_k.spatial.cg.dtype, traj_k.spatial.cg.device
-    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype, device=device)
-    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype, device=device)
-    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype, device=device)
-    H_cd_cg = torch.zeros(n_cd, n_cg, dtype=dtype, device=device)
+    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype)
+    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype)
+    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype)
+    H_cd_cg = torch.zeros(n_cd, n_cg, dtype=dtype)
 
     for i in range(t.numel()):
         ti, wi = t[i], w[i]
@@ -597,10 +596,10 @@ def hess_collision_cross_pair(
     n_cg_k, n_cd_k = traj_k.spatial.cg.numel(), traj_k.temporal.cd.numel()
     n_cg_l, n_cd_l = traj_l.spatial.cg.numel(), traj_l.temporal.cd.numel()
     dtype, device = traj_k.spatial.cg.dtype, traj_k.spatial.cg.device
-    H_cg_cg = torch.zeros(n_cg_l, n_cg_k, dtype=dtype, device=device)
-    H_cg_cd = torch.zeros(n_cd_l, n_cg_k, dtype=dtype, device=device)
-    H_cd_cg = torch.zeros(n_cg_l, n_cd_k, dtype=dtype, device=device)
-    H_cd_cd = torch.zeros(n_cd_l, n_cd_k, dtype=dtype, device=device)
+    H_cg_cg = torch.zeros(n_cg_l, n_cg_k, dtype=dtype)
+    H_cg_cd = torch.zeros(n_cd_l, n_cg_k, dtype=dtype)
+    H_cd_cg = torch.zeros(n_cg_l, n_cd_k, dtype=dtype)
+    H_cd_cd = torch.zeros(n_cd_l, n_cd_k, dtype=dtype)
 
     for i in range(t.numel()):
         ti, wi = t[i], w[i]
@@ -661,10 +660,10 @@ def hess_attraction_pair(
     w = quad_weights(t)
     n_cg, n_cd = traj_k.spatial.cg.numel(), traj_k.temporal.cd.numel()
     dtype, device = traj_k.spatial.cg.dtype, traj_k.spatial.cg.device
-    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype, device=device)
-    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype, device=device)
-    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype, device=device)
-    H_cd_cg = torch.zeros(n_cd, n_cg, dtype=dtype, device=device)
+    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype)
+    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype)
+    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype)
+    H_cd_cg = torch.zeros(n_cd, n_cg, dtype=dtype)
 
     for i in range(t.numel()):
         ti, wi = t[i], w[i]
@@ -706,10 +705,10 @@ def hess_attraction_cross_pair(
     n_cg_k, n_cd_k = traj_k.spatial.cg.numel(), traj_k.temporal.cd.numel()
     n_cg_l, n_cd_l = traj_l.spatial.cg.numel(), traj_l.temporal.cd.numel()
     dtype, device = traj_k.spatial.cg.dtype, traj_k.spatial.cg.device
-    H_cg_cg = torch.zeros(n_cg_l, n_cg_k, dtype=dtype, device=device)
-    H_cg_cd = torch.zeros(n_cd_l, n_cg_k, dtype=dtype, device=device)
-    H_cd_cg = torch.zeros(n_cg_l, n_cd_k, dtype=dtype, device=device)
-    H_cd_cd = torch.zeros(n_cd_l, n_cd_k, dtype=dtype, device=device)
+    H_cg_cg = torch.zeros(n_cg_l, n_cg_k, dtype=dtype)
+    H_cg_cd = torch.zeros(n_cd_l, n_cg_k, dtype=dtype)
+    H_cd_cg = torch.zeros(n_cg_l, n_cd_k, dtype=dtype)
+    H_cd_cd = torch.zeros(n_cd_l, n_cd_k, dtype=dtype)
 
     for i in range(t.numel()):
         ti, wi = t[i], w[i]
@@ -757,7 +756,7 @@ def assemble_two_agent_grad(
     """Gradient for x=[c_g^A,c_d^A,c_g^B,c_d^B] with one mutual pair (variable block sizes)."""
     n_a = traj_a.spatial.cg.numel() + traj_a.temporal.cd.numel()
     n_b = traj_b.spatial.cg.numel() + traj_b.temporal.cd.numel()
-    g = torch.zeros(n_a + n_b, dtype=torch.float64)
+    g = torch.zeros(n_a + n_b)
     ga_cg, ga_cd = grad_pair_fn(traj_a, traj_b, t, *pair_args)
     gb_cg, gb_cd = grad_pair_fn(traj_b, traj_a, t, *pair_args)
     g[:n_a] = torch.cat([ga_cg, ga_cd])
@@ -777,7 +776,7 @@ def assemble_two_agent_hess(
     """24×24 Hessian for x=[c_g^A,c_d^A,c_g^B,c_d^B] with one mutual pair."""
     n_a = traj_a.spatial.cg.numel() + traj_a.temporal.cd.numel()
     n_b = traj_b.spatial.cg.numel() + traj_b.temporal.cd.numel()
-    H = torch.zeros(n_a + n_b, n_a + n_b, dtype=torch.float64)
+    H = torch.zeros(n_a + n_b, n_a + n_b)
 
     H_aa_cg_cg, H_aa_cd_cd, H_aa_cg_cd, H_aa_cd_cg = hess_pair_fn(traj_a, traj_b, t, *pair_args)
     H_bb_cg_cg, H_bb_cd_cd, H_bb_cg_cd, H_bb_cd_cg = hess_pair_fn(traj_b, traj_a, t, *pair_args)
@@ -842,19 +841,15 @@ def rel_err(a: Tensor, b: Tensor, eps: float = 1e-12) -> float:
     return (a - b).norm().item() / (a.norm().item() + b.norm().item() + eps)
 
 
-def make_test_params(seed: int = 0, device: torch.device | None = None) -> TrajParams:
-    g = torch.Generator(device=device)
-    g.manual_seed(seed)
-    device = device or torch.device("cpu")
+def make_test_params(seed: int = 0) -> TrajParams:
+    torch.manual_seed(seed)
     key = torch.tensor(
         [[0.0, 0.0], [0.35, 0.55], [0.55, 0.35], [0.75, 0.65], [1.0, 1.0]],
-        dtype=torch.float64,
-        device=device,
     )
     cg = resample_polyline_cp(key, _N_SPATIAL_CP)
-    cg = cg + 0.04 * torch.randn(_N_SPATIAL_CP, 2, generator=g, dtype=torch.float64, device=device)
-    cd = torch.linspace(0.0, 1.0, _N_TEMPORAL_CP, dtype=torch.float64, device=device)
-    cd[1:-1] = cd[1:-1] + 0.06 * torch.randn(_N_TEMPORAL_CP - 2, generator=g, dtype=torch.float64, device=device)
+    cg = cg + 0.04 * torch.randn(_N_SPATIAL_CP, 2)
+    cd = torch.linspace(0.0, 1.0, _N_TEMPORAL_CP)
+    cd[1:-1] = cd[1:-1] + 0.06 * torch.randn(_N_TEMPORAL_CP - 2)
     cd, _ = torch.sort(cd)
     cd[0], cd[-1] = 0.0, 1.0
     return TrajParams(cg=cg, cd=cd)
@@ -884,10 +879,9 @@ def run_velocity_test() -> None:
     print("=" * 60)
     print("Single agent: E_vel")
     print("=" * 60)
-    device = torch.device("cpu")
-    params = make_test_params(seed=42, device=device)
+    params = make_test_params(seed=42)
     duration = 2.5
-    t = torch.linspace(0.0, duration, 40, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, duration, 40)
     flat = params.flat().detach()
     traj = _test_traj(params, duration)
     n_cg, n_cd = params.n_cg, params.n_cd
@@ -910,9 +904,8 @@ def run_length_test() -> None:
     print("=" * 60)
     print("Single agent: E_len  (c_g only)")
     print("=" * 60)
-    device = torch.device("cpu")
-    params = make_test_params(seed=42, device=device)
-    s = torch.linspace(0.0, 1.0, 30, dtype=torch.float64, device=device)
+    params = make_test_params(seed=42)
+    s = torch.linspace(0.0, 1.0, 30)
     flat = params.flat().detach()
     spatial = SpatialCurve(params.cg, k=_SPATIAL_KN[0], n=_SPATIAL_KN[1])
     n_cg, n_cd = params.n_cg, params.n_cd
@@ -924,7 +917,7 @@ def run_length_test() -> None:
     g_len_auto, H_len_auto = autograd_grad_hess(flat, energy_len_flat)
     g_len_cg = grad_length(spatial, s)
     H_len_cg_cg = hess_length(spatial, s)
-    g_len_ana = torch.cat([g_len_cg, torch.zeros(n_cd, dtype=torch.float64)])
+    g_len_ana = torch.cat([g_len_cg, torch.zeros(n_cd)])
     H_len_ana = _assemble_single_agent_hess(H_len_cg_cg, n_cg=n_cg, n_cd=n_cd)
 
     print(f"  grad max|Δ|={max_abs_err(g_len_auto, g_len_ana):.3e}   rel: {rel_err(g_len_auto, g_len_ana):.3e}")
@@ -935,9 +928,8 @@ def run_target_test() -> None:
     print("=" * 60)
     print("Single agent: E_tgt  (c_g only, endpoint s=1)")
     print("=" * 60)
-    device = torch.device("cpu")
-    params = make_test_params(seed=42, device=device)
-    p_star = torch.tensor([1.02, 0.98], dtype=torch.float64, device=device)
+    params = make_test_params(seed=42)
+    p_star = torch.tensor([1.02, 0.98])
     flat = params.flat().detach()
     spatial = SpatialCurve(params.cg, k=_SPATIAL_KN[0], n=_SPATIAL_KN[1])
     n_cg, n_cd = params.n_cg, params.n_cd
@@ -949,7 +941,7 @@ def run_target_test() -> None:
     g_tgt_auto, H_tgt_auto = autograd_grad_hess(flat, energy_tgt_flat)
     g_tgt_cg = grad_target(spatial, p_star)
     H_tgt_cg_cg = hess_target(spatial, p_star)
-    g_tgt_ana = torch.cat([g_tgt_cg, torch.zeros(n_cd, dtype=torch.float64)])
+    g_tgt_ana = torch.cat([g_tgt_cg, torch.zeros(n_cd)])
     H_tgt_ana = _assemble_single_agent_hess(H_tgt_cg_cg, n_cg=n_cg, n_cd=n_cd)
 
     print(f"  grad max|Δ|={max_abs_err(g_tgt_auto, g_tgt_ana):.3e}   rel: {rel_err(g_tgt_auto, g_tgt_ana):.3e}")
@@ -960,16 +952,13 @@ def run_wall_test() -> None:
     print("=" * 60)
     print("Single agent: E_wall  (analytic SDF + clog, c_g only)")
     print("=" * 60)
-    device = torch.device("cpu")
-    s = torch.linspace(0.0, 1.0, 36, dtype=torch.float64, device=device)
+    s = torch.linspace(0.0, 1.0, 36)
     d_wall, x0 = 0.04, 0.06
 
     # Case A — half-plane wall at x=0.15
     cg_key_half = torch.tensor(
         [[0.22, 0.35], [0.40, 0.50], [0.72, 0.58], [0.90, 0.62]],
-        dtype=torch.float64,
-        device=device,
-    )
+            )
     cg_half = resample_polyline_cp(cg_key_half, _N_SPATIAL_CP)
     spatial_half = SpatialCurve(cg_half, k=_SPATIAL_KN[0], n=_SPATIAL_KN[1])
     sdf_half = HalfPlaneSDF(wall_x=0.15)
@@ -993,9 +982,7 @@ def run_wall_test() -> None:
     # Case B — quadratic bowl
     cg_key_quad = torch.tensor(
         [[0.58, 0.48], [0.62, 0.50], [0.66, 0.52], [0.70, 0.54]],
-        dtype=torch.float64,
-        device=device,
-    )
+            )
     cg_quad = resample_polyline_cp(cg_key_quad, _N_SPATIAL_CP)
     spatial_quad = SpatialCurve(cg_quad, k=_SPATIAL_KN[0], n=_SPATIAL_KN[1])
     sdf_quad = QuadraticSDF(cx=0.6, cy=0.5, ax=0.5, by=0.4, c=0.08)
@@ -1025,22 +1012,19 @@ def _traj_from_spec(params: TrajParams, duration: float, spec: AgentSplineSpec) 
 def make_waypoint_two_agent_setup(
     duration: float = DEFAULT_TRAJ_DURATION,
     *,
-    device: torch.device | None = None,
     n_temporal_spans: int = _N_SPANS_TEMPORAL,
     spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT,
 ) -> tuple[list[TrajParams], list[AgentSplineSpec]]:
     """Same init as opt_spline --init waypoints --agents 2 (heterogeneous spatial n_cp)."""
-    device = device or torch.device("cpu")
     temporal_kn = (_K, n_spans2n_cp(n_temporal_spans, _K))
     _, n_t = temporal_kn
-    cd = torch.linspace(0.0, 1.0, n_t, dtype=torch.float64, device=device)
+    cd = torch.linspace(0.0, 1.0, n_t)
     params: list[TrajParams] = []
     specs: list[AgentSplineSpec] = []
-    for wp in (wsi.demo_astar_waypoints(device), wsi.demo_waypoints_agent_b(device)):
+    for wp in (wsi.demo_astar_waypoints(), wsi.demo_waypoints_agent_b()):
         p, spatial_kn = wsi.traj_params_from_waypoints(
             wp,
-            device=device,
-            spans_per_segment=spans_per_segment,
+                        spans_per_segment=spans_per_segment,
             k=_K,
             cd=cd.clone(),
         )
@@ -1068,15 +1052,14 @@ def run_waypoint_collision_test() -> None:
     print("=" * 60)
     print("Waypoint init, 2 agents (heterogeneous n_cp): E_coll")
     print("=" * 60)
-    device = torch.device("cpu")
     duration = 2.0
-    params, specs = make_waypoint_two_agent_setup(duration=duration, device=device)
+    params, specs = make_waypoint_two_agent_setup(duration=duration)
     na, nb = specs[0].n_agent, specs[1].n_agent
     print(
         f"  agent A: spatial n={specs[0].spatial_kn[1]}  DOF={na}  |  "
         f"agent B: spatial n={specs[1].spatial_kn[1]}  DOF={nb}  |  total={na + nb}"
     )
-    t = torch.linspace(0.0, duration, 32, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, duration, 32)
     tau, beta = 0.4, 25.0
     x = pack_flats(params).detach()
 
@@ -1111,16 +1094,15 @@ def run_waypoint_attraction_test() -> None:
     print("=" * 60)
     print("Waypoint init, 2 agents (heterogeneous n_cp): E_attr")
     print("=" * 60)
-    device = torch.device("cpu")
     duration = 2.5
-    params, specs = make_waypoint_two_agent_setup(duration=duration, device=device)
+    params, specs = make_waypoint_two_agent_setup(duration=duration)
     na, nb = specs[0].n_agent, specs[1].n_agent
     print(
         f"  agent A: spatial n={specs[0].spatial_kn[1]}  DOF={na}  |  "
         f"agent B: spatial n={specs[1].spatial_kn[1]}  DOF={nb}  |  total={na + nb}"
     )
     t0, t1 = 0.4, 1.9
-    t = torch.linspace(t0, t1, 28, dtype=torch.float64, device=device)
+    t = torch.linspace(t0, t1, 28)
     sigma, beta = 0.55, 25.0
     x = pack_flats(params).detach()
 
@@ -1176,7 +1158,6 @@ def _viz_single_agent_losses(
     """E_vel, E_len, E_tgt, E_wall plots into ``agent_dir/`` (per-agent folder)."""
     agent_dir = Path(agent_dir)
     agent_dir.mkdir(parents=True, exist_ok=True)
-    device = torch.device("cpu")
     k_s, n_s = spec.spatial_kn
     spatial = traj.spatial
     n_cg, n_cd = spec.n_cg, spec.n_cd
@@ -1185,7 +1166,7 @@ def _viz_single_agent_losses(
     _print_section(f"VIZ (waypoint {agent_label}): single-agent losses → {agent_dir.name}/")
 
     # --- E_vel ---
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
 
     def energy_vel_flat(z: Tensor) -> Tensor:
         pp = TrajParams.from_flat(z, n_cd=n_cd)
@@ -1200,7 +1181,7 @@ def _viz_single_agent_losses(
     contrib, density, e_vel = velocity_node_data(traj, t)
     _print_energy_total(f"E_vel ({agent_label})", e_vel, cfg)
     s_q = traj.x(t)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype, device=device)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype)
     _plot_spatial_energy(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=traj.p(t).detach().cpu().numpy(),
@@ -1221,7 +1202,7 @@ def _viz_single_agent_losses(
     )
 
     # --- E_len ---
-    s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
+    s = torch.linspace(0.0, 1.0, cfg.n_s)
 
     def energy_len_flat(z: Tensor) -> Tensor:
         pp = TrajParams.from_flat(z, n_cd=n_cd)
@@ -1230,12 +1211,12 @@ def _viz_single_agent_losses(
     g_auto, H_auto = autograd_grad_hess(flat, energy_len_flat)
     g_cg = grad_length(spatial, s)
     H_cg_cg = hess_length(spatial, s)
-    g_ana = torch.cat([g_cg, torch.zeros(n_cd, dtype=torch.float64)])
+    g_ana = torch.cat([g_cg, torch.zeros(n_cd)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=n_cg, n_cd=n_cd)
     _print_grad_hess_check(f"E_len ({agent_label})", g_auto, g_ana, H_auto, H_ana, cfg)
     contrib, density, e_len = length_node_data(spatial, s)
     _print_energy_total(f"E_len ({agent_label})", e_len, cfg)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype, device=device)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype)
     _plot_spatial_energy(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
@@ -1259,7 +1240,7 @@ def _viz_single_agent_losses(
     g_auto, H_auto = autograd_grad_hess(flat, energy_tgt_flat)
     g_cg = grad_target(spatial, p_star)
     H_cg_cg = hess_target(spatial, p_star)
-    g_ana = torch.cat([g_cg, torch.zeros(n_cd, dtype=torch.float64)])
+    g_ana = torch.cat([g_cg, torch.zeros(n_cd)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=n_cg, n_cd=n_cd)
     _print_grad_hess_check(f"E_tgt ({agent_label})", g_auto, g_ana, H_auto, H_ana, cfg)
     e_tgt = energy_target(spatial, p_star).item()
@@ -1309,8 +1290,7 @@ def run_viz_waypoint_two_agent(out_dir: Path, cfg: VizConfig | None = None) -> N
     """Spline structure + E_coll/E_attr viz for waypoint-init heterogeneous two-agent setup."""
     cfg = cfg or VizConfig()
     out_dir = Path(out_dir)
-    device = torch.device("cpu")
-    params, specs = make_waypoint_two_agent_setup(duration=cfg.duration, device=device)
+    params, specs = make_waypoint_two_agent_setup(duration=cfg.duration)
     viz_cfg = SplineVizConfig(
         n_t=cfg.n_t,
         n_s=cfg.n_s,
@@ -1363,14 +1343,13 @@ def _viz_waypoint_collision(
     specs: list[AgentSplineSpec],
 ) -> None:
     _print_section("VIZ (waypoint): E_coll (2 agents, heterogeneous n_cp)")
-    device = torch.device("cpu")
     duration = cfg.duration
     na = specs[0].n_agent
     nb = specs[1].n_agent
     labels_a = param_labels(params[0].n_cg_rows, params[0].n_cd)
     labels_b = param_labels(params[1].n_cg_rows, params[1].n_cd)
     agent_labels = [f"A:{l}" for l in labels_a] + [f"B:{l}" for l in labels_b]
-    t = torch.linspace(0.0, duration, cfg.n_t, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, duration, cfg.n_t)
     ta, tb = _trajs_from_specs(params, specs, duration)
     x = pack_flats(params).detach()
 
@@ -1408,7 +1387,7 @@ def _viz_waypoint_attraction(
     duration = cfg.duration
     na = specs[0].n_agent
     t0, t1 = 0.3, duration * 0.85
-    t = torch.linspace(t0, t1, cfg.n_t, dtype=torch.float64)
+    t = torch.linspace(t0, t1, cfg.n_t)
     ta, tb = _trajs_from_specs(params, specs, duration)
     x = pack_flats(params).detach()
 
@@ -1441,12 +1420,11 @@ def run_collision_test() -> None:
     print("=" * 60)
     print("Two agents: E_coll  (diag + cross-agent Hessian vs autograd)")
     print("=" * 60)
-    device = torch.device("cpu")
-    pa = make_test_params(seed=1, device=device)
-    pb = make_test_params(seed=2, device=device)
-    pb.cg = pb.cg + torch.tensor([0.0, 1.5], dtype=torch.float64)
+    pa = make_test_params(seed=1)
+    pb = make_test_params(seed=2)
+    pb.cg = pb.cg + torch.tensor([0.0, 1.5])
     duration = 2.0
-    t = torch.linspace(0.0, duration, 32, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, duration, 32)
     tau, beta = 0.4, 25.0
     na = pa.n_cg + pa.n_cd
     x = torch.cat([pa.flat(), pb.flat()])
@@ -1484,14 +1462,13 @@ def run_attraction_test() -> None:
     print("=" * 60)
     print("Two agents: E_attr on [t0,t1]  (diag + cross-agent Hessian vs autograd)")
     print("=" * 60)
-    device = torch.device("cpu")
-    pa = make_test_params(seed=3, device=device)
-    pb = make_test_params(seed=4, device=device)
+    pa = make_test_params(seed=3)
+    pb = make_test_params(seed=4)
     # Keep agents far apart so d² > σ² and softplus is active in the window.
-    pb.cg = pb.cg + torch.tensor([1.6, 1.4], dtype=torch.float64)
+    pb.cg = pb.cg + torch.tensor([1.6, 1.4])
     duration = 2.5
     t0, t1 = 0.4, 1.9
-    t = torch.linspace(t0, t1, 28, dtype=torch.float64, device=device)
+    t = torch.linspace(t0, t1, 28)
     sigma, beta = 0.55, 25.0
     na = pa.n_cg + pa.n_cd
     x = torch.cat([pa.flat(), pb.flat()])
@@ -1529,10 +1506,9 @@ def run_attraction_test() -> None:
 
 def run_profile(reps: int = 30) -> None:
     """E_vel: total wall time for autograd vs analytical grad+Hess."""
-    device = torch.device("cpu")
-    params = make_test_params(seed=42, device=device)
+    params = make_test_params(seed=42)
     duration = 2.5
-    t = torch.linspace(0.0, duration, 40, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, duration, 40)
     flat = params.flat().detach()
     traj = _test_traj(params, duration)
 
@@ -1589,53 +1565,44 @@ def param_labels(n_cg_rows: int, n_cd: int = _N_CD) -> list[str]:
 ReparamKind = Literal["linear", "spline"]
 
 
-def make_viz_spatial_cp(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
+def make_viz_spatial_cp(seed: int = VIZ_SPATIAL_SEED) -> Tensor:
     """Spatial B-spline CP in [0,5]²; init ``p(0).x > 0.4``."""
-    device = device or torch.device("cpu")
     key = torch.tensor(
         [[0.70, 0.50], [1.50, 3.80], [3.20, 1.20], [2.00, 4.50], [4.60, 4.30]],
-        dtype=torch.float64,
-        device=device,
-    )
+            )
     return resample_polyline_cp(key, _N_SPATIAL_CP)
 
 
 def make_viz_temporal_cp(
-    device: torch.device | None = None,
     seed: int = VIZ_TEMPORAL_SEED,
 ) -> Tensor:
     """Temporal B-spline CP: x(0)=0, x(1)=1, interior mildly bent."""
-    device = device or torch.device("cpu")
-    g = torch.Generator(device=device)
-    g.manual_seed(seed)
+    torch.manual_seed(seed)
     n = _N_TEMPORAL_CP
-    cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
-    cp[1:-1] = cp[1:-1] + 0.10 * torch.randn(n - 2, generator=g, dtype=torch.float64, device=device)
+    cp = torch.linspace(0.0, 1.0, n)
+    cp[1:-1] = cp[1:-1] + 0.10 * torch.randn(n - 2)
     cp, _ = torch.sort(cp)
     cp[0], cp[-1] = 0.0, 1.0
     return cp
 
 
-def linear_temporal_cd(device: torch.device | None = None, n: int = _N_CD) -> Tensor:
+def linear_temporal_cd(n: int = _N_CD) -> Tensor:
     """x(t)=t/T on clamped B-spline: u_i = i/(n-1)."""
-    device = device or torch.device("cpu")
-    return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
+    return torch.linspace(0.0, 1.0, n)
 
 
-def make_temporal_cd(kind: ReparamKind, device: torch.device | None = None, seed: int = VIZ_TEMPORAL_SEED) -> Tensor:
+def make_temporal_cd(kind: ReparamKind, seed: int = VIZ_TEMPORAL_SEED) -> Tensor:
     if kind == "linear":
-        return linear_temporal_cd(device)
-    return make_viz_temporal_cp(device, seed)
+        return linear_temporal_cd()
+    return make_viz_temporal_cp(seed)
 
 
 def make_viz_params(
-    device: torch.device | None = None,
     seed: int = VIZ_SPATIAL_SEED,
     *,
     reparam: ReparamKind = "spline",
 ) -> TrajParams:
-    device = device or torch.device("cpu")
-    params = TrajParams(cg=make_viz_spatial_cp(device, seed), cd=make_temporal_cd(reparam, device))
+    params = TrajParams(cg=make_viz_spatial_cp(seed), cd=make_temporal_cd(reparam))
     assert_init_traj_start_x(
         params,
         spatial_kn=_SPATIAL_KN,
@@ -1644,25 +1611,20 @@ def make_viz_params(
     return params
 
 
-def make_viz_spatial_cp_b(device: torch.device | None = None, seed: int = VIZ_SPATIAL_SEED) -> Tensor:
+def make_viz_spatial_cp_b(seed: int = VIZ_SPATIAL_SEED) -> Tensor:
     """Agent B spatial B-spline CP in [0,5]²."""
-    device = device or torch.device("cpu")
     key = torch.tensor(
         [[0.55, 4.10], [4.20, 3.00], [1.00, 1.50], [3.80, 0.60], [4.50, 0.90]],
-        dtype=torch.float64,
-        device=device,
-    )
+            )
     return resample_polyline_cp(key, _N_SPATIAL_CP)
 
 
 def make_viz_params_agent_b(
-    device: torch.device | None = None,
     seed: int = VIZ_SPATIAL_SEED,
     *,
     reparam: ReparamKind = "spline",
 ) -> TrajParams:
-    device = device or torch.device("cpu")
-    params = TrajParams(cg=make_viz_spatial_cp_b(device, seed), cd=make_temporal_cd(reparam, device))
+    params = TrajParams(cg=make_viz_spatial_cp_b(seed), cd=make_temporal_cd(reparam))
     assert_init_traj_start_x(
         params,
         spatial_kn=_SPATIAL_KN,
@@ -1671,11 +1633,11 @@ def make_viz_params_agent_b(
     return params
 
 
-def _viz_params(device: torch.device, cfg: VizConfig, *, agent_b: bool = False) -> TrajParams:
+def _viz_params(cfg: VizConfig, *, agent_b: bool = False) -> TrajParams:
     if cfg.params is not None and not agent_b:
         return cfg.params
     maker = make_viz_params_agent_b if agent_b else make_viz_params
-    return maker(device, reparam=cfg.reparam)
+    return maker(reparam=cfg.reparam)
 
 
 @dataclass(frozen=True)
@@ -1863,7 +1825,7 @@ def _plot_spatial_energy(
     import numpy as np
 
     plt = _require_matplotlib()
-    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    xy_max = float(CONFIG["traj_plot_xy_max"])
     contrib_np = np.asarray(contrib, dtype=float)
     density_np = np.asarray(density, dtype=float)
     fig, axes = plt.subplots(1, 3, figsize=(16.0, 5.2))
@@ -1923,7 +1885,7 @@ def _plot_velocity_energy(
     import numpy as np
 
     plt = _require_matplotlib()
-    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    xy_max = float(CONFIG["traj_plot_xy_max"])
     contrib, density, total_e = velocity_node_data(traj, t_quad)
     contrib_np = contrib.detach().cpu().numpy()
     density_np = density.detach().cpu().numpy()
@@ -1983,7 +1945,7 @@ def _plot_pair_energy(
     import numpy as np
 
     plt = _require_matplotlib()
-    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    xy_max = float(CONFIG["traj_plot_xy_max"])
     contrib_np = contrib.detach().cpu().numpy()
     density_np = density.detach().cpu().numpy()
     t_np = t_quad.detach().cpu().numpy()
@@ -2044,7 +2006,7 @@ def _plot_target_energy(
     n_plot: int = 120,
 ) -> None:
     plt = _require_matplotlib()
-    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    xy_max = float(CONFIG["traj_plot_xy_max"])
     s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=spatial.cg.dtype, device=spatial.cg.device)
     gamma = spatial.gamma(s_dense).detach().cpu().numpy()
     g1 = spatial.gamma(torch.tensor(1.0, dtype=spatial.cg.dtype, device=spatial.cg.device)).detach().cpu().numpy()
@@ -2091,10 +2053,9 @@ def _print_grad_hess_check(name: str, g_auto: Tensor, g_ana: Tensor, H_auto: Ten
 
 def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_vel")
-    device = torch.device("cpu")
-    params = _viz_params(device, cfg)
+    params = _viz_params(cfg)
     labels = param_labels(params.n_cg_rows)
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
     w = quad_weights(t)
     traj = _traj_for_viz(params, duration=cfg.duration)
     spatial = traj.spatial
@@ -2120,7 +2081,7 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
     contrib, density, e_total = velocity_node_data(traj, t)
     _print_energy_total("E_vel", e_total, cfg)
     s_q = traj.x(t)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype, device=device)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=t.dtype)
     spatial_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=traj.p(t).detach().cpu().numpy(),
@@ -2143,10 +2104,9 @@ def viz_velocity(out_dir: Path, cfg: VizConfig) -> None:
 
 def viz_length(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_len")
-    device = torch.device("cpu")
-    params = _viz_params(device, cfg)
+    params = _viz_params(cfg)
     labels = cg_labels(params.n_cg_rows)
-    s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
+    s = torch.linspace(0.0, 1.0, cfg.n_s)
     w = quad_weights(s)
     spatial = SpatialCurve(params.cg, k=_SPATIAL_KN[0], n=_SPATIAL_KN[1])
     flat = params.flat().detach()
@@ -2160,7 +2120,7 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
     g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
     g_cg = grad_length(spatial, s)
     H_cg_cg = hess_length(spatial, s)
-    g_ana = torch.cat([g_cg, torch.zeros(params.n_cd, dtype=torch.float64)])
+    g_ana = torch.cat([g_cg, torch.zeros(params.n_cd)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=params.n_cg, n_cd=params.n_cd)
 
     _print_grad_hess_check("E_len", g_auto, g_ana, H_auto, H_ana, cfg)
@@ -2169,7 +2129,7 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
 
     contrib, density, e_total = length_node_data(spatial, s)
     _print_energy_total("E_len", e_total, cfg)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype, device=device)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype)
     len_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
@@ -2187,13 +2147,12 @@ def viz_length(out_dir: Path, cfg: VizConfig) -> None:
 
 def viz_target(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_tgt")
-    device = torch.device("cpu")
-    params = _viz_params(device, cfg)
+    params = _viz_params(cfg)
     labels = cg_labels(params.n_cg_rows)
     spatial = SpatialCurve(params.cg, k=_SPATIAL_KN[0], n=_SPATIAL_KN[1])
     flat = params.flat().detach()
-    gamma1 = spatial.gamma(torch.tensor(1.0, dtype=torch.float64, device=device))
-    p_star = gamma1 + torch.tensor([0.0, 0.18], dtype=torch.float64, device=device)
+    gamma1 = spatial.gamma(torch.tensor(1.0))
+    p_star = gamma1 + torch.tensor([0.0, 0.18])
 
     _print_array("c_g", params.cg.reshape(-1), labels, cfg.decimals)
     _print_array("p* (target)", p_star, ["x*", "y*"], cfg.decimals)
@@ -2206,7 +2165,7 @@ def viz_target(out_dir: Path, cfg: VizConfig) -> None:
     g_auto, H_auto = autograd_grad_hess(flat, energy_flat)
     g_cg = grad_target(spatial, p_star)
     H_cg_cg = hess_target(spatial, p_star)
-    g_ana = torch.cat([g_cg, torch.zeros(params.n_cd, dtype=torch.float64)])
+    g_ana = torch.cat([g_cg, torch.zeros(params.n_cd)])
     H_ana = _assemble_single_agent_hess(H_cg_cg, n_cg=params.n_cg, n_cd=params.n_cd)
 
     _print_grad_hess_check("E_tgt", g_auto, g_ana, H_auto, H_ana, cfg)
@@ -2226,11 +2185,10 @@ def viz_target(out_dir: Path, cfg: VizConfig) -> None:
 
 def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_wall")
-    device = torch.device("cpu")
-    params = _viz_params(device, cfg)
+    params = _viz_params(cfg)
     labels = cg_labels(params.n_cg_rows)
     spatial = SpatialCurve(params.cg, k=_SPATIAL_KN[0], n=_SPATIAL_KN[1])
-    s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=device)
+    s = torch.linspace(0.0, 1.0, cfg.n_s)
     w = quad_weights(s)
     sdf = HalfPlaneSDF(wall_x=0.15)
     d_wall, x0 = 0.04, 0.06
@@ -2252,7 +2210,7 @@ def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
 
     contrib, density, e_total = wall_node_data(spatial, s, sdf, d_wall, x0)
     _print_energy_total("E_wall", e_total, cfg)
-    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype, device=device)
+    s_dense = torch.linspace(0.0, 1.0, cfg.n_plot, dtype=s.dtype)
     wall_kw = dict(
         curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
         curve_quad=spatial.gamma(s).detach().cpu().numpy(),
@@ -2273,13 +2231,12 @@ def viz_wall(out_dir: Path, cfg: VizConfig) -> None:
 
 def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_coll (2 agents)")
-    device = torch.device("cpu")
-    pa = _viz_params(device, cfg)
-    pb = _viz_params(device, cfg, agent_b=True)
+    pa = _viz_params(cfg)
+    pb = _viz_params(cfg, agent_b=True)
     na = pa.n_cg + pa.n_cd
     labels = param_labels(pa.n_cg_rows)
     agent_labels = [f"A:{l}" for l in labels] + [f"B:{l}" for l in labels]
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=device)
+    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
     w = quad_weights(t)
     ta, tb = _traj_for_viz(pa, cfg.duration), _traj_for_viz(pb, cfg.duration)
     x = torch.cat([pa.flat(), pb.flat()]).detach()
@@ -2315,15 +2272,14 @@ def viz_collision(out_dir: Path, cfg: VizConfig) -> None:
 
 def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
     _print_section("VIZ: E_attr (2 agents, window [t0,t1])")
-    device = torch.device("cpu")
-    pa = _viz_params(device, cfg)
-    pb = _viz_params(device, cfg, agent_b=True)
+    pa = _viz_params(cfg)
+    pb = _viz_params(cfg, agent_b=True)
     na = pa.n_cg + pa.n_cd
     n_cg_a, n_cd_a = pa.n_cg, pa.n_cd
     labels = param_labels(pa.n_cg_rows)
     agent_labels = [f"A:{l}" for l in labels] + [f"B:{l}" for l in labels]
     t0, t1 = 0.3, cfg.duration * 0.85
-    t = torch.linspace(t0, t1, cfg.n_t, dtype=torch.float64, device=device)
+    t = torch.linspace(t0, t1, cfg.n_t)
     w = quad_weights(t)
     ta, tb = _traj_for_viz(pa, cfg.duration), _traj_for_viz(pb, cfg.duration)
     x = torch.cat([pa.flat(), pb.flat()]).detach()
@@ -2373,7 +2329,6 @@ def viz_attraction(out_dir: Path, cfg: VizConfig) -> None:
 def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
     cfg = cfg or VizConfig()
     out_dir = Path(out_dir)
-    device = torch.device("cpu")
     viz_cfg = SplineVizConfig(
         n_t=cfg.n_t,
         n_s=cfg.n_s,
@@ -2383,8 +2338,8 @@ def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
         reparam=cfg.reparam,
     )
     agent_params = [
-        ("agent_A", _viz_params(device, cfg)),
-        ("agent_B", _viz_params(device, cfg, agent_b=True)),
+        ("agent_A", _viz_params(cfg)),
+        ("agent_B", _viz_params(cfg, agent_b=True)),
     ]
     agent_lines: list[str] = []
     for label, params in agent_params:
@@ -2437,7 +2392,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    torch.set_default_dtype(torch.float64)
     if args.profile:
         run_profile()
         return

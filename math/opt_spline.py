@@ -25,11 +25,11 @@ _MATH_DIR = Path(__file__).resolve().parent
 if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
-import verify_grad_hess as vh  # noqa: E402
-from bspline import n_spans2n_cp, n_spans  # noqa: E402
-from utils import load_config  # noqa: E402
+from utils import CONFIG  # noqa: E402 — apply_torch_defaults
 
-_CONFIG = load_config(_MATH_DIR / "config.yml")
+_CONFIG = CONFIG
+import verify_grad_hess as vh  # noqa: E402
+from bspline import n_spans2n_cp, n_cp2n_spans  # noqa: E402
 from spline_trajectory import (  # noqa: E402
     AgentSplineSpec,
     SpatialCurve,
@@ -133,8 +133,8 @@ class FixedStartSplineProblem(polysolve.Problem):
 
 def trajectory_start_xy(problem: SplineTrajProblem, x: np.ndarray) -> list[np.ndarray]:
     """Physical start p(0) per agent."""
-    t0 = torch.tensor(0.0, dtype=torch.float64)
-    return [traj.p(t0).detach().cpu().numpy() for traj in problem._trajs(torch.as_tensor(x, dtype=torch.float64))]
+    t0 = torch.tensor(0.0)
+    return [traj.p(t0).detach().cpu().numpy() for traj in problem._trajs(torch.as_tensor(x))]
 
 
 
@@ -164,11 +164,10 @@ class SplineTrajProblem(polysolve.Problem):
         self.p_stars = p_stars
         self.agent_specs = agent_specs
         self.sdf = sdf
-        self.device = torch.device("cpu")
-        self.t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=self.device)
-        self.s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=self.device)
+        self.t = torch.linspace(0.0, cfg.duration, cfg.n_t)
+        self.s = torch.linspace(0.0, 1.0, cfg.n_s)
         t1 = cfg.duration * cfg.attr_t1_frac
-        self.t_attr = torch.linspace(cfg.attr_t0, t1, cfg.n_t, dtype=torch.float64, device=self.device)
+        self.t_attr = torch.linspace(cfg.attr_t0, t1, cfg.n_t)
         assert cfg.num_agents == len(agent_specs)
         if {"coll", "attr"} & set(cfg.losses):
             assert cfg.num_agents == 2, "coll/attr require exactly 2 agents"
@@ -249,9 +248,9 @@ class SplineTrajProblem(polysolve.Problem):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         losses = self.cfg.losses
         n_cg, n_cd = spec.n_cg, spec.n_cd
-        g_cg = torch.zeros(n_cg, dtype=torch.float64)
-        g_cd = torch.zeros(n_cd, dtype=torch.float64)
-        H = torch.zeros(n_cg + n_cd, n_cg + n_cd, dtype=torch.float64)
+        g_cg = torch.zeros(n_cg)
+        g_cd = torch.zeros(n_cd)
+        H = torch.zeros(n_cg + n_cd, n_cg + n_cd)
 
         if (w := self._w("vel")):
             gv_cg, gv_cd = vh.grad_velocity(traj, self.t, v_target=self.cfg.vel_target)
@@ -294,7 +293,7 @@ class SplineTrajProblem(polysolve.Problem):
         w = self._w(pair)
         n = self.n_dof
         if w == 0.0:
-            return torch.zeros(n, dtype=torch.float64), torch.zeros(n, n, dtype=torch.float64)
+            return torch.zeros(n), torch.zeros(n, n)
 
         ta, tb = trajs[0], trajs[1]
 
@@ -325,8 +324,8 @@ class SplineTrajProblem(polysolve.Problem):
     def _grad_hess(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         trajs = self._trajs(x)
         n = self.n_dof
-        g = torch.zeros(n, dtype=torch.float64)
-        H = torch.zeros(n, n, dtype=torch.float64)
+        g = torch.zeros(n)
+        H = torch.zeros(n, n)
 
         for k, (traj, spec) in enumerate(zip(trajs, self.agent_specs)):
             gk, Hk = self._single_agent_grad_hess(traj, traj.spatial, self.p_stars[k], spec)
@@ -348,12 +347,12 @@ class SplineTrajProblem(polysolve.Problem):
         return g, H
 
     def value(self, x) -> float:
-        xt = torch.as_tensor(x, dtype=torch.float64)
+        xt = torch.as_tensor(x)
         with torch.no_grad():
             return float(self._eval(xt).item())
 
     def gradient(self, x) -> np.ndarray:
-        xt = torch.as_tensor(x, dtype=torch.float64).reshape(-1)
+        xt = torch.as_tensor(x).reshape(-1)
         if self.cfg.use_autograd:
             z = xt.clone().requires_grad_(True)
             (g,) = torch.autograd.grad(self._eval(z), z)
@@ -362,7 +361,7 @@ class SplineTrajProblem(polysolve.Problem):
         return g.detach().cpu().numpy()
 
     def hessian(self, x):
-        xt = torch.as_tensor(x, dtype=torch.float64).reshape(-1)
+        xt = torch.as_tensor(x).reshape(-1)
         if self.cfg.use_autograd:
             z = xt.clone().requires_grad_(True)
             H = torch.autograd.functional.hessian(lambda zz: self._eval(zz), z)
@@ -390,26 +389,25 @@ def _default_agent_spec(cfg: OptConfig) -> AgentSplineSpec:
     )
 
 
-def _empty_cd(device: torch.device) -> torch.Tensor:
-    return torch.zeros(0, dtype=torch.float64, device=device)
+def _empty_cd() -> torch.Tensor:
+    return torch.zeros(0)
 
 
-def _make_temporal_cd(cfg: OptConfig, device: torch.device, *, n_temporal_spans: int) -> torch.Tensor:
+def _make_temporal_cd(cfg: OptConfig, *, n_temporal_spans: int) -> torch.Tensor:
     if cfg.temporal_reparam != "spline":
-        return _empty_cd(device)
+        return _empty_cd()
     # TODO: enforce monotone c_d in [0,1] (e.g. cumsum or box) so x(t) stays in-domain;
     #       without this, spline temporal reparam can leave [0,1] and break γ(s) sampling.
     n = n_spans2n_cp(n_temporal_spans, cfg.k)
-    cp = torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
-    return cp
+    return torch.linspace(0.0, 1.0, n)
 
 
-def _viz_spatial_key(agent_b: bool, device: torch.device) -> torch.Tensor:
+def _viz_spatial_key(agent_b: bool) -> torch.Tensor:
     if agent_b:
         rows = [[0.55, 4.10], [4.20, 3.00], [1.00, 1.50], [3.80, 0.60], [4.50, 0.90]]
     else:
         rows = [[0.70, 0.50], [1.50, 3.80], [3.20, 1.20], [2.00, 4.50], [4.60, 4.30]]
-    return torch.tensor(rows, dtype=torch.float64, device=device)
+    return torch.tensor(rows)
 
 
 def _targets_from_init(
@@ -417,13 +415,12 @@ def _targets_from_init(
     agent_specs: list[AgentSplineSpec],
     offsets: list[tuple[float, float]],
 ) -> list[torch.Tensor]:
-    device = torch.device("cpu")
-    one = torch.tensor(1.0, dtype=torch.float64, device=device)
+    one = torch.tensor(1.0)
     out = []
     for params, spec, off in zip(params_list, agent_specs, offsets):
         k_s, n_s = spec.spatial_kn
         g1 = SpatialCurve(params.cg, k=k_s, n=n_s).gamma(one)
-        out.append(g1 + torch.tensor(off, dtype=torch.float64, device=device))
+        out.append(g1 + torch.tensor(off))
     return out
 
 
@@ -431,18 +428,15 @@ def make_initial_params(
     num_agents: int,
     cfg: OptConfig,
     *,
-    device: torch.device | None = None,
     waypoint_lists: list[torch.Tensor] | None = None,
 ) -> tuple[list[TrajParams], list[AgentSplineSpec]]:
-    device = device or torch.device("cpu")
-
     if cfg.init == "waypoints":
         if waypoint_lists is not None:
             wp_lists = waypoint_lists[:num_agents]
         else:
-            wp_lists = [wsi.demo_astar_waypoints(device)]
+            wp_lists = [wsi.demo_astar_waypoints()]
             if num_agents >= 2:
-                wp_lists.append(wsi.demo_waypoints_agent_b(device))
+                wp_lists.append(wsi.demo_waypoints_agent_b())
             if num_agents > len(wp_lists):
                 raise ValueError(
                     f"need waypoint_lists for {num_agents} agents (only {len(wp_lists)} demo polylines)"
@@ -462,7 +456,7 @@ def make_initial_params(
                 else n_cp2n_spans(*spatial_kn)
             )
             temporal_kn = _temporal_kn(cfg, n_temp)
-            cd = _make_temporal_cd(cfg, device, n_temporal_spans=n_temp)
+            cd = _make_temporal_cd(cfg, n_temporal_spans=n_temp)
             p = TrajParams(cg=cg, cd=cd)
             agent_spec = AgentSplineSpec(
                 spatial_kn=spatial_kn,
@@ -483,11 +477,11 @@ def make_initial_params(
 
     n_temp = _uniform_n_temporal_spans(cfg)
     temporal_kn = _temporal_kn(cfg, n_temp)
-    cd = _make_temporal_cd(cfg, device, n_temporal_spans=n_temp)
+    cd = _make_temporal_cd(cfg, n_temporal_spans=n_temp)
     uniform = _default_agent_spec(cfg)
     _, n_s = uniform.spatial_kn
     pa = TrajParams(
-        cg=resample_polyline_cp(_viz_spatial_key(False, device), n_s),
+        cg=resample_polyline_cp(_viz_spatial_key(False), n_s),
         cd=cd.clone(),
     )
     assert_init_traj_start_x(
@@ -501,7 +495,7 @@ def make_initial_params(
     if num_agents == 1:
         return [pa], [uniform]
     pb = TrajParams(
-        cg=resample_polyline_cp(_viz_spatial_key(True, device), n_s),
+        cg=resample_polyline_cp(_viz_spatial_key(True), n_s),
         cd=cd.clone(),
     )
     assert_init_traj_start_x(
@@ -516,7 +510,7 @@ def make_initial_params(
 
 
 def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, float]:
-    xt = torch.as_tensor(x, dtype=torch.float64)
+    xt = torch.as_tensor(x)
     trajs = problem._trajs(xt)
     out: dict[str, float] = {}
 
@@ -604,8 +598,8 @@ def _trajectory_polylines(
     *,
     n_plot: int,
 ) -> list[np.ndarray]:
-    trajs = problem._trajs(torch.as_tensor(x, dtype=torch.float64))
-    t = torch.linspace(0.0, problem.cfg.duration, n_plot, dtype=torch.float64)
+    trajs = problem._trajs(torch.as_tensor(x))
+    t = torch.linspace(0.0, problem.cfg.duration, n_plot)
     return [traj.p(t).detach().cpu().numpy() for traj in trajs]
 
 
@@ -615,8 +609,8 @@ def _trajectory_time_samples(
     *,
     n_samples: int,
 ) -> list[np.ndarray]:
-    trajs = problem._trajs(torch.as_tensor(x, dtype=torch.float64))
-    t = torch.linspace(0.0, problem.cfg.duration, n_samples, dtype=torch.float64)
+    trajs = problem._trajs(torch.as_tensor(x))
+    t = torch.linspace(0.0, problem.cfg.duration, n_samples)
     return [traj.p(t).detach().cpu().numpy() for traj in trajs]
 
 
@@ -866,7 +860,6 @@ def main() -> None:
     weights = tuple(float(w) for w in args.weights) if args.weights is not None else tuple(1.0 for _ in losses)
     num_agents = max(args.agents, 2 if {"coll", "attr"} & set(losses) else 1)
 
-    torch.set_default_dtype(torch.float64)
     cfg = OptConfig(
         duration=args.duration,
         losses=losses,

@@ -8,16 +8,16 @@ from pathlib import Path
 import torch
 from torch import Tensor
 
-from utils import load_config
+from utils import CONFIG
 
-_CONFIG = load_config(Path(__file__).resolve().parent / "config.yml")
+_CONFIG = CONFIG
 
 from bspline import (
     _bk,
     bspline_basis_ders_batch,
     make_open_uniform_knots,
     n_spans2n_cp,
-    n_spans as bspline_n_spans,
+    n_cp2n_spans,
 )
 
 DEFAULT_TRAJ_DURATION = 2.5
@@ -156,10 +156,10 @@ class SpatialCurve:
         self.n_cp = n
         if self.cg.shape[0] != n:
             raise ValueError(f"expected {n} spatial CP, got {self.cg.shape[0]}")
-        self.knots = make_open_uniform_knots(n, k, dtype=self.cg.dtype, device=self.cg.device)
+        self.knots = make_open_uniform_knots(n, k)
         self.degree = k - 1
         self.n_basis = n
-        self.n_spans = bspline_n_spans(k, n)
+        self.n_spans = n_cp2n_spans(k, n)
 
     def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
         return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
@@ -183,7 +183,7 @@ class SpatialCurve:
     def dgamma_dcg(self, s: Tensor) -> Tensor:
         N0 = self._ders(s, 0)[0]
         n = self.cg.numel()
-        J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
+        J = self.cg.new_zeros(2, n)
         for i in range(self.n_basis):
             for d in range(2):
                 J[d, i * 2 + d] = _bk(N0, i)
@@ -192,7 +192,7 @@ class SpatialCurve:
     def dgamma_s_dcg(self, s: Tensor) -> Tensor:
         N1 = self._ders(s, 1)[1]
         n = self.cg.numel()
-        J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
+        J = self.cg.new_zeros(2, n)
         for i in range(self.n_basis):
             for d in range(2):
                 J[d, i * 2 + d] = _bk(N1, i)
@@ -201,7 +201,7 @@ class SpatialCurve:
     def dgamma_ss_dcg(self, s: Tensor) -> Tensor:
         N2 = self._ders(s, 2)[2]
         n = self.cg.numel()
-        J = torch.zeros(2, n, dtype=self.cg.dtype, device=self.cg.device)
+        J = self.cg.new_zeros(2, n)
         for i in range(self.n_basis):
             for d in range(2):
                 J[d, i * 2 + d] = _bk(N2, i)
@@ -211,9 +211,9 @@ class SpatialCurve:
 class LinearTemporalReparam:
     """Fixed linear reparam: x(t) = t/T, ẋ = 1/T (no c_d DOF)."""
 
-    def __init__(self, duration: float, *, dtype: torch.dtype, device: torch.device):
+    def __init__(self, duration: float):
         self.duration = duration
-        self.cd = torch.zeros(0, dtype=dtype, device=device)
+        self.cd = torch.zeros(0)
 
     def x(self, t: Tensor) -> Tensor:
         return t / self.duration
@@ -228,21 +228,21 @@ class LinearTemporalReparam:
         return self.cd
 
     def d2x_dcd2(self, t: Tensor) -> Tensor:
-        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+        return self.cd.new_zeros(0, 0)
 
     def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
         return self.cd
 
     def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
-        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+        return self.cd.new_zeros(0, 0)
 
 
 class ConstantTemporalReparam:
     """Fixed reparam: x(t) = 0, ẋ = 0 (no c_d DOF)."""
 
-    def __init__(self, duration: float, *, dtype: torch.dtype, device: torch.device):
+    def __init__(self, duration: float):
         self.duration = duration
-        self.cd = torch.zeros(0, dtype=dtype, device=device)
+        self.cd = torch.zeros(0)
 
     def x(self, t: Tensor) -> Tensor:
         return torch.zeros_like(t)
@@ -257,13 +257,13 @@ class ConstantTemporalReparam:
         return self.cd
 
     def d2x_dcd2(self, t: Tensor) -> Tensor:
-        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+        return self.cd.new_zeros(0, 0)
 
     def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
         return self.cd
 
     def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
-        return torch.zeros(0, 0, dtype=self.cd.dtype, device=self.cd.device)
+        return self.cd.new_zeros(0, 0)
 
 
 class TemporalReparam:
@@ -275,10 +275,10 @@ class TemporalReparam:
         self.n_cp = n
         if self.cd.numel() != n:
             raise ValueError(f"expected {n} temporal CP, got {self.cd.numel()}")
-        self.knots = make_open_uniform_knots(n, k, dtype=self.cd.dtype, device=self.cd.device)
+        self.knots = make_open_uniform_knots(n, k)
         self.degree = k-1
         self.duration = duration
-        self.n_spans = bspline_n_spans(k, n)
+        self.n_spans = n_cp2n_spans(k, n)
 
     def _ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
         return bspline_basis_ders_batch(u, self.knots, self.k, self.n_cp, max_deriv)
@@ -301,7 +301,7 @@ class TemporalReparam:
 
     def d2x_dcd2(self, t: Tensor) -> Tensor:
         n = self.cd.numel()
-        return torch.zeros(n, n, dtype=self.cd.dtype, device=self.cd.device)
+        return self.cd.new_zeros(n, n)
 
     def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
         return 2.0 * self.x_dot(t) * self.dx_dot_dcd(t)
@@ -331,13 +331,9 @@ class Trajectory:
         k_s, n_s = spatial_kn
         self.spatial = SpatialCurve(params.cg, k=k_s, n=n_s)
         if reparam == "linear":
-            self.temporal = LinearTemporalReparam(
-                duration, dtype=params.cg.dtype, device=params.cg.device
-            )
+            self.temporal = LinearTemporalReparam(duration)
         elif reparam == "constant":
-            self.temporal = ConstantTemporalReparam(
-                duration, dtype=params.cg.dtype, device=params.cg.device
-            )
+            self.temporal = ConstantTemporalReparam(duration)
         else:
             if temporal_kn is None:
                 raise ValueError("temporal_kn required for spline reparam")
@@ -364,7 +360,7 @@ class Trajectory:
 
 def resample_polyline_cp(waypoints: Tensor, n: int) -> Tensor:
     """Place n control points along a polyline (uniform in cumulative chord length)."""
-    wp = waypoints.reshape(-1, waypoints.shape[-1]).to(dtype=torch.float64)
+    wp = waypoints.reshape(-1, waypoints.shape[-1])
     if n <= 1:
         return wp[:1].clone()
     if wp.shape[0] == 1:
@@ -400,7 +396,7 @@ def assert_init_traj_start_x(
     reparam: str = "spline",
 ) -> None:
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
-    t0 = torch.tensor(0.0, dtype=params.cg.dtype, device=params.cg.device)
+    t0 = torch.tensor(0.0)
     traj = Trajectory(
         params,
         duration,
@@ -468,31 +464,28 @@ def _span_intervals(U: Tensor, k: int, n: int) -> list[tuple[float, float]]:
 
 
 def _print_bspline_knots(kn: tuple[int, int], name: str, *, decimals: int = 6) -> None:
-    device = torch.device("cpu")
     k, n = kn
-    U = make_open_uniform_knots(n, k, dtype=torch.float64, device=device)
+    U = make_open_uniform_knots(n, k)
     spans = _span_intervals(U, k, n)
     print(f"\n{name}")
-    print(f"  k={k}  degree={k-1}  n={n} CP  n_spans={bspline_n_spans(k, n)}")
+    print(f"  k={k}  degree={k-1}  n={n} CP  n_spans={n_cp2n_spans(k, n)}")
     print(f"  rule: open clamped uniform on [0,1];  inner knots in (0,1): max(0, n-k)={max(0, n - k)}")
     print(f"  param domain [U[{k-1}], U[{n}]] = [{U[k - 1].item():.{decimals}f}, {U[n].item():.{decimals}f}]")
     for si, (lo, hi) in enumerate(spans):
         print(f"  span {si}: u in [{lo:.{decimals}f}, {hi:.{decimals}f}]  (degree-{k-1} piece)")
     labels = [f"U[{i}]" for i in range(U.numel())]
     _viz_print_array(f"  knot vector (length n+k={U.numel()})", U, labels, decimals)
-    u_test = torch.tensor([0.0, 0.5, 1.0], dtype=torch.float64, device=device)
+    u_test = torch.tensor([0.0, 0.5, 1.0])
     B = bspline_basis_ders_batch(u_test, U, k, n, max_deriv=0)[0]
     for ui, row in zip(u_test, B):
         print(f"  partition of unity at u={ui.item():.{decimals}f}: sum N_i = {row.sum().item():.{decimals}f}")
 
 
 def _plot_bspline_basis_spans(kn: tuple[int, int], ax, *, n_plot: int = 300, title: str = "") -> None:
-    dtype = torch.float64
-    device = torch.device("cpu")
     k, n = kn
-    U = make_open_uniform_knots(n, k, dtype=dtype, device=device)
+    U = make_open_uniform_knots(n, k)
     spans = _span_intervals(U, k, n)
-    u = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
+    u = torch.linspace(0.0, 1.0, n_plot)
     B = bspline_basis_ders_batch(u, U, k, n, max_deriv=0)[0].detach().cpu().numpy()
     u_np = u.detach().cpu().numpy()
 
@@ -511,13 +504,12 @@ def _plot_bspline_basis_spans(kn: tuple[int, int], ax, *, n_plot: int = 300, tit
     ax.set_ylabel(r"basis value")
     ax.grid(True, alpha=0.25)
     ax.legend(fontsize=6, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.28))
-    ax.set_title(title or rf"$k={k}$, $n={n}$, {bspline_n_spans(k, n)} spans (shaded = polynomial pieces)", fontsize=9)
+    ax.set_title(title or rf"$k={k}$, $n={n}$, {n_cp2n_spans(k, n)} spans (shaded = polynomial pieces)", fontsize=9)
 
 
 def _plot_knot_vector_all(kn: tuple[int, int], ax, *, title: str = "") -> None:
-    device = torch.device("cpu")
     k, n = kn
-    U = make_open_uniform_knots(n, k, dtype=torch.float64, device=device)
+    U = make_open_uniform_knots(n, k)
     j = list(range(U.numel()))
     kv = U.detach().cpu().numpy()
 
@@ -561,11 +553,11 @@ def viz_bspline_basis_knots(
     tk, tn = temporal
     _plot_bspline_basis_spans(
         spatial, axes[0, 0], n_plot=n_plot,
-        title=rf"Spatial $\gamma(s)$: {bspline_n_spans(sk, sn)} spans",
+        title=rf"Spatial $\gamma(s)$: {n_cp2n_spans(sk, sn)} spans",
     )
     _plot_bspline_basis_spans(
         temporal, axes[0, 1], n_plot=n_plot,
-        title=rf"Temporal $x(t)$: {bspline_n_spans(tk, tn)} spans",
+        title=rf"Temporal $x(t)$: {n_cp2n_spans(tk, tn)} spans",
     )
     _plot_knot_vector_all(
         spatial, axes[1, 0],
@@ -742,7 +734,7 @@ def _cd_labels(n: int) -> list[str]:
 def viz_gamma_polynomial(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> None:
     _viz_print_section("VIZ: spatial B-spline γ(s)  (2D curve, drawn FIRST)")
     spatial = traj.spatial
-    s = torch.linspace(0.0, 1.0, cfg.n_s, dtype=torch.float64, device=traj.cg.device)
+    s = torch.linspace(0.0, 1.0, cfg.n_s)
     labels = _cg_labels(traj.cg.shape[0])
     k, n = spatial.k, spatial.n_cp
 
@@ -753,8 +745,8 @@ def viz_gamma_polynomial(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) 
     cp_labels = [f"P{i}{a}" for i in range(n) for a in ("x", "y")]
     _viz_print_array(f"spatial B-spline CP P0…P{n-1}", traj.cg.reshape(-1), cp_labels, cfg.decimals)
     _viz_print_array("c_g (control points)", traj.cg.reshape(-1), labels, cfg.decimals)
-    g0 = spatial.gamma(torch.tensor(0.0, dtype=torch.float64, device=traj.cg.device))
-    g1 = spatial.gamma(torch.tensor(1.0, dtype=torch.float64, device=traj.cg.device))
+    g0 = spatial.gamma(torch.tensor(0.0))
+    g1 = spatial.gamma(torch.tensor(1.0))
     _viz_print_array("γ(0)", g0, ["x(0)", "y(0)"], cfg.decimals)
     _viz_print_array("γ(1)", g1, ["x(1)", "y(1)"], cfg.decimals)
 
@@ -771,7 +763,7 @@ def viz_gamma_polynomial(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) 
 
 def viz_reparam_map(out_dir: Path, traj: Trajectory, cfg: SplineVizConfig) -> None:
     _viz_print_section("VIZ: reparameterization  t → x(t)=s → γ(s)=p(t)")
-    t = torch.linspace(0.0, cfg.duration, cfg.n_t, dtype=torch.float64, device=traj.cg.device)
+    t = torch.linspace(0.0, cfg.duration, cfg.n_t)
     reparam_cp = None
     if cfg.reparam == "linear":
         print("\nChain:  p(t) = γ(x(t)),  x(t) = t/T (linear reparam),  γ(s) from c_g.")

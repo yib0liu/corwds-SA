@@ -21,14 +21,14 @@ _MATH_DIR = Path(__file__).resolve().parent
 if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
-from bspline import (  # noqa: E402
-    DEFAULT_K,
-    n_spans2n_cp,
-    n_spans,
-)
-from utils import load_config  # noqa: E402
+from utils import CONFIG  # noqa: E402 — apply_torch_defaults
 
-_CONFIG = load_config(_MATH_DIR / "config.yml")
+_CONFIG = CONFIG
+_K = int(CONFIG["k"])
+from bspline import (  # noqa: E402
+    n_spans2n_cp,
+    n_cp2n_spans,
+)
 from spline_trajectory import SpatialCurve, TrajParams, resample_polyline_cp  # noqa: E402
 
 DEFAULT_SPANS_PER_SEGMENT = 4
@@ -55,7 +55,7 @@ def spatial_kn_for_waypoints(
 
 
 def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
-    wp = waypoints.reshape(-1, waypoints.shape[-1]).to(dtype=torch.float64)
+    wp = waypoints.reshape(-1, waypoints.shape[-1])
     if wp.shape[0] <= 1:
         s = torch.zeros(wp.shape[0], dtype=wp.dtype, device=wp.device)
         return s, torch.zeros(1, dtype=wp.dtype, device=wp.device)
@@ -70,7 +70,7 @@ def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
 
 
 def resample_polyline(waypoints: Tensor, s_query: Tensor) -> Tensor:
-    wp = waypoints.reshape(-1, waypoints.shape[-1]).to(dtype=torch.float64)
+    wp = waypoints.reshape(-1, waypoints.shape[-1])
     s_query = s_query.reshape(-1).to(dtype=wp.dtype, device=wp.device)
     if wp.shape[0] <= 1:
         return wp[0:1].expand(s_query.numel(), -1).clone()
@@ -104,7 +104,7 @@ def init_spatial_cg_from_waypoints(
 
     Returns (cg, (k, n)).  kn is derived from waypoints unless passed explicitly.
     """
-    wp = waypoints.reshape(-1, waypoints.shape[-1]).to(dtype=torch.float64)
+    wp = waypoints.reshape(-1, waypoints.shape[-1])
     kn = kn or spatial_kn_for_waypoints(wp, spans_per_segment=spans_per_segment, k=k)
     _, n = kn
     cg = resample_polyline_cp(wp, n)
@@ -126,33 +126,29 @@ def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, k: int, n: int) -> Tens
     return spatial.gamma(s_wp)
 
 
-def linear_temporal_cd(n: int, device: torch.device | None = None) -> Tensor:
-    device = device or torch.device("cpu")
-    return torch.linspace(0.0, 1.0, n, dtype=torch.float64, device=device)
+def linear_temporal_cd(n: int) -> Tensor:
+    return torch.linspace(0.0, 1.0, n)
 
 
 def traj_params_from_waypoints(
     waypoints: Tensor,
     *,
-    device: torch.device | None = None,
     spans_per_segment: int,
     k: int,
     cd: Tensor | None = None,
     n_temporal_cp: int | None = None,
 ) -> tuple[TrajParams, tuple[int, int]]:
-    device = device or torch.device("cpu")
     cg, kn = init_spatial_cg_from_waypoints(
-        waypoints.to(device=device), spans_per_segment=spans_per_segment, k=k
+        waypoints, spans_per_segment=spans_per_segment, k=k
     )
     if cd is None:
         if n_temporal_cp is None:
             raise ValueError("traj_params_from_waypoints requires cd or n_temporal_cp")
-        cd = linear_temporal_cd(n=n_temporal_cp, device=device)
+        cd = linear_temporal_cd(n=n_temporal_cp)
     return TrajParams(cg=cg, cd=cd), kn
 
 
-def demo_astar_waypoints(device: torch.device | None = None) -> Tensor:
-    device = device or torch.device("cpu")
+def demo_astar_waypoints() -> Tensor:
     return torch.tensor(
         [
             [0.7, 0.5],
@@ -163,14 +159,11 @@ def demo_astar_waypoints(device: torch.device | None = None) -> Tensor:
             [4.5, 1.0],
             [4.6, 4.3],
         ],
-        dtype=torch.float64,
-        device=device,
     )
 
 
-def demo_waypoints_agent_b(device: torch.device | None = None) -> Tensor:
+def demo_waypoints_agent_b() -> Tensor:
     """Shorter second-agent polyline → fewer spatial CP than demo_astar_waypoints."""
-    device = device or torch.device("cpu")
     return torch.tensor(
         [
             [0.55, 4.10],
@@ -178,8 +171,6 @@ def demo_waypoints_agent_b(device: torch.device | None = None) -> Tensor:
             [1.00, 1.50],
             [4.50, 0.90],
         ],
-        dtype=torch.float64,
-        device=device,
     )
 
 
@@ -288,10 +279,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    torch.set_default_dtype(torch.float64)
     waypoints = demo_astar_waypoints()
     cg, kn = init_spatial_cg_from_waypoints(
-        waypoints, spans_per_segment=args.spans_per_segment, k=DEFAULT_K
+        waypoints, spans_per_segment=args.spans_per_segment, k=_K
     )
 
     print("Spatial c_g init: n_spans from waypoints + chord polyline + snap CP to waypoints")

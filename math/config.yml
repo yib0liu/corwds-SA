@@ -3,3 +3,5 @@ n_spans_spatial: 4
 n_spans_temporal: 4
 reparam: "spline"
 traj_plot_xy_max: 30.0
+dtype: float32
+device: cpu  # cpu | mps | cuda

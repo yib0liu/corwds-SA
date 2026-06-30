@@ -11,6 +11,15 @@ from torch import Tensor
 # Polynomial degree = k-1; interior knot continuity C^{k-2} (k=5 → C³, satisfies C²).
 # ---------------------------------------------------------------------------
 
+class Bspline:
+    def __init__(self, k: int, n: int):
+        self.k = k
+        self.n = n
+        self.n_spans = n-k+1
+        self.n_knots = n+k        
+        self.knots = make_open_uniform_knots(n, k)
+
+
 def n_spans2n_cp(n_spans: int, k: int) -> int:
     assert n_spans >= 1
     return n_spans + k - 1
@@ -18,18 +27,15 @@ def n_spans2n_cp(n_spans: int, k: int) -> int:
 def n_cp2n_spans(k: int, n: int) -> int:
     return n - k + 1
 
-def make_open_uniform_knots(n: int, k: int, *, dtype: torch.dtype, device: torch.device) -> Tensor:
-    """Clamped uniform knot vector U[0..n+k-1] on [0, 1].
-
-    Inner knots in (0, 1): count = n - k = n_spans - 1, where n_spans = n - k + 1.
-    """
+def make_open_uniform_knots(n: int, k: int) -> Tensor:
+    """Clamped uniform knot vector U[0..n+k-1] on [0, 1]. Uses torch default dtype/device from config."""
     if n < k:
         raise ValueError(f"B-spline requires n >= k, got n={n} k={k}")
-    U = torch.zeros(n + k, dtype=dtype, device=device)
+    U = torch.zeros(n + k)
     U[n:] = 1.0
     inner = n - k
     if inner > 0:
-        U[k : k + inner] = torch.linspace(0.0, 1.0, inner + 2, dtype=dtype, device=device)[1:-1]
+        U[k : k + inner] = torch.linspace(0.0, 1.0, inner + 2)[1:-1]
     return U
 
 
