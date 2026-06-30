@@ -228,10 +228,9 @@ def make_trajectory(
     cd: Tensor,
     duration: float,
     *,
-    k: int = _K,
-    reparam: str | None = None,
+    k: int,
+    reparam: str,
 ) -> Trajectory:
-    reparam = _REPARAM if reparam is None else reparam
     spatial = SpatialCurve(cg, k=k, n=cg.shape[0])
     if reparam == "linear":
         temporal: TemporalReparamLike = LinearTemporalReparam(duration)
@@ -285,15 +284,14 @@ def resample_polyline_cp(waypoints: Tensor, n: int) -> Tensor:
 def assert_init_traj_start_x(
     cg: Tensor,
     cd: Tensor,
-    duration: float | None = None,
+    duration: float,
     *,
-    x_min: float | None = None,
-    reparam: str | None = None,
+    x_min: float,
+    reparam: str,
+    k: int = _K,
 ) -> None:
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
-    duration = _TRAJ_DURATION if duration is None else duration
-    x_min = _INIT_TRAJ_START_X_MIN if x_min is None else x_min
-    traj = make_trajectory(cg, cd, duration, reparam=reparam)
+    traj = make_trajectory(cg, cd, duration, k=k, reparam=reparam)
     t0 = torch.tensor(0.0)
     p0_x = float(traj.p(t0)[0].item())
     if p0_x <= x_min:

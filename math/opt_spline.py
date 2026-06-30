@@ -28,6 +28,8 @@ if str(_MATH_DIR) not in sys.path:
 from utils import CONFIG  # noqa: E402 — apply_torch_defaults
 
 _CONFIG = CONFIG
+_N_TEMPORAL_SPANS = int(CONFIG["n_spans_temporal"])
+_TRAJ_DURATION = float(CONFIG["traj_duration"])
 import verify_grad_hess as vh  # noqa: E402
 from bspline import n_spans2n_cp, n_cp2n_spans  # noqa: E402
 from trajectory import (  # noqa: E402
@@ -122,7 +124,7 @@ class OptConfig:
     n_spatial_spans: int
     spans_per_segment: int
     init_x_min: float
-    n_temporal_spans: int | None = None  # None: waypoints → match spatial.n_spans; uniform → 4
+    n_temporal_spans: int
     duration: float = 2.5
     n_t: int = 40
     n_s: int = 30
@@ -277,7 +279,9 @@ class SplineTrajProblem(polysolve.Problem):
     def _trajs(self, x: torch.Tensor) -> list[Trajectory]:
         cgs, cds = self._split(x)
         return [
-            make_trajectory(cg, cd, self.cfg.duration, reparam=self.cfg.temporal_reparam)
+            make_trajectory(
+                cg, cd, self.cfg.duration, k=self.cfg.k, reparam=self.cfg.temporal_reparam
+            )
             for cg, cd in zip(cgs, cds)
         ]
 
@@ -443,12 +447,6 @@ class SplineTrajProblem(polysolve.Problem):
         return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
 
 
-def _uniform_n_temporal_spans(cfg: OptConfig) -> int:
-    if cfg.n_temporal_spans is not None:
-        return cfg.n_temporal_spans
-    return 4
-
-
 def _empty_cd() -> torch.Tensor:
     return torch.zeros(0)
 
@@ -458,6 +456,13 @@ def _make_temporal_cd(cfg: OptConfig, *, n_temporal_spans: int) -> torch.Tensor:
         return _empty_cd()
     n = n_spans2n_cp(n_temporal_spans, cfg.k)
     return torch.linspace(0.0, 1.0, n)
+
+
+def _demo_p_star_offsets(num_agents: int) -> list[tuple[float, float]]:
+    offsets = [(0.40, 0.35), (0.35, -0.45)]
+    while len(offsets) < num_agents:
+        offsets.append((0.0, 0.0))
+    return offsets[:num_agents]
 
 
 def _targets_from_init(
@@ -474,50 +479,11 @@ def _targets_from_init(
     return out
 
 
-def make_initial_params(
+def make_uniform_initial_params(
     num_agents: int,
     cfg: OptConfig,
-    *,
-    waypoint_lists: list[torch.Tensor] | None = None,
 ) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
-    if cfg.init == "waypoints":
-        if waypoint_lists is not None:
-            wp_lists = waypoint_lists[:num_agents]
-        else:
-            wp_lists = [wsi.demo_astar_waypoints()]
-            if num_agents >= 2:
-                wp_lists.append(wsi.demo_waypoints_short())
-            if num_agents > len(wp_lists):
-                raise ValueError(
-                    f"need waypoint_lists for {num_agents} agents (only {len(wp_lists)} demo polylines)"
-                )
-            wp_lists = wp_lists[:num_agents]
-        cgs: list[torch.Tensor] = []
-        cds: list[torch.Tensor] = []
-        for wp in wp_lists:
-            cg = wsi.init_spatial_cg_from_waypoints(
-                wp,
-                spans_per_segment=cfg.spans_per_segment,
-                k=cfg.k,
-            )
-            n_temp = (
-                cfg.n_temporal_spans
-                if cfg.n_temporal_spans is not None
-                else n_cp2n_spans(cfg.k, cg.shape[0])
-            )
-            cd = _make_temporal_cd(cfg, n_temporal_spans=n_temp)
-            assert_init_traj_start_x(
-                cg,
-                cd,
-                cfg.duration,
-                reparam=cfg.temporal_reparam,
-                x_min=cfg.init_x_min,
-            )
-            cgs.append(cg)
-            cds.append(cd)
-        return cgs, cds
-
-    n_temp = _uniform_n_temporal_spans(cfg)
+    n_temp = cfg.n_temporal_spans
     n_s = n_spans2n_cp(cfg.n_spatial_spans, cfg.k)
     cd = _make_temporal_cd(cfg, n_temporal_spans=n_temp)
     cgs = []
@@ -530,10 +496,54 @@ def make_initial_params(
             cfg.duration,
             reparam=cfg.temporal_reparam,
             x_min=cfg.init_x_min,
+            k=cfg.k,
         )
         cgs.append(cg)
         cds.append(cd.clone())
     return cgs, cds
+
+
+def make_waypoint_initial_params(
+    num_agents: int,
+    cfg: OptConfig,
+    waypoint_lists: list[torch.Tensor],
+) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+    if len(waypoint_lists) < num_agents:
+        raise ValueError(
+            f"need {num_agents} waypoint_lists, got {len(waypoint_lists)}"
+        )
+    wp_lists = waypoint_lists[:num_agents]
+    cgs: list[torch.Tensor] = []
+    cds: list[torch.Tensor] = []
+    for wp in wp_lists:
+        cg = wsi.init_spatial_cg_from_waypoints(
+            wp,
+            spans_per_segment=cfg.spans_per_segment,
+            k=cfg.k,
+        )
+        n_temp = n_cp2n_spans(cfg.k, cg.shape[0])
+        cd = _make_temporal_cd(cfg, n_temporal_spans=n_temp)
+        assert_init_traj_start_x(
+            cg,
+            cd,
+            cfg.duration,
+            reparam=cfg.temporal_reparam,
+            x_min=cfg.init_x_min,
+            k=cfg.k,
+        )
+        cgs.append(cg)
+        cds.append(cd)
+    return cgs, cds
+
+
+def _initial_cgs_cds(
+    num_agents: int,
+    cfg: OptConfig,
+    waypoint_lists: list[torch.Tensor],
+) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+    if cfg.init == "waypoints":
+        return make_waypoint_initial_params(num_agents, cfg, waypoint_lists)
+    return make_uniform_initial_params(num_agents, cfg)
 
 
 def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, float]:
@@ -763,16 +773,13 @@ def _build_problem_setup(
     cfg: OptConfig,
     *,
     num_agents: int,
-    waypoint_lists: list[torch.Tensor] | None = None,
-    p_stars: list[torch.Tensor] | None = None,
+    waypoint_lists: list[torch.Tensor],
+    p_stars: list[torch.Tensor],
 ) -> tuple[np.ndarray, list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], vh.AnalyticSDF | None]:
-    cgs, cds = make_initial_params(num_agents, cfg, waypoint_lists=waypoint_lists)
+    cgs, cds = _initial_cgs_cds(num_agents, cfg, waypoint_lists)
     x0 = pack_flat(cgs, cds).detach().cpu().numpy()
-    if p_stars is None:
-        offsets = [(0.40, 0.35), (0.35, -0.45)]
-        while len(offsets) < num_agents:
-            offsets.append((0.0, 0.0))
-        p_stars = _targets_from_init(cgs, cds, cfg.k, offsets[:num_agents])
+    if len(p_stars) != num_agents:
+        raise ValueError(f"p_stars length {len(p_stars)} != num_agents {num_agents}")
     use_wall = "wall" in cfg.losses
     if not use_wall:
         return x0, p_stars, cgs, cds, None
@@ -790,8 +797,8 @@ def optimize_spline(
     cfg: OptConfig,
     *,
     num_agents: int,
-    waypoint_lists: list[torch.Tensor] | None = None,
-    p_stars: list[torch.Tensor] | None = None,
+    waypoint_lists: list[torch.Tensor],
+    p_stars: list[torch.Tensor],
 ) -> tuple[np.ndarray, SplineTrajProblem, dict]:
     """Build problem from cfg, run Newton optimization, return x_opt and diagnostics."""
     cfg = replace(cfg, num_agents=num_agents)
@@ -815,7 +822,7 @@ def optimize_spline(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Spline reparam trajectory optimization (polysolve Newton)")
     parser.add_argument("--agents", type=int, default=2, choices=(1, 2))
-    parser.add_argument("--duration", type=float, default=2.5)
+    parser.add_argument("--duration", type=float, default=_TRAJ_DURATION)
     parser.add_argument(
         "--losses",
         nargs="+",
@@ -848,13 +855,18 @@ def main() -> None:
         default="uniform",
         help="uniform: demo polylines; waypoints: A* per agent",
     )
-    parser.add_argument("--k", type=int, default=2, help="B-spline order")
-    parser.add_argument("--n-spatial-spans", type=int, default=4, help="Uniform init: spatial spans")
+    parser.add_argument("--k", type=int, default=int(CONFIG["k"]), help="B-spline order")
+    parser.add_argument(
+        "--n-spatial-spans",
+        type=int,
+        default=int(CONFIG["n_spans_spatial"]),
+        help="Uniform init: spatial spans",
+    )
     parser.add_argument(
         "--n-temporal-spans",
         type=int,
-        default=None,
-        help="Temporal spans (c_d size); waypoints default: match spatial spans per agent",
+        default=_N_TEMPORAL_SPANS,
+        help="Uniform init: temporal spans (waypoint init matches spatial per agent)",
     )
     parser.add_argument(
         "--spans-per-segment",
@@ -862,7 +874,12 @@ def main() -> None:
         default=4,
         help="Waypoint init: spans per A* segment",
     )
-    parser.add_argument("--init-x-min", type=float, default=0.4, help="Require init p(0).x > this")
+    parser.add_argument(
+        "--init-x-min",
+        type=float,
+        default=float(CONFIG["init_traj_start_x_min"]),
+        help="Require init p(0).x > this",
+    )
     parser.add_argument("--vel-target", type=float, default=1.0, help="E_vel target ||p_dot||")
     parser.add_argument(
         "--wall-sdf",
@@ -875,7 +892,7 @@ def main() -> None:
     parser.add_argument(
         "--temporal-reparam",
         choices=("linear", "constant", "spline"),
-        default="spline",
+        default=str(CONFIG["reparam"]),
         help="Temporal reparam: linear x(t)=t/T, constant x(t)=0, or B-spline x(t) (optimize c_d)",
     )
     args = parser.parse_args()
@@ -908,6 +925,17 @@ def main() -> None:
         world_size=args.world_size,
     )
 
+    if cfg.init == "waypoints":
+        waypoint_lists = [wsi.demo_astar_waypoints()]
+        if num_agents >= 2:
+            waypoint_lists.append(wsi.demo_waypoints_short())
+        waypoint_lists = waypoint_lists[:num_agents]
+    else:
+        waypoint_lists = []
+
+    cgs, cds = _initial_cgs_cds(num_agents, cfg, waypoint_lists)
+    p_stars = _targets_from_init(cgs, cds, cfg.k, _demo_p_star_offsets(num_agents))
+
     if set(losses) == set(ENERGY_OBJECTIVES):
         out_dir = Path(args.out_dir) / "combined"
     elif len(losses) == 1:
@@ -917,7 +945,9 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     w_desc = ", ".join(f"{n}={w:g}" for n, w in zip(losses, weights))
-    x0, p_stars, cgs, cds, sdf = _build_problem_setup(cfg, num_agents=num_agents)
+    x0, p_stars, cgs, cds, sdf = _build_problem_setup(
+        cfg, num_agents=num_agents, waypoint_lists=waypoint_lists, p_stars=p_stars
+    )
     problem = SplineTrajProblem(cfg, p_stars, cgs, cds, sdf=sdf)
 
     label = "+".join(losses)

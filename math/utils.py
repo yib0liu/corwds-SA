@@ -24,7 +24,7 @@ CONFIG = load_config(_MATH_DIR / "config.yml")
 
 
 def cfg_dtype() -> torch.dtype:
-    name = str(CONFIG.get("dtype", "float32")).lower()
+    name = str(CONFIG["dtype"]).lower()
     try:
         return _DTYPE_BY_NAME[name]
     except KeyError as exc:
@@ -32,7 +32,7 @@ def cfg_dtype() -> torch.dtype:
 
 
 def cfg_device() -> torch.device:
-    name = str(CONFIG.get("device", "cpu")).lower()
+    name = str(CONFIG["device"]).lower()
     dev = torch.device(name)
     if dev.type == "mps" and not torch.backends.mps.is_available():
         raise RuntimeError("config.yml device=mps but MPS is not available")

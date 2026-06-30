@@ -97,11 +97,10 @@ def init_spatial_cg_from_waypoints(
     *,
     spans_per_segment: int,
     k: int,
-    n: int | None = None,
 ) -> Tensor:
     """Init c_g on polyline (chord) + snap interior waypoints to nearest CP."""
     wp = waypoints.reshape(-1, waypoints.shape[-1])
-    n = n or n_cp_for_waypoints(wp, spans_per_segment=spans_per_segment, k=k)
+    n = n_cp_for_waypoints(wp, spans_per_segment=spans_per_segment, k=k)
     cg = resample_polyline_cp(wp, n)
     cg[0] = wp[0]
     cg[-1] = wp[-1]
@@ -130,16 +129,11 @@ def traj_params_from_waypoints(
     *,
     spans_per_segment: int,
     k: int,
-    cd: Tensor | None = None,
-    n_temporal_cp: int | None = None,
+    cd: Tensor,
 ) -> tuple[Tensor, Tensor]:
     cg = init_spatial_cg_from_waypoints(
         waypoints, spans_per_segment=spans_per_segment, k=k
     )
-    if cd is None:
-        if n_temporal_cp is None:
-            raise ValueError("traj_params_from_waypoints requires cd or n_temporal_cp")
-        cd = linear_temporal_cd(n=n_temporal_cp)
     return cg, cd
 
 

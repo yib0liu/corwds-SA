@@ -114,6 +114,7 @@ def main() -> None:
     opt_cfg = OptConfig(
         k=2,
         n_spatial_spans=4,
+        n_temporal_spans=4,
         spans_per_segment=4,
         init_x_min=0.0,
         duration=duration,
