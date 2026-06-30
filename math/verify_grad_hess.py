@@ -24,15 +24,15 @@ import torch
 from torch import Tensor
 
 from bspline import (
-    DEFAULT_K,
-    DEFAULT_N_SPATIAL_SPANS,
-    DEFAULT_N_TEMPORAL_SPANS,
     n_spans2n_cp,
     n_spans,
 )
 from utils import load_config
 
 _CONFIG = load_config(Path(__file__).resolve().parent / "config.yml")
+_K = int(_CONFIG["k"])
+_N_SPANS_SPATIAL = int(_CONFIG["n_spans_spatial"])
+_N_SPANS_TEMPORAL = int(_CONFIG["n_spans_temporal"])
 from spline_trajectory import (
     DEFAULT_TRAJ_DURATION,
     INIT_TRAJ_START_X_MIN,
@@ -52,8 +52,8 @@ from spline_trajectory import (
 
 import waypoint_spline_init as wsi
 
-_SPATIAL_KN = (DEFAULT_K, n_spans2n_cp(DEFAULT_N_SPATIAL_SPANS, DEFAULT_K))
-_TEMPORAL_KN = (DEFAULT_K, n_spans2n_cp(DEFAULT_N_TEMPORAL_SPANS, DEFAULT_K))
+_SPATIAL_KN = (_K, n_spans2n_cp(_N_SPANS_SPATIAL, _K))
+_TEMPORAL_KN = (_K, n_spans2n_cp(_N_SPANS_TEMPORAL, _K))
 _AGENT_SPEC = AgentSplineSpec(spatial_kn=_SPATIAL_KN, temporal_kn=_TEMPORAL_KN)
 _N_SPATIAL_CP = _SPATIAL_KN[1]
 _N_TEMPORAL_CP = _TEMPORAL_KN[1]
@@ -1026,12 +1026,12 @@ def make_waypoint_two_agent_setup(
     duration: float = DEFAULT_TRAJ_DURATION,
     *,
     device: torch.device | None = None,
-    n_temporal_spans: int = DEFAULT_N_TEMPORAL_SPANS,
+    n_temporal_spans: int = _N_SPANS_TEMPORAL,
     spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT,
 ) -> tuple[list[TrajParams], list[AgentSplineSpec]]:
     """Same init as opt_spline --init waypoints --agents 2 (heterogeneous spatial n_cp)."""
     device = device or torch.device("cpu")
-    temporal_kn = (DEFAULT_K, n_spans2n_cp(n_temporal_spans, DEFAULT_K))
+    temporal_kn = (_K, n_spans2n_cp(n_temporal_spans, _K))
     _, n_t = temporal_kn
     cd = torch.linspace(0.0, 1.0, n_t, dtype=torch.float64, device=device)
     params: list[TrajParams] = []
@@ -1041,7 +1041,7 @@ def make_waypoint_two_agent_setup(
             wp,
             device=device,
             spans_per_segment=spans_per_segment,
-            k=DEFAULT_K,
+            k=_K,
             cd=cd.clone(),
         )
         agent_spec = AgentSplineSpec(spatial_kn=spatial_kn, temporal_kn=temporal_kn)
@@ -1693,8 +1693,8 @@ class VizConfig:
 
 
 def _traj_for_viz(params: TrajParams, duration: float) -> Trajectory:
-    spatial_kn = (DEFAULT_K, params.cg.shape[0])
-    temporal_kn = (DEFAULT_K, params.cd.numel())
+    spatial_kn = (_K, params.cg.shape[0])
+    temporal_kn = (_K, params.cd.numel())
     return Trajectory(
         params,
         duration,
@@ -2392,10 +2392,10 @@ def run_viz_all(out_dir: Path, cfg: VizConfig | None = None) -> None:
         reparam_desc = (
             "linear x(t)=t/T"
             if cfg.reparam == "linear"
-            else f"B-spline x(t) k={DEFAULT_K} n={traj.cd.numel()}"
+            else f"B-spline x(t) k={_K} n={traj.cd.numel()}"
         )
         agent_lines.append(
-            f"  {label}: spatial γ(s) k={DEFAULT_K} n={traj.cg.shape[0]}; temporal {reparam_desc}"
+            f"  {label}: spatial γ(s) k={_K} n={traj.cg.shape[0]}; temporal {reparam_desc}"
         )
 
     print(
