@@ -15,8 +15,6 @@ _CONFIG = CONFIG
 from bspline import (
     Bspline,
     _bk,
-    bspline_basis_ders_batch,
-    make_open_uniform_knots,
     n_spans2n_cp,
     n_cp2n_spans,
 )
@@ -451,7 +449,8 @@ def _span_intervals(U: Tensor, k: int, n: int) -> list[tuple[float, float]]:
 
 def _print_bspline_knots(kn: tuple[int, int], name: str, *, decimals: int = 6) -> None:
     k, n = kn
-    U = make_open_uniform_knots(n, k)
+    bs = Bspline(k, n)
+    U = bs.knots
     spans = _span_intervals(U, k, n)
     print(f"\n{name}")
     print(f"  k={k}  degree={k-1}  n={n} CP  n_spans={n_cp2n_spans(k, n)}")
@@ -462,17 +461,18 @@ def _print_bspline_knots(kn: tuple[int, int], name: str, *, decimals: int = 6) -
     labels = [f"U[{i}]" for i in range(U.numel())]
     _viz_print_array(f"  knot vector (length n+k={U.numel()})", U, labels, decimals)
     u_test = torch.tensor([0.0, 0.5, 1.0])
-    B = bspline_basis_ders_batch(u_test, U, k, n, max_deriv=0)[0]
+    B = bs.basis_ders(u_test, max_deriv=0)[0]
     for ui, row in zip(u_test, B):
         print(f"  partition of unity at u={ui.item():.{decimals}f}: sum N_i = {row.sum().item():.{decimals}f}")
 
 
 def _plot_bspline_basis_spans(kn: tuple[int, int], ax, *, n_plot: int = 300, title: str = "") -> None:
     k, n = kn
-    U = make_open_uniform_knots(n, k)
+    bs = Bspline(k, n)
+    U = bs.knots
     spans = _span_intervals(U, k, n)
     u = torch.linspace(0.0, 1.0, n_plot)
-    B = bspline_basis_ders_batch(u, U, k, n, max_deriv=0)[0].detach().cpu().numpy()
+    B = bs.basis_ders(u, max_deriv=0)[0].detach().cpu().numpy()
     u_np = u.detach().cpu().numpy()
 
     for si, (lo, hi) in enumerate(spans):
@@ -495,7 +495,7 @@ def _plot_bspline_basis_spans(kn: tuple[int, int], ax, *, n_plot: int = 300, tit
 
 def _plot_knot_vector_all(kn: tuple[int, int], ax, *, title: str = "") -> None:
     k, n = kn
-    U = make_open_uniform_knots(n, k)
+    U = Bspline(k, n).knots
     j = list(range(U.numel()))
     kv = U.detach().cpu().numpy()
 
