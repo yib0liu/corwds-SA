@@ -42,15 +42,17 @@ import grid_sdf as gsdf  # noqa: E402
 
 ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
 
-# One agent decision vars for polysolve: (c_g, c_d).
-AgentVars = tuple[torch.Tensor, torch.Tensor]
+_DEMO_SPATIAL_KEYS = (
+    torch.tensor([[0.70, 0.50], [1.50, 3.80], [3.20, 1.20], [2.00, 4.50], [4.60, 4.30]]),
+    torch.tensor([[0.55, 4.10], [4.20, 3.00], [1.00, 1.50], [3.80, 0.60], [4.50, 0.90]]),
+)
 
 
 def agent_flat(cg: torch.Tensor, cd: torch.Tensor) -> torch.Tensor:
     return torch.cat([cg.reshape(-1), cd.reshape(-1)])
 
 
-def agent_from_flat(flat: torch.Tensor, n_cd: int) -> AgentVars:
+def agent_from_flat(flat: torch.Tensor, n_cd: int) -> tuple[torch.Tensor, torch.Tensor]:
     flat = flat.reshape(-1)
     if n_cd == 0:
         n_cg = flat.numel()
@@ -71,21 +73,29 @@ def n_agent_dof(cg: torch.Tensor, cd: torch.Tensor, reparam: str) -> int:
     return cg.numel() + n_cd_dof(cd, reparam)
 
 
-def pack_agents(agents: list[AgentVars]) -> torch.Tensor:
-    return torch.cat([agent_flat(cg, cd) for cg, cd in agents])
+def pack_flat(cgs: list[torch.Tensor], cds: list[torch.Tensor]) -> torch.Tensor:
+    return torch.cat([agent_flat(cg, cd) for cg, cd in zip(cgs, cds)])
 
 
-def split_agents(flat: torch.Tensor, layout: list[AgentVars], reparam: str) -> list[AgentVars]:
+def split_flat(
+    flat: torch.Tensor,
+    cgs: list[torch.Tensor],
+    cds: list[torch.Tensor],
+    reparam: str,
+) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
     flat = flat.reshape(-1)
-    out: list[AgentVars] = []
+    out_cgs: list[torch.Tensor] = []
+    out_cds: list[torch.Tensor] = []
     off = 0
-    for cg, cd in layout:
+    for cg, cd in zip(cgs, cds):
         n = n_agent_dof(cg, cd, reparam)
-        out.append(agent_from_flat(flat[off : off + n], n_cd_dof(cd, reparam)))
+        cg_f, cd_f = agent_from_flat(flat[off : off + n], n_cd_dof(cd, reparam))
+        out_cgs.append(cg_f)
+        out_cds.append(cd_f)
         off += n
     if off != flat.numel():
         raise ValueError(f"flat length {flat.numel()} != sum of agent blocks {off}")
-    return out
+    return out_cgs, out_cds
 
 
 def agent_offsets(agent_sizes: list[int]) -> list[int]:
@@ -95,10 +105,10 @@ def agent_offsets(agent_sizes: list[int]) -> list[int]:
     return offsets
 
 
-def fixed_start_indices(layout: list[AgentVars], reparam: str) -> list[int]:
+def fixed_start_indices(cgs: list[torch.Tensor], cds: list[torch.Tensor], reparam: str) -> list[int]:
     idx: list[int] = []
     off = 0
-    for cg, cd in layout:
+    for cg, cd in zip(cgs, cds):
         idx.extend([off + 0, off + 1])
         if reparam == "spline":
             idx.append(off + cg.numel())
@@ -151,7 +161,7 @@ class FixedStartSplineProblem(polysolve.Problem):
         self.base = base
         self.x_template = np.asarray(x_template, dtype=np.float64).reshape(-1).copy()
         n = self.x_template.size
-        fixed = np.asarray(fixed_start_indices(base.param_layout, base.cfg.temporal_reparam), dtype=int)
+        fixed = np.asarray(fixed_start_indices(base.cgs, base.cds, base.cfg.temporal_reparam), dtype=int)
         free_mask = np.ones(n, dtype=bool)
         free_mask[fixed] = False
         self._fixed_idx = fixed
@@ -212,24 +222,26 @@ class SplineTrajProblem(polysolve.Problem):
         self,
         cfg: OptConfig,
         p_stars: list[torch.Tensor],
-        param_layout: list[AgentVars],
+        cgs: list[torch.Tensor],
+        cds: list[torch.Tensor],
         *,
         sdf: vh.AnalyticSDF | None = None,
     ) -> None:
         super().__init__()
         self.cfg = cfg
         self.p_stars = p_stars
-        self.param_layout = param_layout
+        self.cgs = cgs
+        self.cds = cds
         self.sdf = sdf
         self.t = torch.linspace(0.0, cfg.duration, cfg.n_t)
         self.s = torch.linspace(0.0, 1.0, cfg.n_s)
         t1 = cfg.duration * cfg.attr_t1_frac
         self.t_attr = torch.linspace(cfg.attr_t0, t1, cfg.n_t)
-        assert cfg.num_agents == len(param_layout)
+        assert cfg.num_agents == len(cgs) == len(cds)
         if {"coll", "attr"} & set(cfg.losses):
             assert cfg.num_agents == 2, "coll/attr require exactly 2 agents"
         self.agent_sizes = [
-            n_agent_dof(cg, cd, cfg.temporal_reparam) for cg, cd in param_layout
+            n_agent_dof(cg, cd, cfg.temporal_reparam) for cg, cd in zip(cgs, cds)
         ]
         self.offsets = agent_offsets(self.agent_sizes)
         self.n_dof = sum(self.agent_sizes)
@@ -250,7 +262,7 @@ class SplineTrajProblem(polysolve.Problem):
         g = np.asarray(grad, dtype=np.float64).reshape(-1)
         self.loss_history["grad_norm"].append(float(np.linalg.norm(g)))
         cg_sq = cd_sq = 0.0
-        for k, (cg, cd) in enumerate(self.param_layout):
+        for k, (cg, cd) in enumerate(zip(self.cgs, self.cds)):
             off = self.offsets[k]
             n_cg = cg.numel()
             n_d = n_cd_dof(cd, self.cfg.temporal_reparam)
@@ -259,13 +271,14 @@ class SplineTrajProblem(polysolve.Problem):
         self.loss_history["grad_norm_cg"].append(float(np.sqrt(cg_sq)))
         self.loss_history["grad_norm_cd"].append(float(np.sqrt(cd_sq)))
 
-    def _split(self, x: torch.Tensor) -> list[AgentVars]:
-        return split_agents(x, self.param_layout, self.cfg.temporal_reparam)
+    def _split(self, x: torch.Tensor) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+        return split_flat(x, self.cgs, self.cds, self.cfg.temporal_reparam)
 
     def _trajs(self, x: torch.Tensor) -> list[Trajectory]:
+        cgs, cds = self._split(x)
         return [
             make_trajectory(cg, cd, self.cfg.duration, reparam=self.cfg.temporal_reparam)
-            for cg, cd in self._split(x)
+            for cg, cd in zip(cgs, cds)
         ]
 
     def _single_agent_energy(
@@ -447,22 +460,15 @@ def _make_temporal_cd(cfg: OptConfig, *, n_temporal_spans: int) -> torch.Tensor:
     return torch.linspace(0.0, 1.0, n)
 
 
-def _viz_spatial_key(agent_b: bool) -> torch.Tensor:
-    if agent_b:
-        rows = [[0.55, 4.10], [4.20, 3.00], [1.00, 1.50], [3.80, 0.60], [4.50, 0.90]]
-    else:
-        rows = [[0.70, 0.50], [1.50, 3.80], [3.20, 1.20], [2.00, 4.50], [4.60, 4.30]]
-    return torch.tensor(rows)
-
-
 def _targets_from_init(
-    agents: list[AgentVars],
+    cgs: list[torch.Tensor],
+    cds: list[torch.Tensor],
     k: int,
     offsets: list[tuple[float, float]],
 ) -> list[torch.Tensor]:
     one = torch.tensor(1.0)
     out = []
-    for (cg, _cd), off in zip(agents, offsets):
+    for cg, off in zip(cgs, offsets):
         g1 = SpatialCurve(cg, k=k, n=cg.shape[0]).gamma(one)
         out.append(g1 + torch.tensor(off))
     return out
@@ -473,22 +479,23 @@ def make_initial_params(
     cfg: OptConfig,
     *,
     waypoint_lists: list[torch.Tensor] | None = None,
-) -> list[AgentVars]:
+) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
     if cfg.init == "waypoints":
         if waypoint_lists is not None:
             wp_lists = waypoint_lists[:num_agents]
         else:
             wp_lists = [wsi.demo_astar_waypoints()]
             if num_agents >= 2:
-                wp_lists.append(wsi.demo_waypoints_agent_b())
+                wp_lists.append(wsi.demo_waypoints_short())
             if num_agents > len(wp_lists):
                 raise ValueError(
                     f"need waypoint_lists for {num_agents} agents (only {len(wp_lists)} demo polylines)"
                 )
             wp_lists = wp_lists[:num_agents]
-        agents: list[AgentVars] = []
+        cgs: list[torch.Tensor] = []
+        cds: list[torch.Tensor] = []
         for wp in wp_lists:
-            cg, spatial_kn = wsi.init_spatial_cg_from_waypoints(
+            cg = wsi.init_spatial_cg_from_waypoints(
                 wp,
                 spans_per_segment=cfg.spans_per_segment,
                 k=cfg.k,
@@ -496,7 +503,7 @@ def make_initial_params(
             n_temp = (
                 cfg.n_temporal_spans
                 if cfg.n_temporal_spans is not None
-                else n_cp2n_spans(*spatial_kn)
+                else n_cp2n_spans(cfg.k, cg.shape[0])
             )
             cd = _make_temporal_cd(cfg, n_temporal_spans=n_temp)
             assert_init_traj_start_x(
@@ -506,31 +513,27 @@ def make_initial_params(
                 reparam=cfg.temporal_reparam,
                 x_min=cfg.init_x_min,
             )
-            agents.append((cg, cd))
-        return agents
+            cgs.append(cg)
+            cds.append(cd)
+        return cgs, cds
 
     n_temp = _uniform_n_temporal_spans(cfg)
     n_s = n_spans2n_cp(cfg.n_spatial_spans, cfg.k)
     cd = _make_temporal_cd(cfg, n_temporal_spans=n_temp)
-    cg_a = resample_polyline_cp(_viz_spatial_key(False), n_s)
-    assert_init_traj_start_x(
-        cg_a,
-        cd.clone(),
-        cfg.duration,
-        reparam=cfg.temporal_reparam,
-        x_min=cfg.init_x_min,
-    )
-    if num_agents == 1:
-        return [(cg_a, cd.clone())]
-    cg_b = resample_polyline_cp(_viz_spatial_key(True), n_s)
-    assert_init_traj_start_x(
-        cg_b,
-        cd.clone(),
-        cfg.duration,
-        reparam=cfg.temporal_reparam,
-        x_min=cfg.init_x_min,
-    )
-    return [(cg_a, cd.clone()), (cg_b, cd.clone())]
+    cgs = []
+    cds = []
+    for i in range(num_agents):
+        cg = resample_polyline_cp(_DEMO_SPATIAL_KEYS[i], n_s)
+        assert_init_traj_start_x(
+            cg,
+            cd.clone(),
+            cfg.duration,
+            reparam=cfg.temporal_reparam,
+            x_min=cfg.init_x_min,
+        )
+        cgs.append(cg)
+        cds.append(cd.clone())
+    return cgs, cds
 
 
 def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, float]:
@@ -762,17 +765,17 @@ def _build_problem_setup(
     num_agents: int,
     waypoint_lists: list[torch.Tensor] | None = None,
     p_stars: list[torch.Tensor] | None = None,
-) -> tuple[np.ndarray, list[torch.Tensor], list[AgentVars], vh.AnalyticSDF | None]:
-    init = make_initial_params(num_agents, cfg, waypoint_lists=waypoint_lists)
-    x0 = pack_agents(init).detach().cpu().numpy()
+) -> tuple[np.ndarray, list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], vh.AnalyticSDF | None]:
+    cgs, cds = make_initial_params(num_agents, cfg, waypoint_lists=waypoint_lists)
+    x0 = pack_flat(cgs, cds).detach().cpu().numpy()
     if p_stars is None:
         offsets = [(0.40, 0.35), (0.35, -0.45)]
         while len(offsets) < num_agents:
             offsets.append((0.0, 0.0))
-        p_stars = _targets_from_init(init, cfg.k, offsets[:num_agents])
+        p_stars = _targets_from_init(cgs, cds, cfg.k, offsets[:num_agents])
     use_wall = "wall" in cfg.losses
     if not use_wall:
-        return x0, p_stars, init, None
+        return x0, p_stars, cgs, cds, None
     if cfg.wall_sdf == "grid":
         if not cfg.map_path:
             raise ValueError("--map is required when --wall-sdf grid and losses include wall")
@@ -780,7 +783,7 @@ def _build_problem_setup(
         sdf: vh.AnalyticSDF = gsdf.build_grid_sdf(occ, world_size=cfg.world_size)
     else:
         sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x)
-    return x0, p_stars, init, sdf
+    return x0, p_stars, cgs, cds, sdf
 
 
 def optimize_spline(
@@ -792,19 +795,20 @@ def optimize_spline(
 ) -> tuple[np.ndarray, SplineTrajProblem, dict]:
     """Build problem from cfg, run Newton optimization, return x_opt and diagnostics."""
     cfg = replace(cfg, num_agents=num_agents)
-    x0, p_stars_built, param_layout, sdf = _build_problem_setup(
+    x0, p_stars_built, cgs, cds, sdf = _build_problem_setup(
         cfg,
         num_agents=num_agents,
         waypoint_lists=waypoint_lists,
         p_stars=p_stars,
     )
-    problem = SplineTrajProblem(cfg, p_stars_built, param_layout, sdf=sdf)
+    problem = SplineTrajProblem(cfg, p_stars_built, cgs, cds, sdf=sdf)
     x_opt, result, elapsed = opt_spline(cfg, x0, problem)
     return x_opt, problem, {
         "result": result,
         "elapsed": elapsed,
         "x0": x0,
-        "param_layout": param_layout,
+        "cgs": cgs,
+        "cds": cds,
     }
 
 
@@ -913,25 +917,25 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     w_desc = ", ".join(f"{n}={w:g}" for n, w in zip(losses, weights))
-    x0, p_stars, layout, sdf = _build_problem_setup(cfg, num_agents=num_agents)
-    problem = SplineTrajProblem(cfg, p_stars, layout, sdf=sdf)
+    x0, p_stars, cgs, cds, sdf = _build_problem_setup(cfg, num_agents=num_agents)
+    problem = SplineTrajProblem(cfg, p_stars, cgs, cds, sdf=sdf)
 
     label = "+".join(losses)
     sp_desc = ", ".join(
-        f"A{k} n_cg={cg.numel()} ({n_cp2n_spans(cfg.k, cg.shape[0])} spans)"
-        for k, (cg, _cd) in enumerate(layout)
+        f"{i} n_cg={cg.numel()} ({n_cp2n_spans(cfg.k, cg.shape[0])} spans)"
+        for i, cg in enumerate(cgs)
     )
     if cfg.temporal_reparam == "linear":
         tr_desc = "linear x(t)=t/T"
     elif cfg.temporal_reparam == "constant":
         tr_desc = "constant x(t)=0"
-    elif len(layout) == 1:
-        _cg0, cd0 = layout[0]
+    elif len(cds) == 1:
+        cd0 = cds[0]
         tr_desc = f"{n_cp2n_spans(cfg.k, cd0.numel())} spans, n_cd={n_cd_dof(cd0, cfg.temporal_reparam)}"
     else:
         tr_desc = ", ".join(
-            f"A{k} {n_cp2n_spans(cfg.k, cd.numel())} spans n_cd={n_cd_dof(cd, cfg.temporal_reparam)}"
-            for k, (_cg, cd) in enumerate(layout)
+            f"{i} {n_cp2n_spans(cfg.k, cd.numel())} spans n_cd={n_cd_dof(cd, cfg.temporal_reparam)}"
+            for i, cd in enumerate(cds)
         )
     print(
         f"\n{'=' * 72}\nOptimize E_{label}  "

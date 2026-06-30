@@ -198,16 +198,6 @@ class Trajectory:
         return self.temporal.cd
 
     @property
-    def spatial_kn(self) -> tuple[int, int]:
-        return (self.spatial.k, self.spatial.n)
-
-    @property
-    def temporal_kn(self) -> tuple[int, int] | None:
-        if isinstance(self.temporal, TemporalReparam):
-            return (self.temporal.k, self.temporal.n)
-        return None
-
-    @property
     def reparam(self) -> str:
         if isinstance(self.temporal, LinearTemporalReparam):
             return "linear"
@@ -364,8 +354,7 @@ def _span_intervals(U: Tensor, k: int, n: int) -> list[tuple[float, float]]:
     return [(float(U[p + i].item()), float(U[p + i + 1].item())) for i in range(n - k + 1)]
 
 
-def _print_bspline_knots(kn: tuple[int, int], name: str, *, decimals: int = 6) -> None:
-    k, n = kn
+def _print_bspline_knots(k: int, n: int, name: str, *, decimals: int = 6) -> None:
     bs = Bspline(k, n)
     U = bs.knots
     spans = _span_intervals(U, k, n)
@@ -383,8 +372,7 @@ def _print_bspline_knots(kn: tuple[int, int], name: str, *, decimals: int = 6) -
         print(f"  partition of unity at u={ui.item():.{decimals}f}: sum N_i = {row.sum().item():.{decimals}f}")
 
 
-def _plot_bspline_basis_spans(kn: tuple[int, int], ax, *, n_plot: int = 300, title: str = "") -> None:
-    k, n = kn
+def _plot_bspline_basis_spans(k: int, n: int, ax, *, n_plot: int = 300, title: str = "") -> None:
     bs = Bspline(k, n)
     U = bs.knots
     spans = _span_intervals(U, k, n)
@@ -410,8 +398,7 @@ def _plot_bspline_basis_spans(kn: tuple[int, int], ax, *, n_plot: int = 300, tit
     ax.set_title(title or rf"$k={k}$, $n={n}$, {n_cp2n_spans(k, n)} spans (shaded = polynomial pieces)", fontsize=9)
 
 
-def _plot_knot_vector_all(kn: tuple[int, int], ax, *, title: str = "") -> None:
-    k, n = kn
+def _plot_knot_vector_all(k: int, n: int, ax, *, title: str = "") -> None:
     U = Bspline(k, n).knots
     j = list(range(U.numel()))
     kv = U.detach().cpu().numpy()
@@ -440,35 +427,33 @@ def viz_bspline_basis_knots(
     out_dir: Path,
     cfg: SplineVizConfig,
     *,
-    spatial_kn: tuple[int, int] | None = None,
-    temporal_kn: tuple[int, int] | None = None,
+    spatial_k: int,
+    spatial_n: int,
+    temporal_k: int,
+    temporal_n: int,
 ) -> None:
-    spatial = spatial_kn
-    temporal = temporal_kn
     _viz_print_section("VIZ: B-spline knots & basis functions (spatial + temporal)")
-    _print_bspline_knots(spatial, "Spatial γ(s)", decimals=cfg.decimals)
-    _print_bspline_knots(temporal, "Temporal x(t)  (internal u=t/T)", decimals=cfg.decimals)
+    _print_bspline_knots(spatial_k, spatial_n, "Spatial γ(s)", decimals=cfg.decimals)
+    _print_bspline_knots(temporal_k, temporal_n, "Temporal x(t)  (internal u=t/T)", decimals=cfg.decimals)
 
     plt = _viz_require_matplotlib()
     fig, axes = plt.subplots(2, 2, figsize=(14.0, 9.0), gridspec_kw={"height_ratios": [1.4, 1.0]})
     n_plot = max(cfg.n_plot, 200)
-    sk, sn = spatial
-    tk, tn = temporal
     _plot_bspline_basis_spans(
-        spatial, axes[0, 0], n_plot=n_plot,
-        title=rf"Spatial $\gamma(s)$: {n_cp2n_spans(sk, sn)} spans",
+        spatial_k, spatial_n, axes[0, 0], n_plot=n_plot,
+        title=rf"Spatial $\gamma(s)$: {n_cp2n_spans(spatial_k, spatial_n)} spans",
     )
     _plot_bspline_basis_spans(
-        temporal, axes[0, 1], n_plot=n_plot,
-        title=rf"Temporal $x(t)$: {n_cp2n_spans(tk, tn)} spans",
+        temporal_k, temporal_n, axes[0, 1], n_plot=n_plot,
+        title=rf"Temporal $x(t)$: {n_cp2n_spans(temporal_k, temporal_n)} spans",
     )
     _plot_knot_vector_all(
-        spatial, axes[1, 0],
-        title=rf"Spatial knots ($n+k={sn + sk}$ entries)",
+        spatial_k, spatial_n, axes[1, 0],
+        title=rf"Spatial knots ($n+k={spatial_n + spatial_k}$ entries)",
     )
     _plot_knot_vector_all(
-        temporal, axes[1, 1],
-        title=rf"Temporal knots ($n+k={tn + tk}$ entries)",
+        temporal_k, temporal_n, axes[1, 1],
+        title=rf"Temporal knots ($n+k={temporal_n + temporal_k}$ entries)",
     )
     fig.suptitle(
         r"Top: basis on $u$ with shaded polynomial spans;  bottom: full knot vector $U[j]$"
@@ -714,10 +699,11 @@ def run_spline_viz(
         )
     viz_bspline_basis_knots(
         save_dir, cfg,
-        spatial_kn=traj.spatial_kn,
-        temporal_kn=traj.temporal_kn or (
-            traj.spatial.k,
-            n_spans2n_cp(int(_CONFIG["n_spans_temporal"]), traj.spatial.k),
+        spatial_k=traj.spatial.k,
+        spatial_n=traj.spatial.n,
+        temporal_k=traj.temporal.k if isinstance(traj.temporal, TemporalReparam) else traj.spatial.k,
+        temporal_n=traj.temporal.n if isinstance(traj.temporal, TemporalReparam) else n_spans2n_cp(
+            int(_CONFIG["n_spans_temporal"]), traj.spatial.k
         ),
     )
     viz_gamma_polynomial(save_dir, traj, cfg)
