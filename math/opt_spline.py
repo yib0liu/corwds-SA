@@ -30,7 +30,7 @@ from utils import CONFIG  # noqa: E402 — apply_torch_defaults
 _CONFIG = CONFIG
 import verify_grad_hess as vh  # noqa: E402
 from bspline import n_spans2n_cp, n_cp2n_spans  # noqa: E402
-from spline_trajectory import (  # noqa: E402
+from trajectory import (  # noqa: E402
     AgentSplineSpec,
     SpatialCurve,
     TrajParams,

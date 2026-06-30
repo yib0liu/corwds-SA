@@ -60,26 +60,6 @@ def _find_span(u: float, p: int, n: int, U: Tensor) -> int:
         mid = int((low + high) / 2)
     return mid
 
-
-# def _basis_funs_local_torch(span: int, u: Tensor, p: int, U: Tensor) -> Tensor:
-#     """Algorithm A2.2 — nonzero basis N_{span-p..span,p}(u); returns (p+1,)."""
-#     left = [None] * (p + 1)
-#     right = [None] * (p + 1)
-#     N = [None] * (p + 1)
-#     N[0] = torch.ones_like(u)
-#     for j in range(1, p + 1):
-#         left[j] = u - U[span + 1 - j]
-#         right[j] = U[span + j] - u
-#         saved = torch.zeros_like(u)
-#         for r in range(j):
-#             denom = right[r + 1] + left[j - r]
-#             temp = N[r] / denom
-#             N[r] = saved + right[r + 1] * temp
-#             saved = left[j - r] * temp
-#         N[j] = saved
-#     return torch.stack(N)
-
-
 def _basis_funs_ders_local_torch(span: int, u: Tensor, p: int, U: Tensor, order: int) -> Tensor:
     """Algorithm A2.3 — returns (order+1, p+1) local basis values and derivatives."""
     ndu = [[None] * (p + 1) for _ in range(p + 1)]
@@ -129,20 +109,6 @@ def _basis_funs_ders_local_torch(span: int, u: Tensor, p: int, U: Tensor, order:
             ders[k][j] = ders[k][j] * rfac
         rfac *= float(p - k)
     return torch.stack([torch.stack(row) for row in ders])
-
-
-# def bspline_basis_ders_at(u: Tensor, knots: Tensor, k: int, n: int, max_deriv: int = 3) -> Tensor:
-#     """Return (max_deriv+1, n) basis values and derivatives at u (scalar tensor)."""
-#     p = k - 1
-#     u = u.clamp(0.0, 1.0)
-#     span = _find_span(float(u.detach().item()), p, n, knots)
-#     local = _basis_funs_ders_local_torch(span, u, p, knots, max_deriv)
-#     out = torch.zeros(max_deriv + 1, n, dtype=knots.dtype, device=knots.device)
-#     for j in range(p + 1):
-#         idx = span - p + j
-#         out[:, idx] = local[:, j]
-#     return out
-
 
 def bspline_basis_ders_batch(
     u: Tensor, knots: Tensor, k: int, n: int, max_deriv: int = 3

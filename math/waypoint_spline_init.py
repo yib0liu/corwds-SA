@@ -29,7 +29,7 @@ from bspline import (  # noqa: E402
     n_spans2n_cp,
     n_cp2n_spans,
 )
-from spline_trajectory import SpatialCurve, TrajParams, resample_polyline_cp  # noqa: E402
+from trajectory import SpatialCurve, TrajParams, resample_polyline_cp  # noqa: E402
 
 DEFAULT_SPANS_PER_SEGMENT = 4
 

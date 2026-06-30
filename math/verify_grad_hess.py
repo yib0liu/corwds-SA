@@ -32,9 +32,8 @@ from bspline import (
 _K = int(CONFIG["k"])
 _N_SPANS_SPATIAL = int(CONFIG["n_spans_spatial"])
 _N_SPANS_TEMPORAL = int(CONFIG["n_spans_temporal"])
-from spline_trajectory import (
-    DEFAULT_TRAJ_DURATION,
-    INIT_TRAJ_START_X_MIN,
+_TRAJ_DURATION = float(CONFIG["traj_duration"])
+from trajectory import (
     AgentSplineSpec,
     SpatialCurve,
     SplineVizConfig,
@@ -44,6 +43,7 @@ from spline_trajectory import (
     assert_init_traj_start_x,
     make_trajectory,
     pack_flats,
+    rebuild_trajectory,
     resample_polyline_cp,
     run_spline_viz,
     split_flat,
@@ -59,13 +59,9 @@ _N_TEMPORAL_CP = _TEMPORAL_KN[1]
 _N_CD = _N_TEMPORAL_CP
 
 
-def _test_traj(params: TrajParams, duration: float = DEFAULT_TRAJ_DURATION) -> Trajectory:
-    return Trajectory(
-        params,
-        duration,
-        spatial_kn=_SPATIAL_KN,
-        temporal_kn=_TEMPORAL_KN,
-    )
+def _test_traj(params: TrajParams, duration: float | None = None) -> Trajectory:
+    duration = _TRAJ_DURATION if duration is None else duration
+    return make_trajectory(params, duration, _AGENT_SPEC)
 
 
 # ---------------------------------------------------------------------------
@@ -368,10 +364,7 @@ def attraction_node_data(
 def _rebuild_traj(traj: Trajectory, flat: Tensor) -> Trajectory:
     n_cd = traj.temporal.cd.numel()
     p = TrajParams.from_flat(flat, n_cd=n_cd)
-    kw: dict = {"spatial_kn": traj.spatial_kn, "reparam": traj.reparam}
-    if traj.reparam == "spline":
-        kw["temporal_kn"] = traj.temporal_kn
-    return Trajectory(p, traj.duration, **kw)
+    return rebuild_trajectory(traj, p)
 
 
 def _grad_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor]:
@@ -1010,12 +1003,13 @@ def _traj_from_spec(params: TrajParams, duration: float, spec: AgentSplineSpec) 
 
 
 def make_waypoint_two_agent_setup(
-    duration: float = DEFAULT_TRAJ_DURATION,
+    duration: float | None = None,
     *,
     n_temporal_spans: int = _N_SPANS_TEMPORAL,
     spans_per_segment: int = wsi.DEFAULT_SPANS_PER_SEGMENT,
 ) -> tuple[list[TrajParams], list[AgentSplineSpec]]:
     """Same init as opt_spline --init waypoints --agents 2 (heterogeneous spatial n_cp)."""
+    duration = _TRAJ_DURATION if duration is None else duration
     temporal_kn = (_K, n_spans2n_cp(n_temporal_spans, _K))
     _, n_t = temporal_kn
     cd = torch.linspace(0.0, 1.0, n_t)
@@ -1647,7 +1641,7 @@ class VizConfig:
     n_t: int = 40          # quadrature nodes (same as numeric tests → matches autograd)
     n_s: int = 30
     n_plot: int = 120      # dense samples for smooth curves only
-    duration: float = 2.5
+    duration: float = _TRAJ_DURATION
     decimals: int = 4
     print_quad_rows: int = 6   # max quadrature rows to print; rest summarized
     reparam: ReparamKind = "spline"
@@ -1655,14 +1649,11 @@ class VizConfig:
 
 
 def _traj_for_viz(params: TrajParams, duration: float) -> Trajectory:
-    spatial_kn = (_K, params.cg.shape[0])
-    temporal_kn = (_K, params.cd.numel())
-    return Trajectory(
-        params,
-        duration,
-        spatial_kn=spatial_kn,
-        temporal_kn=temporal_kn,
+    spec = AgentSplineSpec(
+        spatial_kn=(_K, params.cg.shape[0]),
+        temporal_kn=(_K, params.cd.numel()),
     )
+    return make_trajectory(params, duration, spec)
 
 
 def _print_section(title: str) -> None:
