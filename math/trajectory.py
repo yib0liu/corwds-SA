@@ -26,40 +26,6 @@ _K = int(CONFIG["k"])
 _REPARAM = str(CONFIG["reparam"])
 
 
-@dataclass
-class TrajParams:
-    cg: Tensor  # (n_g, 2) spatial B-spline control points
-    cd: Tensor  # (n_d,) temporal B-spline control values
-
-    @property
-    def n_cg(self) -> int:
-        return self.cg.numel()
-
-    @property
-    def n_cd(self) -> int:
-        return self.cd.numel()
-
-    @property
-    def n_cg_rows(self) -> int:
-        return self.cg.shape[0]
-
-    def flat(self) -> Tensor:
-        return torch.cat([self.cg.reshape(-1), self.cd.reshape(-1)])
-
-    @staticmethod
-    def from_flat(flat: Tensor, n_cd: int) -> TrajParams:
-        flat = flat.reshape(-1)
-        if n_cd == 0:
-            n_cg = flat.numel()
-            if n_cg <= 0 or n_cg % 2 != 0:
-                raise ValueError(f"flat length {flat.numel()} incompatible with linear reparam (n_cd=0)")
-            return TrajParams(cg=flat.reshape(n_cg // 2, 2), cd=flat.new_zeros(0))
-        n_cg = flat.numel() - n_cd
-        if n_cg <= 0 or n_cg % 2 != 0:
-            raise ValueError(f"flat length {flat.numel()} incompatible with n_cd={n_cd}")
-        return TrajParams(cg=flat[:n_cg].reshape(n_cg // 2, 2), cd=flat[n_cg:])
-
-
 class SpatialCurve(Bspline):
     """γ(s) = Σ_i N_{i,k}(s) P_i  (open clamped B-spline, linear in control points)."""
 
@@ -232,10 +198,6 @@ class Trajectory:
         return self.temporal.cd
 
     @property
-    def params(self) -> TrajParams:
-        return TrajParams(self.spatial.cg, self.temporal.cd)
-
-    @property
     def spatial_kn(self) -> tuple[int, int]:
         return (self.spatial.k, self.spatial.n)
 
@@ -272,33 +234,34 @@ class Trajectory:
 
 
 def make_trajectory(
-    params: TrajParams,
+    cg: Tensor,
+    cd: Tensor,
     duration: float,
     *,
     k: int = _K,
     reparam: str | None = None,
 ) -> Trajectory:
     reparam = _REPARAM if reparam is None else reparam
-    spatial = SpatialCurve(params.cg, k=k, n=params.cg.shape[0])
+    spatial = SpatialCurve(cg, k=k, n=cg.shape[0])
     if reparam == "linear":
         temporal: TemporalReparamLike = LinearTemporalReparam(duration)
     elif reparam == "constant":
         temporal = ConstantTemporalReparam(duration)
     else:
-        temporal = TemporalReparam(params.cd, duration, k=k, n=params.cd.numel())
+        temporal = TemporalReparam(cd, duration, k=k, n=cd.numel())
     return Trajectory(spatial, temporal)
 
 
-def rebuild_trajectory(traj: Trajectory, params: TrajParams) -> Trajectory:
+def rebuild_trajectory(traj: Trajectory, cg: Tensor, cd: Tensor) -> Trajectory:
     """Same B-spline structure (k, n), new control points."""
     k, n = traj.spatial.k, traj.spatial.n
     if isinstance(traj.temporal, TemporalReparam):
         temporal: TemporalReparamLike = TemporalReparam(
-            params.cd, traj.duration, k=traj.temporal.k, n=traj.temporal.n
+            cd, traj.duration, k=traj.temporal.k, n=traj.temporal.n
         )
     else:
         temporal = traj.temporal
-    return Trajectory(SpatialCurve(params.cg, k=k, n=n), temporal)
+    return Trajectory(SpatialCurve(cg, k=k, n=n), temporal)
 
 
 def resample_polyline_cp(waypoints: Tensor, n: int) -> Tensor:
@@ -330,7 +293,8 @@ def resample_polyline_cp(waypoints: Tensor, n: int) -> Tensor:
 
 
 def assert_init_traj_start_x(
-    params: TrajParams,
+    cg: Tensor,
+    cd: Tensor,
     duration: float | None = None,
     *,
     x_min: float | None = None,
@@ -339,7 +303,7 @@ def assert_init_traj_start_x(
     """Require initial trajectory position ``p(0)`` outside the wall (``p(0).x > x_min``)."""
     duration = _TRAJ_DURATION if duration is None else duration
     x_min = _INIT_TRAJ_START_X_MIN if x_min is None else x_min
-    traj = make_trajectory(params, duration, reparam=reparam)
+    traj = make_trajectory(cg, cd, duration, reparam=reparam)
     t0 = torch.tensor(0.0)
     p0_x = float(traj.p(t0)[0].item())
     if p0_x <= x_min:

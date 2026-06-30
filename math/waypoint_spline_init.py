@@ -29,7 +29,7 @@ from bspline import (  # noqa: E402
     n_spans2n_cp,
     n_cp2n_spans,
 )
-from trajectory import SpatialCurve, TrajParams, resample_polyline_cp  # noqa: E402
+from trajectory import SpatialCurve, resample_polyline_cp  # noqa: E402
 
 DEFAULT_SPANS_PER_SEGMENT = 4
 
@@ -137,7 +137,7 @@ def traj_params_from_waypoints(
     k: int,
     cd: Tensor | None = None,
     n_temporal_cp: int | None = None,
-) -> tuple[TrajParams, tuple[int, int]]:
+) -> tuple[Tensor, Tensor, tuple[int, int]]:
     cg, kn = init_spatial_cg_from_waypoints(
         waypoints, spans_per_segment=spans_per_segment, k=k
     )
@@ -145,7 +145,7 @@ def traj_params_from_waypoints(
         if n_temporal_cp is None:
             raise ValueError("traj_params_from_waypoints requires cd or n_temporal_cp")
         cd = linear_temporal_cd(n=n_temporal_cp)
-    return TrajParams(cg=cg, cd=cd), kn
+    return cg, cd, kn
 
 
 def demo_astar_waypoints() -> Tensor:
