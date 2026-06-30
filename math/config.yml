@@ -11,4 +11,4 @@ viz_n_plot: 120
 viz_decimals: 4
 viz_print_quad_rows: 6
 dtype: float32
-device: cpu  # cpu | mps | cuda
+device: mps # cpu | mps | cuda

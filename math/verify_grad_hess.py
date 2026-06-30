@@ -36,8 +36,8 @@ from trajectory import (
     make_trajectory,
     rebuild_trajectory,
     resample_polyline_cp,
-    run_spline_viz,
 )
+from traj_viz import run_spline_viz
 
 import waypoint_spline_init as wsi
 
