@@ -1,6 +1,6 @@
 """Optimize spline-reparameterized trajectories with polysolve (Newton).
 
-Uses energies / grad / Hessian from verify_grad_hess.py (Option 1: γ(s) + x^{c_d}(t)).
+Uses energies / grad / Hessian from grad_hess.py (Option 1: γ(s) + x^{c_d}(t)).
 Decision variable per agent: flat [c_g, c_d].  Two agents: concat(flat_A, flat_B).
 
 Run from repo root:
@@ -28,7 +28,7 @@ if str(_MATH_DIR) not in sys.path:
 from utils import CONFIG  # noqa: E402 — apply_torch_defaults
 
 _CONFIG = CONFIG
-import verify_grad_hess as vh  # noqa: E402
+import grad_hess as gh  # noqa: E402
 from bspline import n_spans2n_cp, n_cp2n_spans  # noqa: E402
 from trajectory import (  # noqa: E402
     SpatialCurve,
@@ -220,7 +220,7 @@ class SplineTrajProblem(polysolve.Problem):
         cgs: list[torch.Tensor],
         cds: list[torch.Tensor],
         *,
-        sdf: vh.AnalyticSDF | None = None,
+        sdf: gh.AnalyticSDF | None = None,
     ) -> None:
         super().__init__()
         self.cfg = cfg
@@ -283,13 +283,13 @@ class SplineTrajProblem(polysolve.Problem):
     ) -> torch.Tensor:
         e = traj.spatial.cg.new_zeros(())
         if (w := self._w("vel")):
-            e = e + w * vh.energy_velocity(traj, self.t, v_target=self.cfg.vel_target)
+            e = e + w * gh.energy_velocity(traj, self.t, v_target=self.cfg.vel_target)
         if (w := self._w("len")):
-            e = e + w * vh.energy_length(spatial, self.s)
+            e = e + w * gh.energy_length(spatial, self.s)
         if (w := self._w("tgt")):
-            e = e + w * vh.energy_target(spatial, p_star)
+            e = e + w * gh.energy_target(spatial, p_star)
         if (w := self._w("wall")) and self.sdf is not None:
-            e = e + w * vh.energy_wall(
+            e = e + w * gh.energy_wall(
                 spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0
             )
         return e
@@ -300,11 +300,11 @@ class SplineTrajProblem(polysolve.Problem):
         for k, traj in enumerate(trajs):
             energy = energy + self._single_agent_energy(traj, traj.spatial, self.p_stars[k])
         if self.cfg.num_agents >= 2 and (w := self._w("coll")):
-            energy = energy + w * vh.energy_collision(
+            energy = energy + w * gh.energy_collision(
                 trajs, self.t, self.cfg.tau, self.cfg.beta
             )
         if self.cfg.num_agents >= 2 and (w := self._w("attr")):
-            energy = energy + w * vh.energy_attraction(
+            energy = energy + w * gh.energy_attraction(
                 trajs, self.t_attr, self.cfg.sigma, self.cfg.beta, agent_indices=[0, 1]
             )
         return energy
@@ -323,31 +323,31 @@ class SplineTrajProblem(polysolve.Problem):
         H = torch.zeros(n_cg + n_d, n_cg + n_d)
 
         if (w := self._w("vel")):
-            gv_cg, gv_cd = vh.grad_velocity(traj, self.t, v_target=self.cfg.vel_target)
-            Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, Hv_cd_cg = vh.hess_velocity(
+            gv_cg, gv_cd = gh.grad_velocity(traj, self.t, v_target=self.cfg.vel_target)
+            Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, Hv_cd_cg = gh.hess_velocity(
                 traj, self.t, v_target=self.cfg.vel_target
             )
             g_cg = g_cg + w * gv_cg
             g_cd = g_cd + w * gv_cd
-            H += w * vh._assemble_single_agent_hess(
+            H += w * gh.assemble_single_agent_hess(
                 Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, n_cg, n_d
             )
 
         if (w := self._w("len")):
-            gl = vh.grad_length(spatial, self.s)
-            Hl = vh.hess_length(spatial, self.s)
+            gl = gh.grad_length(spatial, self.s)
+            Hl = gh.hess_length(spatial, self.s)
             g_cg = g_cg + w * gl
             H[:n_cg, :n_cg] += w * Hl
 
         if (w := self._w("tgt")):
-            gt = vh.grad_target(spatial, p_star)
-            Ht = vh.hess_target(spatial, p_star)
+            gt = gh.grad_target(spatial, p_star)
+            Ht = gh.hess_target(spatial, p_star)
             g_cg = g_cg + w * gt
             H[:n_cg, :n_cg] += w * Ht
 
         if (w := self._w("wall")) and self.sdf is not None:
-            gw = vh.grad_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
-            Hw = vh.hess_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
+            gw = gh.grad_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
+            Hw = gh.hess_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
             g_cg = g_cg + w * gw
             H[:n_cg, :n_cg] += w * Hw
 
@@ -370,18 +370,18 @@ class SplineTrajProblem(polysolve.Problem):
         if pair == "coll":
             t = self.t
             args = (self.cfg.tau, self.cfg.beta)
-            grad_fn = vh.grad_collision_pair
-            hess_fn = vh.hess_collision_pair
-            cross_fn = vh.hess_collision_cross_pair
+            grad_fn = gh.grad_collision_pair
+            hess_fn = gh.hess_collision_pair
+            cross_fn = gh.hess_collision_cross_pair
         else:
             t = self.t_attr
             args = (self.cfg.sigma, self.cfg.beta)
-            grad_fn = vh.grad_attraction_pair
-            hess_fn = vh.hess_attraction_pair
-            cross_fn = vh.hess_attraction_cross_pair
+            grad_fn = gh.grad_attraction_pair
+            hess_fn = gh.hess_attraction_pair
+            cross_fn = gh.hess_attraction_cross_pair
 
-        g_pair = vh.assemble_two_agent_grad(ta, tb, t, grad_pair_fn=grad_fn, pair_args=args)
-        H_pair = vh.assemble_two_agent_hess(
+        g_pair = gh.assemble_two_agent_grad(ta, tb, t, grad_pair_fn=grad_fn, pair_args=args)
+        H_pair = gh.assemble_two_agent_hess(
             ta,
             tb,
             t,
@@ -555,27 +555,27 @@ def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, flo
 
     if (w := problem._w("vel")):
         out["vel"] = w * sum(
-            vh.energy_velocity(traj, problem.t, v_target=problem.cfg.vel_target).item()
+            gh.energy_velocity(traj, problem.t, v_target=problem.cfg.vel_target).item()
             for traj in trajs
         )
     if (w := problem._w("len")):
-        out["len"] = w * sum(vh.energy_length(traj.spatial, problem.s).item() for traj in trajs)
+        out["len"] = w * sum(gh.energy_length(traj.spatial, problem.s).item() for traj in trajs)
     if (w := problem._w("tgt")):
         out["tgt"] = w * sum(
-            vh.energy_target(traj.spatial, problem.p_stars[k]).item()
+            gh.energy_target(traj.spatial, problem.p_stars[k]).item()
             for k, traj in enumerate(trajs)
         )
     if (w := problem._w("wall")) and problem.sdf is not None:
         out["wall"] = w * sum(
-            vh.energy_wall(
+            gh.energy_wall(
                 traj.spatial, problem.s, problem.sdf, problem.cfg.d_wall, problem.cfg.wall_x0
             ).item()
             for traj in trajs
         )
     if problem.cfg.num_agents >= 2 and (w := problem._w("coll")):
-        out["coll"] = w * vh.energy_collision(trajs, problem.t, problem.cfg.tau, problem.cfg.beta).item()
+        out["coll"] = w * gh.energy_collision(trajs, problem.t, problem.cfg.tau, problem.cfg.beta).item()
     if problem.cfg.num_agents >= 2 and (w := problem._w("attr")):
-        out["attr"] = w * vh.energy_attraction(
+        out["attr"] = w * gh.energy_attraction(
             trajs, problem.t_attr, problem.cfg.sigma, problem.cfg.beta, agent_indices=[0, 1]
         ).item()
     out["total"] = problem.value(x)
@@ -778,7 +778,7 @@ def _build_problem_setup(
     waypoint_lists: list[torch.Tensor],
     p_stars: list[torch.Tensor],
     spatial_polylines: list[torch.Tensor] | None = None,
-) -> tuple[np.ndarray, list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], vh.AnalyticSDF | None]:
+) -> tuple[np.ndarray, list[torch.Tensor], list[torch.Tensor], list[torch.Tensor], gh.AnalyticSDF | None]:
     cgs, cds = _initial_cgs_cds(
         num_agents, cfg, waypoint_lists, spatial_polylines=spatial_polylines
     )
@@ -792,9 +792,9 @@ def _build_problem_setup(
         if not cfg.map_path:
             raise ValueError("--map is required when --wall-sdf grid and losses include wall")
         occ = gsdf.load_occ_map(cfg.map_path)
-        sdf: vh.AnalyticSDF = gsdf.build_grid_sdf(occ, world_size=cfg.world_size)
+        sdf: gh.AnalyticSDF = gsdf.build_grid_sdf(occ, world_size=cfg.world_size)
     else:
-        sdf = vh.HalfPlaneSDF(wall_x=cfg.wall_x)
+        sdf = gh.HalfPlaneSDF(wall_x=cfg.wall_x)
     return x0, p_stars, cgs, cds, sdf
 
 
