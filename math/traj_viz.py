@@ -51,10 +51,13 @@ def _span_intervals(U: Tensor, k: int, n: int) -> list[tuple[float, float]]:
     return [(float(U[p + i].item()), float(U[p + i + 1].item())) for i in range(n - k + 1)]
 
 
-def _print_bspline_knots(k: int, n: int, name: str, *, decimals: int = 6) -> None:
-    bs = Bspline(k, n)
-    U = bs.knots
-    spans = _span_intervals(U, k, n)
+def _bspline_spans(bs: Bspline) -> list[tuple[float, float]]:
+    return _span_intervals(bs.knots, bs.k, bs.n)
+
+
+def _print_bspline(bs: Bspline, name: str, *, decimals: int = 6) -> None:
+    k, n, U = bs.k, bs.n, bs.knots
+    spans = _bspline_spans(bs)
     print(f"\n{name}")
     print(f"  k={k}  degree={k-1}  n={n} CP  n_spans={n_cp2n_spans(k, n)}")
     print(f"  rule: open clamped uniform on [0,1];  inner knots in (0,1): max(0, n-k)={max(0, n - k)}")
@@ -69,10 +72,9 @@ def _print_bspline_knots(k: int, n: int, name: str, *, decimals: int = 6) -> Non
         print(f"  partition of unity at u={ui.item():.{decimals}f}: sum N_i = {row.sum().item():.{decimals}f}")
 
 
-def _plot_bspline_basis_spans(k: int, n: int, ax, *, n_plot: int = 300, title: str = "") -> None:
-    bs = Bspline(k, n)
-    U = bs.knots
-    spans = _span_intervals(U, k, n)
+def _plot_bspline_basis_spans(bs: Bspline, ax, *, n_plot: int = 300, title: str = "") -> None:
+    k, n = bs.k, bs.n
+    spans = _bspline_spans(bs)
     u = torch.linspace(0.0, 1.0, n_plot)
     B = bs.basis_ders(u, max_deriv=0)[0].detach().cpu().numpy()
     u_np = u.detach().cpu().numpy()
@@ -95,8 +97,8 @@ def _plot_bspline_basis_spans(k: int, n: int, ax, *, n_plot: int = 300, title: s
     ax.set_title(title or rf"$k={k}$, $n={n}$, {n_cp2n_spans(k, n)} spans (shaded = polynomial pieces)", fontsize=9)
 
 
-def _plot_knot_vector_all(k: int, n: int, ax, *, title: str = "") -> None:
-    U = Bspline(k, n).knots
+def _plot_knot_vector_all(bs: Bspline, ax, *, title: str = "") -> None:
+    k, n, U = bs.k, bs.n, bs.knots
     j = list(range(U.numel()))
     kv = U.detach().cpu().numpy()
 
@@ -104,7 +106,7 @@ def _plot_knot_vector_all(k: int, n: int, ax, *, title: str = "") -> None:
     for jj, v in enumerate(kv):
         ax.annotate(f"{v:g}", (jj, v), textcoords="offset points", xytext=(0, 5), ha="center", fontsize=7)
 
-    for si, (lo, hi) in enumerate(_span_intervals(U, k, n)):
+    for si, (lo, hi) in enumerate(_bspline_spans(bs)):
         ax.axhspan(lo, hi, alpha=0.08, color=f"C{si}", zorder=0)
 
     ax.set_xlim(-0.5, U.numel() - 0.5)
@@ -123,35 +125,35 @@ def _plot_knot_vector_all(k: int, n: int, ax, *, title: str = "") -> None:
 def viz_bspline_basis_knots(
     out_dir: Path,
     *,
-    spatial_k: int,
-    spatial_n: int,
-    temporal_k: int,
-    temporal_n: int,
+    spatial_bs: Bspline,
+    temporal_bs: Bspline,
     decimals: int,
     n_plot: int,
 ) -> None:
     n_plot = max(n_plot, 200)
     _viz_print_section("VIZ: B-spline knots & basis functions (spatial + temporal)")
-    _print_bspline_knots(spatial_k, spatial_n, "Spatial γ(s)", decimals=decimals)
-    _print_bspline_knots(temporal_k, temporal_n, "Temporal x(t)  (internal u=t/T)", decimals=decimals)
+    _print_bspline(spatial_bs, "Spatial γ(s)", decimals=decimals)
+    _print_bspline(temporal_bs, "Temporal x(t)  (internal u=t/T)", decimals=decimals)
 
     plt = _viz_require_matplotlib()
     fig, axes = plt.subplots(2, 2, figsize=(14.0, 9.0), gridspec_kw={"height_ratios": [1.4, 1.0]})
+    sk, sn = spatial_bs.k, spatial_bs.n
+    tk, tn = temporal_bs.k, temporal_bs.n
     _plot_bspline_basis_spans(
-        spatial_k, spatial_n, axes[0, 0], n_plot=n_plot,
-        title=rf"Spatial $\gamma(s)$: {n_cp2n_spans(spatial_k, spatial_n)} spans",
+        spatial_bs, axes[0, 0], n_plot=n_plot,
+        title=rf"Spatial $\gamma(s)$: {n_cp2n_spans(sk, sn)} spans",
     )
     _plot_bspline_basis_spans(
-        temporal_k, temporal_n, axes[0, 1], n_plot=n_plot,
-        title=rf"Temporal $x(t)$: {n_cp2n_spans(temporal_k, temporal_n)} spans",
+        temporal_bs, axes[0, 1], n_plot=n_plot,
+        title=rf"Temporal $x(t)$: {n_cp2n_spans(tk, tn)} spans",
     )
     _plot_knot_vector_all(
-        spatial_k, spatial_n, axes[1, 0],
-        title=rf"Spatial knots ($n+k={spatial_n + spatial_k}$ entries)",
+        spatial_bs, axes[1, 0],
+        title=rf"Spatial knots ($n+k={sn + sk}$ entries)",
     )
     _plot_knot_vector_all(
-        temporal_k, temporal_n, axes[1, 1],
-        title=rf"Temporal knots ($n+k={temporal_n + temporal_k}$ entries)",
+        temporal_bs, axes[1, 1],
+        title=rf"Temporal knots ($n+k={tn + tk}$ entries)",
     )
     fig.suptitle(
         r"Top: basis on $u$ with shaded polynomial spans;  bottom: full knot vector $U[j]$"
@@ -207,7 +209,7 @@ def _plot_spatial_polynomial(
         arrowprops=dict(arrowstyle="->", color="C0", lw=2),
     )
     ax.text(gamma[mid + 2, 0], gamma[mid + 2, 1], r"$s\uparrow$", fontsize=10, color="C0")
-    xy_max = float(CONFIG["traj_plot_xy_max"])
+    xy_max = CONFIG["traj_plot_xy_max"]
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
     ax.set_aspect("equal", adjustable="box")
@@ -290,7 +292,7 @@ def _plot_reparam_t_to_s(
     for i in range(n_q):
         ax.scatter([p_q[i, 0]], [p_q[i, 1]], s=55, c=[cmap[i]], edgecolors="k", linewidths=0.3, zorder=4,
                    label=r"$p(t_i)=\gamma(x(t_i))$" if i == 0 else None)
-    xy_max = float(CONFIG["traj_plot_xy_max"])
+    xy_max = CONFIG["traj_plot_xy_max"]
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
     ax.set_aspect("equal", adjustable="box")
@@ -316,86 +318,6 @@ def _cd_labels(n: int) -> list[str]:
     return [f"cd{k}" for k in range(n)]
 
 
-def viz_gamma_polynomial(
-    out_dir: Path,
-    traj: Trajectory,
-    *,
-    reparam: str,
-    n_s: int,
-    n_plot: int,
-    decimals: int,
-) -> None:
-    _viz_print_section("VIZ: spatial B-spline γ(s)  (2D curve, drawn FIRST)")
-    spatial = traj.spatial
-    s = torch.linspace(0.0, 1.0, n_s)
-    labels = _cg_labels(traj.cg.shape[0])
-    k, n = spatial.k, spatial.n
-
-    print(f"\nγ(s): open clamped B-spline (k={k}, n={n}, degree={k - 1}).")
-    if reparam == "linear":
-        reparam_note = "x(t)=t/T"
-    else:
-        temporal = traj.temporal
-        assert isinstance(temporal, TemporalReparam)
-        reparam_note = f"B-spline x(t) (k={temporal.k}, n={temporal.n})"
-    print(f"All --viz plots share this c_g; temporal reparam: {reparam_note}.")
-    print("Basis:  γ(s) = Σ_i N_{i,k}(s) P_i,  each P_i ∈ R².")
-    cp_labels = [f"P{i}{a}" for i in range(n) for a in ("x", "y")]
-    _viz_print_array(f"spatial B-spline CP P0…P{n-1}", traj.cg.reshape(-1), cp_labels, decimals)
-    _viz_print_array("c_g (control points)", traj.cg.reshape(-1), labels, decimals)
-    g0 = spatial.gamma(torch.tensor(0.0))
-    g1 = spatial.gamma(torch.tensor(1.0))
-    _viz_print_array("γ(0)", g0, ["x(0)", "y(0)"], decimals)
-    _viz_print_array("γ(1)", g1, ["x(1)", "y(1)"], decimals)
-
-    _plot_spatial_polynomial(
-        spatial,
-        out_dir=out_dir,
-        fname="gamma_polynomial",
-        n_plot=n_plot,
-        s_quad=s,
-        spatial_cp=traj.cg,
-        title=f"Spatial γ(s) — B-spline k={k}, n={n}",
-    )
-
-
-def viz_reparam_map(
-    out_dir: Path,
-    traj: Trajectory,
-    *,
-    duration: float,
-    reparam: str,
-    n_t: int,
-    n_plot: int,
-    decimals: int,
-) -> None:
-    _viz_print_section("VIZ: reparameterization  t → x(t)=s → γ(s)=p(t)")
-    t = torch.linspace(0.0, duration, n_t)
-    reparam_cp = None
-    if reparam == "linear":
-        print("\nChain:  p(t) = γ(x(t)),  x(t) = t/T (linear reparam),  γ(s) from c_g.")
-    else:
-        reparam_cp = traj.cd
-        temporal = traj.temporal
-        assert isinstance(temporal, TemporalReparam)
-        print(
-            f"\nChain:  p(t) = γ(x(t)),  x(t) is open clamped B-spline "
-            f"(k={temporal.k}, n={temporal.n}),  γ(s) from c_g."
-        )
-        _viz_print_array(
-            f"x(t) B-spline CP ({traj.cd.numel()} pts)",
-            reparam_cp,
-            [f"u{k}" for k in range(reparam_cp.numel())],
-            decimals,
-        )
-    print("At quadrature time t_i, use s_i = x(t_i) as argument to γ.")
-    _viz_print_array("c_d (temporal CP)", traj.cd, _cd_labels(traj.cd.numel()), decimals)
-    _plot_reparam_t_to_s(
-        traj, t, out_dir=out_dir, fname="reparam_t_to_s",
-        n_plot=n_plot, reparam_cp=reparam_cp, n_temporal_cp=traj.cd.numel(),
-    )
-
-
 def run_spline_viz(
     out_dir: Path,
     traj: Trajectory,
@@ -413,32 +335,69 @@ def run_spline_viz(
     If ``label`` is set (e.g. ``agent_A``), PNGs go under ``out_dir/label/``.
     """
     save_dir = Path(out_dir) / label if label else Path(out_dir)
+    spatial = traj.spatial
+    temporal = traj.temporal
+    t = torch.linspace(0.0, duration, n_t)
+    s = torch.linspace(0.0, 1.0, n_s)
+
     if label:
         _viz_print_section(
             f"VIZ: spline structure [{label}]  "
             f"spatial n={traj.cg.shape[0]}  temporal n={traj.cd.numel()}"
         )
-    temporal = traj.temporal
+
     if reparam == "spline":
         assert isinstance(temporal, TemporalReparam)
-        temporal_k, temporal_n = temporal.k, temporal.n
+        temporal_bs: Bspline = temporal
     else:
-        temporal_k = traj.spatial.k
-        temporal_n = n_spans2n_cp(int(CONFIG["n_spans_temporal"]), traj.spatial.k)
+        temporal_bs = Bspline(spatial.k, n_spans2n_cp(CONFIG["n_spans_temporal"], spatial.k))
+
     viz_bspline_basis_knots(
-        save_dir,
-        spatial_k=traj.spatial.k,
-        spatial_n=traj.spatial.n,
-        temporal_k=temporal_k,
-        temporal_n=temporal_n,
-        decimals=decimals,
-        n_plot=n_plot,
+        save_dir, spatial_bs=spatial, temporal_bs=temporal_bs,
+        decimals=decimals, n_plot=n_plot,
     )
-    viz_gamma_polynomial(
-        save_dir, traj, reparam=reparam,
-        n_s=n_s, n_plot=n_plot, decimals=decimals,
+
+    _viz_print_section("VIZ: spatial B-spline γ(s)  (2D curve, drawn FIRST)")
+    k, n = spatial.k, spatial.n
+    labels = _cg_labels(traj.cg.shape[0])
+    print(f"\nγ(s): open clamped B-spline (k={k}, n={n}, degree={k - 1}).")
+    if reparam == "linear":
+        reparam_note = "x(t)=t/T"
+    else:
+        assert isinstance(temporal, TemporalReparam)
+        reparam_note = f"B-spline x(t) (k={temporal.k}, n={temporal.n})"
+    print(f"All --viz plots share this c_g; temporal reparam: {reparam_note}.")
+    print("Basis:  γ(s) = Σ_i N_{i,k}(s) P_i,  each P_i ∈ R².")
+    cp_labels = [f"P{i}{a}" for i in range(n) for a in ("x", "y")]
+    _viz_print_array(f"spatial B-spline CP P0…P{n-1}", traj.cg.reshape(-1), cp_labels, decimals)
+    _viz_print_array("c_g (control points)", traj.cg.reshape(-1), labels, decimals)
+    g0 = spatial.gamma(torch.tensor(0.0))
+    g1 = spatial.gamma(torch.tensor(1.0))
+    _viz_print_array("γ(0)", g0, ["x(0)", "y(0)"], decimals)
+    _viz_print_array("γ(1)", g1, ["x(1)", "y(1)"], decimals)
+    _plot_spatial_polynomial(
+        spatial, out_dir=save_dir, fname="gamma_polynomial", n_plot=n_plot,
+        s_quad=s, spatial_cp=traj.cg, title=f"Spatial γ(s) — B-spline k={k}, n={n}",
     )
-    viz_reparam_map(
-        save_dir, traj, duration=duration, reparam=reparam,
-        n_t=n_t, n_plot=n_plot, decimals=decimals,
+
+    _viz_print_section("VIZ: reparameterization  t → x(t)=s → γ(s)=p(t)")
+    reparam_cp = None
+    if reparam == "linear":
+        print("\nChain:  p(t) = γ(x(t)),  x(t) = t/T (linear reparam),  γ(s) from c_g.")
+    else:
+        reparam_cp = traj.cd
+        assert isinstance(temporal, TemporalReparam)
+        print(
+            f"\nChain:  p(t) = γ(x(t)),  x(t) is open clamped B-spline "
+            f"(k={temporal.k}, n={temporal.n}),  γ(s) from c_g."
+        )
+        _viz_print_array(
+            f"x(t) B-spline CP ({traj.cd.numel()} pts)",
+            reparam_cp, [f"u{k}" for k in range(reparam_cp.numel())], decimals,
+        )
+    print("At quadrature time t_i, use s_i = x(t_i) as argument to γ.")
+    _viz_print_array("c_d (temporal CP)", traj.cd, _cd_labels(traj.cd.numel()), decimals)
+    _plot_reparam_t_to_s(
+        traj, t, out_dir=save_dir, fname="reparam_t_to_s",
+        n_plot=n_plot, reparam_cp=reparam_cp, n_temporal_cp=traj.cd.numel(),
     )

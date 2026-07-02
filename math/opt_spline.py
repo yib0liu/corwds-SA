@@ -696,7 +696,7 @@ def plot_trajectory_overlay(
         ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
     if problem.sdf is not None and hasattr(problem.sdf, "wall_x"):
         wx = float(problem.sdf.wall_x)
-        hi = float(_CONFIG["traj_plot_xy_max"])
+        hi = _CONFIG["traj_plot_xy_max"]
         ax.plot([wx, wx], [0.0, hi], "k--", lw=1.2, alpha=0.6, label="wall")
     ax.grid(True, alpha=0.3)
     ax.set_xlabel("x")
@@ -707,7 +707,7 @@ def plot_trajectory_overlay(
     ax.set_title(rf"before (dashed) vs after (solid){e_txt}")
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()
-    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    xy_max = _CONFIG["traj_plot_xy_max"]
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
     ax.set_aspect("equal", adjustable="box")
@@ -829,7 +829,7 @@ def optimize_spline(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Spline reparam trajectory optimization (polysolve Newton)")
     parser.add_argument("--agents", type=int, default=2, choices=(1, 2))
-    parser.add_argument("--duration", type=float, default=float(CONFIG["traj_duration"]))
+    parser.add_argument("--duration", type=float, default=CONFIG["traj_duration"])
     parser.add_argument(
         "--losses",
         nargs="+",
@@ -862,17 +862,17 @@ def main() -> None:
         default="uniform",
         help="uniform: demo polylines; waypoints: A* per agent",
     )
-    parser.add_argument("--k", type=int, default=int(CONFIG["k"]), help="B-spline order")
+    parser.add_argument("--k", type=int, default=CONFIG["k"], help="B-spline order")
     parser.add_argument(
         "--n-spatial-spans",
         type=int,
-        default=int(CONFIG["n_spans_spatial"]),
+        default=CONFIG["n_spans_spatial"],
         help="Uniform init: spatial spans",
     )
     parser.add_argument(
         "--n-temporal-spans",
         type=int,
-        default=int(CONFIG["n_spans_temporal"]),
+        default=CONFIG["n_spans_temporal"],
         help="Uniform init: temporal spans (waypoint init matches spatial per agent)",
     )
     parser.add_argument(
@@ -884,7 +884,7 @@ def main() -> None:
     parser.add_argument(
         "--init-x-min",
         type=float,
-        default=float(CONFIG["init_traj_start_x_min"]),
+        default=CONFIG["init_traj_start_x_min"],
         help="Require init p(0).x > this",
     )
     parser.add_argument("--vel-target", type=float, default=1.0, help="E_vel target ||p_dot||")
@@ -899,7 +899,7 @@ def main() -> None:
     parser.add_argument(
         "--temporal-reparam",
         choices=("linear", "constant", "spline"),
-        default=str(CONFIG["reparam"]),
+        default=CONFIG["reparam"],
         help="Temporal reparam: linear x(t)=t/T, constant x(t)=0, or B-spline x(t) (optimize c_d)",
     )
     args = parser.parse_args()

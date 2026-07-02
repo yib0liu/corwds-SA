@@ -242,6 +242,14 @@ def _d_dcd_gscg_dn(
     return out
 
 
+def autograd_grad_hess(flat: Tensor, energy_from_flat) -> tuple[Tensor, Tensor]:
+    z = flat.detach().clone().requires_grad_(True)
+    e = energy_from_flat(z)
+    g = torch.autograd.grad(e, z, create_graph=True)[0]
+    H = torch.autograd.functional.hessian(energy_from_flat, z)
+    return g.detach(), H.detach()
+
+
 # ---------------------------------------------------------------------------
 # PyTorch energies (autograd reference)
 # ---------------------------------------------------------------------------
@@ -386,12 +394,12 @@ def _grad_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor]:
 def grad_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0) -> tuple[Tensor, Tensor]:
     if v_target == 0.0:
         return _grad_velocity_sq(traj, t)
-    flat = agent_flat(traj.cg, traj.cd).clone().detach().requires_grad_(True)
+    flat = agent_flat(traj.cg, traj.cd).detach()
 
-    def e(f: Tensor) -> Tensor:
+    def energy_flat(f: Tensor) -> Tensor:
         return energy_velocity(_rebuild_traj(traj, f), t, v_target=v_target)
 
-    (g,) = torch.autograd.grad(e(flat), flat)
+    g, _ = autograd_grad_hess(flat, energy_flat)
     n_cd = traj.temporal.cd.numel()
     n_cg = g.numel() - n_cd
     return g[:n_cg], g[n_cg:]
@@ -438,12 +446,12 @@ def _hess_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tens
 def hess_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     if v_target == 0.0:
         return _hess_velocity_sq(traj, t)
-    flat = agent_flat(traj.cg, traj.cd).clone().detach().requires_grad_(True)
+    flat = agent_flat(traj.cg, traj.cd).detach()
 
-    def e(f: Tensor) -> Tensor:
+    def energy_flat(f: Tensor) -> Tensor:
         return energy_velocity(_rebuild_traj(traj, f), t, v_target=v_target)
 
-    H = torch.autograd.functional.hessian(e, flat)
+    _, H = autograd_grad_hess(flat, energy_flat)
     n_cd = traj.temporal.cd.numel()
     n_cg = H.shape[0] - n_cd
     return H[:n_cg, :n_cg], H[n_cg:, n_cg:], H[:n_cg, n_cg:], H[n_cg:, :n_cg]

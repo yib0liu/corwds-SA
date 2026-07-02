@@ -24,7 +24,7 @@ if str(_MATH_DIR) not in sys.path:
 from utils import CONFIG  # noqa: E402 — apply_torch_defaults
 
 _CONFIG = CONFIG
-_K = int(CONFIG["k"])
+_K = CONFIG["k"]
 from bspline import (  # noqa: E402
     n_spans2n_cp,
     n_cp2n_spans,
@@ -136,33 +136,6 @@ def traj_params_from_waypoints(
     )
     return cg, cd
 
-
-def demo_astar_waypoints() -> Tensor:
-    return torch.tensor(
-        [
-            [0.7, 0.5],
-            [1.2, 2.8],
-            [2.5, 2.2],
-            [2.0, 4.2],
-            [3.8, 3.5],
-            [4.5, 1.0],
-            [4.6, 4.3],
-        ],
-    )
-
-
-def demo_waypoints_short() -> Tensor:
-    """Shorter demo polyline → fewer spatial CP than demo_astar_waypoints."""
-    return torch.tensor(
-        [
-            [0.55, 4.10],
-            [4.20, 3.00],
-            [1.00, 1.50],
-            [4.50, 0.90],
-        ],
-    )
-
-
 def _require_matplotlib():
     try:
         import matplotlib.pyplot as plt
@@ -209,7 +182,7 @@ def plot_waypoint_spline_init(
     ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2.5, zorder=4, label=r"$\gamma(s)$")
     ax.plot(cp[:, 0], cp[:, 1], ":", color="0.55", lw=1.5, zorder=3, label="control polygon")
     ax.scatter(cp[:, 0], cp[:, 1], s=40, c="0.5", marker="o", edgecolors="k", linewidths=0.35, zorder=3)
-    xy_max = float(_CONFIG["traj_plot_xy_max"])
+    xy_max = _CONFIG["traj_plot_xy_max"]
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
     ax.set_aspect("equal", adjustable="box")
