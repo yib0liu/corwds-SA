@@ -790,6 +790,40 @@ def grad_hess_wall(
     return g, H
 
 
+def grad_hess_collision(
+    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float
+) -> tuple[Tensor, Tensor]:
+    """Flat (g, H) for E_coll, x=pack_flat([c_g^A,c_d^A],[c_g^B,c_d^B])."""
+    args = (tau, beta)
+    g = assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=grad_collision_pair, pair_args=args)
+    H = assemble_two_agent_hess(
+        traj_a,
+        traj_b,
+        t,
+        hess_pair_fn=hess_collision_pair,
+        hess_cross_pair_fn=hess_collision_cross_pair,
+        pair_args=args,
+    )
+    return g, H
+
+
+def grad_hess_attraction(
+    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float
+) -> tuple[Tensor, Tensor]:
+    """Flat (g, H) for E_attr, x=pack_flat([c_g^A,c_d^A],[c_g^B,c_d^B])."""
+    args = (sigma, beta)
+    g = assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=grad_attraction_pair, pair_args=args)
+    H = assemble_two_agent_hess(
+        traj_a,
+        traj_b,
+        t,
+        hess_pair_fn=hess_attraction_pair,
+        hess_cross_pair_fn=hess_attraction_cross_pair,
+        pair_args=args,
+    )
+    return g, H
+
+
 # ---------------------------------------------------------------------------
 # Autograd reference (verify / swap with analytical — not used in opt hot path)
 # ---------------------------------------------------------------------------
@@ -863,14 +897,17 @@ def autograd_grad_hess_target(traj: Trajectory, p_star: Tensor) -> tuple[Tensor,
 
 
 def autograd_grad_hess_wall(
-    spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
+    traj: Trajectory, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
 ) -> tuple[Tensor, Tensor]:
-    """Flat c_g grad+Hess for E_wall (autograd reference)."""
+    """Flat x=[c_g,c_d] grad+Hess for E_wall (autograd reference)."""
+    spatial = traj.spatial
+    n_cd = traj.temporal.cd.numel()
+
     def energy(z: Tensor) -> Tensor:
-        cg = z.reshape(spatial.cg.shape[0], 2)
+        cg, _ = agent_from_flat(z, n_cd)
         return energy_wall(SpatialCurve(cg, k=spatial.k, n=spatial.n), s, sdf, d_wall, x0)
 
-    return _autograd_grad_hess(spatial.cg.reshape(-1), energy)
+    return _autograd_grad_hess(agent_flat(traj.cg, traj.cd), energy)
 
 
 def autograd_grad_hess_collision(

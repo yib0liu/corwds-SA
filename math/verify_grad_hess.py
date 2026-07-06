@@ -74,14 +74,13 @@ def check_target(traj: Trajectory, p_star: Tensor):
     return g_auto, g_ana, H_auto, H_ana
 
 
-def check_wall(spatial: SpatialCurve, s: Tensor, sdf, d_wall: float, x0: float):
+def check_wall(traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float):
     print("  checking wall...")
     t0 = time.perf_counter()
-    g_auto, H_auto = gh.autograd_grad_hess_wall(spatial, s, sdf, d_wall, x0)
+    g_auto, H_auto = gh.autograd_grad_hess_wall(traj, s, sdf, d_wall, x0)
     t1 = time.perf_counter()
     print(f"  autograd time: {t1 - t0:.3f}s")
-    g_ana = gh.grad_wall(spatial, s, sdf, d_wall, x0)
-    H_ana = gh.hess_wall(spatial, s, sdf, d_wall, x0)
+    g_ana, H_ana = gh.grad_hess_wall(traj, s, sdf, d_wall, x0)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
@@ -93,14 +92,7 @@ def check_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: floa
     g_auto, H_auto = gh.autograd_grad_hess_collision(traj_a, traj_b, t, tau, beta)
     t1 = time.perf_counter()
     print(f"  autograd time: {t1 - t0:.3f}s")
-    args = (tau, beta)
-    g_ana = gh.assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=gh.grad_collision_pair, pair_args=args)
-    H_ana = gh.assemble_two_agent_hess(
-        traj_a, traj_b, t,
-        hess_pair_fn=gh.hess_collision_pair,
-        hess_cross_pair_fn=gh.hess_collision_cross_pair,
-        pair_args=args,
-    )
+    g_ana, H_ana = gh.grad_hess_collision(traj_a, traj_b, t, tau, beta)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
@@ -112,14 +104,7 @@ def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: f
     g_auto, H_auto = gh.autograd_grad_hess_attraction(traj_a, traj_b, t, sigma, beta)
     t1 = time.perf_counter()
     print(f"  autograd time: {t1 - t0:.3f}s")
-    args = (sigma, beta)
-    g_ana = gh.assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=gh.grad_attraction_pair, pair_args=args)
-    H_ana = gh.assemble_two_agent_hess(
-        traj_a, traj_b, t,
-        hess_pair_fn=gh.hess_attraction_pair,
-        hess_cross_pair_fn=gh.hess_attraction_cross_pair,
-        pair_args=args,
-    )
+    g_ana, H_ana = gh.grad_hess_attraction(traj_a, traj_b, t, sigma, beta)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
@@ -177,7 +162,7 @@ def _viz_single_agent(agent_dir: Path, traj: Trajectory, t: Tensor, s: Tensor, p
 
     sdf = gh.HalfPlaneSDF(wall_x=0.15)
     d_wall, x0 = 0.04, 0.06
-    g_a, g_n, H_a, H_n = check_wall(spatial, s, sdf, d_wall, x0)
+    g_a, g_n, H_a, H_n = check_wall(traj, s, sdf, d_wall, x0)
     density, contrib, e_wall = lv.wall_density_contrib(spatial, s, sdf, d_wall, x0)
     lv.print_grad_hess_check(f"E_wall ({label})", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total(f"E_wall ({label})", e_wall, dec)
@@ -311,7 +296,7 @@ def main() -> None:
     print("=" * 60)
     sdf = gh.HalfPlaneSDF(wall_x=0.15)
     d_wall, x0 = 0.04, 0.06
-    g_a, g_n, H_a, H_n = check_wall(traj1.spatial, s, sdf, d_wall, x0)
+    g_a, g_n, H_a, H_n = check_wall(traj1, s, sdf, d_wall, x0)
     print(f"  grad max|Δ|: {max_abs_err(g_a, g_n):.3e}   rel: {rel_err(g_a, g_n):.3e}")
     print(f"  hess max|Δ|: {max_abs_err(H_a, H_n):.3e}   rel: {rel_err(H_a, H_n):.3e}")
 

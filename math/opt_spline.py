@@ -310,34 +310,16 @@ class SplineTrajProblem(polysolve.Problem):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Grad/Hess for collision or attraction (2 agents only, variable block sizes)."""
         w = self._w(pair)
-        n = self.n_dof
         if w == 0.0:
-            return torch.zeros(n), torch.zeros(n, n)
+            return torch.zeros(self.n_dof), torch.zeros(self.n_dof, self.n_dof)
 
         ta, tb = trajs[0], trajs[1]
-
         if pair == "coll":
-            t = self.t
-            args = (self.cfg.tau, self.cfg.beta)
-            grad_fn = gh.grad_collision_pair
-            hess_fn = gh.hess_collision_pair
-            cross_fn = gh.hess_collision_cross_pair
+            g_pair, H_pair = gh.grad_hess_collision(ta, tb, self.t, self.cfg.tau, self.cfg.beta)
         else:
-            t = self.t_attr
-            args = (self.cfg.sigma, self.cfg.beta)
-            grad_fn = gh.grad_attraction_pair
-            hess_fn = gh.hess_attraction_pair
-            cross_fn = gh.hess_attraction_cross_pair
-
-        g_pair = gh.assemble_two_agent_grad(ta, tb, t, grad_pair_fn=grad_fn, pair_args=args)
-        H_pair = gh.assemble_two_agent_hess(
-            ta,
-            tb,
-            t,
-            hess_pair_fn=hess_fn,
-            hess_cross_pair_fn=cross_fn,
-            pair_args=args,
-        )
+            g_pair, H_pair = gh.grad_hess_attraction(
+                ta, tb, self.t_attr, self.cfg.sigma, self.cfg.beta
+            )
         return w * g_pair, w * H_pair
 
     def _grad_hess(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
