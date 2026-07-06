@@ -2,8 +2,7 @@
 
 Run:
   python3 math/verify_grad_hess.py
-  python3 math/verify_grad_hess.py --viz --viz-dir math/viz_verify --viz-n 40 --viz-ns 30 --viz-plot 120
-  python3 math/verify_viz.py --viz-dir math/viz_verify
+  python3 math/verify_grad_hess.py --viz-dir math/viz_verify
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ from trajectory import SpatialCurve, TemporalReparam, Trajectory
 import grad_hess as gh
 
 
-def _print_test(title: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor, *) -> None:
+def _print_test(title: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
     print("=" * 60)
     print(title)
     print("=" * 60)
@@ -104,11 +103,7 @@ def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: f
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verify grad/Hessian vs autograd")
-    parser.add_argument("--viz", action="store_true", help="Plot curves/samples; print w, grad, Hessian")
-    parser.add_argument("--viz-dir", help="PNG output directory for --viz")
-    parser.add_argument("--viz-n", type=int, help="Quadrature nodes for --viz")
-    parser.add_argument("--viz-ns", type=int, help="Spatial quadrature nodes for E_len/E_wall")
-    parser.add_argument("--viz-plot", type=int, help="Dense points for smooth curves in PNGs")
+    parser.add_argument("--viz-dir", help="Write grad/Hess verify plots to this directory")
     args = parser.parse_args()
 
     k, duration = CONFIG["k"], CONFIG["traj_duration"]
@@ -147,22 +142,24 @@ def main() -> None:
     temporal2 = TemporalReparam(cd2, duration, k=k, n=cd2.shape[0])
     traj2 = Trajectory(spatial2, temporal2)
 
-    t = torch.linspace(0.0, duration, 40)
-    s = torch.linspace(0.0, 1.0, 30)
+    duration = traj1.duration
+    t = torch.linspace(0.0, duration, CONFIG["viz_n_t"])
+    s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
+    t_coll = t
+    t0, t1 = 0.4, duration * 0.76
+    t_attr = torch.linspace(t0, t1, CONFIG["viz_n_t"])
     one = torch.tensor(1.0, dtype=cg1.dtype)
     p_star = traj1.spatial.gamma(one) + torch.tensor([0.10, -0.10], dtype=cg1.dtype)
 
-    if args.viz:
-        missing = [n for n, v in (
-            ("viz-dir", args.viz_dir), ("viz-n", args.viz_n),
-            ("viz-ns", args.viz_ns), ("viz-plot", args.viz_plot),
-        ) if v is None]
-        if missing:
-            parser.error(f"--viz requires: {', '.join('--' + m for m in missing)}")
+    if args.viz_dir:
         from verify_viz import run_viz
 
-        run_viz(Path(args.viz_dir), traj1, traj2, n_t=args.viz_n, n_s=args.viz_ns, n_plot=args.viz_plot)
-        return
+        p_star1 = traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=cg1.dtype)
+        p_star2 = traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=cg2.dtype)
+        run_viz(
+            Path(args.viz_dir), traj1, traj2,
+            t, s, t_coll, t_attr, p_star1, p_star2, n_plot=CONFIG["viz_n_plot"],
+        )
 
     _print_test("traj1: E_vel (v_target=0)", *check_velocity(traj1, t, v_target=0.0))
     _print_test("traj1: E_vel (v_target=1)", *check_velocity(traj1, t, v_target=1.0))
@@ -173,11 +170,8 @@ def main() -> None:
     d_wall, x0 = 0.04, 0.06
     _print_test("traj1: E_wall (half-plane SDF)", *check_wall(traj1, s, sdf, d_wall, x0))
 
-    t_coll = torch.linspace(0.0, duration, 32)
     _print_test("traj1+traj2: E_coll", *check_collision(traj1, traj2, t_coll, tau=0.4, beta=25.0))
 
-    t0, t1 = 0.4, duration * 0.76
-    t_attr = torch.linspace(t0, t1, 28)
     sigma, beta = 0.55, 25.0
     e_attr = gh.energy_attraction([traj1, traj2], t_attr, sigma, beta, agent_indices=[0, 1]).item()
     _print_test("traj1+traj2: E_attr", *check_attraction(traj1, traj2, t_attr, sigma, beta))

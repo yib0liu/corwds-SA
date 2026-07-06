@@ -1,15 +1,10 @@
-"""Grad/Hess verify visualization: energy quadrature + autograd vs analytical checks.
+"""Grad/Hess verify plotting helpers (used by verify_grad_hess.py --viz-dir).
 
-Distinct from:
-  - traj_viz.py   — B-spline structure (knots, γ(s), reparam t→s)
-  - opt_spline.py — optimized trajectory overlay + loss curves
-
-Run via verify_grad_hess.py --viz, or standalone with the same CLI flags.
+Distinct from traj_viz.py (spline structure) and opt_spline.py (optimization curves).
 """
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
 import torch
@@ -17,7 +12,7 @@ from torch import Tensor
 
 from utils import CONFIG
 
-from trajectory import SpatialCurve, TemporalReparam, Trajectory
+from trajectory import Trajectory
 from traj_viz import run_spline_viz
 
 import grad_hess as gh
@@ -127,50 +122,25 @@ def viz_single_agent(
     )
 
 
-def run_viz(
+def viz_collision(
     out_dir: Path,
     traj1: Trajectory,
     traj2: Trajectory,
+    t: Tensor,
     *,
-    n_t: int,
-    n_s: int,
     n_plot: int,
+    tau: float = 0.4,
+    beta: float = 25.0,
 ) -> None:
-    out_dir = Path(out_dir)
-    duration = traj1.duration
     dec = CONFIG["viz_decimals"]
-    t = torch.linspace(0.0, duration, n_t)
-    s = torch.linspace(0.0, 1.0, n_s)
-    print(f"Viz → {out_dir.resolve()}  (n_t={n_t}, n_s={n_s}, n_plot={n_plot})")
-
-    for i, traj in enumerate((traj1, traj2)):
-        run_spline_viz(
-            out_dir,
-            traj,
-            duration=duration,
-            reparam=traj.reparam,
-            label=f"agent_{i}",
-            n_t=n_t,
-            n_s=n_s,
-            n_plot=n_plot,
-            decimals=dec,
-        )
-
-    one = torch.tensor(1.0, dtype=traj1.cg.dtype)
-    p_star1 = traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=traj1.cg.dtype)
-    p_star2 = traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=traj2.cg.dtype)
-    viz_single_agent(out_dir / "agent_0", traj1, t, s, p_star1, n_plot=n_plot, label="agent_0")
-    viz_single_agent(out_dir / "agent_1", traj2, t, s, p_star2, n_plot=n_plot, label="agent_1")
-
-    t_coll = torch.linspace(0.0, duration, n_t)
-    g_a, g_n, H_a, H_n = vgh.check_collision(traj1, traj2, t_coll, tau=0.4, beta=25.0)
-    density, contrib, e_coll = lv.collision_density_contrib(traj1, traj2, t_coll, 0.4, 25.0)
+    g_a, g_n, H_a, H_n = vgh.check_collision(traj1, traj2, t, tau=tau, beta=beta)
+    density, contrib, e_coll = lv.collision_density_contrib(traj1, traj2, t, tau, beta)
     lv.print_section("VIZ: E_coll (2 agents)")
     lv.print_grad_hess_check("E_coll", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total("E_coll", e_coll, dec)
     lv.plot_pair_energy(
         [traj1, traj2],
-        t_coll,
+        t,
         contrib,
         density,
         density_label=r"h_{\mathrm{coll}}(\|p_A-p_B\|^2)",
@@ -181,16 +151,28 @@ def run_viz(
         fname="coll_two_agent",
     )
 
-    t0, t1 = 0.4, duration * 0.76
-    t_attr = torch.linspace(t0, t1, n_t)
-    g_a, g_n, H_a, H_n = vgh.check_attraction(traj1, traj2, t_attr, sigma=0.55, beta=25.0)
-    density, contrib, e_attr = lv.attraction_density_contrib(traj1, traj2, t_attr, 0.55, 25.0)
+
+def viz_attraction(
+    out_dir: Path,
+    traj1: Trajectory,
+    traj2: Trajectory,
+    t: Tensor,
+    duration: float,
+    *,
+    n_plot: int,
+    sigma: float = 0.55,
+    beta: float = 25.0,
+) -> None:
+    dec = CONFIG["viz_decimals"]
+    g_a, g_n, H_a, H_n = vgh.check_attraction(traj1, traj2, t, sigma=sigma, beta=beta)
+    density, contrib, e_attr = lv.attraction_density_contrib(traj1, traj2, t, sigma, beta)
+    t0, t1 = t[0].item(), t[-1].item()
     lv.print_section("VIZ: E_attr (2 agents)")
     lv.print_grad_hess_check("E_attr", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total("E_attr", e_attr, dec)
     lv.plot_pair_energy(
         [traj1, traj2],
-        t_attr,
+        t,
         contrib,
         density,
         density_label=r"h_{\mathrm{attr}}(\|p_A-p_B\|^2)",
@@ -201,47 +183,44 @@ def run_viz(
         t_plot_full=(0.0, duration),
         fname="attr_two_agent",
     )
+
+
+def run_viz(
+    out_dir: Path,
+    traj1: Trajectory,
+    traj2: Trajectory,
+    t: Tensor,
+    s: Tensor,
+    t_coll: Tensor,
+    t_attr: Tensor,
+    p_star1: Tensor,
+    p_star2: Tensor,
+    *,
+    n_plot: int,
+) -> None:
+    out_dir = Path(out_dir)
+    duration = traj1.duration
+    dec = CONFIG["viz_decimals"]
+    print(
+        f"Viz → {out_dir.resolve()}  "
+        f"(n_t={t.numel()}, n_s={s.numel()}, n_plot={n_plot})",
+    )
+
+    for i, traj in enumerate((traj1, traj2)):
+        run_spline_viz(
+            out_dir,
+            traj,
+            duration=duration,
+            reparam=traj.reparam,
+            label=f"agent_{i}",
+            n_t=t.numel(),
+            n_s=s.numel(),
+            n_plot=n_plot,
+            decimals=dec,
+        )
+
+    viz_single_agent(out_dir / "agent_0", traj1, t, s, p_star1, n_plot=n_plot, label="agent_0")
+    viz_single_agent(out_dir / "agent_1", traj2, t, s, p_star2, n_plot=n_plot, label="agent_1")
+    viz_collision(out_dir, traj1, traj2, t_coll, n_plot=n_plot)
+    viz_attraction(out_dir, traj1, traj2, t_attr, duration, n_plot=n_plot)
     print("\nViz done.")
-
-
-def _demo_trajectories() -> tuple[Trajectory, Trajectory]:
-    k, duration = CONFIG["k"], CONFIG["traj_duration"]
-    cg1 = torch.tensor(
-        [
-            [4.2, 3.0],
-            [7.2, 16.8],
-            [15.0, 13.2],
-            [12.0, 25.2],
-            [22.8, 21.0],
-            [27.0, 6.0],
-            [27.6, 25.8],
-        ],
-    )
-    cg2 = torch.tensor(
-        [
-            [3.3, 24.6],
-            [25.2, 18.0],
-            [6.0, 9.0],
-            [27.0, 5.4],
-        ],
-    )
-    cd1 = torch.linspace(0.0, 1.0, cg1.shape[0] * 2)
-    cd2 = torch.linspace(0.0, 1.0, cg2.shape[0] * 2)
-    traj1 = Trajectory(SpatialCurve(cg1, k=k, n=cg1.shape[0]), TemporalReparam(cd1, duration, k=k, n=cd1.shape[0]))
-    traj2 = Trajectory(SpatialCurve(cg2, k=k, n=cg2.shape[0]), TemporalReparam(cd2, duration, k=k, n=cd2.shape[0]))
-    return traj1, traj2
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Grad/Hess verify visualization")
-    parser.add_argument("--viz-dir", required=True, help="PNG output directory")
-    parser.add_argument("--viz-n", type=int, default=CONFIG["viz_n_t"], help="Temporal quadrature nodes")
-    parser.add_argument("--viz-ns", type=int, default=CONFIG["viz_n_s"], help="Spatial quadrature nodes")
-    parser.add_argument("--viz-plot", type=int, default=CONFIG["viz_n_plot"], help="Dense curve samples")
-    args = parser.parse_args()
-    traj1, traj2 = _demo_trajectories()
-    run_viz(Path(args.viz_dir), traj1, traj2, n_t=args.viz_n, n_s=args.viz_ns, n_plot=args.viz_plot)
-
-
-if __name__ == "__main__":
-    main()
