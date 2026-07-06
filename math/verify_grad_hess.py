@@ -22,20 +22,10 @@ from trajectory import SpatialCurve, TemporalReparam, Trajectory
 import grad_hess as gh
 
 
-def _print_test(
-    title: str,
-    g_auto: Tensor,
-    g_ana: Tensor,
-    H_auto: Tensor,
-    H_ana: Tensor,
-    *,
-    extra: str | None = None,
-) -> None:
+def _print_test(title: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor, *) -> None:
     print("=" * 60)
     print(title)
     print("=" * 60)
-    if extra is not None:
-        print(f"  {extra}")
     print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
     print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
 
@@ -190,11 +180,8 @@ def main() -> None:
     t_attr = torch.linspace(t0, t1, 28)
     sigma, beta = 0.55, 25.0
     e_attr = gh.energy_attraction([traj1, traj2], t_attr, sigma, beta, agent_indices=[0, 1]).item()
-    _print_test(
-        "traj1+traj2: E_attr",
-        *check_attraction(traj1, traj2, t_attr, sigma, beta),
-        extra=f"E_attr = {e_attr:.6e}   window [{t0}, {t1}], σ = {sigma}",
-    )
+    _print_test("traj1+traj2: E_attr", *check_attraction(traj1, traj2, t_attr, sigma, beta))
+    print(f"E_attr = {e_attr:.6e}   window [{t0}, {t1}], σ = {sigma}")
 
     print("\nDone.")
 
