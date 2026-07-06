@@ -10,5 +10,11 @@ viz_n_s: 30
 viz_n_plot: 120
 viz_decimals: 4
 viz_print_quad_rows: 6
+wall_x: 0.15
+d_wall: 0.04
+wall_x0: 0.06
+coll_tau: 0.4
+pair_beta: 25.0
+attr_sigma: 0.55
 dtype: float32
 device: mps # cpu | mps | cuda

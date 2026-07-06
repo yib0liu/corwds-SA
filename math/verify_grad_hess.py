@@ -2,7 +2,7 @@
 
 Run:
   python3 math/verify_grad_hess.py
-  python3 math/verify_grad_hess.py --viz-dir math/viz_verify
+  python3 math/verify_grad_hess.py --viz-dir math/imgs/viz_verify
 """
 
 from __future__ import annotations
@@ -21,14 +21,6 @@ from trajectory import SpatialCurve, TemporalReparam, Trajectory
 import grad_hess as gh
 
 
-def _print_test(title: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
-    print("=" * 60)
-    print(title)
-    print("=" * 60)
-    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
-    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
-
-
 def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0):
     print("  checking velocity...")
     t0 = time.perf_counter()
@@ -38,7 +30,8 @@ def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0):
     g_ana, H_ana = gh.grad_hess_velocity(traj, t, v_target=v_target)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    return g_auto, g_ana, H_auto, H_ana
+    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
 
 
 def check_length(traj: Trajectory, s: Tensor):
@@ -50,7 +43,8 @@ def check_length(traj: Trajectory, s: Tensor):
     g_ana, H_ana = gh.grad_hess_length(traj, s)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    return g_auto, g_ana, H_auto, H_ana
+    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
 
 
 def check_target(traj: Trajectory, p_star: Tensor):
@@ -62,7 +56,8 @@ def check_target(traj: Trajectory, p_star: Tensor):
     g_ana, H_ana = gh.grad_hess_target(traj, p_star)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    return g_auto, g_ana, H_auto, H_ana
+    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
 
 
 def check_wall(traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float):
@@ -74,7 +69,8 @@ def check_wall(traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float):
     g_ana, H_ana = gh.grad_hess_wall(traj, s, sdf, d_wall, x0)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    return g_auto, g_ana, H_auto, H_ana
+    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
 
 
 def check_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float):
@@ -86,7 +82,8 @@ def check_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: floa
     g_ana, H_ana = gh.grad_hess_collision(traj_a, traj_b, t, tau, beta)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    return g_auto, g_ana, H_auto, H_ana
+    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
 
 
 def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float):
@@ -98,7 +95,8 @@ def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: f
     g_ana, H_ana = gh.grad_hess_attraction(traj_a, traj_b, t, sigma, beta)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    return g_auto, g_ana, H_auto, H_ana
+    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
 
 
 def main() -> None:
@@ -149,36 +147,44 @@ def main() -> None:
     t0, t1 = 0.4, duration * 0.76
     t_attr = torch.linspace(t0, t1, CONFIG["viz_n_t"])
     one = torch.tensor(1.0, dtype=cg1.dtype)
-    p_star = traj1.spatial.gamma(one) + torch.tensor([0.10, -0.10], dtype=cg1.dtype)
+    p_star1 = traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=cg1.dtype)
+    p_star2 = traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=cg2.dtype)
+
+    wall_x = CONFIG["wall_x"]
+    d_wall = CONFIG["d_wall"]
+    wall_x0 = CONFIG["wall_x0"]
+    coll_tau = CONFIG["coll_tau"]
+    pair_beta = CONFIG["pair_beta"]
+    attr_sigma = CONFIG["attr_sigma"]
+    sdf = gh.HalfPlaneSDF(wall_x=wall_x)
+
+    check_velocity(traj1, t, v_target=0.0)
+    check_velocity(traj1, t, v_target=1.0)
+    check_length(traj1, s)
+    check_target(traj1, p_star1)
+    check_collision(traj1, traj2, t_coll, tau=coll_tau, beta=pair_beta)
+    check_wall(traj1, s, sdf, d_wall, wall_x0)
+    check_attraction(traj1, traj2, t_attr, sigma=attr_sigma, beta=pair_beta)
+    e_attr = gh.energy_attraction(
+        [traj1, traj2], t_attr, attr_sigma, pair_beta, agent_indices=[0, 1],
+    ).item()
+    print(f"E_attr = {e_attr:.6e}   window [{t0}, {t1}], σ = {attr_sigma}")
 
     if args.viz_dir:
-        from verify_viz import run_viz
-
-        p_star1 = traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=cg1.dtype)
-        p_star2 = traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=cg2.dtype)
-        run_viz(
-            Path(args.viz_dir), traj1, traj2,
-            t, s, t_coll, t_attr, p_star1, p_star2, n_plot=CONFIG["viz_n_plot"],
+        run_spline_viz(
+            Path(args.viz_dir),
+            traj1,
+            duration=duration,
+            reparam=traj1.reparam,
+            label="agent_0",
+            n_t=t.numel(),
+            n_s=s.numel(),
+            n_plot=CONFIG["viz_n_plot"],
+            decimals=CONFIG["viz_decimals"],
         )
-
-    _print_test("traj1: E_vel (v_target=0)", *check_velocity(traj1, t, v_target=0.0))
-    _print_test("traj1: E_vel (v_target=1)", *check_velocity(traj1, t, v_target=1.0))
-    _print_test("traj1: E_len", *check_length(traj1, s))
-    _print_test("traj1: E_tgt", *check_target(traj1, p_star))
-
-    sdf = gh.HalfPlaneSDF(wall_x=0.15)
-    d_wall, x0 = 0.04, 0.06
-    _print_test("traj1: E_wall (half-plane SDF)", *check_wall(traj1, s, sdf, d_wall, x0))
-
-    _print_test("traj1+traj2: E_coll", *check_collision(traj1, traj2, t_coll, tau=0.4, beta=25.0))
-
-    sigma, beta = 0.55, 25.0
-    e_attr = gh.energy_attraction([traj1, traj2], t_attr, sigma, beta, agent_indices=[0, 1]).item()
-    _print_test("traj1+traj2: E_attr", *check_attraction(traj1, traj2, t_attr, sigma, beta))
-    print(f"E_attr = {e_attr:.6e}   window [{t0}, {t1}], σ = {sigma}")
-
-    print("\nDone.")
-
+        viz_single_agent(out_dir / "agent_0", traj1, t, s, p_star1, n_plot=n_plot, label="agent_0")
+        viz_collision(out_dir, traj1, traj2, t_coll, n_plot=n_plot)
+        viz_attraction(out_dir, traj1, traj2, t_attr, duration, n_plot=n_plot)
 
 if __name__ == "__main__":
     main()

@@ -19,7 +19,10 @@ _INT_KEYS = frozenset({
     "k", "n_spans_spatial", "n_spans_temporal",
     "viz_n_t", "viz_n_s", "viz_n_plot", "viz_decimals", "viz_print_quad_rows",
 })
-_FLOAT_KEYS = frozenset({"traj_duration", "init_traj_start_x_min", "traj_plot_xy_max"})
+_FLOAT_KEYS = frozenset({
+    "traj_duration", "init_traj_start_x_min", "traj_plot_xy_max",
+    "wall_x", "d_wall", "wall_x0", "coll_tau", "pair_beta", "attr_sigma",
+})
 _STR_KEYS = frozenset({"reparam", "dtype", "device"})
 
 
