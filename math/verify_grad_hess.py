@@ -2,7 +2,8 @@
 
 Run:
   python3 math/verify_grad_hess.py
-  python3 math/verify_grad_hess.py --viz --viz-dir math/viz_verify --viz-n 40 --viz-ns 30 --viz-plot 120 --reparam spline
+  python3 math/verify_grad_hess.py --viz --viz-dir math/viz_verify --viz-n 40 --viz-ns 30 --viz-plot 120
+  python3 math/verify_viz.py --viz-dir math/viz_verify
 """
 
 from __future__ import annotations
@@ -17,25 +18,26 @@ from torch import Tensor
 from utils import CONFIG, max_abs_err, rel_err
 
 from trajectory import SpatialCurve, TemporalReparam, Trajectory
-from traj_viz import run_spline_viz
 
 import grad_hess as gh
-import loss_viz as lv
 
 
-def _print_test(title: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
+def _print_test(
+    title: str,
+    g_auto: Tensor,
+    g_ana: Tensor,
+    H_auto: Tensor,
+    H_ana: Tensor,
+    *,
+    extra: str | None = None,
+) -> None:
     print("=" * 60)
     print(title)
     print("=" * 60)
+    if extra is not None:
+        print(f"  {extra}")
     print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
     print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
-
-
-def _print_pair_hess_blocks(na: int, H_auto: Tensor, H_ana: Tensor) -> None:
-    print(f"  hess full max|Δ|: {max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
-    print(f"  hess 0-0 block max|Δ|: {max_abs_err(H_auto[:na, :na], H_ana[:na, :na]):.3e}")
-    print(f"  hess 0-1 cross  max|Δ|: {max_abs_err(H_auto[:na, na:], H_ana[:na, na:]):.3e}")
-    print(f"  hess 1-0 cross  max|Δ|: {max_abs_err(H_auto[na:, :na], H_ana[na:, :na]):.3e}")
 
 
 def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0):
@@ -110,122 +112,6 @@ def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: f
     return g_auto, g_ana, H_auto, H_ana
 
 
-def _viz_single_agent(agent_dir: Path, traj: Trajectory, t: Tensor, s: Tensor, p_star: Tensor, *, n_plot: int, label: str) -> None:
-    agent_dir.mkdir(parents=True, exist_ok=True)
-    dec = CONFIG["viz_decimals"]
-    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=t.dtype)
-    spatial = traj.spatial
-    lv.print_section(f"VIZ ({label}): single-agent losses → {agent_dir.name}/")
-
-    g_a, g_n, H_a, H_n = check_velocity(traj, t)
-    density, contrib, e_vel = lv.velocity_density_contrib(traj, t)
-    lv.print_grad_hess_check(f"E_vel ({label})", g_a, g_n, H_a, H_n, dec)
-    lv.print_energy_total(f"E_vel ({label})", e_vel, dec)
-    s_q = traj.x(t)
-    lv.plot_spatial_energy(
-        curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
-        curve_quad=traj.p(t).detach().cpu().numpy(),
-        quad_axis=s_q.detach().cpu().numpy(),
-        contrib=contrib.detach().cpu().numpy(), density=density.detach().cpu().numpy(),
-        axis_name="s = x(t_i)", density_label=r"\|\dot p\|^2",
-        title=f"E_vel ({label}) on γ(s) at s=x(t_i)", total_e=e_vel,
-        out_dir=agent_dir, fname="vel_gamma_s",
-    )
-    lv.plot_velocity_energy(
-        traj, t, contrib, density, e_vel,
-        title=f"E_vel ({label}): p(t) by quadrature contribution",
-        out_dir=agent_dir, fname="vel_trajectory", n_plot=n_plot,
-    )
-
-    g_a, g_n, H_a, H_n = check_length(traj, s)
-    density, contrib, e_len = lv.length_density_contrib(spatial, s)
-    lv.print_grad_hess_check(f"E_len ({label})", g_a, g_n, H_a, H_n, dec)
-    lv.print_energy_total(f"E_len ({label})", e_len, dec)
-    lv.plot_spatial_energy(
-        curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
-        curve_quad=spatial.gamma(s).detach().cpu().numpy(),
-        quad_axis=s.detach().cpu().numpy(),
-        contrib=contrib.detach().cpu().numpy(), density=density.detach().cpu().numpy(),
-        axis_name="s", density_label=r"\|\gamma_s\|^2",
-        title=f"E_len ({label}): ∫ ||γ'(s)||² ds", total_e=e_len,
-        out_dir=agent_dir, fname="len_spatial",
-    )
-
-    g_a, g_n, H_a, H_n = check_target(traj, p_star)
-    e_tgt = gh.energy_target(spatial, p_star).item()
-    lv.print_grad_hess_check(f"E_tgt ({label})", g_a, g_n, H_a, H_n, dec)
-    lv.print_energy_total(f"E_tgt ({label})", e_tgt, dec)
-    lv.plot_target_energy(
-        spatial, p_star, title=f"E_tgt ({label}): ||γ(1)−p*||²",
-        total_e=e_tgt, out_dir=agent_dir, fname="tgt_spatial", n_plot=n_plot,
-    )
-
-    sdf = gh.HalfPlaneSDF(wall_x=0.15)
-    d_wall, x0 = 0.04, 0.06
-    g_a, g_n, H_a, H_n = check_wall(traj, s, sdf, d_wall, x0)
-    density, contrib, e_wall = lv.wall_density_contrib(spatial, s, sdf, d_wall, x0)
-    lv.print_grad_hess_check(f"E_wall ({label})", g_a, g_n, H_a, H_n, dec)
-    lv.print_energy_total(f"E_wall ({label})", e_wall, dec)
-    lv.plot_spatial_energy(
-        curve_dense=spatial.gamma(s_dense).detach().cpu().numpy(),
-        curve_quad=spatial.gamma(s).detach().cpu().numpy(),
-        quad_axis=s.detach().cpu().numpy(),
-        contrib=contrib.detach().cpu().numpy(), density=density.detach().cpu().numpy(),
-        axis_name="s", density_label=r"\mathrm{clog}(\mathrm{SDF}-d_{\mathrm{wall}})",
-        title=f"E_wall ({label}): wall penalty along γ(s)", total_e=e_wall,
-        out_dir=agent_dir, wall_fn=sdf, s_quad=s, spatial=spatial, fname="wall_spatial",
-    )
-
-
-def run_viz(out_dir: Path, traj1: Trajectory, traj2: Trajectory, *, n_t: int, n_s: int, n_plot: int) -> None:
-    out_dir = Path(out_dir)
-    duration = traj1.duration
-    dec = CONFIG["viz_decimals"]
-    t = torch.linspace(0.0, duration, n_t)
-    s = torch.linspace(0.0, 1.0, n_s)
-    print(f"Viz → {out_dir.resolve()}  (n_t={n_t}, n_s={n_s}, n_plot={n_plot})")
-
-    for i, traj in enumerate((traj1, traj2)):
-        run_spline_viz(
-            out_dir, traj, duration=duration, reparam=traj.reparam,
-            label=f"agent_{i}", n_t=n_t, n_s=n_s, n_plot=n_plot, decimals=dec,
-        )
-
-    one = torch.tensor(1.0, dtype=traj1.cg.dtype)
-    p_star1 = traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=traj1.cg.dtype)
-    p_star2 = traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=traj2.cg.dtype)
-    _viz_single_agent(out_dir / "agent_0", traj1, t, s, p_star1, n_plot=n_plot, label="agent_0")
-    _viz_single_agent(out_dir / "agent_1", traj2, t, s, p_star2, n_plot=n_plot, label="agent_1")
-
-    t_coll = torch.linspace(0.0, duration, n_t)
-    g_a, g_n, H_a, H_n = check_collision(traj1, traj2, t_coll, tau=0.4, beta=25.0)
-    density, contrib, e_coll = lv.collision_density_contrib(traj1, traj2, t_coll, 0.4, 25.0)
-    lv.print_section("VIZ: E_coll (2 agents)")
-    lv.print_grad_hess_check("E_coll", g_a, g_n, H_a, H_n, dec)
-    lv.print_energy_total("E_coll", e_coll, dec)
-    lv.plot_pair_energy(
-        [traj1, traj2], t_coll, contrib, density,
-        density_label=r"h_{\mathrm{coll}}(\|p_A-p_B\|^2)",
-        title="E_coll: pairwise soft collision", total_e=e_coll,
-        out_dir=out_dir, n_plot=n_plot, fname="coll_two_agent",
-    )
-
-    t0, t1 = 0.4, duration * 0.76
-    t_attr = torch.linspace(t0, t1, n_t)
-    g_a, g_n, H_a, H_n = check_attraction(traj1, traj2, t_attr, sigma=0.55, beta=25.0)
-    density, contrib, e_attr = lv.attraction_density_contrib(traj1, traj2, t_attr, 0.55, 25.0)
-    lv.print_section("VIZ: E_attr (2 agents)")
-    lv.print_grad_hess_check("E_attr", g_a, g_n, H_a, H_n, dec)
-    lv.print_energy_total("E_attr", e_attr, dec)
-    lv.plot_pair_energy(
-        [traj1, traj2], t_attr, contrib, density,
-        density_label=r"h_{\mathrm{attr}}(\|p_A-p_B\|^2)",
-        title=f"E_attr on [{t0:.2f},{t1:.2f}]", total_e=e_attr,
-        out_dir=out_dir, n_plot=n_plot, t_plot_full=(0.0, duration), fname="attr_two_agent",
-    )
-    print("\nViz done.")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Verify grad/Hessian vs autograd")
     parser.add_argument("--viz", action="store_true", help="Plot curves/samples; print w, grad, Hessian")
@@ -283,6 +169,8 @@ def main() -> None:
         ) if v is None]
         if missing:
             parser.error(f"--viz requires: {', '.join('--' + m for m in missing)}")
+        from verify_viz import run_viz
+
         run_viz(Path(args.viz_dir), traj1, traj2, n_t=args.viz_n, n_s=args.viz_ns, n_plot=args.viz_plot)
         return
 
@@ -291,35 +179,22 @@ def main() -> None:
     _print_test("traj1: E_len", *check_length(traj1, s))
     _print_test("traj1: E_tgt", *check_target(traj1, p_star))
 
-    print("=" * 60)
-    print("traj1: E_wall (half-plane SDF)")
-    print("=" * 60)
     sdf = gh.HalfPlaneSDF(wall_x=0.15)
     d_wall, x0 = 0.04, 0.06
-    g_a, g_n, H_a, H_n = check_wall(traj1, s, sdf, d_wall, x0)
-    print(f"  grad max|Δ|: {max_abs_err(g_a, g_n):.3e}   rel: {rel_err(g_a, g_n):.3e}")
-    print(f"  hess max|Δ|: {max_abs_err(H_a, H_n):.3e}   rel: {rel_err(H_a, H_n):.3e}")
+    _print_test("traj1: E_wall (half-plane SDF)", *check_wall(traj1, s, sdf, d_wall, x0))
 
-    na = traj1.cg.numel() + traj1.cd.numel()
     t_coll = torch.linspace(0.0, duration, 32)
-    g_a, g_n, H_a, H_n = check_collision(traj1, traj2, t_coll, tau=0.4, beta=25.0)
-    print("=" * 60)
-    print("traj1+traj2: E_coll")
-    print("=" * 60)
-    print(f"  grad max|Δ|: {max_abs_err(g_a, g_n):.3e}")
-    _print_pair_hess_blocks(na, H_a, H_n)
+    _print_test("traj1+traj2: E_coll", *check_collision(traj1, traj2, t_coll, tau=0.4, beta=25.0))
 
     t0, t1 = 0.4, duration * 0.76
     t_attr = torch.linspace(t0, t1, 28)
     sigma, beta = 0.55, 25.0
-    g_a, g_n, H_a, H_n = check_attraction(traj1, traj2, t_attr, sigma, beta)
     e_attr = gh.energy_attraction([traj1, traj2], t_attr, sigma, beta, agent_indices=[0, 1]).item()
-    print("=" * 60)
-    print("traj1+traj2: E_attr")
-    print("=" * 60)
-    print(f"  E_attr = {e_attr:.6e}   window [{t0}, {t1}], σ = {sigma}")
-    print(f"  grad max|Δ|: {max_abs_err(g_a, g_n):.3e}   rel: {rel_err(g_a, g_n):.3e}")
-    _print_pair_hess_blocks(na, H_a, H_n)
+    _print_test(
+        "traj1+traj2: E_attr",
+        *check_attraction(traj1, traj2, t_attr, sigma, beta),
+        extra=f"E_attr = {e_attr:.6e}   window [{t0}, {t1}], σ = {sigma}",
+    )
 
     print("\nDone.")
 
