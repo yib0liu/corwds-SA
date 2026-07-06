@@ -16,5 +16,7 @@ wall_x0: 0.06
 coll_tau: 0.4
 pair_beta: 25.0
 attr_sigma: 0.55
+attr_t0: 0.4
+attr_t1_frac: 0.76
 dtype: float32
 device: mps # cpu | mps | cuda
