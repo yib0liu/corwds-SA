@@ -22,6 +22,14 @@ import grad_hess as gh
 from traj_viz import run_spline_viz
 from verify_viz import viz_single_agent, viz_collision, viz_attraction
 
+def print_stat(g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
+    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
+    print(f"  grad auto min/max: {g_auto.min().item():.3e} / {g_auto.max().item():.3e}")
+    print(f"  grad ana  min/max: {g_ana.min().item():.3e} / {g_ana.max().item():.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
+    print(f"  hess auto min/max: {H_auto.min().item():.3e} / {H_auto.max().item():.3e}")
+    print(f"  hess ana  min/max: {H_ana.min().item():.3e} / {H_ana.max().item():.3e}")
+
 def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0) -> tuple[float, float]:
     print(f"\n  checking velocity (v_target={v_target})...")
     e = gh.energy_velocity(traj, t, v_target=v_target).item()
@@ -33,8 +41,7 @@ def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0) -> tup
     g_ana, H_ana = gh.grad_hess_velocity(traj, t, v_target=v_target)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
-    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
+    print_stat(g_auto, g_ana, H_auto, H_ana)
     return t1 - t0, t2 - t1
 
 
@@ -49,8 +56,7 @@ def check_length(traj: Trajectory, s: Tensor) -> tuple[float, float]:
     g_ana, H_ana = gh.grad_hess_length(traj, s)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
-    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
+    print_stat(g_auto, g_ana, H_auto, H_ana)
     return t1 - t0, t2 - t1
 
 
@@ -65,8 +71,7 @@ def check_target(traj: Trajectory, p_star: Tensor) -> tuple[float, float]:
     g_ana, H_ana = gh.grad_hess_target(traj, p_star)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
-    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
+    print_stat(g_auto, g_ana, H_auto, H_ana)
     return t1 - t0, t2 - t1
 
 
@@ -81,8 +86,7 @@ def check_wall(traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float) -> tu
     g_ana, H_ana = gh.grad_hess_wall(traj, s, sdf, d_wall, x0)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
-    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
+    print_stat(g_auto, g_ana, H_auto, H_ana)
     return t1 - t0, t2 - t1
 
 
@@ -99,8 +103,7 @@ def check_collision(
     g_ana, H_ana = gh.grad_hess_collision(traj_a, traj_b, t, tau, beta)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
-    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
+    print_stat(g_auto, g_ana, H_auto, H_ana)
     return t1 - t0, t2 - t1
 
 
@@ -117,8 +120,7 @@ def check_attraction(
     g_ana, H_ana = gh.grad_hess_attraction(traj_a, traj_b, t, sigma, beta)
     t2 = time.perf_counter()
     print(f"  analytical time: {t2 - t1:.3f}s")
-    print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
-    print(f"  hess max|Δ|={max_abs_err(H_auto, H_ana):.3e}   rel: {rel_err(H_auto, H_ana):.3e}")
+    print_stat(g_auto, g_ana, H_auto, H_ana)
     return t1 - t0, t2 - t1
 
 
