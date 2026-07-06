@@ -79,3 +79,40 @@ def n_spans2n_cp(n_spans: int, k: int) -> int:
 
 def n_cp2n_spans(k: int, n: int) -> int:
     return n - k + 1
+
+
+####### flat pack/unpack (optimizer boundary: [c_g, c_d] per agent)
+def agent_flat(cg: torch.Tensor, cd: torch.Tensor) -> torch.Tensor:
+    return torch.cat([cg.reshape(-1), cd.reshape(-1)])
+
+
+def agent_from_flat(flat: torch.Tensor, n_cd: int) -> tuple[torch.Tensor, torch.Tensor]:
+    flat = flat.reshape(-1)
+    n_cg = flat.numel() - n_cd
+    return flat[:n_cg].reshape(-1, 2), flat[n_cg:]
+
+
+def pack_flat(cgs: list[torch.Tensor], cds: list[torch.Tensor]) -> torch.Tensor:
+    return torch.cat([agent_flat(cg, cd) for cg, cd in zip(cgs, cds)])
+
+
+def split_flat(
+    flat: torch.Tensor,
+    cgs: list[torch.Tensor],
+    cds: list[torch.Tensor],
+    reparam: str,
+) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+    flat = flat.reshape(-1)
+    out_cgs: list[torch.Tensor] = []
+    out_cds: list[torch.Tensor] = []
+    off = 0
+    for cg, cd in zip(cgs, cds):
+        n_d = 0 if reparam in ("linear", "constant") else cd.numel()
+        n = cg.numel() + n_d
+        cg_f, cd_f = agent_from_flat(flat[off : off + n], n_d)
+        out_cgs.append(cg_f)
+        out_cds.append(cd_f)
+        off += n
+    if off != flat.numel():
+        raise ValueError(f"flat length {flat.numel()} != sum of agent blocks {off}")
+    return out_cgs, out_cds

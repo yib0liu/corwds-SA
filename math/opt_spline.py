@@ -25,7 +25,13 @@ _MATH_DIR = Path(__file__).resolve().parent
 if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
-from utils import CONFIG  # noqa: E402 — apply_torch_defaults
+from utils import (  # noqa: E402 — apply_torch_defaults
+    CONFIG,
+    agent_flat,
+    agent_from_flat,
+    pack_flat,
+    split_flat,
+)
 
 _CONFIG = CONFIG
 import grad_hess as gh  # noqa: E402
@@ -43,56 +49,6 @@ import grid_sdf as gsdf  # noqa: E402
 ENERGY_OBJECTIVES = ("vel", "len", "tgt", "wall", "coll", "attr")
 
 
-def agent_flat(cg: torch.Tensor, cd: torch.Tensor) -> torch.Tensor:
-    return torch.cat([cg.reshape(-1), cd.reshape(-1)])
-
-
-def agent_from_flat(flat: torch.Tensor, n_cd: int) -> tuple[torch.Tensor, torch.Tensor]:
-    flat = flat.reshape(-1)
-    if n_cd == 0:
-        n_cg = flat.numel()
-        if n_cg <= 0 or n_cg % 2 != 0:
-            raise ValueError(f"flat length {flat.numel()} incompatible with linear reparam (n_cd=0)")
-        return flat.reshape(n_cg // 2, 2), flat.new_zeros(0)
-    n_cg = flat.numel() - n_cd
-    if n_cg <= 0 or n_cg % 2 != 0:
-        raise ValueError(f"flat length {flat.numel()} incompatible with n_cd={n_cd}")
-    return flat[:n_cg].reshape(n_cg // 2, 2), flat[n_cg:]
-
-
-def n_cd_dof(cd: torch.Tensor, reparam: str) -> int:
-    return 0 if reparam in ("linear", "constant") else cd.numel()
-
-
-def n_agent_dof(cg: torch.Tensor, cd: torch.Tensor, reparam: str) -> int:
-    return cg.numel() + n_cd_dof(cd, reparam)
-
-
-def pack_flat(cgs: list[torch.Tensor], cds: list[torch.Tensor]) -> torch.Tensor:
-    return torch.cat([agent_flat(cg, cd) for cg, cd in zip(cgs, cds)])
-
-
-def split_flat(
-    flat: torch.Tensor,
-    cgs: list[torch.Tensor],
-    cds: list[torch.Tensor],
-    reparam: str,
-) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
-    flat = flat.reshape(-1)
-    out_cgs: list[torch.Tensor] = []
-    out_cds: list[torch.Tensor] = []
-    off = 0
-    for cg, cd in zip(cgs, cds):
-        n = n_agent_dof(cg, cd, reparam)
-        cg_f, cd_f = agent_from_flat(flat[off : off + n], n_cd_dof(cd, reparam))
-        out_cgs.append(cg_f)
-        out_cds.append(cd_f)
-        off += n
-    if off != flat.numel():
-        raise ValueError(f"flat length {flat.numel()} != sum of agent blocks {off}")
-    return out_cgs, out_cds
-
-
 def agent_offsets(agent_sizes: list[int]) -> list[int]:
     offsets = [0]
     for s in agent_sizes[:-1]:
@@ -107,7 +63,7 @@ def fixed_start_indices(cgs: list[torch.Tensor], cds: list[torch.Tensor], repara
         idx.extend([off + 0, off + 1])
         if reparam == "spline":
             idx.append(off + cg.numel())
-        off += n_agent_dof(cg, cd, reparam)
+        off += cg.numel() + (0 if reparam in ("linear", "constant") else cd.numel())
     return idx
 
 
@@ -236,7 +192,8 @@ class SplineTrajProblem(polysolve.Problem):
         if {"coll", "attr"} & set(cfg.losses):
             assert cfg.num_agents == 2, "coll/attr require exactly 2 agents"
         self.agent_sizes = [
-            n_agent_dof(cg, cd, cfg.temporal_reparam) for cg, cd in zip(cgs, cds)
+            cg.numel() + (0 if cfg.temporal_reparam in ("linear", "constant") else cd.numel())
+            for cg, cd in zip(cgs, cds)
         ]
         self.offsets = agent_offsets(self.agent_sizes)
         self.n_dof = sum(self.agent_sizes)
@@ -260,7 +217,7 @@ class SplineTrajProblem(polysolve.Problem):
         for k, (cg, cd) in enumerate(zip(self.cgs, self.cds)):
             off = self.offsets[k]
             n_cg = cg.numel()
-            n_d = n_cd_dof(cd, self.cfg.temporal_reparam)
+            n_d = 0 if self.cfg.temporal_reparam in ("linear", "constant") else cd.numel()
             cg_sq += float(np.dot(g[off : off + n_cg], g[off : off + n_cg]))
             cd_sq += float(np.dot(g[off + n_cg : off + n_cg + n_d], g[off + n_cg : off + n_cg + n_d]))
         self.loss_history["grad_norm_cg"].append(float(np.sqrt(cg_sq)))
@@ -317,21 +274,16 @@ class SplineTrajProblem(polysolve.Problem):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         losses = self.cfg.losses
         n_cg = traj.spatial.cg.numel()
-        n_d = n_cd_dof(traj.cd, self.cfg.temporal_reparam)
+        n_d = 0 if self.cfg.temporal_reparam in ("linear", "constant") else traj.cd.numel()
         g_cg = torch.zeros(n_cg)
         g_cd = torch.zeros(n_d)
         H = torch.zeros(n_cg + n_d, n_cg + n_d)
 
         if (w := self._w("vel")):
-            gv_cg, gv_cd = gh.grad_velocity(traj, self.t, v_target=self.cfg.vel_target)
-            Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, Hv_cd_cg = gh.hess_velocity(
-                traj, self.t, v_target=self.cfg.vel_target
-            )
-            g_cg = g_cg + w * gv_cg
-            g_cd = g_cd + w * gv_cd
-            H += w * gh.assemble_single_agent_hess(
-                Hv_cg_cg, Hv_cd_cd, Hv_cg_cd, n_cg, n_d
-            )
+            gv, Hv = gh.grad_hess_velocity(traj, self.t, v_target=self.cfg.vel_target)
+            g_cg = g_cg + w * gv[:n_cg]
+            g_cd = g_cd + w * gv[n_cg:]
+            H = H + w * Hv
 
         if (w := self._w("len")):
             gl = gh.grad_length(spatial, self.s)
@@ -979,10 +931,10 @@ def main() -> None:
         tr_desc = "constant x(t)=0"
     elif len(cds) == 1:
         cd0 = cds[0]
-        tr_desc = f"{n_cp2n_spans(cfg.k, cd0.numel())} spans, n_cd={n_cd_dof(cd0, cfg.temporal_reparam)}"
+        tr_desc = f"{n_cp2n_spans(cfg.k, cd0.numel())} spans, n_cd={0 if cfg.temporal_reparam in ('linear', 'constant') else cd0.numel()}"
     else:
         tr_desc = ", ".join(
-            f"{i} {n_cp2n_spans(cfg.k, cd.numel())} spans n_cd={n_cd_dof(cd, cfg.temporal_reparam)}"
+            f"{i} {n_cp2n_spans(cfg.k, cd.numel())} spans n_cd={0 if cfg.temporal_reparam in ('linear', 'constant') else cd.numel()}"
             for i, cd in enumerate(cds)
         )
     print(
