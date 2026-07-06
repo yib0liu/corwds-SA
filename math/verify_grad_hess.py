@@ -201,7 +201,7 @@ def main() -> None:
     print(f"\nTotal autograd time:   {t_auto_total:.3f}s")
     print(f"Total analytical time: {t_ana_total:.3f}s")
 
-    if args.viz_dir:
+    if args.viz_dir:  # only viz agent 0
         out_dir = Path(args.viz_dir)
         n_plot = CONFIG["viz_n_plot"]
         run_spline_viz(
