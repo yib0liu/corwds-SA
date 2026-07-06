@@ -226,8 +226,8 @@ def _d_dcd_gscg_dn(
 
 def energy_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> Tensor:
     w = quad_weights(t)
-    spd = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
-    return (w * (spd - v_target).square()).sum()
+    speed = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
+    return (w * (speed - v_target).square()).sum()
 
 
 def energy_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
@@ -286,8 +286,8 @@ def energy_attraction(
 # ---------------------------------------------------------------------------
 
 
-def _velocity_node_spd(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-    """||p_dot|| and ∂||p_dot||/∂c_g, ∂||p_dot||/∂c_d at one quadrature node."""
+def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tensor, Tensor, Tensor]:
+    """||p_dot|| and ∂||p_dot||/∂c_g, ∂||p_dot||/∂c_d at quadrature time ti (v_target ≠ 0)."""
     xi = traj.x(ti)
     xdot = traj.temporal.x_dot(ti)
     gs = traj.spatial.gamma_s(xi)
@@ -297,123 +297,88 @@ def _velocity_node_spd(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tensor
     dx_dot = traj.temporal.dx_dot_dcd(ti)
 
     pd = gs * xdot
-    spd = pd.norm().clamp_min(eps)
-    inv_spd = 1.0 / spd
+    speed = pd.norm().clamp_min(eps)
+    inv_speed = 1.0 / speed
 
     # ṗ = γ_s(x) ẋ  →  ∂ṗ/∂c_g = ẋ ∂γ_s/∂c_g,  ∂ṗ/∂c_d = γ_s ∂ẋ/∂c_d + ẋ γ_ss ∂x/∂c_d
     j_cg = xdot * gscg
     j_cd = gs.unsqueeze(1) * dx_dot.unsqueeze(0) + xdot * gss.unsqueeze(1) * dx.unsqueeze(0)
-    grad_cg = _Jv(j_cg, pd) * inv_spd
-    grad_cd = _Jv(j_cd, pd) * inv_spd
-    return spd, grad_cg, grad_cd, pd
+    grad_cg = _Jv(j_cg, pd) * inv_speed
+    grad_cd = _Jv(j_cd, pd) * inv_speed
+    return speed, grad_cg, grad_cd
 
 
-def _hess_speed_sq_node(
-    traj: Trajectory, ti: Tensor
-) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
-    """Per-node blocks of ∇²||p_dot||² (loss.py v_target=0 case)."""
-    xi = traj.x(ti)
-    xdot = traj.temporal.x_dot(ti)
-    gs = traj.spatial.gamma_s(xi)
-    gss = traj.spatial.gamma_ss(xi)
-    gsss = traj.spatial.gamma_sss(xi)
-    gscg = traj.spatial.dgamma_s_dcg(xi)
-    gss_cg = traj.spatial.dgamma_ss_dcg(xi)
-    dn, d2n = dnorm_sq(gs), d2norm_sq(gs)
-    dx = traj.temporal.dx_dcd(ti)
-    d_xdot2 = traj.temporal.d2x_dot2_dcd(ti)
-    d2_xdot2 = traj.temporal.d2x_dot2_dcd2(ti)
-    gs2 = gs.square().sum()
-    v = _dN_dcd(gs, gss, dn, dx)
-    g_cg = _Jv(gscg, dn)
-
-    h_cg_cg = (xdot**2) * torch.einsum("di,de,ej->ij", gscg, d2n, gscg)
-    h_cd_cd = gs2 * d2_xdot2 + torch.outer(v, d_xdot2) + torch.outer(d_xdot2, v) + (
-        xdot**2
-    ) * _d2N_dcd2(gs, gss, gsss, dn, d2n, dx)
-    d_dcd = _d_dcd_gscg_dn(gscg, gss_cg, dn, d2n, gss, gsss, dx)
-    h_cg_cd = torch.outer(g_cg, d_xdot2) + (xdot**2) * d_dcd
-    return h_cg_cg, h_cd_cd, h_cg_cd, g_cg, v, d_xdot2
-
-
-def _grad_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor]:
+def grad_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> tuple[Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     g_cg = torch.zeros(n_cg, dtype=traj.spatial.cg.dtype, device=traj.spatial.cg.device)
     g_cd = torch.zeros(n_cd, dtype=traj.temporal.cd.dtype, device=traj.temporal.cd.device)
+
+    for i in range(t.numel()):
+        ti, wi = t[i], w[i]
+        if v_target == 0.0:
+            xi = traj.x(ti)
+            xdot = traj.temporal.x_dot(ti)
+            gs = traj.spatial.gamma_s(xi)
+            gscg = traj.spatial.dgamma_s_dcg(xi)
+            gss = traj.spatial.gamma_ss(xi)
+            dn = dnorm_sq(gs)
+            dx = traj.temporal.dx_dcd(ti)
+            d_xdot2 = traj.temporal.d2x_dot2_dcd(ti)
+            g_cg = g_cg + wi * (xdot**2) * _Jv(gscg, dn)
+            g_cd = g_cd + wi * (gs.square().sum() * d_xdot2 + (xdot**2) * torch.dot(dn, gss) * dx)
+        else:
+            speed, gc, dc = _velocity_node_speed(traj, ti, eps)
+            coeff = 2.0 * (speed - v_target)
+            g_cg = g_cg + wi * coeff * gc
+            g_cd = g_cd + wi * coeff * dc
+    return g_cg, g_cd
+
+
+def hess_velocity(
+    traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    w = quad_weights(t)
+    n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
+    dtype, device = traj.spatial.cg.dtype, traj.spatial.cg.device
+    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype, device=device)
+    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype, device=device)
+    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype, device=device)
 
     for i in range(t.numel()):
         ti, wi = t[i], w[i]
         xi = traj.x(ti)
         xdot = traj.temporal.x_dot(ti)
         gs = traj.spatial.gamma_s(xi)
-        gscg = traj.spatial.dgamma_s_dcg(xi)
         gss = traj.spatial.gamma_ss(xi)
-        dn = dnorm_sq(gs)
+        gsss = traj.spatial.gamma_sss(xi)
+        gscg = traj.spatial.dgamma_s_dcg(xi)
+        gss_cg = traj.spatial.dgamma_ss_dcg(xi)
+        dn, d2n = dnorm_sq(gs), d2norm_sq(gs)
         dx = traj.temporal.dx_dcd(ti)
         d_xdot2 = traj.temporal.d2x_dot2_dcd(ti)
+        d2_xdot2 = traj.temporal.d2x_dot2_dcd2(ti)
+        gs2 = gs.square().sum()
+        v = _dN_dcd(gs, gss, dn, dx)
+        g_cg = _Jv(gscg, dn)
+        h_cg_cg = (xdot**2) * torch.einsum("di,de,ej->ij", gscg, d2n, gscg)
+        h_cd_cd = gs2 * d2_xdot2 + torch.outer(v, d_xdot2) + torch.outer(d_xdot2, v) + (
+            xdot**2
+        ) * _d2N_dcd2(gs, gss, gsss, dn, d2n, dx)
+        d_dcd = _d_dcd_gscg_dn(gscg, gss_cg, dn, d2n, gss, gsss, dx)
+        h_cg_cd = torch.outer(g_cg, d_xdot2) + (xdot**2) * d_dcd
 
-        g_cg = g_cg + wi * (xdot**2) * _Jv(gscg, dn)
-        g_cd = g_cd + wi * (gs.square().sum() * d_xdot2 + (xdot**2) * torch.dot(dn, gss) * dx)
-    return g_cg, g_cd
-
-
-def grad_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> tuple[Tensor, Tensor]:
-    if v_target == 0.0:
-        return _grad_velocity_sq(traj, t)
-    w = quad_weights(t)
-    n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
-    g_cg = torch.zeros(n_cg, dtype=traj.spatial.cg.dtype, device=traj.spatial.cg.device)
-    g_cd = torch.zeros(n_cd, dtype=traj.temporal.cd.dtype, device=traj.temporal.cd.device)
-    for i in range(t.numel()):
-        ti, wi = t[i], w[i]
-        spd, gc, dc, _ = _velocity_node_spd(traj, ti, eps)
-        coeff = 2.0 * (spd - v_target)
-        g_cg = g_cg + wi * coeff * gc
-        g_cd = g_cd + wi * coeff * dc
-    return g_cg, g_cd
-
-
-def _hess_velocity_sq(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-    """Discrete Hessian blocks for E_v with v_target=0 (||p_dot||², loss.py)."""
-    w = quad_weights(t)
-    n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
-    dtype, device = traj.spatial.cg.dtype, traj.spatial.cg.device
-    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype)
-    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype)
-    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype)
-
-    for i in range(t.numel()):
-        ti, wi = t[i], w[i]
-        h_cg_cg, h_cd_cd, h_cg_cd, _, _, _ = _hess_speed_sq_node(traj, ti)
-        H_cg_cg = H_cg_cg + wi * h_cg_cg
-        H_cd_cd = H_cd_cd + wi * h_cd_cd
-        H_cg_cd = H_cg_cd + wi * h_cg_cd
-
-    return H_cg_cg, H_cd_cd, H_cg_cd, H_cg_cd.T
-
-
-def hess_velocity(
-    traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12
-) -> tuple[Tensor, Tensor, Tensor, Tensor]:
-    if v_target == 0.0:
-        return _hess_velocity_sq(traj, t)
-    w = quad_weights(t)
-    n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
-    dtype, device = traj.spatial.cg.dtype, traj.spatial.cg.device
-    H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype)
-    H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype)
-    H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype)
-
-    for i in range(t.numel()):
-        ti, wi = t[i], w[i]
-        spd, gc, dc, _ = _velocity_node_spd(traj, ti, eps)
-        h2_cg_cg, h2_cd_cd, h2_cg_cd, _, _, _ = _hess_speed_sq_node(traj, ti)
-        alpha = (spd - v_target) / spd
-        H_cg_cg = H_cg_cg + wi * (2.0 * torch.outer(gc, gc) + alpha * (h2_cg_cg - 2.0 * torch.outer(gc, gc)))
-        H_cd_cd = H_cd_cd + wi * (2.0 * torch.outer(dc, dc) + alpha * (h2_cd_cd - 2.0 * torch.outer(dc, dc)))
-        mix = 2.0 * torch.outer(gc, dc) + alpha * (h2_cg_cd - 2.0 * torch.outer(gc, dc))
-        H_cg_cd = H_cg_cd + wi * mix
+        if v_target == 0.0:
+            H_cg_cg = H_cg_cg + wi * h_cg_cg
+            H_cd_cd = H_cd_cd + wi * h_cd_cd
+            H_cg_cd = H_cg_cd + wi * h_cg_cd
+        else:
+            speed, gc, dc = _velocity_node_speed(traj, ti, eps)
+            alpha = (speed - v_target) / speed
+            H_cg_cg = H_cg_cg + wi * (2.0 * torch.outer(gc, gc) + alpha * (h_cg_cg - 2.0 * torch.outer(gc, gc)))
+            H_cd_cd = H_cd_cd + wi * (2.0 * torch.outer(dc, dc) + alpha * (h_cd_cd - 2.0 * torch.outer(dc, dc)))
+            mix = 2.0 * torch.outer(gc, dc) + alpha * (h_cg_cd - 2.0 * torch.outer(gc, dc))
+            H_cg_cd = H_cg_cd + wi * mix
 
     return H_cg_cg, H_cd_cd, H_cg_cd, H_cg_cd.T
 
@@ -807,10 +772,6 @@ def grad_hess_velocity(
 # ---------------------------------------------------------------------------
 
 
-def _rebuild_traj(traj: Trajectory, cg: Tensor, cd: Tensor) -> Trajectory:
-    return make_trajectory(cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam)
-
-
 def _autograd_grad_hess(flat: Tensor, energy_from_flat) -> tuple[Tensor, Tensor]:
     z = flat.detach().clone().requires_grad_(True)
     e = energy_from_flat(z)
@@ -827,7 +788,10 @@ def _two_agent_energy_fn(traj_a: Trajectory, traj_b: Trajectory, energy_fn):
 
     def energy(z: Tensor) -> Tensor:
         out_cgs, out_cds = split_flat(z, cgs, cds, reparam)
-        trajs = [_rebuild_traj(traj_a, out_cgs[0], out_cds[0]), _rebuild_traj(traj_b, out_cgs[1], out_cds[1])]
+        trajs = [
+            make_trajectory(out_cgs[0], out_cds[0], traj_a.duration, k=traj_a.spatial.k, reparam=traj_a.reparam),
+            make_trajectory(out_cgs[1], out_cds[1], traj_b.duration, k=traj_b.spatial.k, reparam=traj_b.reparam),
+        ]
         return energy_fn(trajs)
 
     return flat, energy
@@ -841,7 +805,12 @@ def autograd_grad_hess_velocity(
 
     def energy(z: Tensor) -> Tensor:
         cg, cd = agent_from_flat(z, n_cd)
-        return energy_velocity(_rebuild_traj(traj, cg, cd), t, v_target=v_target, eps=eps)
+        return energy_velocity(
+            make_trajectory(cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam),
+            t,
+            v_target=v_target,
+            eps=eps,
+        )
 
     return _autograd_grad_hess(agent_flat(traj.cg, traj.cd), energy)
 
