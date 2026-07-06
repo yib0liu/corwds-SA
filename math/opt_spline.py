@@ -35,6 +35,7 @@ from utils import (  # noqa: E402 — apply_torch_defaults
 
 _CONFIG = CONFIG
 import grad_hess as gh  # noqa: E402
+import viz  # noqa: E402
 from bspline import n_spans2n_cp, n_cp2n_spans  # noqa: E402
 from trajectory import (  # noqa: E402
     SpatialCurve,
@@ -562,25 +563,9 @@ def opt_spline(
     return x, result, elapsed
 
 
-def _trajectory_polylines(
-    problem: SplineTrajProblem,
-    x: np.ndarray,
-    *,
-    n_plot: int,
-) -> list[np.ndarray]:
+def _traj_xy(problem: SplineTrajProblem, x: np.ndarray, n: int) -> list[np.ndarray]:
     trajs = problem._trajs(torch.as_tensor(x))
-    t = torch.linspace(0.0, problem.cfg.duration, n_plot)
-    return [traj.p(t).detach().cpu().numpy() for traj in trajs]
-
-
-def _trajectory_time_samples(
-    problem: SplineTrajProblem,
-    x: np.ndarray,
-    *,
-    n_samples: int,
-) -> list[np.ndarray]:
-    trajs = problem._trajs(torch.as_tensor(x))
-    t = torch.linspace(0.0, problem.cfg.duration, n_samples)
+    t = torch.linspace(0.0, problem.cfg.duration, n)
     return [traj.p(t).detach().cpu().numpy() for traj in trajs]
 
 
@@ -598,10 +583,10 @@ def plot_trajectory_overlay(
     """Before (dashed) vs after (solid) on one panel; start ○ end □; uniform-t dots."""
     import matplotlib.pyplot as plt
 
-    before = _trajectory_polylines(problem, x_before, n_plot=n_plot)
-    after = _trajectory_polylines(problem, x_after, n_plot=n_plot)
-    before_t = _trajectory_time_samples(problem, x_before, n_samples=n_time_marks)
-    after_t = _trajectory_time_samples(problem, x_after, n_samples=n_time_marks)
+    before = _traj_xy(problem, x_before, n_plot)
+    after = _traj_xy(problem, x_after, n_plot)
+    before_t = _traj_xy(problem, x_before, n_time_marks)
+    after_t = _traj_xy(problem, x_after, n_time_marks)
     colors = ("C0", "C1", "C2", "C3")
 
     fig, ax = plt.subplots(figsize=(7.0, 6.0))
@@ -944,6 +929,16 @@ def main() -> None:
         e_after=e_after,
     )
     plot_loss_curves(problem, save_path=out_dir / "loss_curves.png", objective=label)
+    viz.viz_losses(
+        out_dir, problem._trajs(torch.as_tensor(x_opt, dtype=problem.cgs[0].dtype)),
+        losses=problem.cfg.losses,
+        t=problem.t, s=problem.s, t_coll=problem.t, t_attr=problem.t_attr,
+        p_stars=problem.p_stars, sdf=problem.sdf,
+        d_wall=problem.cfg.d_wall, wall_x0=problem.cfg.wall_x0,
+        coll_tau=problem.cfg.tau, pair_beta=problem.cfg.beta, attr_sigma=problem.cfg.sigma,
+        duration=problem.cfg.duration, vel_target=problem.cfg.vel_target,
+        subdir="loss_quad", n_plot=args.n_plot,
+    )
 
 
 if __name__ == "__main__":

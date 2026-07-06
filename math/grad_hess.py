@@ -280,6 +280,50 @@ def energy_attraction(
             e = e + (w * h_attr(d2, sigma, beta)).sum()
     return e
 
+# viz utils
+
+def quad_velocity(
+    traj: Trajectory, t: Tensor, *, v_target: float = 0.0, eps: float = 1e-12
+) -> tuple[Tensor, Tensor, float]:
+    density = (traj.p_dot(t).norm(dim=-1).clamp_min(eps) - v_target).square()
+    contrib = quad_weights(t) * density
+    return density, contrib, contrib.sum().item()
+
+
+def quad_length(spatial: SpatialCurve, s: Tensor) -> tuple[Tensor, Tensor, float]:
+    density = spatial.gamma_s(s).square().sum(dim=-1)
+    contrib = quad_weights(s) * density
+    return density, contrib, contrib.sum().item()
+
+
+def quad_wall(
+    spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
+) -> tuple[Tensor, Tensor, float]:
+    density = s.new_zeros(s.shape)
+    for j in range(s.numel()):
+        xi = sdf.distance(spatial.gamma(s[j])) - d_wall
+        density[j] = clog(xi, x0)
+    contrib = quad_weights(s) * density
+    return density, contrib, contrib.sum().item()
+
+
+def quad_collision(
+    ta: Trajectory, tb: Trajectory, t: Tensor, tau: float, beta: float
+) -> tuple[Tensor, Tensor, float]:
+    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
+    density = h_coll(d2, tau, beta)
+    contrib = quad_weights(t) * density
+    return density, contrib, contrib.sum().item()
+
+
+def quad_attraction(
+    ta: Trajectory, tb: Trajectory, t: Tensor, sigma: float, beta: float
+) -> tuple[Tensor, Tensor, float]:
+    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
+    density = h_attr(d2, sigma, beta)
+    contrib = quad_weights(t) * density
+    return density, contrib, contrib.sum().item()
+
 
 # ---------------------------------------------------------------------------
 # Analytical gradients / Hessians (loss.py)

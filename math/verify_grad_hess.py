@@ -19,8 +19,8 @@ from utils import CONFIG, max_abs_err, rel_err
 from trajectory import SpatialCurve, TemporalReparam, Trajectory
 
 import grad_hess as gh
-from traj_viz import run_spline_viz
-from verify_viz import viz_single_agent, viz_collision, viz_attraction
+import viz
+
 
 def print_stat(g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
     print(f"  grad max|Δ|={max_abs_err(g_auto, g_ana):.3e}   rel: {rel_err(g_auto, g_ana):.3e}")
@@ -201,25 +201,15 @@ def main() -> None:
     print(f"\nTotal autograd time:   {t_auto_total:.3f}s")
     print(f"Total analytical time: {t_ana_total:.3f}s")
 
-    if args.viz_dir:  # only viz agent 0
-        out_dir = Path(args.viz_dir)
-        n_plot = CONFIG["viz_n_plot"]
-        run_spline_viz(
-            out_dir,
-            traj1,
-            duration=duration,
-            reparam=traj1.reparam,
-            label="agent_0",
-            n_t=t.numel(),
-            n_s=s.numel(),
-            n_plot=n_plot,
-            decimals=CONFIG["viz_decimals"],
-        )
-        viz_single_agent(out_dir / "agent_0", traj1, t, s, p_star1, n_plot=n_plot, label="agent_0")
-        viz_collision(out_dir, traj1, traj2, t_coll, n_plot=n_plot, tau=coll_tau, beta=pair_beta)
-        viz_attraction(
-            out_dir, traj1, traj2, t_attr, duration,
-            n_plot=n_plot, sigma=attr_sigma, beta=pair_beta,
+    if args.viz_dir:
+        viz.viz_losses(
+            Path(args.viz_dir), [traj1, traj2],
+            losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+            t=t, s=s, t_coll=t_coll, t_attr=t_attr,
+            p_stars=[p_star1, p_star2], sdf=sdf,
+            d_wall=d_wall, wall_x0=wall_x0,
+            coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma,
+            duration=duration, agents=(0,), structure=traj1,
         )
 
 if __name__ == "__main__":
