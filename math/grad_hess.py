@@ -735,35 +735,58 @@ def assemble_two_agent_hess(
 
     return H
 
-def assemble_single_agent_hess(
-    H_cg_cg: Tensor,
-    H_cd_cd: Tensor | None = None,
-    H_cg_cd: Tensor | None = None,
-    n_cg: int | None = None,
-    n_cd: int | None = None,
-) -> Tensor:
-    """Hessian for x=[c_g, c_d]; missing blocks default to zero."""
-    n_cg = n_cg if n_cg is not None else H_cg_cg.shape[0]
-    n_cd = n_cd if n_cd is not None else (H_cd_cd.shape[0] if H_cd_cd is not None else 0)
-    H = torch.zeros(n_cg + n_cd, n_cg + n_cd, dtype=H_cg_cg.dtype, device=H_cg_cg.device)
-    H[:n_cg, :n_cg] = H_cg_cg
-    if H_cd_cd is not None:
-        H[n_cg:, n_cg:] = H_cd_cd
-    if H_cg_cd is not None:
-        H[:n_cg, n_cg:] = H_cg_cd
-        H[n_cg:, :n_cg] = H_cg_cd.T
-    return H
-
 
 def grad_hess_velocity(
     traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12
 ) -> tuple[Tensor, Tensor]:
     """Flat (g, H) for E_vel, x=[c_g, c_d] — same layout as agent_flat."""
     n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
+    n = n_cg + n_cd
     g_cg, g_cd = grad_velocity(traj, t, v_target=v_target, eps=eps)
-    H_cg_cg, H_cd_cd, H_cg_cd, _ = hess_velocity(traj, t, v_target=v_target, eps=eps)
-    g = torch.cat([g_cg.reshape(-1), g_cd.reshape(-1)])
-    H = assemble_single_agent_hess(H_cg_cg, H_cd_cd, H_cg_cd, n_cg, n_cd)
+    H_cg_cg, H_cd_cd, H_cg_cd, H_cd_cg = hess_velocity(traj, t, v_target=v_target, eps=eps)
+    g = traj.cg.new_zeros(n)
+    g[:n_cg] = g_cg.reshape(-1)
+    g[n_cg:] = g_cd.reshape(-1)
+    H = traj.cg.new_zeros(n, n)
+    H[:n_cg, :n_cg] = H_cg_cg
+    H[n_cg:, n_cg:] = H_cd_cd
+    H[:n_cg, n_cg:] = H_cg_cd
+    H[n_cg:, :n_cg] = H_cd_cg
+    return g, H
+
+
+def grad_hess_length(traj: Trajectory, s: Tensor) -> tuple[Tensor, Tensor]:
+    """Flat (g, H) for E_len, x=[c_g, c_d]; only c_g block nonzero."""
+    n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
+    n = n_cg + n_cd
+    g = traj.cg.new_zeros(n)
+    g[:n_cg] = grad_length(traj.spatial, s).reshape(-1)
+    H = traj.cg.new_zeros(n, n)
+    H[:n_cg, :n_cg] = hess_length(traj.spatial, s)
+    return g, H
+
+
+def grad_hess_target(traj: Trajectory, p_star: Tensor) -> tuple[Tensor, Tensor]:
+    """Flat (g, H) for E_tgt, x=[c_g, c_d]; only c_g block nonzero."""
+    n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
+    n = n_cg + n_cd
+    g = traj.cg.new_zeros(n)
+    g[:n_cg] = grad_target(traj.spatial, p_star).reshape(-1)
+    H = traj.cg.new_zeros(n, n)
+    H[:n_cg, :n_cg] = hess_target(traj.spatial, p_star)
+    return g, H
+
+
+def grad_hess_wall(
+    traj: Trajectory, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
+) -> tuple[Tensor, Tensor]:
+    """Flat (g, H) for E_wall, x=[c_g, c_d]; only c_g block nonzero."""
+    n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
+    n = n_cg + n_cd
+    g = traj.cg.new_zeros(n)
+    g[:n_cg] = grad_wall(traj.spatial, s, sdf, d_wall, x0).reshape(-1)
+    H = traj.cg.new_zeros(n, n)
+    H[:n_cg, :n_cg] = hess_wall(traj.spatial, s, sdf, d_wall, x0)
     return g, H
 
 

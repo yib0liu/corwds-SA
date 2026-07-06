@@ -39,38 +39,60 @@ def _print_pair_hess_blocks(na: int, H_auto: Tensor, H_ana: Tensor) -> None:
 
 
 def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0):
+    print("  checking velocity...")
+    t0 = time.perf_counter()
     g_auto, H_auto = gh.autograd_grad_hess_velocity(traj, t, v_target=v_target)
+    t1 = time.perf_counter()
+    print(f"  autograd time: {t1 - t0:.3f}s")
     g_ana, H_ana = gh.grad_hess_velocity(traj, t, v_target=v_target)
+    t2 = time.perf_counter()
+    print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
 
 
 def check_length(traj: Trajectory, s: Tensor):
+    print("  checking length...")
+    t0 = time.perf_counter()
     g_auto, H_auto = gh.autograd_grad_hess_length(traj, s)
-    n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
-    g_cg = gh.grad_length(traj.spatial, s)
-    g_ana = torch.cat([g_cg.reshape(-1), g_cg.new_zeros(n_cd)])
-    H_ana = gh.assemble_single_agent_hess(gh.hess_length(traj.spatial, s), n_cg=n_cg, n_cd=n_cd)
+    t1 = time.perf_counter()
+    print(f"  autograd time: {t1 - t0:.3f}s")
+    g_ana, H_ana = gh.grad_hess_length(traj, s)
+    t2 = time.perf_counter()
+    print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
 
 
 def check_target(traj: Trajectory, p_star: Tensor):
+    print("  checking target...")
+    t0 = time.perf_counter()
     g_auto, H_auto = gh.autograd_grad_hess_target(traj, p_star)
-    n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
-    g_cg = gh.grad_target(traj.spatial, p_star)
-    g_ana = torch.cat([g_cg.reshape(-1), g_cg.new_zeros(n_cd)])
-    H_ana = gh.assemble_single_agent_hess(gh.hess_target(traj.spatial, p_star), n_cg=n_cg, n_cd=n_cd)
+    t1 = time.perf_counter()
+    print(f"  autograd time: {t1 - t0:.3f}s")
+    g_ana, H_ana = gh.grad_hess_target(traj, p_star)
+    t2 = time.perf_counter()
+    print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
 
 
 def check_wall(spatial: SpatialCurve, s: Tensor, sdf, d_wall: float, x0: float):
+    print("  checking wall...")
+    t0 = time.perf_counter()
     g_auto, H_auto = gh.autograd_grad_hess_wall(spatial, s, sdf, d_wall, x0)
+    t1 = time.perf_counter()
+    print(f"  autograd time: {t1 - t0:.3f}s")
     g_ana = gh.grad_wall(spatial, s, sdf, d_wall, x0)
     H_ana = gh.hess_wall(spatial, s, sdf, d_wall, x0)
+    t2 = time.perf_counter()
+    print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
 
 
 def check_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float):
+    print("  checking collision...")
+    t0 = time.perf_counter()
     g_auto, H_auto = gh.autograd_grad_hess_collision(traj_a, traj_b, t, tau, beta)
+    t1 = time.perf_counter()
+    print(f"  autograd time: {t1 - t0:.3f}s")
     args = (tau, beta)
     g_ana = gh.assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=gh.grad_collision_pair, pair_args=args)
     H_ana = gh.assemble_two_agent_hess(
@@ -79,11 +101,17 @@ def check_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: floa
         hess_cross_pair_fn=gh.hess_collision_cross_pair,
         pair_args=args,
     )
+    t2 = time.perf_counter()
+    print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
 
 
 def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float):
+    print("  checking attraction...")
+    t0 = time.perf_counter()
     g_auto, H_auto = gh.autograd_grad_hess_attraction(traj_a, traj_b, t, sigma, beta)
+    t1 = time.perf_counter()
+    print(f"  autograd time: {t1 - t0:.3f}s")
     args = (sigma, beta)
     g_ana = gh.assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=gh.grad_attraction_pair, pair_args=args)
     H_ana = gh.assemble_two_agent_hess(
@@ -92,31 +120,9 @@ def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: f
         hess_cross_pair_fn=gh.hess_attraction_cross_pair,
         pair_args=args,
     )
+    t2 = time.perf_counter()
+    print(f"  analytical time: {t2 - t1:.3f}s")
     return g_auto, g_ana, H_auto, H_ana
-
-
-def run_profile(reps: int, traj: Trajectory, t: Tensor) -> None:
-    for _ in range(2):
-        gh.autograd_grad_hess_velocity(traj, t)
-        gh.grad_velocity(traj, t)
-        gh.hess_velocity(traj, t)
-
-    t0 = time.perf_counter()
-    for _ in range(reps):
-        gh.autograd_grad_hess_velocity(traj, t)
-    t_auto = time.perf_counter() - t0
-
-    t0 = time.perf_counter()
-    for _ in range(reps):
-        gh.grad_velocity(traj, t)
-        gh.hess_velocity(traj, t)
-    t_ana = time.perf_counter() - t0
-
-    print("=" * 60)
-    print(f"E_vel grad+Hess  x{reps} reps")
-    print(f"  autograd:   {t_auto:.3f} s total  ({t_auto / reps * 1e3:.1f} ms/call)")
-    print(f"  analytical: {t_ana:.3f} s total  ({t_ana / reps * 1e3:.1f} ms/call)")
-    print(f"  analytical {t_auto / t_ana:.1f}x faster")
 
 
 def _viz_single_agent(agent_dir: Path, traj: Trajectory, t: Tensor, s: Tensor, p_star: Tensor, *, n_plot: int, label: str) -> None:
@@ -242,7 +248,6 @@ def main() -> None:
     parser.add_argument("--viz-n", type=int, help="Quadrature nodes for --viz")
     parser.add_argument("--viz-ns", type=int, help="Spatial quadrature nodes for E_len/E_wall")
     parser.add_argument("--viz-plot", type=int, help="Dense points for smooth curves in PNGs")
-    parser.add_argument("--profile", action="store_true", help="Time autograd vs analytical (E_vel)")
     args = parser.parse_args()
 
     k, duration = CONFIG["k"], CONFIG["traj_duration"]
@@ -286,9 +291,6 @@ def main() -> None:
     one = torch.tensor(1.0, dtype=cg1.dtype)
     p_star = traj1.spatial.gamma(one) + torch.tensor([0.10, -0.10], dtype=cg1.dtype)
 
-    if args.profile:
-        run_profile(30, traj1, t)
-        return
     if args.viz:
         missing = [n for n, v in (
             ("viz-dir", args.viz_dir), ("viz-n", args.viz_n),

@@ -272,38 +272,35 @@ class SplineTrajProblem(polysolve.Problem):
         spatial: SpatialCurve,
         p_star: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        losses = self.cfg.losses
-        n_cg = traj.spatial.cg.numel()
-        n_d = 0 if self.cfg.temporal_reparam in ("linear", "constant") else traj.cd.numel()
-        g_cg = torch.zeros(n_cg)
-        g_cd = torch.zeros(n_d)
-        H = torch.zeros(n_cg + n_d, n_cg + n_d)
+        n = traj.spatial.cg.numel() + (
+            0 if self.cfg.temporal_reparam in ("linear", "constant") else traj.cd.numel()
+        )
+        g = torch.zeros(n)
+        H = torch.zeros(n, n)
 
         if (w := self._w("vel")):
             gv, Hv = gh.grad_hess_velocity(traj, self.t, v_target=self.cfg.vel_target)
-            g_cg = g_cg + w * gv[:n_cg]
-            g_cd = g_cd + w * gv[n_cg:]
-            H = H + w * Hv
+            g += w * gv
+            H += w * Hv
 
         if (w := self._w("len")):
-            gl = gh.grad_length(spatial, self.s)
-            Hl = gh.hess_length(spatial, self.s)
-            g_cg = g_cg + w * gl
-            H[:n_cg, :n_cg] += w * Hl
+            gl, Hl = gh.grad_hess_length(traj, self.s)
+            g += w * gl
+            H += w * Hl
 
         if (w := self._w("tgt")):
-            gt = gh.grad_target(spatial, p_star)
-            Ht = gh.hess_target(spatial, p_star)
-            g_cg = g_cg + w * gt
-            H[:n_cg, :n_cg] += w * Ht
+            gt, Ht = gh.grad_hess_target(traj, p_star)
+            g += w * gt
+            H += w * Ht
 
         if (w := self._w("wall")) and self.sdf is not None:
-            gw = gh.grad_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
-            Hw = gh.hess_wall(spatial, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
-            g_cg = g_cg + w * gw
-            H[:n_cg, :n_cg] += w * Hw
+            gw, Hw = gh.grad_hess_wall(
+                traj, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0
+            )
+            g += w * gw
+            H += w * Hw
 
-        return torch.cat([g_cg, g_cd]), H
+        return g, H
 
     def _pair_grad_hess(
         self,
