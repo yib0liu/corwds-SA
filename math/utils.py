@@ -72,6 +72,14 @@ def apply_torch_defaults() -> None:
 apply_torch_defaults()
 
 
+def max_abs_err(a: torch.Tensor, b: torch.Tensor) -> float:
+    return (a - b).abs().max().item()
+
+
+def rel_err(a: torch.Tensor, b: torch.Tensor, eps: float = 1e-12) -> float:
+    return (a - b).norm().item() / (a.norm().item() + b.norm().item() + eps)
+
+
 ####### bspline utils
 def n_spans2n_cp(n_spans: int, k: int) -> int:
     assert n_spans >= 1

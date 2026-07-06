@@ -10,19 +10,11 @@ from pathlib import Path
 import torch
 from torch import Tensor
 
-from utils import CONFIG
+from utils import CONFIG, max_abs_err, rel_err
 
 from trajectory import SpatialCurve, Trajectory
 
 import grad_hess as gh
-
-
-def _max_abs_err(a: Tensor, b: Tensor) -> float:
-    return (a - b).abs().max().item()
-
-
-def _rel_err(a: Tensor, b: Tensor, eps: float = 1e-12) -> float:
-    return (a - b).norm().item() / (a.norm().item() + b.norm().item() + eps)
 
 
 def cg_labels(n_rows: int) -> list[str]:
@@ -102,8 +94,8 @@ def print_grad_hess_check(
 ) -> None:
     d = decimals
     print(f"\n{name} autograd vs analytical:")
-    print(f"  grad max|Δ| = {_max_abs_err(g_auto, g_ana):.{d}e}   rel = {_rel_err(g_auto, g_ana):.{d}e}")
-    print(f"  hess max|Δ| = {_max_abs_err(H_auto, H_ana):.{d}e}   rel = {_rel_err(H_auto, H_ana):.{d}e}")
+    print(f"  grad max|Δ| = {max_abs_err(g_auto, g_ana):.{d}e}   rel = {rel_err(g_auto, g_ana):.{d}e}")
+    print(f"  hess max|Δ| = {max_abs_err(H_auto, H_ana):.{d}e}   rel = {rel_err(H_auto, H_ana):.{d}e}")
 
 
 def velocity_density_contrib(

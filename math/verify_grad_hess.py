@@ -14,7 +14,7 @@ from pathlib import Path
 import torch
 from torch import Tensor
 
-from utils import CONFIG
+from utils import CONFIG, max_abs_err, rel_err
 
 from trajectory import SpatialCurve, TemporalReparam, Trajectory
 from traj_viz import run_spline_viz
@@ -22,13 +22,6 @@ from traj_viz import run_spline_viz
 import grad_hess as gh
 import loss_viz as lv
 
-
-def max_abs_err(a: Tensor, b: Tensor) -> float:
-    return (a - b).abs().max().item()
-
-
-def rel_err(a: Tensor, b: Tensor, eps: float = 1e-12) -> float:
-    return (a - b).norm().item() / (a.norm().item() + b.norm().item() + eps)
 
 def _print_test(title: str, g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
     print("=" * 60)
