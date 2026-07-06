@@ -134,7 +134,7 @@ def _viz_single_agent(agent_dir: Path, traj: Trajectory, t: Tensor, s: Tensor, p
     lv.print_section(f"VIZ ({label}): single-agent losses → {agent_dir.name}/")
 
     g_a, g_n, H_a, H_n = check_velocity(traj, t)
-    contrib, density, e_vel = gh.velocity_node_data(traj, t)
+    density, contrib, e_vel = lv.velocity_density_contrib(traj, t)
     lv.print_grad_hess_check(f"E_vel ({label})", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total(f"E_vel ({label})", e_vel, dec)
     s_q = traj.x(t)
@@ -154,7 +154,7 @@ def _viz_single_agent(agent_dir: Path, traj: Trajectory, t: Tensor, s: Tensor, p
     )
 
     g_a, g_n, H_a, H_n = check_length(traj, s)
-    contrib, density, e_len = gh.length_node_data(spatial, s)
+    density, contrib, e_len = lv.length_density_contrib(spatial, s)
     lv.print_grad_hess_check(f"E_len ({label})", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total(f"E_len ({label})", e_len, dec)
     lv.plot_spatial_energy(
@@ -179,7 +179,7 @@ def _viz_single_agent(agent_dir: Path, traj: Trajectory, t: Tensor, s: Tensor, p
     sdf = gh.HalfPlaneSDF(wall_x=0.15)
     d_wall, x0 = 0.04, 0.06
     g_a, g_n, H_a, H_n = check_wall(spatial, s, sdf, d_wall, x0)
-    contrib, density, e_wall = gh.wall_node_data(spatial, s, sdf, d_wall, x0)
+    density, contrib, e_wall = lv.wall_density_contrib(spatial, s, sdf, d_wall, x0)
     lv.print_grad_hess_check(f"E_wall ({label})", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total(f"E_wall ({label})", e_wall, dec)
     lv.plot_spatial_energy(
@@ -215,7 +215,7 @@ def run_viz(out_dir: Path, traj1: Trajectory, traj2: Trajectory, *, n_t: int, n_
 
     t_coll = torch.linspace(0.0, duration, n_t)
     g_a, g_n, H_a, H_n = check_collision(traj1, traj2, t_coll, tau=0.4, beta=25.0)
-    contrib, density, e_coll = gh.collision_node_data(traj1, traj2, t_coll, 0.4, 25.0)
+    density, contrib, e_coll = lv.collision_density_contrib(traj1, traj2, t_coll, 0.4, 25.0)
     lv.print_section("VIZ: E_coll (2 agents)")
     lv.print_grad_hess_check("E_coll", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total("E_coll", e_coll, dec)
@@ -229,7 +229,7 @@ def run_viz(out_dir: Path, traj1: Trajectory, traj2: Trajectory, *, n_t: int, n_
     t0, t1 = 0.4, duration * 0.76
     t_attr = torch.linspace(t0, t1, n_t)
     g_a, g_n, H_a, H_n = check_attraction(traj1, traj2, t_attr, sigma=0.55, beta=25.0)
-    contrib, density, e_attr = gh.attraction_node_data(traj1, traj2, t_attr, 0.55, 25.0)
+    density, contrib, e_attr = lv.attraction_density_contrib(traj1, traj2, t_attr, 0.55, 25.0)
     lv.print_section("VIZ: E_attr (2 agents)")
     lv.print_grad_hess_check("E_attr", g_a, g_n, H_a, H_n, dec)
     lv.print_energy_total("E_attr", e_attr, dec)

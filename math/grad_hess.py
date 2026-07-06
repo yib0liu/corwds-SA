@@ -281,53 +281,6 @@ def energy_attraction(
     return e
 
 
-def velocity_node_data(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, float]:
-    """Per-node w_i ||p_dot(t_i)||^2 and total E_vel."""
-    w = quad_weights(t)
-    density = traj.p_dot(t).square().sum(dim=-1)
-    contrib = w * density
-    return contrib, density, contrib.sum().item()
-
-
-def length_node_data(spatial: SpatialCurve, s: Tensor) -> tuple[Tensor, Tensor, float]:
-    w = quad_weights(s)
-    density = spatial.gamma_s(s).square().sum(dim=-1)
-    contrib = w * density
-    return contrib, density, contrib.sum().item()
-
-
-def wall_node_data(
-    spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
-) -> tuple[Tensor, Tensor, float]:
-    w = quad_weights(s)
-    density = s.new_zeros(s.shape)
-    for j in range(s.numel()):
-        xi = sdf.distance(spatial.gamma(s[j])) - d_wall
-        density[j] = clog(xi, x0)
-    contrib = w * density
-    return contrib, density, contrib.sum().item()
-
-
-def collision_node_data(
-    ta: Trajectory, tb: Trajectory, t: Tensor, tau: float, beta: float
-) -> tuple[Tensor, Tensor, float]:
-    w = quad_weights(t)
-    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
-    density = h_coll(d2, tau, beta)
-    contrib = w * density
-    return contrib, density, contrib.sum().item()
-
-
-def attraction_node_data(
-    ta: Trajectory, tb: Trajectory, t: Tensor, sigma: float, beta: float
-) -> tuple[Tensor, Tensor, float]:
-    w = quad_weights(t)
-    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
-    density = h_attr(d2, sigma, beta)
-    contrib = w * density
-    return contrib, density, contrib.sum().item()
-
-
 # ---------------------------------------------------------------------------
 # Analytical gradients / Hessians (loss.py)
 # ---------------------------------------------------------------------------

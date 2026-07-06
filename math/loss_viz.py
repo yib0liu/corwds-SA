@@ -106,6 +106,49 @@ def print_grad_hess_check(
     print(f"  hess max|Δ| = {_max_abs_err(H_auto, H_ana):.{d}e}   rel = {_rel_err(H_auto, H_ana):.{d}e}")
 
 
+def velocity_density_contrib(
+    traj: Trajectory, t: Tensor, *, v_target: float = 0.0, eps: float = 1e-12
+) -> tuple[Tensor, Tensor, float]:
+    density = (traj.p_dot(t).norm(dim=-1).clamp_min(eps) - v_target).square()
+    contrib = gh.quad_weights(t) * density
+    return density, contrib, contrib.sum().item()
+
+
+def length_density_contrib(spatial: SpatialCurve, s: Tensor) -> tuple[Tensor, Tensor, float]:
+    density = spatial.gamma_s(s).square().sum(dim=-1)
+    contrib = gh.quad_weights(s) * density
+    return density, contrib, contrib.sum().item()
+
+
+def wall_density_contrib(
+    spatial: SpatialCurve, s: Tensor, sdf: gh.AnalyticSDF, d_wall: float, x0: float
+) -> tuple[Tensor, Tensor, float]:
+    density = s.new_zeros(s.shape)
+    for j in range(s.numel()):
+        xi = sdf.distance(spatial.gamma(s[j])) - d_wall
+        density[j] = gh.clog(xi, x0)
+    contrib = gh.quad_weights(s) * density
+    return density, contrib, contrib.sum().item()
+
+
+def collision_density_contrib(
+    ta: Trajectory, tb: Trajectory, t: Tensor, tau: float, beta: float
+) -> tuple[Tensor, Tensor, float]:
+    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
+    density = gh.h_coll(d2, tau, beta)
+    contrib = gh.quad_weights(t) * density
+    return density, contrib, contrib.sum().item()
+
+
+def attraction_density_contrib(
+    ta: Trajectory, tb: Trajectory, t: Tensor, sigma: float, beta: float
+) -> tuple[Tensor, Tensor, float]:
+    d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
+    density = gh.h_attr(d2, sigma, beta)
+    contrib = gh.quad_weights(t) * density
+    return density, contrib, contrib.sum().item()
+
+
 def _require_matplotlib():
     try:
         import matplotlib.pyplot as plt
