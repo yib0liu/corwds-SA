@@ -1,4 +1,4 @@
-k: 4
+k: 3
 n_spans_spatial: 4
 n_spans_temporal: 4
 reparam: "spline"

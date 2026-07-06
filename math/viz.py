@@ -164,9 +164,9 @@ def _bspline_spans(bs: Bspline) -> list[tuple[float, float]]:
 
 
 def _plot_basis_spans(bs: Bspline, ax, *, n_plot: int, title: str) -> None:
-    u_np = torch.linspace(0.0, 1.0, n_plot)
-    B = bs.basis_ders(u_np, max_deriv=0)[0].detach().cpu().numpy()
-    u_np = u_np.numpy()
+    u = torch.linspace(0.0, 1.0, n_plot, dtype=bs.knots.dtype, device=bs.knots.device)
+    u_np = u.detach().cpu().numpy()
+    B = bs.basis_ders(u, max_deriv=0)[0].detach().cpu().numpy()
     for si, (lo, hi) in enumerate(_bspline_spans(bs)):
         ax.axvspan(lo, hi, alpha=0.18, color=f"C{si}", zorder=0)
         if si > 0:

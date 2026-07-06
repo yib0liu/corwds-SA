@@ -16,6 +16,7 @@ from pathlib import Path
 
 import torch
 from torch import Tensor
+import matplotlib.pyplot as plt
 
 _MATH_DIR = Path(__file__).resolve().parent
 if str(_MATH_DIR) not in sys.path:
@@ -33,26 +34,6 @@ from trajectory import SpatialCurve, resample_polyline_cp  # noqa: E402
 
 DEFAULT_SPANS_PER_SEGMENT = 4
 
-
-def n_spans_for_waypoints(num_waypoints: int, spans_per_segment: int) -> int:
-    """Total B-spline spans on [0,1] for a polyline with ``num_waypoints`` vertices."""
-    if spans_per_segment < 1:
-        raise ValueError(f"spans_per_segment must be >= 1, got {spans_per_segment}")
-    n_seg = max(int(num_waypoints) - 1, 1)
-    return n_seg * spans_per_segment
-
-
-def n_cp_for_waypoints(
-    waypoints: Tensor,
-    *,
-    spans_per_segment: int,
-    k: int,
-) -> int:
-    """Spatial control-point count: n_cp = n_spans + k - 1."""
-    n_sp = n_spans_for_waypoints(int(waypoints.shape[0]), spans_per_segment)
-    return n_spans2n_cp(n_sp, k)
-
-
 def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
     wp = waypoints.reshape(-1, waypoints.shape[-1])
     if wp.shape[0] <= 1:
@@ -66,7 +47,6 @@ def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
         s = torch.zeros(wp.shape[0], dtype=wp.dtype, device=wp.device)
         return s, cum
     return cum / total, cum
-
 
 def resample_polyline(waypoints: Tensor, s_query: Tensor) -> Tensor:
     wp = waypoints.reshape(-1, waypoints.shape[-1])
@@ -100,7 +80,8 @@ def init_spatial_cg_from_waypoints(
 ) -> Tensor:
     """Init c_g on polyline (chord) + snap interior waypoints to nearest CP."""
     wp = waypoints.reshape(-1, waypoints.shape[-1])
-    n = n_cp_for_waypoints(wp, spans_per_segment=spans_per_segment, k=k)
+    
+    n = n_spans2n_cp(max(int(wp.shape[0]) - 1, 1) * spans_per_segment, k)
     cg = resample_polyline_cp(wp, n)
     cg[0] = wp[0]
     cg[-1] = wp[-1]
@@ -114,150 +95,124 @@ def init_spatial_cg_from_waypoints(
     return cg
 
 
-def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, k: int, n: int) -> Tensor:
-    spatial = SpatialCurve(cg, k=k, n=n)
-    s_wp, _ = chord_length_params(waypoints)
-    return spatial.gamma(s_wp)
+# def gamma_at_waypoints(cg: Tensor, waypoints: Tensor, *, k: int, n: int) -> Tensor:
+#     spatial = SpatialCurve(cg, k=k, n=n)
+#     s_wp, _ = chord_length_params(waypoints)
+#     return spatial.gamma(s_wp)
+
+# def plot_waypoint_spline_init(
+#     waypoints: Tensor,
+#     cg: Tensor,
+#     *,
+#     k: int,
+#     out_path: Path,
+#     n_plot: int = 200,
+#     spans_per_segment: int,
+#     title: str | None = None,
+# ) -> None:
+#     device = cg.device
+#     dtype = cg.dtype
+#     wp = waypoints.detach().cpu().numpy()
+#     n = cg.shape[0]
+#     spatial = SpatialCurve(cg, k=k, n=n)
+#     s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
+#     gamma = spatial.gamma(s_dense).detach().cpu().numpy()
+#     cp = cg.detach().cpu().numpy()
+#     s_wp, _ = chord_length_params(waypoints)
+#     g_wp = spatial.gamma(s_wp).detach().cpu().numpy()
+#     n_seg = max(int(waypoints.shape[0]) - 1, 1)
+
+#     fig, ax = plt.subplots(figsize=(7.5, 6.5))
+#     ax.plot(wp[:, 0], wp[:, 1], "--", color="0.45", lw=2.0, zorder=2, label="A* polyline")
+#     ax.scatter(wp[:, 0], wp[:, 1], s=90, c="C3", marker="D", edgecolors="k", linewidths=0.5, zorder=5, label="waypoints")
+#     ax.scatter(
+#         g_wp[:, 0], g_wp[:, 1], s=70, facecolors="none", edgecolors="C0", linewidths=2.0, zorder=6,
+#         label=r"$\gamma(s_j)$",
+#     )
+#     for j, (x, y) in enumerate(wp):
+#         d = float(((g_wp[j] - wp[j]) ** 2).sum() ** 0.5)
+#         ax.annotate(f"$W_{j}$", (x, y), textcoords="offset points", xytext=(6, 6), fontsize=7, color="C3")
+#         if d > 0.05:
+#             ax.plot([x, g_wp[j, 0]], [y, g_wp[j, 1]], "-", color="C1", lw=1.0, alpha=0.7, zorder=4)
+#     ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2.5, zorder=4, label=r"$\gamma(s)$")
+#     ax.plot(cp[:, 0], cp[:, 1], ":", color="0.55", lw=1.5, zorder=3, label="control polygon")
+#     ax.scatter(cp[:, 0], cp[:, 1], s=40, c="0.5", marker="o", edgecolors="k", linewidths=0.35, zorder=3)
+#     xy_max = _CONFIG["traj_plot_xy_max"]
+#     ax.set_xlim(0.0, xy_max)
+#     ax.set_ylim(0.0, xy_max)
+#     ax.set_aspect("equal", adjustable="box")
+#     ax.grid(True, alpha=0.3)
+#     ax.set_xlabel("x")
+#     ax.set_ylabel("y")
+#     ax.legend(fontsize=8, loc="best")
+#     ax.set_title(
+#         title
+#         or (
+#             rf"{n_seg} seg × {spans_per_segment} spans/seg → "
+#             rf"$k={k}$, $n={n}$, {n_cp2n_spans(k, n)} spans"
+#         ),
+#         fontsize=9,
+#     )
+#     fig.tight_layout()
+#     out_path = Path(out_path)
+#     out_path.parent.mkdir(parents=True, exist_ok=True)
+#     fig.savefig(out_path, dpi=140)
+#     plt.close()
+#     print(f"  saved {out_path}")
 
 
-def linear_temporal_cd(n: int) -> Tensor:
-    return torch.linspace(0.0, 1.0, n)
+# def _print_init_summary(
+#     waypoints: Tensor,
+#     cg: Tensor,
+#     *,
+#     k: int,
+#     spans_per_segment: int,
+# ) -> None:
+#     _, cum = chord_length_params(waypoints)
+#     n = cg.shape[0]
+#     g_wp = gamma_at_waypoints(cg, waypoints, k=k, n=n)
+#     err = (g_wp - waypoints).norm(dim=-1)
+#     n_seg = max(int(waypoints.shape[0]) - 1, 1)
+#     print(f"waypoints: {waypoints.shape[0]}   A* segments: {n_seg}   chord length: {cum[-1].item():.4f}")
+#     print(
+#         f"  spans_per_segment={spans_per_segment}  →  n_spans={n_cp2n_spans(k, n)}  "
+#         f"n_cp={n}  k={k}  (DOF c_g = {n * 2})"
+#     )
+#     print("  |γ(s_j)-W_j| at chord-length s_j:")
+#     for j, ej in enumerate(err):
+#         print(f"    W_{j}: {ej.item():.4f}")
+#     print(f"  max gap = {err.max().item():.4f}")
 
 
-def traj_params_from_waypoints(
-    waypoints: Tensor,
-    *,
-    spans_per_segment: int,
-    k: int,
-    cd: Tensor,
-) -> tuple[Tensor, Tensor]:
-    cg = init_spatial_cg_from_waypoints(
-        waypoints, spans_per_segment=spans_per_segment, k=k
-    )
-    return cg, cd
+# def main() -> None:
+#     parser = argparse.ArgumentParser(description="Waypoint → B-spline c_g init + plot")
+#     parser.add_argument("--out-dir", default="math/viz_waypoint")
+#     parser.add_argument("--n-plot", type=int, default=200)
+#     parser.add_argument(
+#         "--spans-per-segment",
+#         type=int,
+#         default=DEFAULT_SPANS_PER_SEGMENT,
+#         help="B-spline spans per A* polyline segment (default 4)",
+#     )
+#     args = parser.parse_args()
 
-def _require_matplotlib():
-    try:
-        import matplotlib.pyplot as plt
-    except ImportError as exc:
-        raise SystemExit("matplotlib required  (pip install matplotlib)") from exc
-    return plt
+#     waypoints = demo_astar_waypoints()
+#     cg = init_spatial_cg_from_waypoints(
+#         waypoints, spans_per_segment=args.spans_per_segment, k=_K
+#     )
 
+#     print("Spatial c_g init: n_spans from waypoints + chord polyline + snap CP to waypoints")
+#     _print_init_summary(waypoints, cg, k=_K, spans_per_segment=args.spans_per_segment)
 
-def plot_waypoint_spline_init(
-    waypoints: Tensor,
-    cg: Tensor,
-    *,
-    k: int,
-    out_path: Path,
-    n_plot: int = 200,
-    spans_per_segment: int,
-    title: str | None = None,
-) -> None:
-    plt = _require_matplotlib()
-    device = cg.device
-    dtype = cg.dtype
-    wp = waypoints.detach().cpu().numpy()
-    n = cg.shape[0]
-    spatial = SpatialCurve(cg, k=k, n=n)
-    s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
-    gamma = spatial.gamma(s_dense).detach().cpu().numpy()
-    cp = cg.detach().cpu().numpy()
-    s_wp, _ = chord_length_params(waypoints)
-    g_wp = spatial.gamma(s_wp).detach().cpu().numpy()
-    n_seg = max(int(waypoints.shape[0]) - 1, 1)
-
-    fig, ax = plt.subplots(figsize=(7.5, 6.5))
-    ax.plot(wp[:, 0], wp[:, 1], "--", color="0.45", lw=2.0, zorder=2, label="A* polyline")
-    ax.scatter(wp[:, 0], wp[:, 1], s=90, c="C3", marker="D", edgecolors="k", linewidths=0.5, zorder=5, label="waypoints")
-    ax.scatter(
-        g_wp[:, 0], g_wp[:, 1], s=70, facecolors="none", edgecolors="C0", linewidths=2.0, zorder=6,
-        label=r"$\gamma(s_j)$",
-    )
-    for j, (x, y) in enumerate(wp):
-        d = float(((g_wp[j] - wp[j]) ** 2).sum() ** 0.5)
-        ax.annotate(f"$W_{j}$", (x, y), textcoords="offset points", xytext=(6, 6), fontsize=7, color="C3")
-        if d > 0.05:
-            ax.plot([x, g_wp[j, 0]], [y, g_wp[j, 1]], "-", color="C1", lw=1.0, alpha=0.7, zorder=4)
-    ax.plot(gamma[:, 0], gamma[:, 1], "-", color="C0", lw=2.5, zorder=4, label=r"$\gamma(s)$")
-    ax.plot(cp[:, 0], cp[:, 1], ":", color="0.55", lw=1.5, zorder=3, label="control polygon")
-    ax.scatter(cp[:, 0], cp[:, 1], s=40, c="0.5", marker="o", edgecolors="k", linewidths=0.35, zorder=3)
-    xy_max = _CONFIG["traj_plot_xy_max"]
-    ax.set_xlim(0.0, xy_max)
-    ax.set_ylim(0.0, xy_max)
-    ax.set_aspect("equal", adjustable="box")
-    ax.grid(True, alpha=0.3)
-    ax.set_xlabel("x")
-    ax.set_ylabel("y")
-    ax.legend(fontsize=8, loc="best")
-    ax.set_title(
-        title
-        or (
-            rf"{n_seg} seg × {spans_per_segment} spans/seg → "
-            rf"$k={k}$, $n={n}$, {n_cp2n_spans(k, n)} spans"
-        ),
-        fontsize=9,
-    )
-    fig.tight_layout()
-    out_path = Path(out_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=140)
-    plt.close()
-    print(f"  saved {out_path}")
+#     plot_waypoint_spline_init(
+#         waypoints,
+#         cg,
+#         k=_K,
+#         out_path=Path(args.out_dir) / "waypoint_spline_init.png",
+#         n_plot=args.n_plot,
+#         spans_per_segment=args.spans_per_segment,
+#     )
 
 
-def _print_init_summary(
-    waypoints: Tensor,
-    cg: Tensor,
-    *,
-    k: int,
-    spans_per_segment: int,
-) -> None:
-    _, cum = chord_length_params(waypoints)
-    n = cg.shape[0]
-    g_wp = gamma_at_waypoints(cg, waypoints, k=k, n=n)
-    err = (g_wp - waypoints).norm(dim=-1)
-    n_seg = max(int(waypoints.shape[0]) - 1, 1)
-    print(f"waypoints: {waypoints.shape[0]}   A* segments: {n_seg}   chord length: {cum[-1].item():.4f}")
-    print(
-        f"  spans_per_segment={spans_per_segment}  →  n_spans={n_cp2n_spans(k, n)}  "
-        f"n_cp={n}  k={k}  (DOF c_g = {n * 2})"
-    )
-    print("  |γ(s_j)-W_j| at chord-length s_j:")
-    for j, ej in enumerate(err):
-        print(f"    W_{j}: {ej.item():.4f}")
-    print(f"  max gap = {err.max().item():.4f}")
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Waypoint → B-spline c_g init + plot")
-    parser.add_argument("--out-dir", default="math/viz_waypoint")
-    parser.add_argument("--n-plot", type=int, default=200)
-    parser.add_argument(
-        "--spans-per-segment",
-        type=int,
-        default=DEFAULT_SPANS_PER_SEGMENT,
-        help="B-spline spans per A* polyline segment (default 4)",
-    )
-    args = parser.parse_args()
-
-    waypoints = demo_astar_waypoints()
-    cg = init_spatial_cg_from_waypoints(
-        waypoints, spans_per_segment=args.spans_per_segment, k=_K
-    )
-
-    print("Spatial c_g init: n_spans from waypoints + chord polyline + snap CP to waypoints")
-    _print_init_summary(waypoints, cg, k=_K, spans_per_segment=args.spans_per_segment)
-
-    plot_waypoint_spline_init(
-        waypoints,
-        cg,
-        k=_K,
-        out_path=Path(args.out_dir) / "waypoint_spline_init.png",
-        n_plot=args.n_plot,
-        spans_per_segment=args.spans_per_segment,
-    )
-
-
-if __name__ == "__main__":
-    main()
+# if __name__ == "__main__":
+#     main()

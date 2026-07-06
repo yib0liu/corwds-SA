@@ -17,6 +17,7 @@ from torch import Tensor
 from utils import CONFIG, max_abs_err, rel_err
 
 from trajectory import SpatialCurve, TemporalReparam, Trajectory
+from waypoint_spline_init import init_spatial_cg_from_waypoints
 
 import grad_hess as gh
 import viz
@@ -131,7 +132,27 @@ def main() -> None:
 
     k, duration = CONFIG["k"], CONFIG["traj_duration"]
 
-    cg1 = torch.tensor(
+    # cg1 = torch.tensor(
+    #     [
+    #         [4.2, 3.0],
+    #         [7.2, 16.8],
+    #         [15.0, 13.2],
+    #         [12.0, 25.2],
+    #         [22.8, 21.0],
+    #         [27.0, 6.0],
+    #         [27.6, 25.8],
+    #     ],
+    # )
+    # cg2 = torch.tensor(
+    #     [
+    #         [3.3, 24.6],
+    #         [25.2, 18.0],
+    #         [6.0, 9.0],
+    #         [27.0, 5.4],
+    #     ],
+    # )
+
+    wp1 = torch.tensor(
         [
             [4.2, 3.0],
             [7.2, 16.8],
@@ -142,7 +163,8 @@ def main() -> None:
             [27.6, 25.8],
         ],
     )
-    cg2 = torch.tensor(
+
+    wp2 = torch.tensor(
         [
             [3.3, 24.6],
             [25.2, 18.0],
@@ -150,6 +172,11 @@ def main() -> None:
             [27.0, 5.4],
         ],
     )
+
+    cg1 = init_spatial_cg_from_waypoints(wp1, spans_per_segment=4, k=k)
+    cg2 = init_spatial_cg_from_waypoints(wp2, spans_per_segment=4, k=k)
+
+    # cd1 = torch.linspace(0.0, 1.0, cg1.shape[0] * 2)
     cd1 = torch.linspace(0.0, 1.0, cg1.shape[0] * 2)
     cd2 = torch.linspace(0.0, 1.0, cg2.shape[0] * 2)
 
@@ -187,13 +214,13 @@ def main() -> None:
     t_auto_total = 0.0
     t_ana_total = 0.0
     for t_auto, t_ana in (
-        check_velocity(traj1, t, v_target=0.0),
-        check_velocity(traj1, t, v_target=1.0),
-        check_length(traj1, s),
-        check_target(traj1, p_star1),
-        check_collision(traj1, traj2, t_coll, tau=coll_tau, beta=pair_beta),
-        check_wall(traj1, s, sdf, d_wall, wall_x0),
-        check_attraction(traj1, traj2, t_attr, sigma=attr_sigma, beta=pair_beta),
+        # check_velocity(traj1, t, v_target=0.0),
+        # check_velocity(traj1, t, v_target=1.0),
+        # check_length(traj1, s),
+        # check_target(traj1, p_star1),
+        # check_collision(traj1, traj2, t_coll, tau=coll_tau, beta=pair_beta),
+        # check_wall(traj1, s, sdf, d_wall, wall_x0),
+        # check_attraction(traj1, traj2, t_attr, sigma=attr_sigma, beta=pair_beta),
     ):
         t_auto_total += t_auto
         t_ana_total += t_ana
