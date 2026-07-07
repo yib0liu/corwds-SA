@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import argparse
 import numpy as np
 import polysolve
 import scipy.sparse
@@ -194,23 +195,19 @@ class Problem(polysolve.Problem):
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out_dir", type=str, default="log/ana_opt/viz_verify_opt")
+    args = parser.parse_args()
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
     problem = Problem()
     print(f"reparam={problem.reparam}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
 
     x0 = problem.mask(problem._x_full)
     e_before = problem.value(x0)
     print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
-
-    viz.viz_losses(
-        Path("log/ana_opt/viz_verify"), [problem.traj1, problem.traj2],
-        losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-        t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
-        p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
-        d_wall=problem.d_wall, wall_x0=problem.wall_x0,
-        coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
-        duration=problem.duration, vel_target=problem.v_target,
-        agents=(0,), structure=problem.traj1,
-    )
 
     loss_log.log_step(problem, x0)
 
@@ -221,7 +218,7 @@ def main() -> None:
             "solver": "Newton",
             "max_iterations": 10,
             "allow_out_of_iterations": True,
-            "rel_grad_norm_tol": 1e-6   # ??
+            "grad_norm_tol": 1e-6   # ??
         },
         {"solver": "Eigen::AccelerateLDLT"},
         log_level=polysolve.LogLevel.debug,
