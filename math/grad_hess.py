@@ -1076,27 +1076,33 @@ def analytic_grad_hess_full(
     g = torch.zeros(n, dtype=traj.cg.dtype, device=traj.cg.device)
     H = torch.zeros(n, n, dtype=traj.cg.dtype, device=traj.cg.device)
 
-    gv, Hv = grad_hess_velocity(traj, t, v_target=v_target, eps=eps)
-    g = g + weights[0] * gv
-    H = H + weights[0] * Hv
+    if weights[1] > 0.0:
+        gv, Hv = grad_hess_velocity(traj, t, v_target=v_target, eps=eps)
+        g = g + weights[0] * gv
+        H = H + weights[0] * Hv
 
-    gl, Hl = grad_hess_length(traj, s)
-    g = g + weights[1] * gl
-    H = H + weights[1] * Hl
+    if weights[1] > 0.0:
+        gl, Hl = grad_hess_length(traj, s)
+        g = g + weights[1] * gl
+        H = H + weights[1] * Hl
 
-    gt, Ht = grad_hess_target(traj, p_star)
-    g = g + weights[2] * gt
-    H = H + weights[2] * Ht
+    if weights[2] > 0.0:
+        gt, Ht = grad_hess_target(traj, p_star)
+        g = g + weights[2] * gt
+        H = H + weights[2] * Ht
 
-    gw, Hw = grad_hess_wall(traj, s, sdf, d_wall, wall_x0)
-    g = g + weights[3] * gw
-    H = H + weights[3] * Hw
+    if weights[3] > 0.0:
+        gw, Hw = grad_hess_wall(traj, s, sdf, d_wall, wall_x0)
+        g = g + weights[3] * gw
+        H = H + weights[3] * Hw
 
-    gc, Hc = grad_hess_collision(traj, traj_other, t_coll, coll_tau, pair_beta)
-    g = g + weights[4] * gc[:n]
-    H = H + weights[4] * Hc[:n, :n]
+    if weights[4] > 0.0:
+        gc, Hc = grad_hess_collision(traj, traj_other, t_coll, coll_tau, pair_beta)
+        g = g + weights[4] * gc[:n]
+        H = H + weights[4] * Hc[:n, :n]
 
-    ga, Ha = grad_hess_attraction(traj, traj_other, t_attr, attr_sigma, pair_beta)
-    g = g + weights[5] * ga[:n]
-    H = H + weights[5] * Ha[:n, :n]
+    if weights[5] > 0.0:
+        ga, Ha = grad_hess_attraction(traj, traj_other, t_attr, attr_sigma, pair_beta)
+        g = g + weights[5] * ga[:n]
+        H = H + weights[5] * Ha[:n, :n]
     return g, H

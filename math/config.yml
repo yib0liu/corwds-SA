@@ -1,7 +1,7 @@
 k: 3
 n_spans_spatial: 4
 n_spans_temporal: 4
-reparam: "spline"
+reparam: "constant"
 traj_duration: 2.5
 init_traj_start_x_min: 0.4
 traj_plot_xy_max: 30.0
@@ -21,5 +21,5 @@ attr_t1_frac: 0.76
 dtype: float32
 device: mps # cpu | mps | cuda
 v_target: 1.0
-autograd: true
+autograd: false
 weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr

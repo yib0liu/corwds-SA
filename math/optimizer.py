@@ -5,7 +5,7 @@ import polysolve
 import scipy.sparse
 import torch
 
-from trajectory import SpatialCurve, TemporalReparam, Trajectory
+from trajectory import Trajectory, make_trajectory
 
 import grad_hess as gh
 import viz
@@ -13,13 +13,30 @@ from utils import CONFIG, n_spans2n_cp, pack, unpack
 from verify_grad_hess import check_velocity, check_length, check_target, check_collision, check_wall, check_attraction
 
 
+_LOSS_TERM_NAMES = ("vel", "len", "tgt", "wall", "coll", "attr")
+
+
+def _init_loss_history() -> dict[str, list[float]]:
+    h: dict[str, list[float]] = {
+        "total": [], "grad_norm": [], "grad_norm_cg": [], "grad_norm_cd": [],
+    }
+    for name in _LOSS_TERM_NAMES:
+        h[f"total_{name}"] = []
+        h[f"grad_norm_{name}"] = []
+        h[f"grad_norm_cg_{name}"] = []
+        h[f"grad_norm_cd_{name}"] = []
+    return h
+
+
+
+
 class Problem(polysolve.Problem):
     def __init__(self) -> None:
         super().__init__()
         k = CONFIG["k"]
-        duration = CONFIG["traj_duration"]
         self.k = k
-        self.duration = duration
+        self.duration = CONFIG["traj_duration"]
+        self.reparam = CONFIG["reparam"]
         self.v_target = CONFIG["v_target"]
 
         cg1 = torch.tensor(
@@ -73,28 +90,21 @@ class Problem(polysolve.Problem):
         self.n_cg2 = cg2.numel()
 
         n_cd = n_spans2n_cp(CONFIG["n_spans_temporal"], k)
-        cd1 = torch.linspace(0.0, 1.0, n_cd)
-        cd2 = torch.linspace(0.0, 1.0, n_cd)
+        if self.reparam == "spline":
+            cd1 = torch.linspace(0.0, 1.0, n_cd)
+            cd2 = torch.linspace(0.0, 1.0, n_cd)
+        else:
+            cd1 = torch.zeros(0)
+            cd2 = torch.zeros(0)
 
         self.cd1 = cd1
         self.cd2 = cd2
-
         self.n_cd1 = cd1.numel()
         self.n_cd2 = cd2.numel()
 
-        spatial1 = SpatialCurve(cg1, k=k, n=cg1.shape[0])
-        # temporal = LinearTemporalReparam(duration)
-        # temporal = ConstantTemporalReparam(duration)
-        temporal1 = TemporalReparam(cd1, duration, k=k, n=cd1.shape[0])
-        traj1 = Trajectory(spatial1, temporal1)
-
-        spatial2 = SpatialCurve(cg2, k=k, n=cg2.shape[0])
-        # temporal = LinearTemporalReparam(duration)
-        # temporal = ConstantTemporalReparam(duration)
-        temporal2 = TemporalReparam(cd2, duration, k=k, n=cd2.shape[0])
-        traj2 = Trajectory(spatial2, temporal2)
-        self.traj1 = traj1
-        self.traj2 = traj2
+        self.traj1 = make_trajectory(cg1, cd1, self.duration, k=k, reparam=self.reparam)
+        self.traj2 = make_trajectory(cg2, cd2, self.duration, k=k, reparam=self.reparam)
+        traj1, traj2 = self.traj1, self.traj2
 
         self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
@@ -116,22 +126,20 @@ class Problem(polysolve.Problem):
         self.autograd = CONFIG["autograd"]
         self.weights = CONFIG["weights"]
 
-        # 只优化 traj1；flat = [c_g 展平, c_d]，traj2 固定作 traj_other
         self._x_full = pack(cg1, cd1).detach().cpu().numpy()
         self._mask = np.ones(self._x_full.size, dtype=bool)
-        self._mask[0:2] = False         # c_g[0] 的 (x, y)
-        self._mask[self.n_cg1] = False  # c_d[0]，flat 里 cd 从 n_cg1 开始
+        self._mask[0:2] = False  # c_g[0]: p(0)=γ(0)
+        if self.reparam == "spline" and self.n_cd1 > 0:
+            self._mask[self.n_cg1] = False  # c_d[0]: x(0)=0
 
-        self.loss_history: dict[str, list[float]] = {
-            "total": [], "grad_norm": [], "grad_norm_cg": [], "grad_norm_cd": [],
-        }
+        self.loss_history = _init_loss_history()
 
         t_auto_total = 0.0
         t_ana_total = 0.0
         for t_auto, t_ana in (
             # check_velocity(traj1, self.t, v_target=0.0),
             # check_velocity(traj1, self.t, v_target=1.0),
-            # check_length(traj1, self.s),
+            check_length(traj1, self.s),
             # check_target(traj1, self.p_star1),
             # check_collision(traj1, traj2, self.t_coll, tau=self.coll_tau, beta=self.pair_beta),
             # check_wall(traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
@@ -144,13 +152,66 @@ class Problem(polysolve.Problem):
         print(f"Total analytical time: {t_ana_total:.3f}s")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
-        self.loss_history["total"].append(self.value(x))
-        g = np.asarray(grad, dtype=np.float64).reshape(-1)
-        self.loss_history["grad_norm"].append(float(np.linalg.norm(g)))
+        self._log_step(x)
+
+    def _log_step(self, x) -> None:
+        traj = self._traj_from_flat(self.unmask(x))
+        w = self.weights
+        h = self.loss_history
+        n = self.n_cg1 + self.n_cd1
+
+        h["total"].append(float(self.value(x)))
+        g = self.gradient(x)
+        h["grad_norm"].append(float(np.linalg.norm(g)))
         g_full = np.zeros(self._x_full.size)
         g_full[self._mask] = g
-        self.loss_history["grad_norm_cg"].append(float(np.linalg.norm(g_full[: self.n_cg1])))
-        self.loss_history["grad_norm_cd"].append(float(np.linalg.norm(g_full[self.n_cg1 :])))
+        h["grad_norm_cg"].append(float(np.linalg.norm(g_full[: self.n_cg1])))
+        h["grad_norm_cd"].append(float(np.linalg.norm(g_full[self.n_cg1 :])))
+
+        with torch.no_grad():
+            if w[0] > 0.0:
+                h["total_vel"].append(w[0] * float(gh.energy_velocity(traj, self.t, v_target=self.v_target).item()))
+                gv, _ = gh.grad_hess_velocity(traj, self.t, v_target=self.v_target)
+                gf = (w[0] * gv).detach().cpu().numpy()
+                h["grad_norm_vel"].append(float(np.linalg.norm(gf[self._mask])))
+                h["grad_norm_cg_vel"].append(float(np.linalg.norm(gf[: self.n_cg1])))
+                h["grad_norm_cd_vel"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
+            if w[1] > 0.0:
+                h["total_len"].append(w[1] * float(gh.energy_length(traj.spatial, self.s).item()))
+                gl, _ = gh.grad_hess_length(traj, self.s)
+                gf = (w[1] * gl).detach().cpu().numpy()
+                h["grad_norm_len"].append(float(np.linalg.norm(gf[self._mask])))
+                h["grad_norm_cg_len"].append(float(np.linalg.norm(gf[: self.n_cg1])))
+                h["grad_norm_cd_len"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
+            if w[2] > 0.0:
+                h["total_tgt"].append(w[2] * float(gh.energy_target(traj.spatial, self.p_star1).item()))
+                gt, _ = gh.grad_hess_target(traj, self.p_star1)
+                gf = (w[2] * gt).detach().cpu().numpy()
+                h["grad_norm_tgt"].append(float(np.linalg.norm(gf[self._mask])))
+                h["grad_norm_cg_tgt"].append(float(np.linalg.norm(gf[: self.n_cg1])))
+                h["grad_norm_cd_tgt"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
+            if w[3] > 0.0:
+                h["total_wall"].append(w[3] * float(gh.energy_wall(traj.spatial, self.s, self.sdf, self.d_wall, self.wall_x0).item()))
+                gw, _ = gh.grad_hess_wall(traj, self.s, self.sdf, self.d_wall, self.wall_x0)
+                gf = (w[3] * gw).detach().cpu().numpy()
+                h["grad_norm_wall"].append(float(np.linalg.norm(gf[self._mask])))
+                h["grad_norm_cg_wall"].append(float(np.linalg.norm(gf[: self.n_cg1])))
+                h["grad_norm_cd_wall"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
+            if w[4] > 0.0:
+                h["total_coll"].append(w[4] * float(gh.energy_collision([traj, self.traj2], self.t_coll, self.coll_tau, self.pair_beta).item()))
+                gc, _ = gh.grad_hess_collision(traj, self.traj2, self.t_coll, self.coll_tau, self.pair_beta)
+                gf = (w[4] * gc[:n]).detach().cpu().numpy()
+                h["grad_norm_coll"].append(float(np.linalg.norm(gf[self._mask])))
+                h["grad_norm_cg_coll"].append(float(np.linalg.norm(gf[: self.n_cg1])))
+                h["grad_norm_cd_coll"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
+            if w[5] > 0.0:
+                h["total_attr"].append(w[5] * float(gh.energy_attraction([traj, self.traj2], self.t_attr, self.attr_sigma, self.pair_beta, agent_indices=[0, 1]).item()))
+                ga, _ = gh.grad_hess_attraction(traj, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta)
+                gf = (w[5] * ga[:n]).detach().cpu().numpy()
+                h["grad_norm_attr"].append(float(np.linalg.norm(gf[self._mask])))
+                h["grad_norm_cg_attr"].append(float(np.linalg.norm(gf[: self.n_cg1])))
+                h["grad_norm_cd_attr"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
+
 
     def mask(self, x_full) -> np.ndarray:
         """Full [c_g, c_d] → free optimization variables."""
@@ -164,9 +225,7 @@ class Problem(polysolve.Problem):
 
     def _traj_from_flat(self, flat) -> Trajectory:
         cg, cd = unpack(torch.as_tensor(flat, dtype=self.cg1.dtype), self.n_cg1, self.n_cd1)
-        spatial = SpatialCurve(cg, k=self.k, n=cg.shape[0])
-        temporal = TemporalReparam(cd, self.duration, k=self.k, n=cd.shape[0])
-        return Trajectory(spatial, temporal)
+        return make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam)
 
     def _energy_kwargs(self) -> dict:
         return {
@@ -211,6 +270,7 @@ class Problem(polysolve.Problem):
 
 def main() -> None:
     problem = Problem()
+    print(f"reparam={problem.reparam}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
 
     x0 = problem.mask(problem._x_full)
     e_before = problem.value(x0)
@@ -224,15 +284,17 @@ def main() -> None:
         d_wall=problem.d_wall, wall_x0=problem.wall_x0,
         coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
         duration=problem.duration, vel_target=problem.v_target,
-        agents=(0,), structure=problem.traj1, subdir="loss_quad",
+        agents=(0,), structure=problem.traj1,
     )
+
+    problem._log_step(x0)
 
     x_opt, result = polysolve.minimize(
         problem,
         x0,
         {
             "solver": "Newton",
-            "max_iterations": 100,
+            "max_iterations": 10,
             "allow_out_of_iterations": True,
         },
         {"solver": "Eigen::AccelerateLDLT"},
@@ -254,7 +316,7 @@ def main() -> None:
         e_before=e_before,
         e_after=e_after,
     )
-    viz.plot_loss_curves(problem.loss_history, out_dir / "loss_curves.png")
+    viz.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
 
     viz.viz_losses(
         out_dir, [traj1_after, problem.traj2],
@@ -264,7 +326,7 @@ def main() -> None:
         d_wall=problem.d_wall, wall_x0=problem.wall_x0,
         coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
         duration=problem.duration, vel_target=problem.v_target,
-        agents=(0,), structure=traj1_after, subdir="loss_quad",
+        agents=(0,), structure=traj1_after,
     )
 
 

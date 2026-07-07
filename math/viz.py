@@ -18,7 +18,6 @@ import grad_hess as gh
 _SINGLE = frozenset({"vel", "len", "tgt", "wall"})
 _PAIR = frozenset({"coll", "attr"})
 
-
 def require_plt():
     try:
         import matplotlib.pyplot as plt
@@ -393,8 +392,9 @@ def viz_losses(
 
 
 def _trajectory_xy(traj: Trajectory, n: int) -> np.ndarray:
-    t = torch.linspace(0.0, traj.duration, n)
-    return traj.p(t).detach().cpu().numpy()
+    """Spatial curve γ(s), s ∈ [0, 1] — overlay uses c_g only, not p(t)/c_d."""
+    s = torch.linspace(0.0, 1.0, n, dtype=traj.cg.dtype, device=traj.cg.device)
+    return traj.spatial.gamma(s).detach().cpu().numpy()
 
 
 def plot_trajectory_overlay(
@@ -409,7 +409,7 @@ def plot_trajectory_overlay(
     e_before: float | None = None,
     e_after: float | None = None,
 ) -> None:
-    """Before (dashed) vs after (solid); start ○ end □; uniform-t dots."""
+    """Before (dashed) vs after (solid) spatial γ(s); start ○ end □."""
     plt = require_plt()
     n_plot = CONFIG["viz_n_plot"] if n_plot is None else n_plot
     p_stars = p_stars or []
@@ -455,7 +455,7 @@ def plot_trajectory_overlay(
     e_txt = ""
     if e_before is not None and e_after is not None:
         e_txt = f"   ($E$: {e_before:.4g} → {e_after:.4g})"
-    ax.set_title(rf"before (dashed) vs after (solid){e_txt}")
+    ax.set_title(rf"$\gamma(s)$ before (dashed) vs after (solid){e_txt}")
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -468,13 +468,20 @@ def plot_loss_curves(
     loss_history: dict[str, list[float]],
     save_path: Path,
     *,
-    objective: str = "",
+    term: str = "total",
     log_y: bool = True,
 ) -> None:
-    """Newton step history: total E, grad norms, cg/cd block norms."""
+    """Newton step history for total or one term (total_vel, grad_norm_vel, …)."""
     plt = require_plt()
     h = loss_history
-    if not h.get("total"):
+    if term == "total":
+        ekey, gkey, cgkey, cdkey = "total", "grad_norm", "grad_norm_cg", "grad_norm_cd"
+    else:
+        ekey = f"total_{term}"
+        gkey = f"grad_norm_{term}"
+        cgkey = f"grad_norm_cg_{term}"
+        cdkey = f"grad_norm_cd_{term}"
+    if not h.get(ekey):
         print(f"  (no loss history for {save_path})")
         return
 
@@ -482,17 +489,17 @@ def plot_loss_curves(
     gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
 
     ax_loss = fig.add_subplot(gs[0, :])
-    ax_loss.plot(h["total"], label="total", linewidth=2.0, color="C0")
-    ax_loss.plot(h["grad_norm"], label="grad_norm", color="k", linestyle="--", linewidth=1.0)
+    ax_loss.plot(h[ekey], label=ekey, linewidth=2.0, color="C0")
+    ax_loss.plot(h[gkey], label=gkey, color="k", linestyle="--", linewidth=1.0)
     ax_loss.set_ylabel("loss")
-    ax_loss.set_title(f"E_{objective} — Newton step history" if objective else "Newton step history")
+    ax_loss.set_title(f"E_{term} — Newton step history")
     ax_loss.grid(True, alpha=0.3)
     ax_loss.legend(fontsize=9)
     if log_y:
         ax_loss.set_yscale("symlog", linthresh=1e-3)
 
     ax_cg = fig.add_subplot(gs[1, 0])
-    ax_cg.plot(h["grad_norm_cg"], color="C0", linewidth=1.6, label=r"$\|g_{c_g}\|$")
+    ax_cg.plot(h[cgkey], color="C0", linewidth=1.6, label=r"$\|g_{c_g}\|$")
     ax_cg.set_title(r"grad $\|\cdot\|$ on $c_g$ block")
     ax_cg.set_xlabel("Newton step")
     ax_cg.set_ylabel(r"$\|g\|$")
@@ -501,7 +508,7 @@ def plot_loss_curves(
         ax_cg.set_yscale("symlog", linthresh=1e-8)
 
     ax_cd = fig.add_subplot(gs[1, 1])
-    ax_cd.plot(h["grad_norm_cd"], color="C1", linewidth=1.6, label=r"$\|g_{c_d}\|$")
+    ax_cd.plot(h[cdkey], color="C1", linewidth=1.6, label=r"$\|g_{c_d}\|$")
     ax_cd.set_title(r"grad $\|\cdot\|$ on $c_d$ block")
     ax_cd.set_xlabel("Newton step")
     ax_cd.set_ylabel(r"$\|g\|$")
@@ -514,3 +521,23 @@ def plot_loss_curves(
     fig.savefig(save_path, dpi=120, bbox_inches="tight")
     plt.close(fig)
     print(f"  saved {save_path.resolve()}")
+
+
+_LOSS_TERM_NAMES = ("vel", "len", "tgt", "wall", "coll", "attr")
+
+
+def plot_loss_curve_set(
+    out_dir: Path,
+    loss_history: dict[str, list[float]],
+    weights: list[float],
+    *,
+    log_y: bool = True,
+) -> None:
+    """loss_curves.png (total) + loss_curves_{term}.png for weights[i] > 0."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    plot_loss_curves(loss_history, out_dir / "loss_curves.png", term="total", log_y=log_y)
+    for i, name in enumerate(_LOSS_TERM_NAMES):
+        if weights[i] > 0.0:
+            plot_loss_curves(
+                loss_history, out_dir / f"loss_curves_{name}.png", term=name, log_y=log_y
+            )
