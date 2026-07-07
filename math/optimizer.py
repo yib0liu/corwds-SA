@@ -8,26 +8,10 @@ import torch
 from trajectory import Trajectory, make_trajectory
 
 import grad_hess as gh
+import loss_log
 import viz
 from utils import CONFIG, n_spans2n_cp, pack, unpack
 from verify_grad_hess import check_velocity, check_length, check_target, check_collision, check_wall, check_attraction
-
-
-_LOSS_TERM_NAMES = ("vel", "len", "tgt", "wall", "coll", "attr")
-
-
-def _init_loss_history() -> dict[str, list[float]]:
-    h: dict[str, list[float]] = {
-        "total": [], "grad_norm": [], "grad_norm_cg": [], "grad_norm_cd": [],
-    }
-    for name in _LOSS_TERM_NAMES:
-        h[f"total_{name}"] = []
-        h[f"grad_norm_{name}"] = []
-        h[f"grad_norm_cg_{name}"] = []
-        h[f"grad_norm_cd_{name}"] = []
-    return h
-
-
 
 
 class Problem(polysolve.Problem):
@@ -132,7 +116,7 @@ class Problem(polysolve.Problem):
         if self.reparam == "spline" and self.n_cd1 > 0:
             self._mask[self.n_cg1] = False  # c_d[0]: x(0)=0
 
-        self.loss_history = _init_loss_history()
+        self.loss_history = loss_log.new_history()
 
         t_auto_total = 0.0
         t_ana_total = 0.0
@@ -152,66 +136,7 @@ class Problem(polysolve.Problem):
         print(f"Total analytical time: {t_ana_total:.3f}s")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
-        self._log_step(x)
-
-    def _log_step(self, x) -> None:
-        traj = self._traj_from_flat(self.unmask(x))
-        w = self.weights
-        h = self.loss_history
-        n = self.n_cg1 + self.n_cd1
-
-        h["total"].append(float(self.value(x)))
-        g = self.gradient(x)
-        h["grad_norm"].append(float(np.linalg.norm(g)))
-        g_full = np.zeros(self._x_full.size)
-        g_full[self._mask] = g
-        h["grad_norm_cg"].append(float(np.linalg.norm(g_full[: self.n_cg1])))
-        h["grad_norm_cd"].append(float(np.linalg.norm(g_full[self.n_cg1 :])))
-
-        with torch.no_grad():
-            if w[0] > 0.0:
-                h["total_vel"].append(w[0] * float(gh.energy_velocity(traj, self.t, v_target=self.v_target).item()))
-                gv, _ = gh.grad_hess_velocity(traj, self.t, v_target=self.v_target)
-                gf = (w[0] * gv).detach().cpu().numpy()
-                h["grad_norm_vel"].append(float(np.linalg.norm(gf[self._mask])))
-                h["grad_norm_cg_vel"].append(float(np.linalg.norm(gf[: self.n_cg1])))
-                h["grad_norm_cd_vel"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
-            if w[1] > 0.0:
-                h["total_len"].append(w[1] * float(gh.energy_length(traj.spatial, self.s).item()))
-                gl, _ = gh.grad_hess_length(traj, self.s)
-                gf = (w[1] * gl).detach().cpu().numpy()
-                h["grad_norm_len"].append(float(np.linalg.norm(gf[self._mask])))
-                h["grad_norm_cg_len"].append(float(np.linalg.norm(gf[: self.n_cg1])))
-                h["grad_norm_cd_len"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
-            if w[2] > 0.0:
-                h["total_tgt"].append(w[2] * float(gh.energy_target(traj.spatial, self.p_star1).item()))
-                gt, _ = gh.grad_hess_target(traj, self.p_star1)
-                gf = (w[2] * gt).detach().cpu().numpy()
-                h["grad_norm_tgt"].append(float(np.linalg.norm(gf[self._mask])))
-                h["grad_norm_cg_tgt"].append(float(np.linalg.norm(gf[: self.n_cg1])))
-                h["grad_norm_cd_tgt"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
-            if w[3] > 0.0:
-                h["total_wall"].append(w[3] * float(gh.energy_wall(traj.spatial, self.s, self.sdf, self.d_wall, self.wall_x0).item()))
-                gw, _ = gh.grad_hess_wall(traj, self.s, self.sdf, self.d_wall, self.wall_x0)
-                gf = (w[3] * gw).detach().cpu().numpy()
-                h["grad_norm_wall"].append(float(np.linalg.norm(gf[self._mask])))
-                h["grad_norm_cg_wall"].append(float(np.linalg.norm(gf[: self.n_cg1])))
-                h["grad_norm_cd_wall"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
-            if w[4] > 0.0:
-                h["total_coll"].append(w[4] * float(gh.energy_collision([traj, self.traj2], self.t_coll, self.coll_tau, self.pair_beta).item()))
-                gc, _ = gh.grad_hess_collision(traj, self.traj2, self.t_coll, self.coll_tau, self.pair_beta)
-                gf = (w[4] * gc[:n]).detach().cpu().numpy()
-                h["grad_norm_coll"].append(float(np.linalg.norm(gf[self._mask])))
-                h["grad_norm_cg_coll"].append(float(np.linalg.norm(gf[: self.n_cg1])))
-                h["grad_norm_cd_coll"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
-            if w[5] > 0.0:
-                h["total_attr"].append(w[5] * float(gh.energy_attraction([traj, self.traj2], self.t_attr, self.attr_sigma, self.pair_beta, agent_indices=[0, 1]).item()))
-                ga, _ = gh.grad_hess_attraction(traj, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta)
-                gf = (w[5] * ga[:n]).detach().cpu().numpy()
-                h["grad_norm_attr"].append(float(np.linalg.norm(gf[self._mask])))
-                h["grad_norm_cg_attr"].append(float(np.linalg.norm(gf[: self.n_cg1])))
-                h["grad_norm_cd_attr"].append(float(np.linalg.norm(gf[self.n_cg1 :])))
-
+        loss_log.log_step(self, x)
 
     def mask(self, x_full) -> np.ndarray:
         """Full [c_g, c_d] → free optimization variables."""
@@ -287,7 +212,7 @@ def main() -> None:
         agents=(0,), structure=problem.traj1,
     )
 
-    problem._log_step(x0)
+    loss_log.log_step(problem, x0)
 
     x_opt, result = polysolve.minimize(
         problem,
@@ -316,7 +241,7 @@ def main() -> None:
         e_before=e_before,
         e_after=e_after,
     )
-    viz.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
+    loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
 
     viz.viz_losses(
         out_dir, [traj1_after, problem.traj2],

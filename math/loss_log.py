@@ -1,0 +1,188 @@
+"""Newton step loss history: record per-term E / grad norms and plot curves."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
+
+import numpy as np
+import torch
+
+import grad_hess as gh
+from viz import require_plt
+
+if TYPE_CHECKING:
+    from trajectory import Trajectory
+
+
+LOSS_TERM_NAMES = ("vel", "len", "tgt", "wall", "coll", "attr")
+
+
+def new_history() -> dict[str, list[float]]:
+    return {
+        "total": [], "grad_norm": [], "grad_norm_cg": [], "grad_norm_cd": [],
+        "total_vel": [], "grad_norm_vel": [], "grad_norm_cg_vel": [], "grad_norm_cd_vel": [],
+        "total_len": [], "grad_norm_len": [], "grad_norm_cg_len": [], "grad_norm_cd_len": [],
+        "total_tgt": [], "grad_norm_tgt": [], "grad_norm_cg_tgt": [], "grad_norm_cd_tgt": [],
+        "total_wall": [], "grad_norm_wall": [], "grad_norm_cg_wall": [], "grad_norm_cd_wall": [],
+        "total_coll": [], "grad_norm_coll": [], "grad_norm_cg_coll": [], "grad_norm_cd_coll": [],
+        "total_attr": [], "grad_norm_attr": [], "grad_norm_cg_attr": [], "grad_norm_cd_attr": [],
+    }
+
+
+class LossLogProblem(Protocol):
+    loss_history: dict[str, list[float]]
+    weights: list[float]
+    n_cg1: int
+    n_cd1: int
+    _x_full: np.ndarray
+    _mask: np.ndarray
+    t: torch.Tensor
+    s: torch.Tensor
+    p_star1: torch.Tensor
+    sdf: gh.AnalyticSDF
+    d_wall: float
+    wall_x0: float
+    v_target: float
+    traj2: Trajectory
+    t_coll: torch.Tensor
+    t_attr: torch.Tensor
+    coll_tau: float
+    pair_beta: float
+    attr_sigma: float
+
+    def value(self, x) -> float: ...
+    def gradient(self, x) -> np.ndarray: ...
+    def unmask(self, x_free) -> np.ndarray: ...
+    def _traj_from_flat(self, flat) -> Trajectory: ...
+
+
+def log_step(problem: LossLogProblem, x) -> None:
+    traj = problem._traj_from_flat(problem.unmask(x))
+    w = problem.weights
+    h = problem.loss_history
+    n = problem.n_cg1 + problem.n_cd1
+
+    h["total"].append(float(problem.value(x)))
+    g = problem.gradient(x)
+    h["grad_norm"].append(float(np.linalg.norm(g)))
+    g_full = np.zeros(problem._x_full.size)
+    g_full[problem._mask] = g
+    h["grad_norm_cg"].append(float(np.linalg.norm(g_full[: problem.n_cg1])))
+    h["grad_norm_cd"].append(float(np.linalg.norm(g_full[problem.n_cg1 :])))
+
+    with torch.no_grad():
+        if w[0] > 0.0:
+            h["total_vel"].append(w[0] * float(gh.energy_velocity(traj, problem.t, v_target=problem.v_target).item()))
+            gv, _ = gh.grad_hess_velocity(traj, problem.t, v_target=problem.v_target)
+            gf = (w[0] * gv).detach().cpu().numpy()
+            h["grad_norm_vel"].append(float(np.linalg.norm(gf[problem._mask])))
+            h["grad_norm_cg_vel"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
+            h["grad_norm_cd_vel"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+        if w[1] > 0.0:
+            h["total_len"].append(w[1] * float(gh.energy_length(traj.spatial, problem.s).item()))
+            gl, _ = gh.grad_hess_length(traj, problem.s)
+            gf = (w[1] * gl).detach().cpu().numpy()
+            h["grad_norm_len"].append(float(np.linalg.norm(gf[problem._mask])))
+            h["grad_norm_cg_len"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
+            h["grad_norm_cd_len"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+        if w[2] > 0.0:
+            h["total_tgt"].append(w[2] * float(gh.energy_target(traj.spatial, problem.p_star1).item()))
+            gt, _ = gh.grad_hess_target(traj, problem.p_star1)
+            gf = (w[2] * gt).detach().cpu().numpy()
+            h["grad_norm_tgt"].append(float(np.linalg.norm(gf[problem._mask])))
+            h["grad_norm_cg_tgt"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
+            h["grad_norm_cd_tgt"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+        if w[3] > 0.0:
+            h["total_wall"].append(w[3] * float(gh.energy_wall(traj.spatial, problem.s, problem.sdf, problem.d_wall, problem.wall_x0).item()))
+            gw, _ = gh.grad_hess_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0)
+            gf = (w[3] * gw).detach().cpu().numpy()
+            h["grad_norm_wall"].append(float(np.linalg.norm(gf[problem._mask])))
+            h["grad_norm_cg_wall"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
+            h["grad_norm_cd_wall"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+        if w[4] > 0.0:
+            h["total_coll"].append(w[4] * float(gh.energy_collision([traj, problem.traj2], problem.t_coll, problem.coll_tau, problem.pair_beta).item()))
+            gc, _ = gh.grad_hess_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta)
+            gf = (w[4] * gc[:n]).detach().cpu().numpy()
+            h["grad_norm_coll"].append(float(np.linalg.norm(gf[problem._mask])))
+            h["grad_norm_cg_coll"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
+            h["grad_norm_cd_coll"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+        if w[5] > 0.0:
+            h["total_attr"].append(w[5] * float(gh.energy_attraction([traj, problem.traj2], problem.t_attr, problem.attr_sigma, problem.pair_beta, agent_indices=[0, 1]).item()))
+            ga, _ = gh.grad_hess_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta)
+            gf = (w[5] * ga[:n]).detach().cpu().numpy()
+            h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
+            h["grad_norm_cg_attr"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
+            h["grad_norm_cd_attr"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+
+
+def plot_loss_curves(
+    loss_history: dict[str, list[float]],
+    save_path: Path,
+    *,
+    term: str = "total",
+    log_y: bool = True,
+) -> None:
+    plt = require_plt()
+    h = loss_history
+    if term == "total":
+        ekey, gkey, cgkey, cdkey = "total", "grad_norm", "grad_norm_cg", "grad_norm_cd"
+    else:
+        ekey = f"total_{term}"
+        gkey = f"grad_norm_{term}"
+        cgkey = f"grad_norm_cg_{term}"
+        cdkey = f"grad_norm_cd_{term}"
+    if not h.get(ekey):
+        print(f"  (no loss history for {save_path})")
+        return
+
+    fig = plt.figure(figsize=(12.0, 6.5))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
+
+    ax_loss = fig.add_subplot(gs[0, :])
+    ax_loss.plot(h[ekey], label=ekey, linewidth=2.0, color="C0")
+    ax_loss.plot(h[gkey], label=gkey, color="k", linestyle="--", linewidth=1.0)
+    ax_loss.set_ylabel("loss")
+    ax_loss.set_title(f"E_{term} — Newton step history")
+    ax_loss.grid(True, alpha=0.3)
+    ax_loss.legend(fontsize=9)
+    if log_y:
+        ax_loss.set_yscale("symlog", linthresh=1e-3)
+
+    ax_cg = fig.add_subplot(gs[1, 0])
+    ax_cg.plot(h[cgkey], color="C0", linewidth=1.6, label=r"$\|g_{c_g}\|$")
+    ax_cg.set_title(r"grad $\|\cdot\|$ on $c_g$ block")
+    ax_cg.set_xlabel("Newton step")
+    ax_cg.set_ylabel(r"$\|g\|$")
+    ax_cg.grid(True, alpha=0.3)
+    if log_y:
+        ax_cg.set_yscale("symlog", linthresh=1e-8)
+
+    ax_cd = fig.add_subplot(gs[1, 1])
+    ax_cd.plot(h[cdkey], color="C1", linewidth=1.6, label=r"$\|g_{c_d}\|$")
+    ax_cd.set_title(r"grad $\|\cdot\|$ on $c_d$ block")
+    ax_cd.set_xlabel("Newton step")
+    ax_cd.set_ylabel(r"$\|g\|$")
+    ax_cd.grid(True, alpha=0.3)
+    if log_y:
+        ax_cd.set_yscale("symlog", linthresh=1e-8)
+
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  saved {save_path.resolve()}")
+
+
+def plot_loss_curve_set(
+    out_dir: Path,
+    loss_history: dict[str, list[float]],
+    weights: list[float],
+    *,
+    log_y: bool = True,
+) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    plot_loss_curves(loss_history, out_dir / "loss_curves.png", term="total", log_y=log_y)
+    for i, name in enumerate(LOSS_TERM_NAMES):
+        if weights[i] > 0.0:
+            plot_loss_curves(loss_history, out_dir / f"loss_curves_{name}.png", term=name, log_y=log_y)
