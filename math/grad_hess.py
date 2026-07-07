@@ -1077,26 +1077,26 @@ def analytic_grad_hess_full(
     H = torch.zeros(n, n, dtype=traj.cg.dtype, device=traj.cg.device)
 
     gv, Hv = grad_hess_velocity(traj, t, v_target=v_target, eps=eps)
-    g = g + w[0] * gv
-    H = H + w[0] * Hv
+    g = g + weights[0] * gv
+    H = H + weights[0] * Hv
 
     gl, Hl = grad_hess_length(traj, s)
-    g = g + w[1] * gl
-    H = H + w[1] * Hl
+    g = g + weights[1] * gl
+    H = H + weights[1] * Hl
 
     gt, Ht = grad_hess_target(traj, p_star)
-    g = g + w[2] * gt
-    H = H + w[2] * Ht
+    g = g + weights[2] * gt
+    H = H + weights[2] * Ht
 
     gw, Hw = grad_hess_wall(traj, s, sdf, d_wall, wall_x0)
-    g = g + w[3] * gw
-    H = H + w[3] * Hw
+    g = g + weights[3] * gw
+    H = H + weights[3] * Hw
 
     gc, Hc = grad_hess_collision(traj, traj_other, t_coll, coll_tau, pair_beta)
-    g = g + w[4] * gc[:n]
-    H = H + w[4] * Hc[:n, :n]
+    g = g + weights[4] * gc[:n]
+    H = H + weights[4] * Hc[:n, :n]
 
     ga, Ha = grad_hess_attraction(traj, traj_other, t_attr, attr_sigma, pair_beta)
-    g = g + w[5] * ga[:n]
-    H = H + w[5] * Ha[:n, :n]
+    g = g + weights[5] * ga[:n]
+    H = H + weights[5] * Ha[:n, :n]
     return g, H
