@@ -1,4 +1,3 @@
-import argparse
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +6,6 @@ import scipy.sparse
 import torch
 
 from trajectory import SpatialCurve, TemporalReparam, Trajectory
-from waypoint_spline_init import init_spatial_cg_from_waypoints
 
 import grad_hess as gh
 import viz
@@ -124,6 +122,10 @@ class Problem(polysolve.Problem):
         self._mask[0:2] = False         # c_g[0] 的 (x, y)
         self._mask[self.n_cg1] = False  # c_d[0]，flat 里 cd 从 n_cg1 开始
 
+        self.loss_history: dict[str, list[float]] = {
+            "total": [], "grad_norm": [], "grad_norm_cg": [], "grad_norm_cd": [],
+        }
+
         t_auto_total = 0.0
         t_ana_total = 0.0
         for t_auto, t_ana in (
@@ -141,6 +143,15 @@ class Problem(polysolve.Problem):
         print(f"\nTotal autograd time:   {t_auto_total:.3f}s")
         print(f"Total analytical time: {t_ana_total:.3f}s")
 
+    def post_step(self, iter_num, solver_info, x, grad) -> None:
+        self.loss_history["total"].append(self.value(x))
+        g = np.asarray(grad, dtype=np.float64).reshape(-1)
+        self.loss_history["grad_norm"].append(float(np.linalg.norm(g)))
+        g_full = np.zeros(self._x_full.size)
+        g_full[self._mask] = g
+        self.loss_history["grad_norm_cg"].append(float(np.linalg.norm(g_full[: self.n_cg1])))
+        self.loss_history["grad_norm_cd"].append(float(np.linalg.norm(g_full[self.n_cg1 :])))
+
     def mask(self, x_full) -> np.ndarray:
         """Full [c_g, c_d] → free optimization variables."""
         return np.asarray(x_full, dtype=np.float64).reshape(-1)[self._mask].copy()
@@ -150,18 +161,6 @@ class Problem(polysolve.Problem):
         x = self._x_full.copy()
         x[self._mask] = np.asarray(x_free, dtype=np.float64).reshape(-1)
         return x
-
-    def plot(self, traj1: Trajectory, viz_dir: str) -> None:
-        pass
-        viz.viz_losses(
-            Path(viz_dir), [traj1, self.traj2],
-            losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-            t=self.t, s=self.s, t_coll=self.t_coll, t_attr=self.t_attr,
-            p_stars=[self.p_star1, self.p_star2], sdf=self.sdf,
-            d_wall=self.d_wall, wall_x0=self.wall_x0,
-            coll_tau=self.coll_tau, pair_beta=self.pair_beta, attr_sigma=self.attr_sigma,
-            duration=self.duration, agents=(0,), structure=traj1,
-        )
 
     def _traj_from_flat(self, flat) -> Trajectory:
         cg, cd = unpack(torch.as_tensor(flat, dtype=self.cg1.dtype), self.n_cg1, self.n_cd1)
@@ -212,10 +211,21 @@ class Problem(polysolve.Problem):
 
 def main() -> None:
     problem = Problem()
-    problem.plot(problem.traj1, "imgs/viz_verify")
 
     x0 = problem.mask(problem._x_full)
-    print(f"free DOF={x0.size}, E(x0)={problem.value(x0):.6e}")
+    e_before = problem.value(x0)
+    print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
+
+    viz.viz_losses(
+        Path("log/ana_opt/viz_verify"), [problem.traj1, problem.traj2],
+        losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+        t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
+        p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
+        d_wall=problem.d_wall, wall_x0=problem.wall_x0,
+        coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
+        duration=problem.duration, vel_target=problem.v_target,
+        agents=(0,), structure=problem.traj1, subdir="loss_quad",
+    )
 
     x_opt, result = polysolve.minimize(
         problem,
@@ -228,12 +238,34 @@ def main() -> None:
         {"solver": "Eigen::AccelerateLDLT"},
         log_level=polysolve.LogLevel.debug,
     )
-    print(f"E(x_opt)={problem.value(x_opt):.6e}")
-    x_opt = problem.unmask(x_opt)
-    cg, cd = unpack(torch.as_tensor(x_opt, dtype=problem.cg1.dtype), problem.n_cg1, problem.n_cd1)
-    traj1 = Trajectory(SpatialCurve(cg, k=problem.k, n=cg.shape[0]), TemporalReparam(cd, problem.duration, k=problem.k, n=cd.shape[0]))
-    problem.plot(traj1, "imgs/viz_verify_opt")
     print(result)
+
+    e_after = problem.value(x_opt)
+    print(f"E(x_opt)={e_after:.6e}")
+    traj1_after = problem._traj_from_flat(problem.unmask(x_opt))
+
+    out_dir = Path("log/ana_opt/viz_verify_opt")
+    viz.plot_trajectory_overlay(
+        [problem.traj1, problem.traj2],
+        [traj1_after, problem.traj2],
+        out_path=out_dir / "trajectories_overlay.png",
+        p_stars=[problem.p_star1, problem.p_star2],
+        wall_x=problem.wall_x,
+        e_before=e_before,
+        e_after=e_after,
+    )
+    viz.plot_loss_curves(problem.loss_history, out_dir / "loss_curves.png")
+
+    viz.viz_losses(
+        out_dir, [traj1_after, problem.traj2],
+        losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+        t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
+        p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
+        d_wall=problem.d_wall, wall_x0=problem.wall_x0,
+        coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
+        duration=problem.duration, vel_target=problem.v_target,
+        agents=(0,), structure=traj1_after, subdir="loss_quad",
+    )
 
 
 if __name__ == "__main__":

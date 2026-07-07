@@ -390,3 +390,127 @@ def viz_losses(
             coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma,
             duration=duration, losses=active, n_plot=n_plot, dtype=t.dtype, device=t.device,
         )
+
+
+def _trajectory_xy(traj: Trajectory, n: int) -> np.ndarray:
+    t = torch.linspace(0.0, traj.duration, n)
+    return traj.p(t).detach().cpu().numpy()
+
+
+def plot_trajectory_overlay(
+    trajs_before: list[Trajectory],
+    trajs_after: list[Trajectory],
+    *,
+    out_path: Path,
+    p_stars: list[Tensor] | None = None,
+    wall_x: float | None = None,
+    n_plot: int | None = None,
+    n_time_marks: int = 20,
+    e_before: float | None = None,
+    e_after: float | None = None,
+) -> None:
+    """Before (dashed) vs after (solid); start ○ end □; uniform-t dots."""
+    plt = require_plt()
+    n_plot = CONFIG["viz_n_plot"] if n_plot is None else n_plot
+    p_stars = p_stars or []
+    colors = ("C0", "C1", "C2", "C3")
+
+    before = [_trajectory_xy(tr, n_plot) for tr in trajs_before]
+    after = [_trajectory_xy(tr, n_plot) for tr in trajs_after]
+    before_t = [_trajectory_xy(tr, n_time_marks) for tr in trajs_before]
+    after_t = [_trajectory_xy(tr, n_time_marks) for tr in trajs_after]
+
+    fig, ax = plt.subplots(figsize=(7.0, 6.0))
+    for k, (xy0, xy1) in enumerate(zip(before, after)):
+        c = colors[k % len(colors)]
+        ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.75, label=rf"agent {k} before")
+        ax.plot(xy1[:, 0], xy1[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} after")
+        for pts, alpha in ((before_t[k], 0.75), (after_t[k], 1.0)):
+            ax.scatter(
+                pts[:, 0], pts[:, 1], s=16, c=c, marker="o",
+                alpha=alpha, zorder=4, linewidths=0, edgecolors="none",
+            )
+        for xy, alpha in ((xy0, 0.75), (xy1, 1.0)):
+            ax.scatter(
+                [xy[0, 0]], [xy[0, 1]], s=90, c=c, marker="o",
+                edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
+            )
+            ax.scatter(
+                [xy[-1, 0]], [xy[-1, 1]], s=90, c=c, marker="s",
+                edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
+            )
+        if k < len(p_stars):
+            p = p_stars[k].detach().cpu().numpy()
+            ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
+    if wall_x is not None:
+        hi = CONFIG["traj_plot_xy_max"]
+        ax.plot([wall_x, wall_x], [0.0, hi], "k--", lw=1.2, alpha=0.6, label="wall")
+    xy_max = CONFIG["traj_plot_xy_max"]
+    ax.set_xlim(0.0, xy_max)
+    ax.set_ylim(0.0, xy_max)
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    e_txt = ""
+    if e_before is not None and e_after is not None:
+        e_txt = f"   ($E$: {e_before:.4g} → {e_after:.4g})"
+    ax.set_title(rf"before (dashed) vs after (solid){e_txt}")
+    ax.legend(fontsize=8, loc="best")
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=140)
+    plt.close(fig)
+    print(f"  saved {out_path.resolve()}")
+
+
+def plot_loss_curves(
+    loss_history: dict[str, list[float]],
+    save_path: Path,
+    *,
+    objective: str = "",
+    log_y: bool = True,
+) -> None:
+    """Newton step history: total E, grad norms, cg/cd block norms."""
+    plt = require_plt()
+    h = loss_history
+    if not h.get("total"):
+        print(f"  (no loss history for {save_path})")
+        return
+
+    fig = plt.figure(figsize=(12.0, 6.5))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
+
+    ax_loss = fig.add_subplot(gs[0, :])
+    ax_loss.plot(h["total"], label="total", linewidth=2.0, color="C0")
+    ax_loss.plot(h["grad_norm"], label="grad_norm", color="k", linestyle="--", linewidth=1.0)
+    ax_loss.set_ylabel("loss")
+    ax_loss.set_title(f"E_{objective} — Newton step history" if objective else "Newton step history")
+    ax_loss.grid(True, alpha=0.3)
+    ax_loss.legend(fontsize=9)
+    if log_y:
+        ax_loss.set_yscale("symlog", linthresh=1e-3)
+
+    ax_cg = fig.add_subplot(gs[1, 0])
+    ax_cg.plot(h["grad_norm_cg"], color="C0", linewidth=1.6, label=r"$\|g_{c_g}\|$")
+    ax_cg.set_title(r"grad $\|\cdot\|$ on $c_g$ block")
+    ax_cg.set_xlabel("Newton step")
+    ax_cg.set_ylabel(r"$\|g\|$")
+    ax_cg.grid(True, alpha=0.3)
+    if log_y:
+        ax_cg.set_yscale("symlog", linthresh=1e-8)
+
+    ax_cd = fig.add_subplot(gs[1, 1])
+    ax_cd.plot(h["grad_norm_cd"], color="C1", linewidth=1.6, label=r"$\|g_{c_d}\|$")
+    ax_cd.set_title(r"grad $\|\cdot\|$ on $c_d$ block")
+    ax_cd.set_xlabel("Newton step")
+    ax_cd.set_ylabel(r"$\|g\|$")
+    ax_cd.grid(True, alpha=0.3)
+    if log_y:
+        ax_cd.set_yscale("symlog", linthresh=1e-8)
+
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  saved {save_path.resolve()}")

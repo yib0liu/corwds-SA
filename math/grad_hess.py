@@ -990,17 +990,17 @@ def energy_full(
     weights: list[float],
 ) -> Tensor:
     """Sum of per-agent energies; pair terms need a fixed or co-optimized second trajectory."""
-    w = _DEFAULT_WEIGHTS if weights is None else weights
-    e = w[0] * energy_velocity(traj, t, v_target=v_target, eps=eps)
-    e = e + w[1] * energy_length(traj.spatial, s)
-    e = e + w[2] * energy_target(traj.spatial, p_star)
-    e = e + w[3] * energy_wall(traj.spatial, s, sdf, d_wall, wall_x0)
-    if traj_other is not None and t_coll is not None:
-        e = e + w[4] * energy_collision([traj, traj_other], t_coll, coll_tau, pair_beta)
-    if traj_other is not None and t_attr is not None:
-        e = e + w[5] * energy_attraction(
-            [traj, traj_other], t_attr, attr_sigma, pair_beta, agent_indices=[0, 1]
-        )
+    e = 0.0
+    # e = e + weights[0] * energy_velocity(traj, t, v_target=v_target, eps=eps)
+    e = e + weights[1] * energy_length(traj.spatial, s)
+    # e = e + weights[2] * energy_target(traj.spatial, p_star)
+    # e = e + weights[3] * energy_wall(traj.spatial, s, sdf, d_wall, wall_x0)
+    # if traj_other is not None:
+    #     e = e + weights[4] * energy_collision([traj, traj_other], t_coll, coll_tau, pair_beta)
+    # if traj_other is not None:
+    #     e = e + weights[5] * energy_attraction(
+    #         [traj, traj_other], t_attr, attr_sigma, pair_beta, agent_indices=[0, 1]
+    #     )
     return e
 
 
