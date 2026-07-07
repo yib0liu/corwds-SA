@@ -1,0 +1,14 @@
+# Isolated sandbox conda env for C++ extension build + optional verify.
+# Prefix install only — nothing written to ~/miniconda3 or ~/.conda.
+
+name: trajopt-cpp
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pybind11>=3.0
+  - setuptools
+  - pip
+  - cxx-compiler
+  - numpy
+  - pyyaml

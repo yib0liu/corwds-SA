@@ -1,0 +1,11 @@
+.tools/
+mamba-root/
+env/
+pkgs/
+cache/
+home/
+.venv/
+build/
+*.so
+*.dylib
+*.pyd

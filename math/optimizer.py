@@ -13,7 +13,14 @@ import grad_hess as gh
 import loss_log
 import viz
 from utils import CONFIG, n_spans2n_cp, pack, unpack
-from verify_grad_hess import check_velocity, check_length, check_target, check_collision, check_wall, check_attraction
+from verify_grad_hess import (
+    check_velocity,
+    check_length,
+    check_target,
+    check_collision,
+    check_wall,
+    check_attraction,
+)
 
 
 class Problem(polysolve.Problem):

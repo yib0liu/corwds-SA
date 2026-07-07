@@ -1,0 +1,6 @@
+# Legacy venv from earlier experiments — prefer math/.sandbox/
+.venv/
+build/
+*.so
+*.dylib
+*.pyd

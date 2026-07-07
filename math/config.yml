@@ -1,7 +1,7 @@
 k: 3
 n_spans_spatial: 2
 n_spans_temporal: 2
-reparam: "constant"
+reparam: "linear"
 traj_duration: 30
 init_traj_start_x_min: 0.4
 traj_plot_xy_max: 30.0
@@ -22,4 +22,4 @@ dtype: float32
 device: mps # cpu | mps | cuda
 v_target: 1.0
 autograd: false
-weights: [0.0, 1.0, 1000.0, 0.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr
+weights: [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr

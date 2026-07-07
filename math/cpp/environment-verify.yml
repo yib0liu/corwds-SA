@@ -1,0 +1,15 @@
+# Optional: add torch for verify_grad_hess_cpp.py (heavy; install on demand)
+name: trajopt-cpp-verify
+channels:
+  - conda-forge
+  - pytorch
+dependencies:
+  - python=3.11
+  - pybind11>=3.0
+  - setuptools
+  - pip
+  - cxx-compiler
+  - numpy
+  - pyyaml
+  - pytorch
+  - scipy
