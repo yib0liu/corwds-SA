@@ -42,154 +42,157 @@ def print_stat(g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> 
 
 
 def print_cpp_stat(g_ana: Tensor, H_ana: Tensor, g_cpp: Tensor, H_cpp: Tensor) -> None:
-    print(f"  cpp  grad max|Δ|={max_abs_err(g_ana, g_cpp):.3e}   rel: {rel_err(g_ana, g_cpp):.3e}")
-    print(f"  cpp  hess max|Δ|={max_abs_err(H_ana, H_cpp):.3e}   rel: {rel_err(H_ana, H_cpp):.3e}")
+    """Same layout as print_stat, but analytical vs C++ binding."""
+    print(f"  grad max|Δ|={max_abs_err(g_ana, g_cpp):.3e}   rel: {rel_err(g_ana, g_cpp):.3e}")
+    print(f"  grad ana  min/max: {g_ana.min().item():.3e} / {g_ana.max().item():.3e}")
+    print(f"  grad cpp  min/max: {g_cpp.min().item():.3e} / {g_cpp.max().item():.3e}")
+    print(f"  hess max|Δ|={max_abs_err(H_ana, H_cpp):.3e}   rel: {rel_err(H_ana, H_cpp):.3e}")
+    print(f"  hess ana  min/max: {H_ana.min().item():.3e} / {H_ana.max().item():.3e}")
+    print(f"  hess cpp  min/max: {H_cpp.min().item():.3e} / {H_cpp.max().item():.3e}")
 
 
-def _check_cpp_pair(
-    label: str,
-    g_ana: Tensor,
-    H_ana: Tensor,
-    fn,
+def _verify_grad_hess(
+    name: str,
+    energy_line: str,
+    auto_fn,
+    ana_fn,
+    cpp_fn=None,
     *,
+    cpp_label: str | None = None,
     n_a: int | None = None,
-) -> None:
-    if ghc is None or not ghc.available():
-        print(f"  C++ skip ({label}): extension not built (cd math/cpp && bash build.sh)")
-        return
-    try:
-        g_cpp, H_cpp = fn()
+    check_cpp: bool = True,
+) -> tuple[float, float, float]:
+    """Shared: autograd vs analytical (+ optional C++), with timings."""
+    print(f"\n  checking {name}...")
+    print(f"  {energy_line}")
+
+    t0 = time.perf_counter()
+    g_auto, H_auto = auto_fn()
+    t1 = time.perf_counter()
+    t_auto = t1 - t0
+
+    g_ana, H_ana = ana_fn()
+    t2 = time.perf_counter()
+    t_ana = t2 - t1
+
+    t_cpp = 0.0
+    g_cpp = H_cpp = None
+    label = cpp_label or name
+    cpp_skip = None
+    if check_cpp:
+        if ghc is None or not ghc.available():
+            cpp_skip = "extension not built (cd math/cpp && bash build.sh)"
+        else:
+            try:
+                t3 = time.perf_counter()
+                g_cpp, H_cpp = cpp_fn()
+                t4 = time.perf_counter()
+                t_cpp = t4 - t3
+            except Exception as exc:
+                cpp_skip = str(exc)
+
+    print(f"  autograd time:   {t_auto:.3f}s")
+    print(f"  analytical time: {t_ana:.3f}s")
+    if cpp_skip:
+        print(f"  cpp time:        —  ({cpp_skip})")
+    else:
+        print(f"  cpp time:        {t_cpp:.3f}s")
+
+    print("  autograd vs analytical:")
+    print_stat(g_auto, g_ana, H_auto, H_ana)
+
+    if g_cpp is not None and H_cpp is not None:
+        g_ref, H_ref = g_ana, H_ana
         if n_a is not None:
-            g_ana = g_ana[:n_a]
-            H_ana = H_ana[:n_a, :n_a]
-        print(f"  C++ binding vs analytical ({label}):")
-        print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
-    except Exception as exc:
-        print(f"  C++ skip ({label}): {exc}")
+            g_ref, H_ref = g_ana[:n_a], H_ana[:n_a, :n_a]
+        print(f"  analytical vs C++ ({label}):")
+        print_cpp_stat(g_ref, H_ref, g_cpp, H_cpp)
+
+    return t_auto, t_ana, t_cpp
 
 
-def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0, check_cpp: bool = True) -> tuple[float, float]:
-    print(f"\n  checking velocity (v_target={v_target})...")
+def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0, check_cpp: bool = True) -> tuple[float, float, float]:
     e = gh.energy_velocity(traj, t, v_target=v_target).item()
-    print(f"  E_vel = {e:.{4}e}")
-    t0 = time.perf_counter()
-    g_auto, H_auto = gh.autograd_grad_hess_velocity(traj, t, v_target=v_target)
-    t1 = time.perf_counter()
-    print(f"  autograd time: {t1 - t0:.3f}s")
-    g_ana, H_ana = gh.grad_hess_velocity(traj, t, v_target=v_target)
-    t2 = time.perf_counter()
-    print(f"  analytical time: {t2 - t1:.3f}s")
-    print_stat(g_auto, g_ana, H_auto, H_ana)
-    if check_cpp:
-        _check_cpp_pair("velocity", g_ana, H_ana, lambda: ghc.grad_hess_velocity(traj, t, v_target=v_target))
-    return t1 - t0, t2 - t1
+    return _verify_grad_hess(
+        f"velocity (v_target={v_target})",
+        f"E_vel = {e:.{4}e}",
+        lambda: gh.autograd_grad_hess_velocity(traj, t, v_target=v_target),
+        lambda: gh.grad_hess_velocity(traj, t, v_target=v_target),
+        lambda: ghc.grad_hess_velocity(traj, t, v_target=v_target),
+        check_cpp=check_cpp,
+    )
 
 
-def check_length(traj: Trajectory, s: Tensor, *, check_cpp: bool = True) -> tuple[float, float]:
-    print("\n  checking length...")
+def check_length(traj: Trajectory, s: Tensor, *, check_cpp: bool = True) -> tuple[float, float, float]:
     e = gh.energy_length(traj.spatial, s).item()
-    print(f"  E_len = {e:.{4}e}")
-    t0 = time.perf_counter()
-    g_auto, H_auto = gh.autograd_grad_hess_length(traj, s)
-    t1 = time.perf_counter()
-    print(f"  autograd time: {t1 - t0:.3f}s")
-    g_ana, H_ana = gh.grad_hess_length(traj, s)
-    t2 = time.perf_counter()
-    print(f"  analytical time: {t2 - t1:.3f}s")
-    print_stat(g_auto, g_ana, H_auto, H_ana)
-    if check_cpp:
-        _check_cpp_pair("length", g_ana, H_ana, lambda: ghc.grad_hess_length(traj, s))
-    return t1 - t0, t2 - t1
+    return _verify_grad_hess(
+        "length",
+        f"E_len = {e:.{4}e}",
+        lambda: gh.autograd_grad_hess_length(traj, s),
+        lambda: gh.grad_hess_length(traj, s),
+        lambda: ghc.grad_hess_length(traj, s),
+        check_cpp=check_cpp,
+    )
 
 
-def check_target(traj: Trajectory, p_star: Tensor, *, check_cpp: bool = True) -> tuple[float, float]:
-    print("\n  checking target...")
+def check_target(traj: Trajectory, p_star: Tensor, *, check_cpp: bool = True) -> tuple[float, float, float]:
     e = gh.energy_target(traj.spatial, p_star).item()
-    print(f"  E_tgt = {e:.{4}e}")
-    t0 = time.perf_counter()
-    g_auto, H_auto = gh.autograd_grad_hess_target(traj, p_star)
-    t1 = time.perf_counter()
-    print(f"  autograd time: {t1 - t0:.3f}s")
-    g_ana, H_ana = gh.grad_hess_target(traj, p_star)
-    t2 = time.perf_counter()
-    print(f"  analytical time: {t2 - t1:.3f}s")
-    print_stat(g_auto, g_ana, H_auto, H_ana)
-    if check_cpp:
-        _check_cpp_pair("target", g_ana, H_ana, lambda: ghc.grad_hess_target(traj, p_star))
-    return t1 - t0, t2 - t1
+    return _verify_grad_hess(
+        "target",
+        f"E_tgt = {e:.{4}e}",
+        lambda: gh.autograd_grad_hess_target(traj, p_star),
+        lambda: gh.grad_hess_target(traj, p_star),
+        lambda: ghc.grad_hess_target(traj, p_star),
+        check_cpp=check_cpp,
+    )
 
 
 def check_wall(
     traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float, *, check_cpp: bool = True
-) -> tuple[float, float]:
-    print("\n  checking wall...")
+) -> tuple[float, float, float]:
     e = gh.energy_wall(traj.spatial, s, sdf, d_wall, x0).item()
-    print(f"  E_wall = {e:.{4}e}")
-    t0 = time.perf_counter()
-    g_auto, H_auto = gh.autograd_grad_hess_wall(traj, s, sdf, d_wall, x0)
-    t1 = time.perf_counter()
-    print(f"  autograd time: {t1 - t0:.3f}s")
-    g_ana, H_ana = gh.grad_hess_wall(traj, s, sdf, d_wall, x0)
-    t2 = time.perf_counter()
-    print(f"  analytical time: {t2 - t1:.3f}s")
-    print_stat(g_auto, g_ana, H_auto, H_ana)
-    if check_cpp:
-        _check_cpp_pair(
-            "wall", g_ana, H_ana, lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)
-        )
-    return t1 - t0, t2 - t1
+    return _verify_grad_hess(
+        "wall",
+        f"E_wall = {e:.{4}e}",
+        lambda: gh.autograd_grad_hess_wall(traj, s, sdf, d_wall, x0),
+        lambda: gh.grad_hess_wall(traj, s, sdf, d_wall, x0),
+        lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0),
+        check_cpp=check_cpp,
+    )
 
 
 def check_collision(
     traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float, *, check_cpp: bool = True
-) -> tuple[float, float]:
-    print("\n  checking collision...")
+) -> tuple[float, float, float]:
     e = gh.energy_collision([traj_a, traj_b], t, tau, beta).item()
-    print(f"  E_coll = {e:.{4}e}")
-    t0 = time.perf_counter()
-    g_auto, H_auto = gh.autograd_grad_hess_collision(traj_a, traj_b, t, tau, beta)
-    t1 = time.perf_counter()
-    print(f"  autograd time: {t1 - t0:.3f}s")
-    g_ana, H_ana = gh.grad_hess_collision(traj_a, traj_b, t, tau, beta)
-    t2 = time.perf_counter()
-    print(f"  analytical time: {t2 - t1:.3f}s")
-    print_stat(g_auto, g_ana, H_auto, H_ana)
-    if check_cpp:
-        n_a = traj_a.cg.numel() + traj_a.cd.numel()
-        _check_cpp_pair(
-            "collision (agent-a block)",
-            g_ana,
-            H_ana,
-            lambda: ghc.grad_hess_collision_pair(traj_a, traj_b, t, tau, beta),
-            n_a=n_a,
-        )
-    return t1 - t0, t2 - t1
+    n_a = traj_a.cg.numel() + traj_a.cd.numel()
+    return _verify_grad_hess(
+        "collision",
+        f"E_coll = {e:.{4}e}",
+        lambda: gh.autograd_grad_hess_collision(traj_a, traj_b, t, tau, beta),
+        lambda: gh.grad_hess_collision(traj_a, traj_b, t, tau, beta),
+        lambda: ghc.grad_hess_collision_pair(traj_a, traj_b, t, tau, beta),
+        cpp_label="collision (agent-a block)",
+        n_a=n_a,
+        check_cpp=check_cpp,
+    )
 
 
 def check_attraction(
     traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float, *, check_cpp: bool = True
-) -> tuple[float, float]:
-    print("\n  checking attraction...")
+) -> tuple[float, float, float]:
     e = gh.energy_attraction([traj_a, traj_b], t, sigma, beta, agent_indices=[0, 1]).item()
-    print(f"  E_attr = {e:.{4}e}   window [{t[0].item():.2f}, {t[-1].item():.2f}], σ = {sigma}")
-    t0 = time.perf_counter()
-    g_auto, H_auto = gh.autograd_grad_hess_attraction(traj_a, traj_b, t, sigma, beta)
-    t1 = time.perf_counter()
-    print(f"  autograd time: {t1 - t0:.3f}s")
-    g_ana, H_ana = gh.grad_hess_attraction(traj_a, traj_b, t, sigma, beta)
-    t2 = time.perf_counter()
-    print(f"  analytical time: {t2 - t1:.3f}s")
-    print_stat(g_auto, g_ana, H_auto, H_ana)
-    if check_cpp:
-        n_a = traj_a.cg.numel() + traj_a.cd.numel()
-        _check_cpp_pair(
-            "attraction (agent-a block)",
-            g_ana,
-            H_ana,
-            lambda: ghc.grad_hess_attraction_pair(traj_a, traj_b, t, sigma, beta),
-            n_a=n_a,
-        )
-    return t1 - t0, t2 - t1
+    n_a = traj_a.cg.numel() + traj_a.cd.numel()
+    return _verify_grad_hess(
+        "attraction",
+        f"E_attr = {e:.{4}e}   window [{t[0].item():.2f}, {t[-1].item():.2f}], σ = {sigma}",
+        lambda: gh.autograd_grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
+        lambda: gh.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
+        lambda: ghc.grad_hess_attraction_pair(traj_a, traj_b, t, sigma, beta),
+        cpp_label="attraction (agent-a block)",
+        n_a=n_a,
+        check_cpp=check_cpp,
+    )
 
 
 def check_analytic_full_cpp(
@@ -209,12 +212,8 @@ def check_analytic_full_cpp(
     pair_beta: float,
     attr_sigma: float,
     weights: list[float],
-) -> None:
+) -> tuple[float, float, float]:
     """Compare weighted analytic_grad_hess_full: Python vs C++ binding."""
-    print("\n  checking analytic_grad_hess_full (Python vs C++)...")
-    if ghc is None or not ghc.available():
-        print("  C++ skip: extension not built (cd math/cpp && bash build.sh)")
-        return
     kw = dict(
         t=t,
         s=s,
@@ -231,9 +230,14 @@ def check_analytic_full_cpp(
         attr_sigma=attr_sigma,
         weights=weights,
     )
-    g_py, H_py = gh.analytic_grad_hess_full(traj, **kw)
-    g_cpp, H_cpp = ghc.analytic_grad_hess_full(traj, **kw)
-    print_cpp_stat(g_py, H_py, g_cpp, H_cpp)
+    return _verify_grad_hess(
+        "analytic_grad_hess_full",
+        f"weights = {weights}",
+        lambda: gh.autograd_grad_hess_full(traj, **kw),
+        lambda: gh.analytic_grad_hess_full(traj, **kw),
+        lambda: ghc.analytic_grad_hess_full(traj, **kw),
+        cpp_label="full",
+    )
 
 
 def main() -> None:
@@ -323,7 +327,8 @@ def main() -> None:
 
     t_auto_total = 0.0
     t_ana_total = 0.0
-    for t_auto, t_ana in (
+    t_cpp_total = 0.0
+    for t_auto, t_ana, t_cpp in (
         check_velocity(traj1, t, v_target=0.0),
         check_velocity(traj1, t, v_target=1.0),
         check_length(traj1, s),
@@ -334,9 +339,9 @@ def main() -> None:
     ):
         t_auto_total += t_auto
         t_ana_total += t_ana
+        t_cpp_total += t_cpp
 
-    print(f"\nTotal autograd time:   {t_auto_total:.3f}s")
-    print(f"Total analytical time: {t_ana_total:.3f}s")
+    print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
 
     if args.viz_dir:
         viz.viz_losses(

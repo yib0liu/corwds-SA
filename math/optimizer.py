@@ -129,7 +129,8 @@ class Problem(polysolve.Problem):
 
         t_auto_total = 0.0
         t_ana_total = 0.0
-        for t_auto, t_ana in (
+        t_cpp_total = 0.0
+        for t_auto, t_ana, t_cpp in (
             check_velocity(traj1, self.t, v_target=0.0),
             check_velocity(traj1, self.t, v_target=1.0),
             check_length(traj1, self.s),
@@ -140,9 +141,11 @@ class Problem(polysolve.Problem):
         ):
             t_auto_total += t_auto
             t_ana_total += t_ana
+            t_cpp_total += t_cpp
 
         print(f"\nTotal autograd time:   {t_auto_total:.3f}s")
         print(f"Total analytical time: {t_ana_total:.3f}s")
+        print(f"Total C++ time:        {t_cpp_total:.3f}s")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
         loss_log.log_step(self, x)
