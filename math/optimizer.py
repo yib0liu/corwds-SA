@@ -229,7 +229,6 @@ def main() -> None:
     print(f"E(x_opt)={e_after:.6e}")
     traj1_after = problem._traj_from_flat(problem.unmask(x_opt))
 
-    out_dir = Path("log/ana_opt/viz_verify_opt")
     viz.plot_trajectory_overlay(
         [problem.traj1, problem.traj2],
         [traj1_after, problem.traj2],
