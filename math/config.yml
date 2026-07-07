@@ -22,4 +22,4 @@ dtype: float32
 device: mps # cpu | mps | cuda
 v_target: 1.0
 autograd: false
-weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr
+weights: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr

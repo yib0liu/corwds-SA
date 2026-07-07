@@ -221,6 +221,7 @@ def main() -> None:
             "solver": "Newton",
             "max_iterations": 10,
             "allow_out_of_iterations": True,
+            "rel_grad_norm_tol": 1e-6   # ??
         },
         {"solver": "Eigen::AccelerateLDLT"},
         log_level=polysolve.LogLevel.debug,
