@@ -27,16 +27,16 @@ if str(_MATH_DIR) not in sys.path:
 
 from utils import (  # noqa: E402 — apply_torch_defaults
     CONFIG,
-    agent_flat,
-    agent_from_flat,
-    pack_flat,
-    split_flat,
+    pack,
+    unpack,
+    pack_batch,
+    unpack_batch,
 )
 
 _CONFIG = CONFIG
 import grad_hess as gh  # noqa: E402
 import viz  # noqa: E402
-from bspline import n_spans2n_cp, n_cp2n_spans  # noqa: E402
+from utils import n_spans2n_cp, n_cp2n_spans  # noqa: E402
 from trajectory import (  # noqa: E402
     SpatialCurve,
     Trajectory,
@@ -196,6 +196,11 @@ class SplineTrajProblem(polysolve.Problem):
             cg.numel() + (0 if cfg.temporal_reparam in ("linear", "constant") else cd.numel())
             for cg, cd in zip(cgs, cds)
         ]
+        self.n_cgs = [cg.numel() for cg in cgs]
+        self.n_cds = [
+            0 if cfg.temporal_reparam in ("linear", "constant") else cd.numel()
+            for cd in cds
+        ]
         self.offsets = agent_offsets(self.agent_sizes)
         self.n_dof = sum(self.agent_sizes)
         self.objective_name = "+".join(cfg.losses)
@@ -225,7 +230,7 @@ class SplineTrajProblem(polysolve.Problem):
         self.loss_history["grad_norm_cd"].append(float(np.sqrt(cd_sq)))
 
     def _split(self, x: torch.Tensor) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
-        return split_flat(x, self.cgs, self.cds, self.cfg.temporal_reparam)
+        return unpack_batch(x, self.n_cgs, self.n_cds)
 
     def _trajs(self, x: torch.Tensor) -> list[Trajectory]:
         cgs, cds = self._split(x)
@@ -698,7 +703,7 @@ def _build_problem_setup(
     cgs, cds = _initial_cgs_cds(
         num_agents, cfg, waypoint_lists, spatial_polylines=spatial_polylines
     )
-    x0 = pack_flat(cgs, cds).detach().cpu().numpy()
+    x0 = pack_batch(cgs, cds).detach().cpu().numpy()
     if len(p_stars) != num_agents:
         raise ValueError(f"p_stars length {len(p_stars)} != num_agents {num_agents}")
     use_wall = "wall" in cfg.losses

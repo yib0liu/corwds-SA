@@ -22,13 +22,6 @@ class Bspline:
     def basis_ders(self, u: Tensor, max_deriv: int = 3) -> Tensor:
         return bspline_basis_ders_batch(u, self.knots, self.k, self.n, max_deriv)
 
-def n_spans2n_cp(n_spans: int, k: int) -> int:
-    assert n_spans >= 1
-    return n_spans + k - 1
-
-def n_cp2n_spans(k: int, n: int) -> int:
-    return n - k + 1
-
 def make_open_uniform_knots(n: int, k: int) -> Tensor:
     """Clamped uniform knot vector U[0..n+k-1] on [0, 1]. Uses torch default dtype/device from config."""
     if n < k:

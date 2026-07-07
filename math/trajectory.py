@@ -15,8 +15,6 @@ class SpatialCurve(Bspline):
     def __init__(self, cg: Tensor, *, k: int, n: int):
         super().__init__(k, n)
         self.cg = cg.reshape(-1, 2)
-        if self.cg.shape[0] != n:
-            raise ValueError(f"expected {n} spatial CP, got {self.cg.shape[0]}")
 
     def gamma(self, s: Tensor) -> Tensor:
         N0 = self.basis_ders(s, 0)[0]

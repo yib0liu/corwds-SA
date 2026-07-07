@@ -94,34 +94,33 @@ def n_cp2n_spans(k: int, n: int) -> int:
 
 
 ####### flat pack/unpack (optimizer boundary: [c_g, c_d] per agent)
-def agent_flat(cg: torch.Tensor, cd: torch.Tensor) -> torch.Tensor:
+def pack(cg: torch.Tensor, cd: torch.Tensor) -> torch.Tensor:
     return torch.cat([cg.reshape(-1), cd.reshape(-1)])
 
 
-def agent_from_flat(flat: torch.Tensor, n_cd: int) -> tuple[torch.Tensor, torch.Tensor]:
+def unpack(flat: torch.Tensor, n_cg, n_cd) -> tuple[torch.Tensor, torch.Tensor]:
     flat = flat.reshape(-1)
-    n_cg = flat.numel() - n_cd
     return flat[:n_cg].reshape(-1, 2), flat[n_cg:]
 
 
-def pack_flat(cgs: list[torch.Tensor], cds: list[torch.Tensor]) -> torch.Tensor:
-    return torch.cat([agent_flat(cg, cd) for cg, cd in zip(cgs, cds)])
+def pack_batch(cgs: list[torch.Tensor], cds: list[torch.Tensor]) -> torch.Tensor:
+    return torch.cat([pack(cg, cd) for cg, cd in zip(cgs, cds)])
 
 
-def split_flat(
+def unpack_batch(
     flat: torch.Tensor,
-    cgs: list[torch.Tensor],
-    cds: list[torch.Tensor],
-    reparam: str,
+    n_cgs: list[int],
+    n_cds: list[int],
 ) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+    if len(n_cgs) != len(n_cds):
+        raise ValueError(f"n_cgs length {len(n_cgs)} != n_cds length {len(n_cds)}")
     flat = flat.reshape(-1)
     out_cgs: list[torch.Tensor] = []
     out_cds: list[torch.Tensor] = []
     off = 0
-    for cg, cd in zip(cgs, cds):
-        n_d = 0 if reparam in ("linear", "constant") else cd.numel()
-        n = cg.numel() + n_d
-        cg_f, cd_f = agent_from_flat(flat[off : off + n], n_d)
+    for n_cg, n_cd in zip(n_cgs, n_cds):
+        n = n_cg + n_cd
+        cg_f, cd_f = unpack(flat[off : off + n], n_cg, n_cd)
         out_cgs.append(cg_f)
         out_cds.append(cd_f)
         off += n

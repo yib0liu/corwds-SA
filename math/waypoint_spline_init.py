@@ -10,7 +10,7 @@ _MATH_DIR = Path(__file__).resolve().parent
 if str(_MATH_DIR) not in sys.path:
     sys.path.insert(0, str(_MATH_DIR))
 
-from bspline import n_spans2n_cp
+from utils import n_spans2n_cp
 from trajectory import SpatialCurve
 
 def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
