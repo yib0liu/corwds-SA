@@ -176,7 +176,6 @@ def main() -> None:
     cg1 = init_spatial_cg_from_waypoints(wp1, spans_per_segment=4, k=k)
     cg2 = init_spatial_cg_from_waypoints(wp2, spans_per_segment=4, k=k)
 
-    # cd1 = torch.linspace(0.0, 1.0, cg1.shape[0] * 2)
     cd1 = torch.linspace(0.0, 1.0, cg1.shape[0] * 2)
     cd2 = torch.linspace(0.0, 1.0, cg2.shape[0] * 2)
 
