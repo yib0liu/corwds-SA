@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 
 import argparse
 import numpy as np
@@ -209,7 +210,20 @@ def main() -> None:
     e_before = problem.value(x0)
     print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
+    viz.viz_losses(
+        out_dir,
+        [problem.traj1, problem.traj2],
+        losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+        t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
+        p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
+        d_wall=problem.d_wall, wall_x0=problem.wall_x0,
+        coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
+        duration=problem.duration, vel_target=problem.v_target,
+        agents=(0,), structure=problem.traj1, subdir="before",
+    )
+
     loss_log.log_step(problem, x0)
+    shutil.copy(Path(__file__).resolve().parent / "config.yml", out_dir / "config.yml")
 
     x_opt, result = polysolve.minimize(
         problem,
@@ -241,14 +255,15 @@ def main() -> None:
     loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
 
     viz.viz_losses(
-        out_dir, [traj1_after, problem.traj2],
+        out_dir,
+        [traj1_after, problem.traj2],
         losses=("vel", "len", "tgt", "wall", "coll", "attr"),
         t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
         p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
         d_wall=problem.d_wall, wall_x0=problem.wall_x0,
         coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
         duration=problem.duration, vel_target=problem.v_target,
-        agents=(0,), structure=traj1_after,
+        agents=(0,), structure=traj1_after, subdir="after",
     )
 
 
