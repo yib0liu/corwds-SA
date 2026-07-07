@@ -14,6 +14,7 @@ import viz
 from utils import CONFIG, n_spans2n_cp, pack, unpack
 from verify_grad_hess import check_velocity, check_length, check_target, check_collision, check_wall, check_attraction
 
+
 class Problem(polysolve.Problem):
     def __init__(self) -> None:
         super().__init__()
@@ -117,6 +118,12 @@ class Problem(polysolve.Problem):
         self.autograd = CONFIG["autograd"]
         self.weights = CONFIG["weights"]
 
+        # 只优化 traj1；flat = [c_g 展平, c_d]，traj2 固定作 traj_other
+        self._x_full = pack(cg1, cd1).detach().cpu().numpy()
+        self._mask = np.ones(self._x_full.size, dtype=bool)
+        self._mask[0:2] = False         # c_g[0] 的 (x, y)
+        self._mask[self.n_cg1] = False  # c_d[0]，flat 里 cd 从 n_cg1 开始
+
         t_auto_total = 0.0
         t_ana_total = 0.0
         for t_auto, t_ana in (
@@ -133,7 +140,17 @@ class Problem(polysolve.Problem):
 
         print(f"\nTotal autograd time:   {t_auto_total:.3f}s")
         print(f"Total analytical time: {t_ana_total:.3f}s")
-        
+
+    def mask(self, x_full) -> np.ndarray:
+        """Full [c_g, c_d] → free optimization variables."""
+        return np.asarray(x_full, dtype=np.float64).reshape(-1)[self._mask].copy()
+
+    def unmask(self, x_free) -> np.ndarray:
+        """Free variables → full [c_g, c_d] (pinned slots from template)."""
+        x = self._x_full.copy()
+        x[self._mask] = np.asarray(x_free, dtype=np.float64).reshape(-1)
+        return x
+
     def plot(self, traj1: Trajectory, viz_dir: str) -> None:
         pass
         viz.viz_losses(
@@ -172,34 +189,33 @@ class Problem(polysolve.Problem):
 
     def value(self, x) -> float:
         with torch.no_grad():
-            traj = self._traj_from_flat(x)
+            traj = self._traj_from_flat(self.unmask(x))
             return float(gh.energy_full(traj, **self._energy_kwargs()).item())
 
     def gradient(self, x) -> np.ndarray:
-        traj = self._traj_from_flat(x)
+        traj = self._traj_from_flat(self.unmask(x))
         if self.autograd:
             g, _ = gh.autograd_grad_hess_full(traj, **self._energy_kwargs())
-            return g.detach().cpu().numpy()
         else:
             g, _ = gh.analytic_grad_hess_full(traj, **self._energy_kwargs())
-        return g.detach().cpu().numpy()
+        return g.detach().cpu().numpy()[self._mask]
 
     def hessian(self, x):
-        traj = self._traj_from_flat(x)
+        traj = self._traj_from_flat(self.unmask(x))
         if self.autograd:
             _, H = gh.autograd_grad_hess_full(traj, **self._energy_kwargs())
-            return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
         else:
             _, H = gh.analytic_grad_hess_full(traj, **self._energy_kwargs())
-            return scipy.sparse.csc_matrix(H.detach().cpu().numpy())
+        H = H.detach().cpu().numpy()
+        return scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
 
 
 def main() -> None:
     problem = Problem()
     problem.plot(problem.traj1, "imgs/viz_verify")
 
-    x0 = pack(problem.cg1, problem.cd1).detach().cpu().numpy()
-    print(f"DOF={x0.size}, E(x0)={problem.value(x0):.6e}")
+    x0 = problem.mask(problem._x_full)
+    print(f"free DOF={x0.size}, E(x0)={problem.value(x0):.6e}")
 
     x_opt, result = polysolve.minimize(
         problem,
@@ -212,10 +228,11 @@ def main() -> None:
         {"solver": "Eigen::AccelerateLDLT"},
         log_level=polysolve.LogLevel.debug,
     )
+    print(f"E(x_opt)={problem.value(x_opt):.6e}")
+    x_opt = problem.unmask(x_opt)
     cg, cd = unpack(torch.as_tensor(x_opt, dtype=problem.cg1.dtype), problem.n_cg1, problem.n_cd1)
     traj1 = Trajectory(SpatialCurve(cg, k=problem.k, n=cg.shape[0]), TemporalReparam(cd, problem.duration, k=problem.k, n=cd.shape[0]))
     problem.plot(traj1, "imgs/viz_verify_opt")
-    print(f"E(x_opt)={problem.value(x_opt):.6e}")
     print(result)
 
 
