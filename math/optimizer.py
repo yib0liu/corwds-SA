@@ -10,6 +10,10 @@ import torch
 from trajectory import Trajectory, make_trajectory
 
 import grad_hess as gh
+try:
+    import grad_hess_cpp as ghc
+except ImportError:
+    ghc = None
 import loss_log
 import viz
 from utils import CONFIG, n_spans2n_cp, pack, unpack
@@ -116,7 +120,15 @@ class Problem(polysolve.Problem):
         self.pair_beta = CONFIG["pair_beta"]
         self.attr_sigma = CONFIG["attr_sigma"]
         self.sdf = gh.HalfPlaneSDF(wall_x=self.wall_x)
-        self.autograd = CONFIG["autograd"]
+        # backend: "autograd" | "ana" | "cpp"
+        if "backend" in CONFIG:
+            self.backend = str(CONFIG["backend"]).lower()
+        elif CONFIG.get("autograd", False):
+            self.backend = "autograd"
+        else:
+            self.backend = "ana"
+        if self.backend == "cpp" and (ghc is None or not ghc.available()):
+            raise ImportError("backend=cpp but trajopt_grad_hess not built (cd math/cpp && python setup.py build_ext --inplace)")
         self.weights = CONFIG["weights"]
 
         self._x_full = pack(cg1, cd1).detach().cpu().numpy()
@@ -143,9 +155,7 @@ class Problem(polysolve.Problem):
             t_ana_total += t_ana
             t_cpp_total += t_cpp
 
-        print(f"\nTotal autograd time:   {t_auto_total:.3f}s")
-        print(f"Total analytical time: {t_ana_total:.3f}s")
-        print(f"Total C++ time:        {t_cpp_total:.3f}s")
+        print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
         loss_log.log_step(self, x)
@@ -182,6 +192,16 @@ class Problem(polysolve.Problem):
             "weights": self.weights,
         }
 
+    def _grad_hess_full(self, traj: Trajectory):
+        kw = self._energy_kwargs()
+        if self.backend == "autograd":
+            return gh.autograd_grad_hess_full(traj, **kw)
+        if self.backend == "cpp":
+            return ghc.analytic_grad_hess_full(traj, **kw)
+        if self.backend == "ana":
+            return gh.analytic_grad_hess_full(traj, **kw)
+        raise ValueError(f"unknown backend {self.backend!r} (use autograd | ana | cpp)")
+
     def value(self, x) -> float:
         with torch.no_grad():
             traj = self._traj_from_flat(self.unmask(x))
@@ -189,18 +209,12 @@ class Problem(polysolve.Problem):
 
     def gradient(self, x) -> np.ndarray:
         traj = self._traj_from_flat(self.unmask(x))
-        if self.autograd:
-            g, _ = gh.autograd_grad_hess_full(traj, **self._energy_kwargs())
-        else:
-            g, _ = gh.analytic_grad_hess_full(traj, **self._energy_kwargs())
+        g, _ = self._grad_hess_full(traj)
         return g.detach().cpu().numpy()[self._mask]
 
     def hessian(self, x):
         traj = self._traj_from_flat(self.unmask(x))
-        if self.autograd:
-            _, H = gh.autograd_grad_hess_full(traj, **self._energy_kwargs())
-        else:
-            _, H = gh.analytic_grad_hess_full(traj, **self._energy_kwargs())
+        _, H = self._grad_hess_full(traj)
         H = H.detach().cpu().numpy()
         return scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
 
@@ -214,7 +228,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     problem = Problem()
-    print(f"reparam={problem.reparam}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
+    print(f"reparam={problem.reparam}, backend={problem.backend}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
 
     x0 = problem.mask(problem._x_full)
     e_before = problem.value(x0)
