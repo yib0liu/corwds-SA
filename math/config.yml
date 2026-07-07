@@ -20,3 +20,6 @@ attr_t0: 0.4
 attr_t1_frac: 0.76
 dtype: float32
 device: mps # cpu | mps | cuda
+v_target: 1.0
+autograd: false
+weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr

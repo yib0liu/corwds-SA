@@ -262,15 +262,14 @@ def energy_attraction(
     t: Tensor,
     sigma: float,
     beta: float,
-    agent_indices: list[int] | None = None,
+    agent_indices: list[int],
 ) -> Tensor:
     """Pairwise h_attr within agent_indices on quadrature nodes t (typically t ∈ [t0, t1])."""
     w = quad_weights(t)
     e = t.new_zeros(())
-    idx = list(range(len(trajs))) if agent_indices is None else agent_indices
-    for ii in range(len(idx)):
-        for jj in range(ii + 1, len(idx)):
-            i, j = idx[ii], idx[jj]
+    for ii in range(len(agent_indices)):
+        for jj in range(ii + 1, len(agent_indices)):
+            i, j = agent_indices[ii], agent_indices[jj]
             d2 = (trajs[i].p(t) - trajs[j].p(t)).square().sum(dim=-1)
             e = e + (w * h_attr(d2, sigma, beta)).sum()
     return e
@@ -971,3 +970,133 @@ def autograd_grad_hess_attraction(
     )
     return _autograd_grad_hess(flat, energy)
 
+def energy_full(
+    traj: Trajectory,
+    *,
+    t: Tensor,
+    s: Tensor,
+    p_star: Tensor,
+    sdf: AnalyticSDF,
+    d_wall: float,
+    wall_x0: float,
+    v_target: float = 1.0,
+    eps: float = 1e-12,
+    traj_other: Trajectory,
+    t_coll: Tensor,
+    t_attr: Tensor,
+    coll_tau: float = 0.0,
+    pair_beta: float = 0.0,
+    attr_sigma: float = 0.0,
+    weights: list[float],
+) -> Tensor:
+    """Sum of per-agent energies; pair terms need a fixed or co-optimized second trajectory."""
+    w = _DEFAULT_WEIGHTS if weights is None else weights
+    e = w[0] * energy_velocity(traj, t, v_target=v_target, eps=eps)
+    e = e + w[1] * energy_length(traj.spatial, s)
+    e = e + w[2] * energy_target(traj.spatial, p_star)
+    e = e + w[3] * energy_wall(traj.spatial, s, sdf, d_wall, wall_x0)
+    if traj_other is not None and t_coll is not None:
+        e = e + w[4] * energy_collision([traj, traj_other], t_coll, coll_tau, pair_beta)
+    if traj_other is not None and t_attr is not None:
+        e = e + w[5] * energy_attraction(
+            [traj, traj_other], t_attr, attr_sigma, pair_beta, agent_indices=[0, 1]
+        )
+    return e
+
+
+def autograd_grad_hess_full(
+    traj: Trajectory,
+    *,
+    t: Tensor,
+    s: Tensor,
+    p_star: Tensor,
+    sdf: AnalyticSDF,
+    d_wall: float,
+    wall_x0: float,
+    v_target: float = 1.0,
+    eps: float = 1e-12,
+    traj_other: Trajectory | None = None,
+    t_coll: Tensor | None = None,
+    t_attr: Tensor | None = None,
+    coll_tau: float = 0.0,
+    pair_beta: float = 0.0,
+    attr_sigma: float = 0.0,
+    weights: list[float],
+) -> tuple[Tensor, Tensor]:
+    """Flat x=[c_g,c_d] grad+Hess for energy_full (autograd reference)."""
+    n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
+    duration, k, reparam = traj.duration, traj.spatial.k, traj.reparam
+
+    def energy(z: Tensor) -> Tensor:
+        cg, cd = unpack(z, n_cg, n_cd)
+        t_i = make_trajectory(cg, cd, duration, k=k, reparam=reparam)
+        return energy_full(
+            t_i,
+            t=t,
+            s=s,
+            p_star=p_star,
+            sdf=sdf,
+            d_wall=d_wall,
+            wall_x0=wall_x0,
+            v_target=v_target,
+            eps=eps,
+            traj_other=traj_other,
+            t_coll=t_coll,
+            t_attr=t_attr,
+            coll_tau=coll_tau,
+            pair_beta=pair_beta,
+            attr_sigma=attr_sigma,
+            weights=weights,
+        )
+
+    return _autograd_grad_hess(pack(traj.cg, traj.cd), energy)
+
+
+def analytic_grad_hess_full(
+    traj: Trajectory,
+    *,
+    t: Tensor,
+    s: Tensor,
+    p_star: Tensor,
+    sdf: AnalyticSDF,
+    d_wall: float,
+    wall_x0: float,
+    v_target: float = 1.0,
+    eps: float = 1e-12,
+    traj_other: Trajectory,
+    t_coll: Tensor,
+    t_attr: Tensor,
+    coll_tau: float = 0.0,
+    pair_beta: float = 0.0,
+    attr_sigma: float = 0.0,
+    weights: list[float],
+) -> tuple[Tensor, Tensor]:
+    """Flat x=[c_g,c_d] analytical grad+Hess for energy_full (agent 1 only if traj_other fixed)."""
+    n = traj.cg.numel() + traj.temporal.cd.numel()
+    g = torch.zeros(n, dtype=traj.cg.dtype, device=traj.cg.device)
+    H = torch.zeros(n, n, dtype=traj.cg.dtype, device=traj.cg.device)
+
+    gv, Hv = grad_hess_velocity(traj, t, v_target=v_target, eps=eps)
+    g = g + w[0] * gv
+    H = H + w[0] * Hv
+
+    gl, Hl = grad_hess_length(traj, s)
+    g = g + w[1] * gl
+    H = H + w[1] * Hl
+
+    gt, Ht = grad_hess_target(traj, p_star)
+    g = g + w[2] * gt
+    H = H + w[2] * Ht
+
+    gw, Hw = grad_hess_wall(traj, s, sdf, d_wall, wall_x0)
+    g = g + w[3] * gw
+    H = H + w[3] * Hw
+
+    gc, Hc = grad_hess_collision(traj, traj_other, t_coll, coll_tau, pair_beta)
+    g = g + w[4] * gc[:n]
+    H = H + w[4] * Hc[:n, :n]
+
+    ga, Ha = grad_hess_attraction(traj, traj_other, t_attr, attr_sigma, pair_beta)
+    g = g + w[5] * ga[:n]
+    H = H + w[5] * Ha[:n, :n]
+    return g, H

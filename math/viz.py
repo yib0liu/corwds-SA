@@ -8,7 +8,8 @@ import numpy as np
 import torch
 from torch import Tensor
 
-from bspline import Bspline, n_cp2n_spans
+from bspline import Bspline
+from utils import n_cp2n_spans
 from trajectory import TemporalReparam, Trajectory
 from utils import CONFIG
 

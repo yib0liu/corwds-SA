@@ -27,7 +27,7 @@ def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
         return s, cum
     return cum / total, cum
 
-def resample_polyline(waypoints: Tensor, s_query: Tensor) -> Tensor:
+def resample_polyline(waypoints: Tensor, n) -> Tensor:
     """Place n control points along a polyline (uniform in cumulative chord length)."""
     wp = waypoints.reshape(-1, waypoints.shape[-1])
     if n <= 1:

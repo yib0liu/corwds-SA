@@ -99,7 +99,7 @@ class OptConfig:
     use_autograd: bool = False
     init: str = "uniform"  # "uniform" | "waypoints"
     temporal_reparam: str = "spline"  # "linear": x(t)=t/T; "constant": x(t)=0; "spline": B-spline
-    vel_target: float = 1.0
+    vel_target: float = CONFIG["v_target"]
 
 
 # Per agent flat [c_g, c_d]: fix c_g[0] (γ(0)=p(0) when x(0)=0) and c_d[0] (x(0)=0).
@@ -546,7 +546,7 @@ def opt_spline(
                 x,
                 {
                     "solver": "Newton",
-                    "max_iterations": cfg.newton_iters_early if it < cfg.max_outer - 1 else cfg.newton_iters_final,
+                    "max_iterations": 100,
                     "allow_out_of_iterations": True,
                 },
                 {"solver": "Eigen::AccelerateLDLT"},
@@ -808,7 +808,7 @@ def main() -> None:
         default=CONFIG["init_traj_start_x_min"],
         help="Require init p(0).x > this",
     )
-    parser.add_argument("--vel-target", type=float, default=1.0, help="E_vel target ||p_dot||")
+    parser.add_argument("--vel-target", type=float, default=CONFIG["v_target"], help="E_vel target ||p_dot||")
     parser.add_argument(
         "--wall-sdf",
         choices=("halfplane", "grid"),

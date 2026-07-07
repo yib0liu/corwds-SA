@@ -22,7 +22,7 @@ _INT_KEYS = frozenset({
 _FLOAT_KEYS = frozenset({
     "traj_duration", "init_traj_start_x_min", "traj_plot_xy_max",
     "wall_x", "d_wall", "wall_x0", "coll_tau", "pair_beta", "attr_sigma",
-    "attr_t0", "attr_t1_frac",
+    "attr_t0", "attr_t1_frac", "v_target",
 })
 _STR_KEYS = frozenset({"reparam", "dtype", "device"})
 
