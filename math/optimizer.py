@@ -122,13 +122,13 @@ class Problem(polysolve.Problem):
         t_auto_total = 0.0
         t_ana_total = 0.0
         for t_auto, t_ana in (
-            # check_velocity(traj1, self.t, v_target=0.0),
-            # check_velocity(traj1, self.t, v_target=1.0),
+            check_velocity(traj1, self.t, v_target=0.0),
+            check_velocity(traj1, self.t, v_target=1.0),
             check_length(traj1, self.s),
-            # check_target(traj1, self.p_star1),
-            # check_collision(traj1, traj2, self.t_coll, tau=self.coll_tau, beta=self.pair_beta),
-            # check_wall(traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
-            # check_attraction(traj1, traj2, self.t_attr, sigma=self.attr_sigma, beta=self.pair_beta),
+            check_target(traj1, self.p_star1),
+            check_collision(traj1, traj2, self.t_coll, tau=self.coll_tau, beta=self.pair_beta),
+            check_wall(traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
+            check_attraction(traj1, traj2, self.t_attr, sigma=self.attr_sigma, beta=self.pair_beta),
         ):
             t_auto_total += t_auto
             t_ana_total += t_ana
