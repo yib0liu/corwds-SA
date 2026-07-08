@@ -215,6 +215,27 @@ double d2h_attr(double d2, double sigma, double beta) {
   return beta * s * (1.0 - s);
 }
 
+double softplus(double z) {
+  if (z > 20.0) return z;
+  if (z < -20.0) return std::exp(z);
+  return std::log1p(std::exp(z));
+}
+
+double h_coll_energy(double d2, double tau, double beta) {
+  return softplus(beta * (tau * tau - d2)) / beta;
+}
+
+double h_attr_energy(double d2, double sigma, double beta) {
+  return softplus(beta * (d2 - sigma * sigma)) / beta;
+}
+
+double clog_energy(double x, double x0) {
+  if (x > x0) return 0.0;
+  if (x <= 0.0) return 1e9;
+  const double lr = std::log(x / x0);
+  return -(x - x0) * (x - x0) / x * lr;
+}
+
 void pack_flat(const std::vector<double>& g_cg, const std::vector<double>& g_cd, std::vector<double>& g) {
   g = g_cg;
   g.insert(g.end(), g_cd.begin(), g_cd.end());
@@ -569,6 +590,137 @@ std::tuple<std::vector<double>, std::vector<double>> analytic_grad_hess_full(
     add_term(ga, Ha, weights[5]);
   }
   return {g, H};
+}
+
+double energy_velocity(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
+                       int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
+                       const std::vector<double>& t_nodes, ReparamMode reparam, double v_target,
+                       double eps) {
+  const Ctx ctx = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
+  const auto w = quad_weights(t_nodes);
+  double e = 0.0;
+  for (size_t qi = 0; qi < t_nodes.size(); ++qi) {
+    const TempState ts = eval_temp(reparam, t_nodes[qi], duration, cd, k_tmp, n_cp_tmp, ctx.Utmp);
+    const Vec2 gs = gamma_at(ts.xi, cg, k_sp, n_cp_sp, ctx.Usp, 1);
+    const Vec2 pd{gs.x * ts.xdot, gs.y * ts.xdot};
+    const double speed = std::max(pd.norm(), eps);
+    const double d = speed - v_target;
+    e += w[qi] * d * d;
+  }
+  return e;
+}
+
+double energy_length(const std::vector<double>& cg, int k_sp, int n_cp_sp,
+                     const std::vector<double>& s_nodes) {
+  const auto U = open_uniform_knots(n_cp_sp, k_sp);
+  const auto w = quad_weights(s_nodes);
+  double e = 0.0;
+  for (size_t j = 0; j < s_nodes.size(); ++j) {
+    const Vec2 gs = gamma_at(s_nodes[j], cg, k_sp, n_cp_sp, U, 1);
+    e += w[j] * gs.sqnorm();
+  }
+  return e;
+}
+
+double energy_target(const std::vector<double>& cg, int k_sp, int n_cp_sp, double pstar_x,
+                     double pstar_y) {
+  const auto U = open_uniform_knots(n_cp_sp, k_sp);
+  const Vec2 p = gamma_at(1.0, cg, k_sp, n_cp_sp, U, 0);
+  const double dx = p.x - pstar_x, dy = p.y - pstar_y;
+  return dx * dx + dy * dy;
+}
+
+double energy_wall(const std::vector<double>& cg, int k_sp, int n_cp_sp,
+                   const std::vector<double>& s_nodes, double wall_x, double d_wall,
+                   double wall_x0) {
+  const auto U = open_uniform_knots(n_cp_sp, k_sp);
+  const auto w = quad_weights(s_nodes);
+  double e = 0.0;
+  for (size_t j = 0; j < s_nodes.size(); ++j) {
+    const Vec2 gamma = gamma_at(s_nodes[j], cg, k_sp, n_cp_sp, U, 0);
+    e += w[j] * clog_energy(gamma.x - wall_x - d_wall, wall_x0);
+  }
+  return e;
+}
+
+double energy_collision_pair(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
+                             int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
+                             ReparamMode reparam, const std::vector<double>& t_nodes,
+                             const std::vector<double>& p_l_flat, double tau, double beta) {
+  const Ctx ctx = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
+  const auto w = quad_weights(t_nodes);
+  double e = 0.0;
+  for (size_t i = 0; i < t_nodes.size(); ++i) {
+    Vec2 pk, gs;
+    std::vector<double> Jg, dx;
+    eval_pk_Jg(ctx, cg, cd, t_nodes[i], pk, Jg, gs, dx);
+    const Vec2 pl{p_l_flat[2 * i], p_l_flat[2 * i + 1]};
+    e += w[i] * h_coll_energy((pk - pl).sqnorm(), tau, beta);
+  }
+  return e;
+}
+
+double energy_attraction_pair(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
+                              int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
+                              ReparamMode reparam, const std::vector<double>& t_nodes,
+                              const std::vector<double>& p_l_flat, double sigma, double beta) {
+  const Ctx ctx = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
+  const auto w = quad_weights(t_nodes);
+  double e = 0.0;
+  for (size_t i = 0; i < t_nodes.size(); ++i) {
+    Vec2 pk, gs;
+    std::vector<double> Jg, dx;
+    eval_pk_Jg(ctx, cg, cd, t_nodes[i], pk, Jg, gs, dx);
+    const Vec2 pl{p_l_flat[2 * i], p_l_flat[2 * i + 1]};
+    e += w[i] * h_attr_energy((pk - pl).sqnorm(), sigma, beta);
+  }
+  return e;
+}
+
+double energy_full(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
+                   int n_cp_sp, int k_tmp, int n_cp_tmp, double duration, ReparamMode reparam,
+                   const std::vector<double>& t_nodes, const std::vector<double>& s_nodes,
+                   double pstar_x, double pstar_y, double wall_x, double d_wall, double wall_x0,
+                   double v_target, const std::vector<double>& cg_other,
+                   const std::vector<double>& cd_other, ReparamMode reparam_other,
+                   const std::vector<double>& t_coll, const std::vector<double>& t_attr,
+                   double coll_tau, double pair_beta, double attr_sigma,
+                   const std::vector<double>& weights, double eps) {
+  double e = 0.0;
+  if (weights[0])
+    e += weights[0] * energy_velocity(cg, cd, k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, t_nodes,
+                                      reparam, v_target, eps);
+  if (weights[1]) e += weights[1] * energy_length(cg, k_sp, n_cp_sp, s_nodes);
+  if (weights[2]) e += weights[2] * energy_target(cg, k_sp, n_cp_sp, pstar_x, pstar_y);
+  if (weights[3])
+    e += weights[3] * energy_wall(cg, k_sp, n_cp_sp, s_nodes, wall_x, d_wall, wall_x0);
+  if (weights[4]) {
+    std::vector<double> pl_flat(t_coll.size() * 2);
+    const Ctx ctx_o = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam_other);
+    for (size_t i = 0; i < t_coll.size(); ++i) {
+      Vec2 pk, gs;
+      std::vector<double> Jg, dx;
+      eval_pk_Jg(ctx_o, cg_other, cd_other, t_coll[i], pk, Jg, gs, dx);
+      pl_flat[2 * i] = pk.x;
+      pl_flat[2 * i + 1] = pk.y;
+    }
+    e += weights[4] * energy_collision_pair(cg, cd, k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
+                                            reparam, t_coll, pl_flat, coll_tau, pair_beta);
+  }
+  if (weights[5]) {
+    std::vector<double> pl_flat(t_attr.size() * 2);
+    const Ctx ctx_o = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam_other);
+    for (size_t i = 0; i < t_attr.size(); ++i) {
+      Vec2 pk, gs;
+      std::vector<double> Jg, dx;
+      eval_pk_Jg(ctx_o, cg_other, cd_other, t_attr[i], pk, Jg, gs, dx);
+      pl_flat[2 * i] = pk.x;
+      pl_flat[2 * i + 1] = pk.y;
+    }
+    e += weights[5] * energy_attraction_pair(cg, cd, k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
+                                             reparam, t_attr, pl_flat, attr_sigma, pair_beta);
+  }
+  return e;
 }
 
 }  // namespace trajopt

@@ -30,6 +30,30 @@ def new_history() -> dict[str, list[float]]:
     }
 
 
+PROFILE_NAMES = ("value", "gradient", "hessian")
+
+
+def new_profile() -> dict[str, list]:
+    return {k: [0, 0.0] for k in PROFILE_NAMES}  # [calls, seconds]
+
+
+def profile_tick(profile: dict[str, list], name: str, dt: float) -> None:
+    profile[name][0] += 1
+    profile[name][1] += dt
+
+
+def print_profile(profile: dict[str, list], backend: str) -> None:
+    print(f"\nProfile (backend={backend}):")
+    total_t = total_n = 0
+    for name in PROFILE_NAMES:
+        n, t = profile[name]
+        total_n += n
+        total_t += t
+        avg = t / n if n else 0.0
+        print(f"  {name:10s}  calls={n:4d}  total={t:6.3f}s  avg={avg:.4f}s")
+    print(f"  {'sum':10s}  calls={total_n:4d}  total={total_t:6.3f}s")
+
+
 class LossLogProblem(Protocol):
     loss_history: dict[str, list[float]]
     weights: list[float]

@@ -229,3 +229,57 @@ def analytic_grad_hess_full(
         np.asarray(weights, dtype=np.float64),
     )
     return _to_torch(g_np, H_np, traj)
+
+
+def energy_full(
+    traj: Trajectory,
+    *,
+    t: torch.Tensor,
+    s: torch.Tensor,
+    p_star: torch.Tensor,
+    sdf,
+    d_wall: float,
+    wall_x0: float,
+    v_target: float = 1.0,
+    eps: float = 1e-12,
+    traj_other: Trajectory,
+    t_coll: torch.Tensor,
+    t_attr: torch.Tensor,
+    coll_tau: float = 0.0,
+    pair_beta: float = 0.0,
+    attr_sigma: float = 0.0,
+    weights: list[float],
+) -> float:
+    _require_cpp()
+    k_sp, n_sp = _sp_kn(traj)
+    k_tmp, n_tmp = _tmp_kn(traj)
+    return float(
+        _cpp.energy_full(
+            _flat_cg(traj),
+            _flat_cd(traj),
+            k_sp,
+            n_sp,
+            k_tmp,
+            n_tmp,
+            float(traj.duration),
+            traj.reparam,
+            t.detach().cpu().numpy().astype(np.float64),
+            s.detach().cpu().numpy().astype(np.float64),
+            float(p_star[0].item()),
+            float(p_star[1].item()),
+            float(sdf.wall_x),
+            float(d_wall),
+            float(wall_x0),
+            float(v_target),
+            _flat_cg(traj_other),
+            _flat_cd(traj_other),
+            traj_other.reparam,
+            t_coll.detach().cpu().numpy().astype(np.float64),
+            t_attr.detach().cpu().numpy().astype(np.float64),
+            float(coll_tau),
+            float(pair_beta),
+            float(attr_sigma),
+            np.asarray(weights, dtype=np.float64),
+            float(eps),
+        )
+    )

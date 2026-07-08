@@ -125,4 +125,32 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
       py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
       py::arg("p_l_flat"), py::arg("sigma"), py::arg("beta"));
+
+  m.def(
+      "energy_full",
+      [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
+         int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,
+         py::array_t<double> s_nodes, double pstar_x, double pstar_y, double wall_x, double d_wall,
+         double wall_x0, double v_target, py::array_t<double> cg_other, py::array_t<double> cd_other,
+         const std::string& reparam_other, py::array_t<double> t_coll, py::array_t<double> t_attr,
+         double coll_tau, double pair_beta, double attr_sigma, py::array_t<double> weights,
+         double eps) {
+        auto w_v = weights.unchecked<1>();
+        std::vector<double> w(6);
+        for (py::ssize_t i = 0; i < std::min<py::ssize_t>(6, w_v.shape(0)); ++i)
+          w[static_cast<size_t>(i)] = w_v(i);
+        return trajopt::energy_full(
+            vec1d(cg), vec1d(cd), k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
+            trajopt::reparam_from_string(reparam.c_str()), vec1d(t_nodes), vec1d(s_nodes), pstar_x,
+            pstar_y, wall_x, d_wall, wall_x0, v_target, vec1d(cg_other), vec1d(cd_other),
+            trajopt::reparam_from_string(reparam_other.c_str()), vec1d(t_coll), vec1d(t_attr),
+            coll_tau, pair_beta, attr_sigma, w, eps);
+      },
+      py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
+      py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
+      py::arg("s_nodes"), py::arg("pstar_x"), py::arg("pstar_y"), py::arg("wall_x"),
+      py::arg("d_wall"), py::arg("wall_x0"), py::arg("v_target"), py::arg("cg_other"),
+      py::arg("cd_other"), py::arg("reparam_other"), py::arg("t_coll"), py::arg("t_attr"),
+      py::arg("coll_tau"), py::arg("pair_beta"), py::arg("attr_sigma"), py::arg("weights"),
+      py::arg("eps") = 1e-12);
 }

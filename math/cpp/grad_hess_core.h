@@ -52,4 +52,14 @@ std::tuple<std::vector<double>, std::vector<double>> analytic_grad_hess_full(
     const std::vector<double>& t_attr, double coll_tau, double pair_beta, double attr_sigma,
     const std::vector<double>& weights);
 
+double energy_full(
+    const std::vector<double>& cg, const std::vector<double>& cd, int k_sp, int n_cp_sp,
+    int k_tmp, int n_cp_tmp, double duration, ReparamMode reparam,
+    const std::vector<double>& t_nodes, const std::vector<double>& s_nodes, double pstar_x,
+    double pstar_y, double wall_x, double d_wall, double wall_x0, double v_target,
+    const std::vector<double>& cg_other, const std::vector<double>& cd_other,
+    ReparamMode reparam_other, const std::vector<double>& t_coll,
+    const std::vector<double>& t_attr, double coll_tau, double pair_beta, double attr_sigma,
+    const std::vector<double>& weights, double eps = 1e-12);
+
 }  // namespace trajopt

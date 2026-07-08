@@ -2,6 +2,7 @@ from pathlib import Path
 import shutil
 
 import argparse
+import time
 import numpy as np
 import polysolve
 import scipy.sparse
@@ -138,6 +139,7 @@ class Problem(polysolve.Problem):
             self._mask[self.n_cg1] = False  # c_d[0]: x(0)=0
 
         self.loss_history = loss_log.new_history()
+        self.profile = loss_log.new_profile()
 
         t_auto_total = 0.0
         t_ana_total = 0.0
@@ -202,21 +204,35 @@ class Problem(polysolve.Problem):
             return gh.analytic_grad_hess_full(traj, **kw)
         raise ValueError(f"unknown backend {self.backend!r} (use autograd | ana | cpp)")
 
+    def _energy_full(self, traj: Trajectory) -> float:
+        kw = self._energy_kwargs()
+        if self.backend == "cpp":
+            return ghc.energy_full(traj, **kw)
+        return float(gh.energy_full(traj, **kw).item())
+
     def value(self, x) -> float:
+        t0 = time.perf_counter()
         with torch.no_grad():
-            traj = self._traj_from_flat(self.unmask(x))
-            return float(gh.energy_full(traj, **self._energy_kwargs()).item())
+            out = self._energy_full(self._traj_from_flat(self.unmask(x)))
+        loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
+        return out
 
     def gradient(self, x) -> np.ndarray:
+        t0 = time.perf_counter()
         traj = self._traj_from_flat(self.unmask(x))
         g, _ = self._grad_hess_full(traj)
-        return g.detach().cpu().numpy()[self._mask]
+        out = g.detach().cpu().numpy()[self._mask]
+        loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
+        return out
 
     def hessian(self, x):
+        t0 = time.perf_counter()
         traj = self._traj_from_flat(self.unmask(x))
         _, H = self._grad_hess_full(traj)
         H = H.detach().cpu().numpy()
-        return scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
+        out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
+        loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
+        return out
 
 
 def main() -> None:
@@ -249,6 +265,8 @@ def main() -> None:
     loss_log.log_step(problem, x0)
     shutil.copy(Path(__file__).resolve().parent / "config.yml", out_dir / "config.yml")
 
+    problem.profile = loss_log.new_profile()
+    t_opt0 = time.perf_counter()
     x_opt, result = polysolve.minimize(
         problem,
         x0,
@@ -262,6 +280,8 @@ def main() -> None:
         log_level=polysolve.LogLevel.debug,
     )
     print(result)
+    print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
+    loss_log.print_profile(problem.profile, problem.backend)
 
     e_after = problem.value(x_opt)
     print(f"E(x_opt)={e_after:.6e}")
