@@ -24,7 +24,8 @@ _FLOAT_KEYS = frozenset({
     "wall_x", "d_wall", "wall_x0", "coll_tau", "pair_beta", "attr_sigma",
     "attr_t0", "attr_t1_frac", "v_target",
 })
-_STR_KEYS = frozenset({"reparam", "dtype", "device"})
+_STR_KEYS = frozenset({"reparam", "dtype", "device", "backend"})
+_BOOL_KEYS = frozenset({"log_steps"})
 
 
 def load_config(config_path: str | Path) -> dict:
@@ -38,6 +39,8 @@ def load_config(config_path: str | Path) -> dict:
             out[key] = float(val)
         elif key in _STR_KEYS:
             out[key] = str(val).strip()
+        elif key in _BOOL_KEYS:
+            out[key] = bool(val)
         else:
             out[key] = val
     return out

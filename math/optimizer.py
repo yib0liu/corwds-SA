@@ -131,6 +131,7 @@ class Problem(polysolve.Problem):
         if self.backend == "cpp" and (ghc is None or not ghc.available()):
             raise ImportError("backend=cpp but trajopt_grad_hess not built (cd math/cpp && python setup.py build_ext --inplace)")
         self.weights = CONFIG["weights"]
+        self.log_steps = CONFIG.get("log_steps", True)
 
         self._x_full = pack(cg1, cd1).detach().cpu().numpy()
         self._mask = np.ones(self._x_full.size, dtype=bool)
@@ -160,7 +161,8 @@ class Problem(polysolve.Problem):
         print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
-        loss_log.log_step(self, x)
+        if self.log_steps:
+            loss_log.log_step(self, x)
 
     def mask(self, x_full) -> np.ndarray:
         """Full [c_g, c_d] → free optimization variables."""
@@ -238,13 +240,16 @@ class Problem(polysolve.Problem):
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out_dir", type=str, default="log/ana_opt/viz_verify_opt")
+    parser.add_argument("--no-log-step", action="store_true", help="disable per-Newton loss logging")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     problem = Problem()
-    print(f"reparam={problem.reparam}, backend={problem.backend}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
+    if args.no_log_step:
+        problem.log_steps = False
+    print(f"reparam={problem.reparam}, backend={problem.backend}, log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
 
     x0 = problem.mask(problem._x_full)
     e_before = problem.value(x0)
@@ -262,7 +267,8 @@ def main() -> None:
         agents=(0,), structure=problem.traj1, subdir="before",
     )
 
-    loss_log.log_step(problem, x0)
+    if problem.log_steps:
+        loss_log.log_step(problem, x0)
     shutil.copy(Path(__file__).resolve().parent / "config.yml", out_dir / "config.yml")
 
     problem.profile = loss_log.new_profile()
@@ -296,7 +302,8 @@ def main() -> None:
         e_before=e_before,
         e_after=e_after,
     )
-    loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
+    if problem.log_steps:
+        loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
 
     viz.viz_losses(
         out_dir,

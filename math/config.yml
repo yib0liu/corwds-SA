@@ -21,5 +21,6 @@ attr_t1_frac: 0.76
 dtype: float32
 device: mps # cpu | mps | cuda
 v_target: 1.0
-backend: ana  # autograd | ana | cpp
+backend: cpp  # autograd | ana | cpp
+log_steps: false  # false: skip per-Newton loss logging (faster)
 weights: [0.0, 1.0, 100.0, 0.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr
