@@ -35,6 +35,7 @@ from utils import (  # noqa: E402 — apply_torch_defaults
 
 _CONFIG = CONFIG
 import grad_hess as gh  # noqa: E402
+import loss_log
 import viz  # noqa: E402
 from utils import n_spans2n_cp, n_cp2n_spans  # noqa: E402
 from trajectory import (  # noqa: E402
@@ -812,7 +813,7 @@ def main() -> None:
         e_before=e_before,
         e_after=e_after,
     )
-    viz.plot_loss_curves(problem.loss_history, out_dir / "loss_curves.png", objective=label)
+    loss_log.plot_loss_curves(problem.loss_history, out_dir / "loss_curves.png", term="total")
     viz.viz_losses(
         out_dir, problem._trajs(torch.as_tensor(x_opt, dtype=problem.cgs[0].dtype)),
         losses=problem.cfg.losses,
@@ -821,7 +822,7 @@ def main() -> None:
         d_wall=problem.cfg.d_wall, wall_x0=problem.cfg.wall_x0,
         coll_tau=problem.cfg.tau, pair_beta=problem.cfg.beta, attr_sigma=problem.cfg.sigma,
         duration=problem.cfg.duration, vel_target=problem.cfg.vel_target,
-        subdir="loss_quad", n_plot=args.n_plot,
+        n_plot=args.n_plot,
     )
 
 

@@ -254,7 +254,7 @@ def main() -> None:
         x0,
         {
             "solver": "Newton",
-            "max_iterations": 10,
+            "max_iterations": 100,
             "allow_out_of_iterations": True,
             "grad_norm_tol": 1e-6   # ??
         },
