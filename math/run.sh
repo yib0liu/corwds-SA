@@ -1,1 +1,1 @@
-python optimizer.py --out_dir log/xx 2>&1 | tee log/xx/run.log
+python optimizer.py --out_dir logs/xx 2>&1 | tee logs/xx/run.log

@@ -12,3 +12,6 @@ mm/bvh_out/
 mm/files/
 world/logs/
 world/apikey.txt
+math/logs/
+math/log/
+math/imgs/

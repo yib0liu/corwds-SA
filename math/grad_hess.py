@@ -969,7 +969,6 @@ def autograd_grad_hess_attraction(
         lambda trajs: energy_attraction(trajs, t, sigma, beta, agent_indices=[0, 1]),
     )
     return _autograd_grad_hess(flat, energy)
-
 def energy_full(
     traj: Trajectory,
     *,
@@ -1110,3 +1109,4 @@ def analytic_grad_hess_full(
         g = g + weights[5] * ga[:n]
         H = H + weights[5] * Ha[:n, :n]
     return g, H
+
