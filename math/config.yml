@@ -18,8 +18,8 @@ pair_beta: 25.0
 attr_sigma: 0.55
 attr_t0: 0.4
 attr_t1_frac: 0.76
-dtype: float32
-device: mps # cpu | mps | cuda
+dtype: float64
+device: cpu # cpu | mps | cuda
 v_target: 1.0
 backend: cpp  # autograd | ana | cpp
 log_steps: false  # false: skip per-Newton loss logging (faster)

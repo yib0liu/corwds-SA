@@ -237,14 +237,30 @@ class Problem(polysolve.Problem):
         return out
 
 
+def _parse_weights(s: str) -> list[float]:
+    parts = [p.strip() for p in s.split(",")]
+    if len(parts) != 6:
+        raise argparse.ArgumentTypeError("expected 6 comma-separated weights (vel,len,tgt,wall,coll,attr)")
+    return [float(p) for p in parts]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out_dir", type=str, default="log/ana_opt/viz_verify_opt")
     parser.add_argument("--no-log-step", action="store_true", help="disable per-Newton loss logging")
+    parser.add_argument(
+        "--weights",
+        type=_parse_weights,
+        default=None,
+        help='override CONFIG weights, e.g. "0,1,100,0,0,0"',
+    )
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.weights is not None:
+        CONFIG["weights"] = args.weights
 
     problem = Problem()
     if args.no_log_step:
