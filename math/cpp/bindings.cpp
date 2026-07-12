@@ -97,21 +97,6 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("wall_x"), py::arg("d_wall"), py::arg("wall_x0"));
 
   m.def(
-      "grad_hess_collision_pair",
-      [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
-         int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,
-         py::array_t<double> p_l_flat, double tau, double beta) {
-        auto [g, H] = trajopt::grad_hess_collision_pair(
-            vec1d(cg), vec1d(cd), k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
-            trajopt::reparam_from_string(reparam.c_str()), vec1d(t_nodes), vec1d(p_l_flat), tau,
-            beta);
-        return to_arrays(g, H, 2 * n_cp_sp + n_cp_tmp);
-      },
-      py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
-      py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
-      py::arg("p_l_flat"), py::arg("tau"), py::arg("beta"));
-
-  m.def(
       "grad_hess_collision",
       [](py::array_t<double> cg_a, py::array_t<double> cd_a, int k_sp_a, int n_cp_sp_a, int k_tmp_a,
          int n_cp_tmp_a, double duration_a, const std::string& reparam_a, py::array_t<double> cg_b,
@@ -152,21 +137,6 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("cd_b"), py::arg("k_sp_b"), py::arg("n_cp_sp_b"), py::arg("k_tmp_b"),
       py::arg("n_cp_tmp_b"), py::arg("duration_b"), py::arg("reparam_b"), py::arg("t_nodes"),
       py::arg("sigma"), py::arg("beta"));
-
-  m.def(
-      "grad_hess_attraction_pair",
-      [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
-         int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,
-         py::array_t<double> p_l_flat, double sigma, double beta) {
-        auto [g, H] = trajopt::grad_hess_attraction_pair(
-            vec1d(cg), vec1d(cd), k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
-            trajopt::reparam_from_string(reparam.c_str()), vec1d(t_nodes), vec1d(p_l_flat), sigma,
-            beta);
-        return to_arrays(g, H, 2 * n_cp_sp + n_cp_tmp);
-      },
-      py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
-      py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
-      py::arg("p_l_flat"), py::arg("sigma"), py::arg("beta"));
 
   m.def(
       "energy_full",

@@ -20,19 +20,8 @@ struct Vec2 {
 
 inline Vec2 dnorm_sq(const Vec2& v) { return {2.0 * v.x, 2.0 * v.y}; }
 
-inline void outer_add(std::vector<double>& H, int n, int i, int j, double v) {
-  H[static_cast<size_t>(i) * n + j] += v;
-}
-
 inline void axpy(std::vector<double>& y, const std::vector<double>& x, double a) {
   for (size_t i = 0; i < y.size(); ++i) y[i] += a * x[i];
-}
-
-inline void mat_vec(const std::vector<double>& A, int n, const std::vector<double>& x,
-                    std::vector<double>& y) {
-  std::fill(y.begin(), y.end(), 0.0);
-  for (int i = 0; i < n; ++i)
-    for (int j = 0; j < n; ++j) y[static_cast<size_t>(i)] += A[static_cast<size_t>(i) * n + j] * x[static_cast<size_t>(j)];
 }
 
 inline double sigmoid(double z) {

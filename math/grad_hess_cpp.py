@@ -1,4 +1,4 @@
-"""Optional fast analytical grad/Hess (C++ via pybind11)."""
+"""Fast analytical grad/Hess (C++ via pybind11)."""
 
 from __future__ import annotations
 
@@ -121,18 +121,6 @@ def grad_hess_wall(
     return _to_torch(g_np, H_np, traj)
 
 
-def _pl_flat(traj_other: Trajectory, t: torch.Tensor) -> np.ndarray:
-    t_np = t.detach().cpu().numpy().astype(np.float64)
-    out = np.zeros(2 * t_np.size, dtype=np.float64)
-    with torch.no_grad():
-        p = traj_other.p(torch.as_tensor(t_np, dtype=traj_other.cg.dtype, device=traj_other.cg.device))
-    p_np = p.detach().cpu().numpy()
-    for i in range(t_np.size):
-        out[2 * i] = p_np[i, 0]
-        out[2 * i + 1] = p_np[i, 1]
-    return out
-
-
 def _agent_cpp_args(traj: Trajectory) -> tuple:
     k_sp, n_sp = _sp_kn(traj)
     k_tmp, n_tmp = _tmp_kn(traj)
@@ -188,52 +176,6 @@ def grad_hess_attraction(
         torch.as_tensor(g_np, dtype=dtype, device=device),
         torch.as_tensor(H_np, dtype=dtype, device=device).reshape(n, n),
     )
-
-
-def grad_hess_collision_pair(
-    traj_a: Trajectory, traj_b: Trajectory, t: torch.Tensor, tau: float, beta: float
-) -> tuple[torch.Tensor, torch.Tensor]:
-    _require_cpp()
-    k_sp, n_sp = _sp_kn(traj_a)
-    k_tmp, n_tmp = _tmp_kn(traj_a)
-    g_np, H_np = _cpp.grad_hess_collision_pair(
-        _flat_cg(traj_a),
-        _flat_cd(traj_a),
-        k_sp,
-        n_sp,
-        k_tmp,
-        n_tmp,
-        float(traj_a.duration),
-        traj_a.reparam,
-        t.detach().cpu().numpy().astype(np.float64),
-        _pl_flat(traj_b, t),
-        float(tau),
-        float(beta),
-    )
-    return _to_torch(g_np, H_np, traj_a)
-
-
-def grad_hess_attraction_pair(
-    traj_a: Trajectory, traj_b: Trajectory, t: torch.Tensor, sigma: float, beta: float
-) -> tuple[torch.Tensor, torch.Tensor]:
-    _require_cpp()
-    k_sp, n_sp = _sp_kn(traj_a)
-    k_tmp, n_tmp = _tmp_kn(traj_a)
-    g_np, H_np = _cpp.grad_hess_attraction_pair(
-        _flat_cg(traj_a),
-        _flat_cd(traj_a),
-        k_sp,
-        n_sp,
-        k_tmp,
-        n_tmp,
-        float(traj_a.duration),
-        traj_a.reparam,
-        t.detach().cpu().numpy().astype(np.float64),
-        _pl_flat(traj_b, t),
-        float(sigma),
-        float(beta),
-    )
-    return _to_torch(g_np, H_np, traj_a)
 
 
 def analytic_grad_hess_full(

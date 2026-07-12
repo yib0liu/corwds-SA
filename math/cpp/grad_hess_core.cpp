@@ -56,12 +56,6 @@ void Jv(const std::vector<double>& J, int nc, const Vec2& v, std::vector<double>
     out[static_cast<size_t>(i)] = J[static_cast<size_t>(i)] * v.x + J[static_cast<size_t>(nc + i)] * v.y;
 }
 
-void Jv_Jd(const Vec2& gs, const std::vector<double>& dx, const Vec2& v, std::vector<double>& out) {
-  const double s = gs.dot(v);
-  out.resize(dx.size());
-  for (size_t c = 0; c < dx.size(); ++c) out[c] = dx[static_cast<size_t>(c)] * s;
-}
-
 double temp_x(double t, double duration, const std::vector<double>& cd, int k, int n_cp,
               const std::vector<double>& U, int deriv) {
   const double u = t / duration;
@@ -296,7 +290,6 @@ std::tuple<std::vector<double>, std::vector<double>> grad_hess_velocity(
   const auto w = quad_weights(t_nodes);
   const int nc = 2 * n_cp_sp;
   const int nd = n_cp_tmp;
-  const int n = nc + nd;
   std::vector<double> g_cg(static_cast<size_t>(nc), 0.0), g_cd(static_cast<size_t>(nd), 0.0);
   std::vector<double> Hcc(static_cast<size_t>(nc * nc), 0.0), Hdd(static_cast<size_t>(nd * nd), 0.0),
       Hcd(static_cast<size_t>(nc * nd), 0.0);
@@ -503,11 +496,6 @@ void eval_traj_state(const Ctx& ctx, const std::vector<double>& cg, const std::v
     st.Jd[static_cast<size_t>(c)] = st.gs.x * st.dx[static_cast<size_t>(c)];
     st.Jd[static_cast<size_t>(nd + c)] = st.gs.y * st.dx[static_cast<size_t>(c)];
   }
-}
-
-void Jv_rect(const std::vector<double>& J, int nr, int nc, const Vec2& v, std::vector<double>& out) {
-  out.resize(static_cast<size_t>(nc));
-  for (int j = 0; j < nc; ++j) out[static_cast<size_t>(j)] = J[static_cast<size_t>(j)] * v.x + J[static_cast<size_t>(nr + j)] * v.y;
 }
 
 void hess_JtJ_cross(int nc_l, int nc_k, const std::vector<double>& Ja, const std::vector<double>& Jb,

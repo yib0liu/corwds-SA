@@ -1,4 +1,4 @@
-# Optional: add torch for verify_grad_hess_cpp.py (heavy; install on demand)
+# Optional: add torch for verify_grad_hess.py (heavy; install on demand)
 name: trajopt-cpp-verify
 channels:
   - conda-forge

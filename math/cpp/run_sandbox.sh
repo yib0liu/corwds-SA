@@ -17,5 +17,5 @@ bash "$CPP/build.sh"
 if [[ "$VERIFY" == "1" ]]; then
   export PATH="$MATH/.sandbox/env/bin:$PATH"
   cd "$MATH"
-  python verify_grad_hess_cpp.py
+  python verify_grad_hess.py
 fi

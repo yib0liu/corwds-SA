@@ -283,6 +283,8 @@ def main() -> None:
     coll_tau = CONFIG["coll_tau"]
     pair_beta = CONFIG["pair_beta"]
     attr_sigma = CONFIG["attr_sigma"]
+    v_target = CONFIG["v_target"]
+    weights = CONFIG["weights"]
     sdf = gh.HalfPlaneSDF(wall_x=wall_x)
 
     t_auto_total = 0.0
@@ -296,6 +298,23 @@ def main() -> None:
         check_collision(traj1, traj2, t_coll, tau=coll_tau, beta=pair_beta),
         check_wall(traj1, s, sdf, d_wall, wall_x0),
         check_attraction(traj1, traj2, t_attr, sigma=attr_sigma, beta=pair_beta),
+        check_analytic_full_cpp(
+            traj1,
+            traj2,
+            t=t,
+            s=s,
+            p_star=p_star1,
+            sdf=sdf,
+            d_wall=d_wall,
+            wall_x0=wall_x0,
+            v_target=v_target,
+            t_coll=t_coll,
+            t_attr=t_attr,
+            coll_tau=coll_tau,
+            pair_beta=pair_beta,
+            attr_sigma=attr_sigma,
+            weights=weights,
+        ),
     ):
         t_auto_total += t_auto
         t_ana_total += t_ana
