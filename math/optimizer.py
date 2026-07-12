@@ -248,7 +248,6 @@ def _parse_weights(s: str) -> list[float]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out_dir", type=str, default="log/ana_opt/viz_verify_opt")
-    parser.add_argument("--no-log-step", action="store_true", help="disable per-Newton loss logging")
     parser.add_argument(
         "--weights",
         type=_parse_weights,
@@ -264,8 +263,6 @@ def main() -> None:
         CONFIG["weights"] = args.weights
 
     problem = Problem()
-    if args.no_log_step:
-        problem.log_steps = False
     print(f"reparam={problem.reparam}, backend={problem.backend}, log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
 
     x0 = problem.mask(problem._x_full)
