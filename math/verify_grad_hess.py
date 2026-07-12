@@ -1,12 +1,11 @@
-"""Verify analytical grad/Hessian vs PyTorch autograd (+ optional C++ binding).
+"""Verify analytical grad/Hessian vs PyTorch autograd and C++ binding.
 
 Run:
   python verify_grad_hess.py
   python verify_grad_hess.py --viz-dir math/imgs/viz_verify
 
 C++ binding (grad_hess_cpp) is imported here; each check_* compares
-autograd vs Python analytical, then Python analytical vs C++ when built.
-Build: cd cpp && bash build.sh  (or: conda activate crw && python setup.py build_ext --inplace)
+autograd vs Python analytical vs C++.
 """
 
 from __future__ import annotations
@@ -24,12 +23,8 @@ from trajectory import SpatialCurve, TemporalReparam, Trajectory
 from waypoint_spline_init import init_spatial_cg_from_waypoints
 
 import grad_hess as gh
+import grad_hess_cpp as ghc
 import viz
-
-try:
-    import grad_hess_cpp as ghc
-except ImportError:
-    ghc = None
 
 
 def print_stat(g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
@@ -56,13 +51,9 @@ def _verify_grad_hess(
     energy_line: str,
     auto_fn,
     ana_fn,
-    cpp_fn=None,
-    *,
-    cpp_label: str | None = None,
-    n_a: int | None = None,
-    check_cpp: bool = True,
+    cpp_fn,
 ) -> tuple[float, float, float]:
-    """Shared: autograd vs analytical (+ optional C++), with timings."""
+    """Shared: autograd vs analytical vs C++, with timings."""
     print(f"\n  checking {name}...")
     print(f"  {energy_line}")
 
@@ -75,43 +66,25 @@ def _verify_grad_hess(
     t2 = time.perf_counter()
     t_ana = t2 - t1
 
-    t_cpp = 0.0
-    g_cpp = H_cpp = None
-    label = cpp_label or name
-    cpp_skip = None
-    if check_cpp:
-        if ghc is None or not ghc.available():
-            cpp_skip = "extension not built (cd math/cpp && bash build.sh)"
-        else:
-            try:
-                t3 = time.perf_counter()
-                g_cpp, H_cpp = cpp_fn()
-                t4 = time.perf_counter()
-                t_cpp = t4 - t3
-            except Exception as exc:
-                cpp_skip = str(exc)
+    t3 = time.perf_counter()
+    g_cpp, H_cpp = cpp_fn()
+    t4 = time.perf_counter()
+    t_cpp = t4 - t3
 
     print(f"  autograd time:   {t_auto:.3f}s")
     print(f"  analytical time: {t_ana:.3f}s")
-    if cpp_skip:
-        print(f"  cpp time:        —  ({cpp_skip})")
-    else:
-        print(f"  cpp time:        {t_cpp:.3f}s")
+    print(f"  cpp time:        {t_cpp:.3f}s")
 
     print("  autograd vs analytical:")
     print_stat(g_auto, g_ana, H_auto, H_ana)
 
-    if g_cpp is not None and H_cpp is not None:
-        g_ref, H_ref = g_ana, H_ana
-        if n_a is not None:
-            g_ref, H_ref = g_ana[:n_a], H_ana[:n_a, :n_a]
-        print(f"  analytical vs C++ ({label}):")
-        print_cpp_stat(g_ref, H_ref, g_cpp, H_cpp)
+    print(f"  analytical vs C++ ({name}):")
+    print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
 
     return t_auto, t_ana, t_cpp
 
 
-def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0, check_cpp: bool = True) -> tuple[float, float, float]:
+def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0) -> tuple[float, float, float]:
     e = gh.energy_velocity(traj, t, v_target=v_target).item()
     return _verify_grad_hess(
         f"velocity (v_target={v_target})",
@@ -119,11 +92,10 @@ def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0, check_
         lambda: gh.autograd_grad_hess_velocity(traj, t, v_target=v_target),
         lambda: gh.grad_hess_velocity(traj, t, v_target=v_target),
         lambda: ghc.grad_hess_velocity(traj, t, v_target=v_target),
-        check_cpp=check_cpp,
     )
 
 
-def check_length(traj: Trajectory, s: Tensor, *, check_cpp: bool = True) -> tuple[float, float, float]:
+def check_length(traj: Trajectory, s: Tensor) -> tuple[float, float, float]:
     e = gh.energy_length(traj.spatial, s).item()
     return _verify_grad_hess(
         "length",
@@ -131,11 +103,10 @@ def check_length(traj: Trajectory, s: Tensor, *, check_cpp: bool = True) -> tupl
         lambda: gh.autograd_grad_hess_length(traj, s),
         lambda: gh.grad_hess_length(traj, s),
         lambda: ghc.grad_hess_length(traj, s),
-        check_cpp=check_cpp,
     )
 
 
-def check_target(traj: Trajectory, p_star: Tensor, *, check_cpp: bool = True) -> tuple[float, float, float]:
+def check_target(traj: Trajectory, p_star: Tensor) -> tuple[float, float, float]:
     e = gh.energy_target(traj.spatial, p_star).item()
     return _verify_grad_hess(
         "target",
@@ -143,12 +114,11 @@ def check_target(traj: Trajectory, p_star: Tensor, *, check_cpp: bool = True) ->
         lambda: gh.autograd_grad_hess_target(traj, p_star),
         lambda: gh.grad_hess_target(traj, p_star),
         lambda: ghc.grad_hess_target(traj, p_star),
-        check_cpp=check_cpp,
     )
 
 
 def check_wall(
-    traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float, *, check_cpp: bool = True
+    traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float
 ) -> tuple[float, float, float]:
     e = gh.energy_wall(traj.spatial, s, sdf, d_wall, x0).item()
     return _verify_grad_hess(
@@ -157,41 +127,32 @@ def check_wall(
         lambda: gh.autograd_grad_hess_wall(traj, s, sdf, d_wall, x0),
         lambda: gh.grad_hess_wall(traj, s, sdf, d_wall, x0),
         lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0),
-        check_cpp=check_cpp,
     )
 
 
 def check_collision(
-    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float, *, check_cpp: bool = True
+    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float
 ) -> tuple[float, float, float]:
     e = gh.energy_collision([traj_a, traj_b], t, tau, beta).item()
-    n_a = traj_a.cg.numel() + traj_a.cd.numel()
     return _verify_grad_hess(
         "collision",
         f"E_coll = {e:.{4}e}",
         lambda: gh.autograd_grad_hess_collision(traj_a, traj_b, t, tau, beta),
         lambda: gh.grad_hess_collision(traj_a, traj_b, t, tau, beta),
-        lambda: ghc.grad_hess_collision_pair(traj_a, traj_b, t, tau, beta),
-        cpp_label="collision (agent-a block)",
-        n_a=n_a,
-        check_cpp=check_cpp,
+        lambda: ghc.grad_hess_collision(traj_a, traj_b, t, tau, beta),
     )
 
 
 def check_attraction(
-    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float, *, check_cpp: bool = True
+    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float
 ) -> tuple[float, float, float]:
     e = gh.energy_attraction([traj_a, traj_b], t, sigma, beta, agent_indices=[0, 1]).item()
-    n_a = traj_a.cg.numel() + traj_a.cd.numel()
     return _verify_grad_hess(
         "attraction",
         f"E_attr = {e:.{4}e}   window [{t[0].item():.2f}, {t[-1].item():.2f}], σ = {sigma}",
         lambda: gh.autograd_grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
         lambda: gh.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
-        lambda: ghc.grad_hess_attraction_pair(traj_a, traj_b, t, sigma, beta),
-        cpp_label="attraction (agent-a block)",
-        n_a=n_a,
-        check_cpp=check_cpp,
+        lambda: ghc.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
     )
 
 
@@ -236,7 +197,6 @@ def check_analytic_full_cpp(
         lambda: gh.autograd_grad_hess_full(traj, **kw),
         lambda: gh.analytic_grad_hess_full(traj, **kw),
         lambda: ghc.analytic_grad_hess_full(traj, **kw),
-        cpp_label="full",
     )
 
 
