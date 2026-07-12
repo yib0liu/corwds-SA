@@ -33,6 +33,7 @@ class SpatialCurve(Bspline):
         return torch.einsum("...i,ix->...x", N3, self.cg)
 
     def dgamma_dcg(self, s: Tensor) -> Tensor:
+        """Single-s reference implementation (loop); use dgamma_dcg_batch for hot paths."""
         N0 = self.basis_ders(s, 0)[0]
         n = self.cg.numel()
         J = self.cg.new_zeros(2, n)
@@ -41,13 +42,32 @@ class SpatialCurve(Bspline):
                 J[d, i * 2 + d] = _bk(N0, i)
         return J
 
+    def dgamma_dcg_batch(self, s: Tensor) -> Tensor:
+        """∂γ/∂c_g at each s; shape (m, 2, n) with n = cg.numel()."""
+        N0 = self.basis_ders(s, 0)[0]
+        n = self.cg.numel()
+        J = self.cg.new_zeros(N0.shape[0], 2, n)
+        J[:, 0, 0::2] = N0
+        J[:, 1, 1::2] = N0
+        return J
+
     def dgamma_s_dcg(self, s: Tensor) -> Tensor:
+        """Single-s reference implementation (loop); use dgamma_s_dcg_batch for hot paths."""
         N1 = self.basis_ders(s, 1)[1]
         n = self.cg.numel()
         J = self.cg.new_zeros(2, n)
         for i in range(self.n):
             for d in range(2):
                 J[d, i * 2 + d] = _bk(N1, i)
+        return J
+
+    def dgamma_s_dcg_batch(self, s: Tensor) -> Tensor:
+        """∂γ_s/∂c_g at each s; shape (m, 2, n)."""
+        N1 = self.basis_ders(s, 1)[1]
+        n = self.cg.numel()
+        J = self.cg.new_zeros(N1.shape[0], 2, n)
+        J[:, 0, 0::2] = N1
+        J[:, 1, 1::2] = N1
         return J
 
     def dgamma_ss_dcg(self, s: Tensor) -> Tensor:

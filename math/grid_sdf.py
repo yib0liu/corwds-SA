@@ -125,31 +125,37 @@ class GridSDF:
             world_size=world_size,
         )
 
-    def _cell_lookup(self, g: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        x = np.clip(g[:, 0], self.xs[0], self.xs[-1])
-        y = np.clip(g[:, 1], self.ys[0], self.ys[-1])
-        i = np.clip(np.searchsorted(self.ys, y, side="right") - 1, 0, len(self.ys) - 2)
-        j = np.clip(np.searchsorted(self.xs, x, side="right") - 1, 0, len(self.xs) - 2)
-        return i, j, x, y
+    def _planes_t(self, ref: Tensor) -> Tensor:
+        return torch.as_tensor(self.planes, dtype=ref.dtype, device=ref.device)
 
-    def _as_tensor(self, arr: np.ndarray, ref: Tensor) -> Tensor:
-        return torch.as_tensor(arr, dtype=ref.dtype, device=ref.device)
+    def _axes_t(self, ref: Tensor) -> tuple[Tensor, Tensor]:
+        xs = torch.as_tensor(self.xs, dtype=ref.dtype, device=ref.device)
+        ys = torch.as_tensor(self.ys, dtype=ref.dtype, device=ref.device)
+        return xs, ys
+
+    def _cell_indices_torch(self, g: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+        xs, ys = self._axes_t(g)
+        x = g[:, 0].clamp(xs[0], xs[-1])
+        y = g[:, 1].clamp(ys[0], ys[-1])
+        i = torch.searchsorted(ys, y, right=True) - 1
+        j = torch.searchsorted(xs, x, right=True) - 1
+        i = i.clamp(0, ys.numel() - 2)
+        j = j.clamp(0, xs.numel() - 2)
+        return i, j, x, y
 
     def distance(self, gamma: Tensor) -> Tensor:
         squeeze = gamma.ndim == 1
         g = gamma.reshape(-1, 2)
-        gn = g.detach().cpu().numpy()
-        i, j, x, y = self._cell_lookup(gn)
-        c = self.planes[i, j]
-        out = self._as_tensor(c[:, 0] + c[:, 1] * x + c[:, 2] * y, g)
+        i, j, x, y = self._cell_indices_torch(g)
+        c = self._planes_t(g)[i, j]
+        out = c[:, 0] + c[:, 1] * x + c[:, 2] * y
         return out[0] if squeeze else out
 
     def grad(self, gamma: Tensor) -> Tensor:
         squeeze = gamma.ndim == 1
         g = gamma.reshape(-1, 2)
-        gn = g.detach().cpu().numpy()
-        i, j, _, _ = self._cell_lookup(gn)
-        out = self._as_tensor(self.planes[i, j, 1:3], g)
+        i, j, _, _ = self._cell_indices_torch(g)
+        out = self._planes_t(g)[i, j, 1:3]
         return out[0] if squeeze else out
 
     def hess(self, gamma: Tensor) -> Tensor:

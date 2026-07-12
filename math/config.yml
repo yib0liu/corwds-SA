@@ -22,6 +22,6 @@ attr_t1_frac: 0.76
 dtype: float64
 device: cpu # cpu | mps | cuda
 v_target: 1.0
-backend: ana  # autograd | ana | cpp (wall uses grid SDF; cpp wall not supported yet)
+backend: ana  # autograd | ana | cpp (grid wall: autograd+ana; cpp wall is halfplane only)
 log_steps: true  # false: skip per-Newton loss logging (faster)
 weights: [0.0, 1.0, 100.0, 100.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr

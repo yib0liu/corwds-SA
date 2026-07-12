@@ -434,25 +434,16 @@ def hess_velocity(
 
 def grad_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
     w = quad_weights(s)
-    n = spatial.cg.numel()
-    g = torch.zeros(n, dtype=spatial.cg.dtype, device=spatial.cg.device)
-    for j in range(s.numel()):
-        sj = s[j]
-        gs = spatial.gamma_s(sj)
-        g = g + w[j] * _Jv(spatial.dgamma_s_dcg(sj), dnorm_sq(gs))
-    return g
+    gs = spatial.gamma_s(s)
+    J = spatial.dgamma_s_dcg_batch(s)
+    return torch.einsum("m,mdn,md->n", w, J, dnorm_sq(gs))
 
 
 def hess_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
     w = quad_weights(s)
-    n = spatial.cg.numel()
-    H = torch.zeros(n, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
-    for j in range(s.numel()):
-        sj = s[j]
-        gs = spatial.gamma_s(sj)
-        gscg = spatial.dgamma_s_dcg(sj)
-        H = H + w[j] * torch.einsum("di,de,ej->ij", gscg, d2norm_sq(gs), gscg)
-    return H
+    J = spatial.dgamma_s_dcg_batch(s)
+    d2 = d2norm_sq(spatial.cg[0])
+    return torch.einsum("m,mdi,de,mdj->ij", w, J, d2, J)
 
 
 def grad_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
@@ -471,34 +462,29 @@ def hess_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
 def grad_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
     s = _wall_nodes(spatial)
     inv_n = 1.0 / s.numel()
-    n = spatial.cg.numel()
-    g = torch.zeros(n, dtype=spatial.cg.dtype, device=spatial.cg.device)
     gammas = spatial.gamma(s)
     xi = sdf.distance(gammas) - d_wall
     _, dclog, _ = clog_and_derivs(xi, x0)
     dd = sdf.grad(gammas)
-    for j in range(s.numel()):
-        g = g + inv_n * _Jv(spatial.dgamma_dcg(s[j]), dclog[j] * dd[j])
-    return g
+    J = spatial.dgamma_dcg_batch(s)
+    v = dclog.unsqueeze(-1) * dd
+    return inv_n * torch.einsum("mdn,md->n", J, v)
 
 
 def hess_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
     s = _wall_nodes(spatial)
     inv_n = 1.0 / s.numel()
-    n = spatial.cg.numel()
-    H = torch.zeros(n, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
     gammas = spatial.gamma(s)
     xi = sdf.distance(gammas) - d_wall
     _, dclog, d2clog = clog_and_derivs(xi, x0)
     dd = sdf.grad(gammas)
     d2d = sdf.hess(gammas[0])
-    for j in range(s.numel()):
-        J = spatial.dgamma_dcg(s[j])
-        dxi_dcg = _Jv(J, dd[j])
-        H = H + inv_n * (
-            d2clog[j] * torch.outer(dxi_dcg, dxi_dcg) + dclog[j] * (J.T @ d2d @ J)
-        )
-    return H
+    J = spatial.dgamma_dcg_batch(s)
+    dxi_dcg = torch.einsum("mdn,md->mn", J, dd)
+    return inv_n * (
+        torch.einsum("m,mn,mo->no", d2clog, dxi_dcg, dxi_dcg)
+        + torch.einsum("m,mdi,de,mdj->ij", dclog, J, d2d, J)
+    )
 
 
 def grad_collision_pair(
