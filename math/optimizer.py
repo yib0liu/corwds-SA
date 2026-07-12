@@ -202,10 +202,10 @@ class Problem(polysolve.Problem):
     def max_step_size(self, x0, x1):
         p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
         p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
-        n = int(CONFIG.get("wall_n_samples", 300))
-        s = torch.linspace(0.0, 1.0, n, dtype=self.cg1.dtype)
 
-        s0 = self._traj_from_flat(self.unmask(p0)).spatial.gamma(s)
+        traj0 = self._traj_from_flat(self.unmask(p0))
+        s = gh._wall_nodes(traj0.spatial)
+        s0 = traj0.spatial.gamma(s)
         num_checks = 5
         num_iters = 20
         alpha = 1.0

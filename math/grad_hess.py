@@ -237,21 +237,26 @@ def energy_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
 
 
 def _wall_nodes(spatial: SpatialCurve) -> Tensor:
-    n = int(CONFIG.get("wall_n_samples", 300))
-    return torch.linspace(0.0, 1.0, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
+    """Sample each B-spline span separately (test2: dense along curve, not one global linspace)."""
+    n_total = int(CONFIG.get("wall_n_samples", 300))
+    k, n = spatial.k, spatial.n
+    n_spans = n - k + 1
+    per = max(3, n_total // n_spans)
+    U = spatial.knots
+    parts = [
+        torch.linspace(U[k - 1 + i], U[k + i], per, dtype=spatial.cg.dtype, device=spatial.cg.device)
+        for i in range(n_spans)
+    ]
+    return torch.cat(parts)
 
 
 def energy_wall(
     spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
 ) -> Tensor:
+    # world/test2.py: clog(d - d_wall, x0=wall_barrier_x0).mean()
     s = _wall_nodes(spatial)
-    w = quad_weights(s)
-    e = s.new_zeros(())
-    for j in range(s.numel()):
-        gamma = spatial.gamma(s[j])
-        xi = sdf.distance(gamma) - d_wall
-        e = e + w[j] * clog(xi, x0)
-    return e
+    d = sdf.distance(spatial.gamma(s))
+    return clog(d - d_wall, x0).mean()
 
 
 def energy_collision(trajs: list[Trajectory], t: Tensor, tau: float, beta: float) -> Tensor:
@@ -301,12 +306,10 @@ def quad_wall(
     spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
 ) -> tuple[Tensor, Tensor, float]:
     s = _wall_nodes(spatial)
-    density = s.new_zeros(s.shape)
-    for j in range(s.numel()):
-        xi = sdf.distance(spatial.gamma(s[j])) - d_wall
-        density[j] = clog(xi, x0)
-    contrib = quad_weights(s) * density
-    return density, contrib, contrib.sum().item()
+    density = clog(sdf.distance(spatial.gamma(s)) - d_wall, x0)
+    n = density.numel()
+    contrib = density / n
+    return density, contrib, density.mean().item()
 
 
 def quad_collision(
@@ -467,31 +470,33 @@ def hess_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
 
 def grad_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
     s = _wall_nodes(spatial)
-    w = quad_weights(s)
+    inv_n = 1.0 / s.numel()
     n = spatial.cg.numel()
     g = torch.zeros(n, dtype=spatial.cg.dtype, device=spatial.cg.device)
+    gammas = spatial.gamma(s)
+    xi = sdf.distance(gammas) - d_wall
+    _, dclog, _ = clog_and_derivs(xi, x0)
+    dd = sdf.grad(gammas)
     for j in range(s.numel()):
-        sj = s[j]
-        gamma = spatial.gamma(sj)
-        _, dclog, _ = clog_and_derivs(sdf.distance(gamma) - d_wall, x0)
-        g = g + w[j] * _Jv(spatial.dgamma_dcg(sj), dclog * sdf.grad(gamma))
+        g = g + inv_n * _Jv(spatial.dgamma_dcg(s[j]), dclog[j] * dd[j])
     return g
 
 
 def hess_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
     s = _wall_nodes(spatial)
-    w = quad_weights(s)
+    inv_n = 1.0 / s.numel()
     n = spatial.cg.numel()
     H = torch.zeros(n, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
+    gammas = spatial.gamma(s)
+    xi = sdf.distance(gammas) - d_wall
+    _, dclog, d2clog = clog_and_derivs(xi, x0)
+    dd = sdf.grad(gammas)
+    d2d = sdf.hess(gammas[0])
     for j in range(s.numel()):
-        sj = s[j]
-        gamma = spatial.gamma(sj)
-        _, dclog, d2clog = clog_and_derivs(sdf.distance(gamma) - d_wall, x0)
-        dd, d2d = sdf.grad(gamma), sdf.hess(gamma)
-        J = spatial.dgamma_dcg(sj)
-        dxi_dcg = _Jv(J, dd)
-        H = H + w[j] * (
-            d2clog * torch.outer(dxi_dcg, dxi_dcg) + dclog * (J.T @ d2d @ J)
+        J = spatial.dgamma_dcg(s[j])
+        dxi_dcg = _Jv(J, dd[j])
+        H = H + inv_n * (
+            d2clog[j] * torch.outer(dxi_dcg, dxi_dcg) + dclog[j] * (J.T @ d2d @ J)
         )
     return H
 

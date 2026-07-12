@@ -125,26 +125,32 @@ class GridSDF:
             world_size=world_size,
         )
 
-    def _plane_at(self, gamma: Tensor) -> Tensor:
-        g = gamma.reshape(-1)
-        x = float(np.clip(g[0].item(), self.xs[0], self.xs[-1]))
-        y = float(np.clip(g[1].item(), self.ys[0], self.ys[-1]))
-        i = min(max(int(np.searchsorted(self.ys, y, side="right") - 1), 0), len(self.ys) - 2)
-        j = min(max(int(np.searchsorted(self.xs, x, side="right") - 1), 0), len(self.xs) - 2)
-        return torch.tensor(self.planes[i, j], dtype=gamma.dtype, device=gamma.device)
+    def _cell_lookup(self, g: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        x = np.clip(g[:, 0], self.xs[0], self.xs[-1])
+        y = np.clip(g[:, 1], self.ys[0], self.ys[-1])
+        i = np.clip(np.searchsorted(self.ys, y, side="right") - 1, 0, len(self.ys) - 2)
+        j = np.clip(np.searchsorted(self.xs, x, side="right") - 1, 0, len(self.xs) - 2)
+        return i, j, x, y
+
+    def _as_tensor(self, arr: np.ndarray, ref: Tensor) -> Tensor:
+        return torch.as_tensor(arr, dtype=ref.dtype, device=ref.device)
 
     def distance(self, gamma: Tensor) -> Tensor:
         squeeze = gamma.ndim == 1
         g = gamma.reshape(-1, 2)
-        out = torch.empty(g.shape[0], dtype=g.dtype, device=g.device)
-        for k in range(g.shape[0]):
-            pt = g[k]
-            c = self._plane_at(pt)
-            out[k] = c[0] + c[1] * pt[0] + c[2] * pt[1]
+        gn = g.detach().cpu().numpy()
+        i, j, x, y = self._cell_lookup(gn)
+        c = self.planes[i, j]
+        out = self._as_tensor(c[:, 0] + c[:, 1] * x + c[:, 2] * y, g)
         return out[0] if squeeze else out
 
     def grad(self, gamma: Tensor) -> Tensor:
-        return self._plane_at(gamma)[1:]
+        squeeze = gamma.ndim == 1
+        g = gamma.reshape(-1, 2)
+        gn = g.detach().cpu().numpy()
+        i, j, _, _ = self._cell_lookup(gn)
+        out = self._as_tensor(self.planes[i, j, 1:3], g)
+        return out[0] if squeeze else out
 
     def hess(self, gamma: Tensor) -> Tensor:
         return torch.zeros(2, 2, dtype=gamma.dtype, device=gamma.device)
