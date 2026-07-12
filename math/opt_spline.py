@@ -86,12 +86,9 @@ class OptConfig:
     sigma: float = 0.55
     attr_t0: float = 0.3
     attr_t1_frac: float = 0.85
-    wall_x: float = 0.15
     d_wall: float = 0.04
     wall_x0: float = 0.06
-    wall_sdf: str = "halfplane"  # "halfplane" | "grid"
-    map_path: str | None = None
-    world_size: float = 30.0
+    map_path: str | None = CONFIG.get("map_path")
     num_agents: int = 2
     max_outer: int = 5
     newton_iters_early: int = 5
@@ -580,13 +577,9 @@ def _build_problem_setup(
     use_wall = "wall" in cfg.losses
     if not use_wall:
         return x0, p_stars, cgs, cds, None
-    if cfg.wall_sdf == "grid":
-        if not cfg.map_path:
-            raise ValueError("--map is required when --wall-sdf grid and losses include wall")
-        occ = gsdf.load_occ_map(cfg.map_path)
-        sdf: gh.AnalyticSDF = gsdf.build_grid_sdf(occ, world_size=cfg.world_size)
-    else:
-        sdf = gh.HalfPlaneSDF(wall_x=cfg.wall_x)
+    if not cfg.map_path:
+        raise ValueError("map_path required when losses include wall")
+    sdf = gsdf.load_sdf(cfg.map_path)
     return x0, p_stars, cgs, cds, sdf
 
 
@@ -680,14 +673,7 @@ def main() -> None:
         help="Require init p(0).x > this",
     )
     parser.add_argument("--vel-target", type=float, default=CONFIG["v_target"], help="E_vel target ||p_dot||")
-    parser.add_argument(
-        "--wall-sdf",
-        choices=("halfplane", "grid"),
-        default="halfplane",
-        help="Wall SDF: halfplane (demo) or grid (C² map SDF, requires --map)",
-    )
-    parser.add_argument("--map", dest="map_path", default=None, help="Occupancy map.txt for --wall-sdf grid")
-    parser.add_argument("--world-size", type=float, default=30.0, help="Map extent for grid SDF")
+    parser.add_argument("--map", dest="map_path", default=CONFIG.get("map_path"), help="Occupancy map.txt")
     parser.add_argument(
         "--temporal-reparam",
         choices=("linear", "constant", "spline"),
@@ -719,9 +705,7 @@ def main() -> None:
         init=args.init,
         temporal_reparam=args.temporal_reparam,
         vel_target=args.vel_target,
-        wall_sdf=args.wall_sdf,
         map_path=args.map_path,
-        world_size=args.world_size,
     )
 
     if cfg.init == "waypoints":
@@ -802,7 +786,6 @@ def main() -> None:
         problem._trajs(torch.as_tensor(x_opt, dtype=problem.cgs[0].dtype)),
         out_path=out_dir / "trajectories_overlay.png",
         p_stars=problem.p_stars,
-        wall_x=float(problem.sdf.wall_x) if problem.sdf is not None and hasattr(problem.sdf, "wall_x") else None,
         n_plot=args.n_plot,
         e_before=e_before,
         e_after=e_after,

@@ -306,10 +306,13 @@ def _viz_agent_losses(
             gamma_dense=gamma_dense, g1=spatial.gamma(one).detach().cpu().numpy(),
             p_star=p_star.detach().cpu().numpy(), total_e=e)
     if "wall" in losses and sdf is not None:
+        s_wall = gh._wall_nodes(spatial)
+        gamma_wall = spatial.gamma(s_wall).detach().cpu().numpy()
+        s_wall_np = s_wall.detach().cpu().numpy()
         d, c, e = gh.quad_wall(spatial, s, sdf, d_wall, wall_x0)
         d_np, c_np = d.detach().cpu().numpy(), c.detach().cpu().numpy()
         _plot_quad_energy(agent_dir, "wall_spatial", "E_wall",
-            curve_dense=gamma_dense, curve_quad=gamma_quad, quad_axis=s_np,
+            curve_dense=gamma_dense, curve_quad=gamma_wall, quad_axis=s_wall_np,
             density=d_np, contrib=c_np, axis_name="s",
             f_label=r"\mathrm{clog}(\mathrm{SDF}-d_{\mathrm{wall}})", total_e=e,
             wall_mesh=_wall_mesh(sdf, xy_max, dtype, device))
@@ -392,9 +395,15 @@ def viz_losses(
 
 
 def _trajectory_xy(traj: Trajectory, n: int) -> np.ndarray:
-    """Spatial curve γ(s), s ∈ [0, 1] — overlay uses c_g only, not p(t)/c_d."""
+    """Spatial curve γ(s), uniform s ∈ [0, 1] — overlay line only."""
     s = torch.linspace(0.0, 1.0, n, dtype=traj.cg.dtype, device=traj.cg.device)
     return traj.spatial.gamma(s).detach().cpu().numpy()
+
+
+def _trajectory_xy_t(traj: Trajectory, n: int) -> np.ndarray:
+    """Physical path p(t) at uniform t ∈ [0, T] — dot spacing reflects speed."""
+    t = torch.linspace(0.0, traj.duration, n, dtype=traj.cg.dtype, device=traj.cg.device)
+    return traj.p(t).detach().cpu().numpy()
 
 
 def plot_trajectory_overlay(
@@ -403,7 +412,7 @@ def plot_trajectory_overlay(
     *,
     out_path: Path,
     p_stars: list[Tensor] | None = None,
-    wall_x: float | None = None,
+    sdf: gh.AnalyticSDF | None = None,
     n_plot: int | None = None,
     n_time_marks: int = 20,
     e_before: float | None = None,
@@ -417,10 +426,15 @@ def plot_trajectory_overlay(
 
     before = [_trajectory_xy(tr, n_plot) for tr in trajs_before]
     after = [_trajectory_xy(tr, n_plot) for tr in trajs_after]
-    before_t = [_trajectory_xy(tr, n_time_marks) for tr in trajs_before]
-    after_t = [_trajectory_xy(tr, n_time_marks) for tr in trajs_after]
+    before_t = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs_before]
+    after_t = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs_after]
 
     fig, ax = plt.subplots(figsize=(7.0, 6.0))
+    xy_max = CONFIG["traj_plot_xy_max"]
+    if sdf is not None:
+        gx_m, gy_m, gz = _wall_mesh(sdf, xy_max, trajs_before[0].cg.dtype, trajs_before[0].cg.device)
+        ax.contour(gx_m, gy_m, gz, levels=[0.0], colors="k", linewidths=1.2, alpha=0.5)
+        ax.contourf(gx_m, gy_m, gz, levels=20, cmap="RdBu", alpha=0.25)
     for k, (xy0, xy1) in enumerate(zip(before, after)):
         c = colors[k % len(colors)]
         ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.75, label=rf"agent {k} before")
@@ -430,22 +444,18 @@ def plot_trajectory_overlay(
                 pts[:, 0], pts[:, 1], s=16, c=c, marker="o",
                 alpha=alpha, zorder=4, linewidths=0, edgecolors="none",
             )
-        for xy, alpha in ((xy0, 0.75), (xy1, 1.0)):
             ax.scatter(
-                [xy[0, 0]], [xy[0, 1]], s=90, c=c, marker="o",
+                [pts[0, 0]], [pts[0, 1]], s=90, c=c, marker="o",
                 edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
             )
             ax.scatter(
-                [xy[-1, 0]], [xy[-1, 1]], s=90, c=c, marker="s",
+                [pts[-1, 0]], [pts[-1, 1]], s=90, c=c, marker="s",
                 edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
             )
         if k < len(p_stars):
             p = p_stars[k].detach().cpu().numpy()
             ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
-    if wall_x is not None:
-        hi = CONFIG["traj_plot_xy_max"]
-        ax.plot([wall_x, wall_x], [0.0, hi], "k--", lw=1.2, alpha=0.6, label="wall")
-    xy_max = CONFIG["traj_plot_xy_max"]
+
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
     ax.set_aspect("equal", adjustable="box")
@@ -455,7 +465,7 @@ def plot_trajectory_overlay(
     e_txt = ""
     if e_before is not None and e_after is not None:
         e_txt = f"   ($E$: {e_before:.4g} → {e_after:.4g})"
-    ax.set_title(rf"$\gamma(s)$ before (dashed) vs after (solid){e_txt}")
+    ax.set_title(rf"$\gamma(s)$ line; dots = $p(t)$ uniform in $t${e_txt}")
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)

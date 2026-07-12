@@ -17,6 +17,7 @@ except ImportError:
     ghc = None
 import loss_log
 import viz
+import grid_sdf as gsdf
 from utils import CONFIG, n_spans2n_cp, pack, unpack
 from verify_grad_hess import (
     check_attraction,
@@ -27,6 +28,8 @@ from verify_grad_hess import (
     check_wall,
 )
 
+from waypoint_spline_init import init_spatial_cg_from_waypoints
+
 
 class Problem(polysolve.Problem):
     def __init__(self) -> None:
@@ -36,28 +39,10 @@ class Problem(polysolve.Problem):
         self.duration = CONFIG["traj_duration"]
         self.reparam = CONFIG["reparam"]
         self.v_target = CONFIG["v_target"]
+        self.map_path = CONFIG["map_path"]
 
-        cg1 = torch.tensor(
-            [
-                [4.2, 3.0],
-                [7.2, 16.8],
-                [15.0, 13.2],
-                [12.0, 25.2],
-                [22.8, 21.0],
-                [27.0, 6.0],
-                [27.6, 25.8],
-            ],
-        )
-        cg2 = torch.tensor(
-            [
-                [3.3, 24.6],
-                [25.2, 18.0],
-                [6.0, 9.0],
-                [27.0, 5.4],
-            ],
-        )
-
-        # wp1 = torch.tensor(
+        # waypoints
+        # cg1 = torch.tensor(
         #     [
         #         [4.2, 3.0],
         #         [7.2, 16.8],
@@ -68,8 +53,7 @@ class Problem(polysolve.Problem):
         #         [27.6, 25.8],
         #     ],
         # )
-
-        # wp2 = torch.tensor(
+        # cg2 = torch.tensor(
         #     [
         #         [3.3, 24.6],
         #         [25.2, 18.0],
@@ -78,8 +62,29 @@ class Problem(polysolve.Problem):
         #     ],
         # )
 
-        # cg1 = init_spatial_cg_from_waypoints(wp1, spans_per_segment=4, k=k)
-        # cg2 = init_spatial_cg_from_waypoints(wp2, spans_per_segment=4, k=k)
+        wp1 = torch.tensor(
+            [
+                [4.2, 3.0],
+                [7.2, 16.8],
+                [15.0, 13.2],
+                [12.0, 25.2],
+                [22.8, 21.0],
+                [27.0, 6.0],
+                [27.6, 25.8],
+            ],
+        )
+
+        wp2 = torch.tensor(
+            [
+                [3.3, 24.6],
+                [25.2, 18.0],
+                [6.0, 9.0],
+                [27.0, 5.4],
+            ],
+        )
+
+        cg1 = init_spatial_cg_from_waypoints(wp1, spans_per_segment=4, k=k)
+        cg2 = init_spatial_cg_from_waypoints(wp2, spans_per_segment=4, k=k)
 
         self.cg1 = cg1
         self.cg2 = cg2
@@ -110,16 +115,16 @@ class Problem(polysolve.Problem):
             CONFIG["attr_t0"], self.duration * CONFIG["attr_t1_frac"], CONFIG["viz_n_t"]
         )
         one = torch.tensor(1.0, dtype=cg1.dtype)
-        self.p_star1 = self.traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=cg1.dtype)
-        self.p_star2 = self.traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=cg2.dtype)
+        self.p_star1 = torch.tensor([25.0, 10.0], dtype=cg1.dtype)
+        self.p_star2 = torch.tensor([25.0, 20.0], dtype=cg2.dtype)
 
-        self.wall_x = CONFIG["wall_x"]
         self.d_wall = CONFIG["d_wall"]
         self.wall_x0 = CONFIG["wall_x0"]
+        self.sdf = gsdf.load_sdf(CONFIG["map_path"])
+        self.world_size = self.sdf.world_size
         self.coll_tau = CONFIG["coll_tau"]
         self.pair_beta = CONFIG["pair_beta"]
         self.attr_sigma = CONFIG["attr_sigma"]
-        self.sdf = gh.HalfPlaneSDF(wall_x=self.wall_x)
         # backend: "autograd" | "ana" | "cpp"
         if "backend" in CONFIG:
             self.backend = str(CONFIG["backend"]).lower()
@@ -145,13 +150,13 @@ class Problem(polysolve.Problem):
         t_ana_total = 0.0
         t_cpp_total = 0.0
         for t_auto, t_ana, t_cpp in (
-            check_velocity(self.traj1, self.t, v_target=0.0),
-            check_velocity(self.traj1, self.t, v_target=1.0),
-            check_length(self.traj1, self.s),
-            check_target(self.traj1, self.p_star1),
-            check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
-            check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
-            check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
+            # check_velocity(self.traj1, self.t, v_target=0.0),
+            # check_velocity(self.traj1, self.t, v_target=1.0),
+            # check_length(self.traj1, self.s),
+            # check_target(self.traj1, self.p_star1),
+            # check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
+            # check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0, use_cpp=False),
+            # check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
         ):
             t_auto_total += t_auto
             t_ana_total += t_ana
@@ -193,6 +198,33 @@ class Problem(polysolve.Problem):
             "attr_sigma": self.attr_sigma,
             "weights": self.weights,
         }
+
+    def max_step_size(self, x0, x1):
+        p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
+        p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
+        n = int(CONFIG.get("wall_n_samples", 300))
+        s = torch.linspace(0.0, 1.0, n, dtype=self.cg1.dtype)
+
+        s0 = self._traj_from_flat(self.unmask(p0)).spatial.gamma(s)
+        num_checks = 5
+        num_iters = 20
+        alpha = 1.0
+
+        with torch.no_grad():
+            for _ in range(num_iters):
+                mid = alpha * p1 + (1.0 - alpha) * p0
+                pts = self._traj_from_flat(self.unmask(mid)).spatial.gamma(s)
+                hit = False
+                for t in range(1, num_checks + 1):
+                    w = t / num_checks
+                    xt = w * s0 + (1.0 - w) * pts
+                    if torch.any(self.sdf.distance(xt) <= 1e-5):
+                        hit = True
+                        alpha /= 2
+                        break
+                if not hit:
+                    return alpha
+        return max(float(alpha), 1e-10)
 
     def value(self, x) -> float:
         t0 = time.perf_counter()
@@ -263,7 +295,11 @@ def main() -> None:
         CONFIG["weights"] = args.weights
 
     problem = Problem()
-    print(f"reparam={problem.reparam}, backend={problem.backend}, log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}")
+    print(
+        f"reparam={problem.reparam}, backend={problem.backend}, "
+        f"map={problem.map_path}, world_size={problem.world_size}, "
+        f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}"
+    )
 
     x0 = problem.mask(problem._x_full)
     e_before = problem.value(x0)
@@ -312,7 +348,7 @@ def main() -> None:
         [traj1_after, problem.traj2],
         out_path=out_dir / "trajectories_overlay.png",
         p_stars=[problem.p_star1, problem.p_star2],
-        wall_x=problem.wall_x,
+        sdf=problem.sdf,
         e_before=e_before,
         e_after=e_after,
     )

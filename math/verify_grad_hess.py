@@ -118,9 +118,19 @@ def check_target(traj: Trajectory, p_star: Tensor) -> tuple[float, float, float]
 
 
 def check_wall(
-    traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float
+    traj: Trajectory,
+    s: Tensor,
+    sdf,
+    d_wall: float,
+    x0: float,
+    *,
+    use_cpp: bool = True,
 ) -> tuple[float, float, float]:
     e = gh.energy_wall(traj.spatial, s, sdf, d_wall, x0).item()
+    if use_cpp:
+        cpp_fn = lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)
+    else:
+        cpp_fn = lambda: (gh.ana_grad_wall(traj, s, sdf, d_wall, x0), gh.ana_hess_wall(traj, s, sdf, d_wall, x0))
     return _verify_grad_hess(
         "wall",
         f"E_wall = {e:.{4}e}",
@@ -128,7 +138,7 @@ def check_wall(
         lambda: gh.auto_hess_wall(traj, s, sdf, d_wall, x0),
         lambda: gh.ana_grad_wall(traj, s, sdf, d_wall, x0),
         lambda: gh.ana_hess_wall(traj, s, sdf, d_wall, x0),
-        lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0),
+        cpp_fn,
     )
 
 

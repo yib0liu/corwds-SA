@@ -10,9 +10,10 @@ viz_n_s: 30
 viz_n_plot: 120
 viz_decimals: 4
 viz_print_quad_rows: 6
-wall_x: 0.15
-d_wall: 0.04
+d_wall: 0.4
 wall_x0: 0.06
+wall_n_samples: 90
+map_path: maps/map0.txt
 coll_tau: 0.4
 pair_beta: 25.0
 attr_sigma: 0.55
@@ -21,6 +22,6 @@ attr_t1_frac: 0.76
 dtype: float64
 device: cpu # cpu | mps | cuda
 v_target: 1.0
-backend: cpp  # autograd | ana | cpp
-log_steps: false  # false: skip per-Newton loss logging (faster)
-weights: [0.0, 1.0, 100.0, 0.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr
+backend: ana  # autograd | ana | cpp (wall uses grid SDF; cpp wall not supported yet)
+log_steps: true  # false: skip per-Newton loss logging (faster)
+weights: [0.0, 1.0, 100.0, 1.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr

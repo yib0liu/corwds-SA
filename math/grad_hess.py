@@ -14,7 +14,7 @@ import torch
 from torch import Tensor
 
 from trajectory import SpatialCurve, Trajectory, make_trajectory
-from utils import pack, unpack, pack_batch, unpack_batch, pack_hess
+from utils import CONFIG, pack, unpack, pack_batch, unpack_batch, pack_hess
 
 
 def dnorm_sq(v: Tensor) -> Tensor:
@@ -236,9 +236,15 @@ def energy_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
     return (spatial.gamma(one) - p_star).square().sum()
 
 
+def _wall_nodes(spatial: SpatialCurve) -> Tensor:
+    n = int(CONFIG.get("wall_n_samples", 300))
+    return torch.linspace(0.0, 1.0, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
+
+
 def energy_wall(
     spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
 ) -> Tensor:
+    s = _wall_nodes(spatial)
     w = quad_weights(s)
     e = s.new_zeros(())
     for j in range(s.numel()):
@@ -294,6 +300,7 @@ def quad_length(spatial: SpatialCurve, s: Tensor) -> tuple[Tensor, Tensor, float
 def quad_wall(
     spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float
 ) -> tuple[Tensor, Tensor, float]:
+    s = _wall_nodes(spatial)
     density = s.new_zeros(s.shape)
     for j in range(s.numel()):
         xi = sdf.distance(spatial.gamma(s[j])) - d_wall
@@ -459,6 +466,7 @@ def hess_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
 
 
 def grad_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
+    s = _wall_nodes(spatial)
     w = quad_weights(s)
     n = spatial.cg.numel()
     g = torch.zeros(n, dtype=spatial.cg.dtype, device=spatial.cg.device)
@@ -471,6 +479,7 @@ def grad_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float,
 
 
 def hess_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float, x0: float) -> Tensor:
+    s = _wall_nodes(spatial)
     w = quad_weights(s)
     n = spatial.cg.numel()
     H = torch.zeros(n, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
