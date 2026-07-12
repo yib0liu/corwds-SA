@@ -19,12 +19,12 @@ import loss_log
 import viz
 from utils import CONFIG, n_spans2n_cp, pack, unpack
 from verify_grad_hess import (
-    check_velocity,
+    check_attraction,
+    check_collision,
     check_length,
     check_target,
-    check_collision,
+    check_velocity,
     check_wall,
-    check_attraction,
 )
 
 
@@ -102,7 +102,6 @@ class Problem(polysolve.Problem):
 
         self.traj1 = make_trajectory(cg1, cd1, self.duration, k=k, reparam=self.reparam)
         self.traj2 = make_trajectory(cg2, cd2, self.duration, k=k, reparam=self.reparam)
-        traj1, traj2 = self.traj1, self.traj2
 
         self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
@@ -111,8 +110,8 @@ class Problem(polysolve.Problem):
             CONFIG["attr_t0"], self.duration * CONFIG["attr_t1_frac"], CONFIG["viz_n_t"]
         )
         one = torch.tensor(1.0, dtype=cg1.dtype)
-        self.p_star1 = traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=cg1.dtype)
-        self.p_star2 = traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=cg2.dtype)
+        self.p_star1 = self.traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=cg1.dtype)
+        self.p_star2 = self.traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=cg2.dtype)
 
         self.wall_x = CONFIG["wall_x"]
         self.d_wall = CONFIG["d_wall"]
@@ -146,18 +145,17 @@ class Problem(polysolve.Problem):
         t_ana_total = 0.0
         t_cpp_total = 0.0
         for t_auto, t_ana, t_cpp in (
-            check_velocity(traj1, self.t, v_target=0.0),
-            check_velocity(traj1, self.t, v_target=1.0),
-            check_length(traj1, self.s),
-            check_target(traj1, self.p_star1),
-            check_collision(traj1, traj2, self.t_coll, tau=self.coll_tau, beta=self.pair_beta),
-            check_wall(traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
-            check_attraction(traj1, traj2, self.t_attr, sigma=self.attr_sigma, beta=self.pair_beta),
+            check_velocity(self.traj1, self.t, v_target=0.0),
+            check_velocity(self.traj1, self.t, v_target=1.0),
+            check_length(self.traj1, self.s),
+            check_target(self.traj1, self.p_star1),
+            check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
+            check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
+            check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
         ):
             t_auto_total += t_auto
             t_ana_total += t_ana
             t_cpp_total += t_cpp
-
         print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:

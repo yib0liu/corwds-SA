@@ -1,30 +1,20 @@
-"""Verify analytical grad/Hessian vs PyTorch autograd and C++ binding.
+"""Grad/Hess verification: auto vs ana vs C++.
 
-Run:
-  python verify_grad_hess.py
-  python verify_grad_hess.py --viz-dir math/imgs/viz_verify
-
-C++ binding (grad_hess_cpp) is imported here; each check_* compares
-autograd vs Python analytical vs C++.
+Library: check_* per term.
 """
 
 from __future__ import annotations
 
-import argparse
 import time
-from pathlib import Path
 
 import torch
 from torch import Tensor
 
-from utils import CONFIG, max_abs_err, rel_err
-
-from trajectory import SpatialCurve, TemporalReparam, Trajectory
-from waypoint_spline_init import init_spatial_cg_from_waypoints
+from utils import max_abs_err, rel_err
+from trajectory import Trajectory
 
 import grad_hess as gh
 import grad_hess_cpp as ghc
-import viz
 
 
 def print_stat(g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> None:
@@ -171,185 +161,3 @@ def check_attraction(
         lambda: ghc.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
     )
 
-
-def check_analytic_full_cpp(
-    traj: Trajectory,
-    traj_other: Trajectory,
-    *,
-    t: Tensor,
-    s: Tensor,
-    p_star: Tensor,
-    sdf,
-    d_wall: float,
-    wall_x0: float,
-    v_target: float,
-    t_coll: Tensor,
-    t_attr: Tensor,
-    coll_tau: float,
-    pair_beta: float,
-    attr_sigma: float,
-    weights: list[float],
-) -> tuple[float, float, float]:
-    """Compare weighted ana_grad_full / ana_hess_full: Python vs C++ binding."""
-    kw = dict(
-        t=t,
-        s=s,
-        p_star=p_star,
-        sdf=sdf,
-        d_wall=d_wall,
-        wall_x0=wall_x0,
-        v_target=v_target,
-        traj_other=traj_other,
-        t_coll=t_coll,
-        t_attr=t_attr,
-        coll_tau=coll_tau,
-        pair_beta=pair_beta,
-        attr_sigma=attr_sigma,
-        weights=weights,
-    )
-    return _verify_grad_hess(
-        "analytic_grad_hess_full",
-        f"weights = {weights}",
-        lambda: gh.auto_grad_full(traj, **kw),
-        lambda: gh.auto_hess_full(traj, **kw),
-        lambda: gh.ana_grad_full(traj, **kw),
-        lambda: gh.ana_hess_full(traj, **kw),
-        lambda: ghc.analytic_grad_hess_full(traj, **kw),
-    )
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Verify grad/Hessian vs autograd")
-    parser.add_argument("--viz-dir", help="Write grad/Hess verify plots to this directory")
-    args = parser.parse_args()
-
-    k, duration = CONFIG["k"], CONFIG["traj_duration"]
-
-    # cg1 = torch.tensor(
-    #     [
-    #         [4.2, 3.0],
-    #         [7.2, 16.8],
-    #         [15.0, 13.2],
-    #         [12.0, 25.2],
-    #         [22.8, 21.0],
-    #         [27.0, 6.0],
-    #         [27.6, 25.8],
-    #     ],
-    # )
-    # cg2 = torch.tensor(
-    #     [
-    #         [3.3, 24.6],
-    #         [25.2, 18.0],
-    #         [6.0, 9.0],
-    #         [27.0, 5.4],
-    #     ],
-    # )
-
-    wp1 = torch.tensor(
-        [
-            [4.2, 3.0],
-            [7.2, 16.8],
-            [15.0, 13.2],
-            [12.0, 25.2],
-            [22.8, 21.0],
-            [27.0, 6.0],
-            [27.6, 25.8],
-        ],
-    )
-
-    wp2 = torch.tensor(
-        [
-            [3.3, 24.6],
-            [25.2, 18.0],
-            [6.0, 9.0],
-            [27.0, 5.4],
-        ],
-    )
-
-    cg1 = init_spatial_cg_from_waypoints(wp1, spans_per_segment=4, k=k)
-    cg2 = init_spatial_cg_from_waypoints(wp2, spans_per_segment=4, k=k)
-
-    cd1 = torch.linspace(0.0, 1.0, cg1.shape[0] * 2)
-    cd2 = torch.linspace(0.0, 1.0, cg2.shape[0] * 2)
-
-    spatial1 = SpatialCurve(cg1, k=k, n=cg1.shape[0])
-    # temporal = LinearTemporalReparam(duration)
-    # temporal = ConstantTemporalReparam(duration)
-    temporal1 = TemporalReparam(cd1, duration, k=k, n=cd1.shape[0])
-    traj1 = Trajectory(spatial1, temporal1)
-
-    spatial2 = SpatialCurve(cg2, k=k, n=cg2.shape[0])
-    # temporal = LinearTemporalReparam(duration)
-    # temporal = ConstantTemporalReparam(duration)
-    temporal2 = TemporalReparam(cd2, duration, k=k, n=cd2.shape[0])
-    traj2 = Trajectory(spatial2, temporal2)
-
-    duration = traj1.duration
-    t = torch.linspace(0.0, duration, CONFIG["viz_n_t"])
-    s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
-    t_coll = t
-    attr_t0 = CONFIG["attr_t0"]
-    attr_t1 = duration * CONFIG["attr_t1_frac"]
-    t_attr = torch.linspace(attr_t0, attr_t1, CONFIG["viz_n_t"])
-    one = torch.tensor(1.0, dtype=cg1.dtype)
-    p_star1 = traj1.spatial.gamma(one) + torch.tensor([0.40, 0.35], dtype=cg1.dtype)
-    p_star2 = traj2.spatial.gamma(one) + torch.tensor([0.35, -0.45], dtype=cg2.dtype)
-
-    wall_x = CONFIG["wall_x"]
-    d_wall = CONFIG["d_wall"]
-    wall_x0 = CONFIG["wall_x0"]
-    coll_tau = CONFIG["coll_tau"]
-    pair_beta = CONFIG["pair_beta"]
-    attr_sigma = CONFIG["attr_sigma"]
-    v_target = CONFIG["v_target"]
-    weights = CONFIG["weights"]
-    sdf = gh.HalfPlaneSDF(wall_x=wall_x)
-
-    t_auto_total = 0.0
-    t_ana_total = 0.0
-    t_cpp_total = 0.0
-    for t_auto, t_ana, t_cpp in (
-        check_velocity(traj1, t, v_target=0.0),
-        check_velocity(traj1, t, v_target=1.0),
-        check_length(traj1, s),
-        check_target(traj1, p_star1),
-        check_collision(traj1, traj2, t_coll, tau=coll_tau, beta=pair_beta),
-        check_wall(traj1, s, sdf, d_wall, wall_x0),
-        check_attraction(traj1, traj2, t_attr, sigma=attr_sigma, beta=pair_beta),
-        check_analytic_full_cpp(
-            traj1,
-            traj2,
-            t=t,
-            s=s,
-            p_star=p_star1,
-            sdf=sdf,
-            d_wall=d_wall,
-            wall_x0=wall_x0,
-            v_target=v_target,
-            t_coll=t_coll,
-            t_attr=t_attr,
-            coll_tau=coll_tau,
-            pair_beta=pair_beta,
-            attr_sigma=attr_sigma,
-            weights=weights,
-        ),
-    ):
-        t_auto_total += t_auto
-        t_ana_total += t_ana
-        t_cpp_total += t_cpp
-
-    print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
-
-    if args.viz_dir:
-        viz.viz_losses(
-            Path(args.viz_dir), [traj1, traj2],
-            losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-            t=t, s=s, t_coll=t_coll, t_attr=t_attr,
-            p_stars=[p_star1, p_star2], sdf=sdf,
-            d_wall=d_wall, wall_x0=wall_x0,
-            coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma,
-            duration=duration, agents=(0,), structure=traj1,
-        )
-
-if __name__ == "__main__":
-    main()
