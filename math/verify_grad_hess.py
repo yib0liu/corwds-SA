@@ -49,8 +49,10 @@ def print_cpp_stat(g_ana: Tensor, H_ana: Tensor, g_cpp: Tensor, H_cpp: Tensor) -
 def _verify_grad_hess(
     name: str,
     energy_line: str,
-    auto_fn,
-    ana_fn,
+    auto_grad_fn,
+    auto_hess_fn,
+    ana_grad_fn,
+    ana_hess_fn,
     cpp_fn,
 ) -> tuple[float, float, float]:
     """Shared: autograd vs analytical vs C++, with timings."""
@@ -58,11 +60,13 @@ def _verify_grad_hess(
     print(f"  {energy_line}")
 
     t0 = time.perf_counter()
-    g_auto, H_auto = auto_fn()
+    g_auto = auto_grad_fn()
+    H_auto = auto_hess_fn()
     t1 = time.perf_counter()
     t_auto = t1 - t0
 
-    g_ana, H_ana = ana_fn()
+    g_ana = ana_grad_fn()
+    H_ana = ana_hess_fn()
     t2 = time.perf_counter()
     t_ana = t2 - t1
 
@@ -89,8 +93,10 @@ def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0) -> tup
     return _verify_grad_hess(
         f"velocity (v_target={v_target})",
         f"E_vel = {e:.{4}e}",
-        lambda: gh.autograd_grad_hess_velocity(traj, t, v_target=v_target),
-        lambda: gh.grad_hess_velocity(traj, t, v_target=v_target),
+        lambda: gh.auto_grad_velocity(traj, t, v_target=v_target),
+        lambda: gh.auto_hess_velocity(traj, t, v_target=v_target),
+        lambda: gh.ana_grad_velocity(traj, t, v_target=v_target),
+        lambda: gh.ana_hess_velocity(traj, t, v_target=v_target),
         lambda: ghc.grad_hess_velocity(traj, t, v_target=v_target),
     )
 
@@ -100,8 +106,10 @@ def check_length(traj: Trajectory, s: Tensor) -> tuple[float, float, float]:
     return _verify_grad_hess(
         "length",
         f"E_len = {e:.{4}e}",
-        lambda: gh.autograd_grad_hess_length(traj, s),
-        lambda: gh.grad_hess_length(traj, s),
+        lambda: gh.auto_grad_length(traj, s),
+        lambda: gh.auto_hess_length(traj, s),
+        lambda: gh.ana_grad_length(traj, s),
+        lambda: gh.ana_hess_length(traj, s),
         lambda: ghc.grad_hess_length(traj, s),
     )
 
@@ -111,8 +119,10 @@ def check_target(traj: Trajectory, p_star: Tensor) -> tuple[float, float, float]
     return _verify_grad_hess(
         "target",
         f"E_tgt = {e:.{4}e}",
-        lambda: gh.autograd_grad_hess_target(traj, p_star),
-        lambda: gh.grad_hess_target(traj, p_star),
+        lambda: gh.auto_grad_target(traj, p_star),
+        lambda: gh.auto_hess_target(traj, p_star),
+        lambda: gh.ana_grad_target(traj, p_star),
+        lambda: gh.ana_hess_target(traj, p_star),
         lambda: ghc.grad_hess_target(traj, p_star),
     )
 
@@ -124,8 +134,10 @@ def check_wall(
     return _verify_grad_hess(
         "wall",
         f"E_wall = {e:.{4}e}",
-        lambda: gh.autograd_grad_hess_wall(traj, s, sdf, d_wall, x0),
-        lambda: gh.grad_hess_wall(traj, s, sdf, d_wall, x0),
+        lambda: gh.auto_grad_wall(traj, s, sdf, d_wall, x0),
+        lambda: gh.auto_hess_wall(traj, s, sdf, d_wall, x0),
+        lambda: gh.ana_grad_wall(traj, s, sdf, d_wall, x0),
+        lambda: gh.ana_hess_wall(traj, s, sdf, d_wall, x0),
         lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0),
     )
 
@@ -137,8 +149,10 @@ def check_collision(
     return _verify_grad_hess(
         "collision",
         f"E_coll = {e:.{4}e}",
-        lambda: gh.autograd_grad_hess_collision(traj_a, traj_b, t, tau, beta),
-        lambda: gh.grad_hess_collision(traj_a, traj_b, t, tau, beta),
+        lambda: gh.auto_grad_collision(traj_a, traj_b, t, tau, beta),
+        lambda: gh.auto_hess_collision(traj_a, traj_b, t, tau, beta),
+        lambda: gh.ana_grad_collision(traj_a, traj_b, t, tau, beta),
+        lambda: gh.ana_hess_collision(traj_a, traj_b, t, tau, beta),
         lambda: ghc.grad_hess_collision(traj_a, traj_b, t, tau, beta),
     )
 
@@ -150,8 +164,10 @@ def check_attraction(
     return _verify_grad_hess(
         "attraction",
         f"E_attr = {e:.{4}e}   window [{t[0].item():.2f}, {t[-1].item():.2f}], σ = {sigma}",
-        lambda: gh.autograd_grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
-        lambda: gh.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
+        lambda: gh.auto_grad_attraction(traj_a, traj_b, t, sigma, beta),
+        lambda: gh.auto_hess_attraction(traj_a, traj_b, t, sigma, beta),
+        lambda: gh.ana_grad_attraction(traj_a, traj_b, t, sigma, beta),
+        lambda: gh.ana_hess_attraction(traj_a, traj_b, t, sigma, beta),
         lambda: ghc.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
     )
 
@@ -174,7 +190,7 @@ def check_analytic_full_cpp(
     attr_sigma: float,
     weights: list[float],
 ) -> tuple[float, float, float]:
-    """Compare weighted analytic_grad_hess_full: Python vs C++ binding."""
+    """Compare weighted ana_grad_full / ana_hess_full: Python vs C++ binding."""
     kw = dict(
         t=t,
         s=s,
@@ -194,8 +210,10 @@ def check_analytic_full_cpp(
     return _verify_grad_hess(
         "analytic_grad_hess_full",
         f"weights = {weights}",
-        lambda: gh.autograd_grad_hess_full(traj, **kw),
-        lambda: gh.analytic_grad_hess_full(traj, **kw),
+        lambda: gh.auto_grad_full(traj, **kw),
+        lambda: gh.auto_hess_full(traj, **kw),
+        lambda: gh.ana_grad_full(traj, **kw),
+        lambda: gh.ana_hess_full(traj, **kw),
         lambda: ghc.analytic_grad_hess_full(traj, **kw),
     )
 

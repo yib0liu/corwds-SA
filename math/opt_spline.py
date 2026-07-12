@@ -286,26 +286,20 @@ class SplineTrajProblem(polysolve.Problem):
         H = torch.zeros(n, n)
 
         if (w := self._w("vel")):
-            gv, Hv = gh.grad_hess_velocity(traj, self.t, v_target=self.cfg.vel_target)
-            g += w * gv
-            H += w * Hv
+            g += w * gh.ana_grad_velocity(traj, self.t, v_target=self.cfg.vel_target)
+            H += w * gh.ana_hess_velocity(traj, self.t, v_target=self.cfg.vel_target)
 
         if (w := self._w("len")):
-            gl, Hl = gh.grad_hess_length(traj, self.s)
-            g += w * gl
-            H += w * Hl
+            g += w * gh.ana_grad_length(traj, self.s)
+            H += w * gh.ana_hess_length(traj, self.s)
 
         if (w := self._w("tgt")):
-            gt, Ht = gh.grad_hess_target(traj, p_star)
-            g += w * gt
-            H += w * Ht
+            g += w * gh.ana_grad_target(traj, p_star)
+            H += w * gh.ana_hess_target(traj, p_star)
 
         if (w := self._w("wall")) and self.sdf is not None:
-            gw, Hw = gh.grad_hess_wall(
-                traj, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0
-            )
-            g += w * gw
-            H += w * Hw
+            g += w * gh.ana_grad_wall(traj, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
+            H += w * gh.ana_hess_wall(traj, self.s, self.sdf, self.cfg.d_wall, self.cfg.wall_x0)
 
         return g, H
 
@@ -322,11 +316,11 @@ class SplineTrajProblem(polysolve.Problem):
 
         ta, tb = trajs[0], trajs[1]
         if pair == "coll":
-            g_pair, H_pair = gh.grad_hess_collision(ta, tb, self.t, self.cfg.tau, self.cfg.beta)
+            g_pair = gh.ana_grad_collision(ta, tb, self.t, self.cfg.tau, self.cfg.beta)
+            H_pair = gh.ana_hess_collision(ta, tb, self.t, self.cfg.tau, self.cfg.beta)
         else:
-            g_pair, H_pair = gh.grad_hess_attraction(
-                ta, tb, self.t_attr, self.cfg.sigma, self.cfg.beta
-            )
+            g_pair = gh.ana_grad_attraction(ta, tb, self.t_attr, self.cfg.sigma, self.cfg.beta)
+            H_pair = gh.ana_hess_attraction(ta, tb, self.t_attr, self.cfg.sigma, self.cfg.beta)
         return w * g_pair, w * H_pair
 
     def _grad_hess(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:

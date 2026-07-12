@@ -196,16 +196,6 @@ class Problem(polysolve.Problem):
             "weights": self.weights,
         }
 
-    # def _grad_hess_full(self, traj: Trajectory):
-    #     kw = self._energy_kwargs()
-    #     if self.backend == "autograd":
-    #         return gh.autograd_grad_hess_full(traj, **kw)
-    #     if self.backend == "cpp":
-    #         return ghc.analytic_grad_hess_full(traj, **kw)
-    #     if self.backend == "ana":
-    #         return gh.analytic_grad_hess_full(traj, **kw)
-    #     raise ValueError(f"unknown backend {self.backend!r} (use autograd | ana | cpp)")
-
     def value(self, x) -> float:
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
@@ -225,9 +215,9 @@ class Problem(polysolve.Problem):
         kw = self._energy_kwargs()
         traj = self._traj_from_flat(self.unmask(x))
         if self.backend == "autograd":
-            g, _ = gh.autograd_grad_hess_full(traj, **kw)
+            g = gh.auto_grad_full(traj, **kw)
         elif self.backend == "ana":
-            g, _ = gh.analytic_grad_hess_full(traj, **kw)
+            g = gh.ana_grad_full(traj, **kw)
         elif self.backend == "cpp":
             g, _ = ghc.analytic_grad_hess_full(traj, **kw)
         out = g.detach().cpu().numpy()[self._mask]
@@ -239,9 +229,9 @@ class Problem(polysolve.Problem):
         kw = self._energy_kwargs()
         traj = self._traj_from_flat(self.unmask(x))
         if self.backend == "autograd":
-            _, H = gh.autograd_grad_hess_full(traj, **kw)
+            H = gh.auto_hess_full(traj, **kw)
         elif self.backend == "ana":
-            _, H = gh.analytic_grad_hess_full(traj, **kw)
+            H = gh.ana_hess_full(traj, **kw)
         elif self.backend == "cpp":
             _, H = ghc.analytic_grad_hess_full(traj, **kw)
         H = H.detach().cpu().numpy()
