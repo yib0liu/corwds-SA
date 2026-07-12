@@ -36,6 +36,21 @@ std::tuple<std::vector<double>, std::vector<double>> grad_hess_collision_pair(
     const std::vector<double>& t_nodes, const std::vector<double>& p_l_flat, double tau,
     double beta);
 
+// Two-agent E_coll / E_attr: x = [c_g^A,c_d^A,c_g^B,c_d^B], matches Python grad_hess_collision/attraction.
+std::tuple<std::vector<double>, std::vector<double>> grad_hess_collision(
+    const std::vector<double>& cg_a, const std::vector<double>& cd_a, int k_sp_a, int n_cp_sp_a,
+    int k_tmp_a, int n_cp_tmp_a, double duration_a, ReparamMode reparam_a,
+    const std::vector<double>& cg_b, const std::vector<double>& cd_b, int k_sp_b, int n_cp_sp_b,
+    int k_tmp_b, int n_cp_tmp_b, double duration_b, ReparamMode reparam_b,
+    const std::vector<double>& t_nodes, double tau, double beta);
+
+std::tuple<std::vector<double>, std::vector<double>> grad_hess_attraction(
+    const std::vector<double>& cg_a, const std::vector<double>& cd_a, int k_sp_a, int n_cp_sp_a,
+    int k_tmp_a, int n_cp_tmp_a, double duration_a, ReparamMode reparam_a,
+    const std::vector<double>& cg_b, const std::vector<double>& cd_b, int k_sp_b, int n_cp_sp_b,
+    int k_tmp_b, int n_cp_tmp_b, double duration_b, ReparamMode reparam_b,
+    const std::vector<double>& t_nodes, double sigma, double beta);
+
 std::tuple<std::vector<double>, std::vector<double>> grad_hess_attraction_pair(
     const std::vector<double>& cg_k, const std::vector<double>& cd_k, int k_sp, int n_cp_sp,
     int k_tmp, int n_cp_tmp, double duration, ReparamMode reparam,

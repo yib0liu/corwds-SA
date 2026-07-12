@@ -112,6 +112,48 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("p_l_flat"), py::arg("tau"), py::arg("beta"));
 
   m.def(
+      "grad_hess_collision",
+      [](py::array_t<double> cg_a, py::array_t<double> cd_a, int k_sp_a, int n_cp_sp_a, int k_tmp_a,
+         int n_cp_tmp_a, double duration_a, const std::string& reparam_a, py::array_t<double> cg_b,
+         py::array_t<double> cd_b, int k_sp_b, int n_cp_sp_b, int k_tmp_b, int n_cp_tmp_b,
+         double duration_b, const std::string& reparam_b, py::array_t<double> t_nodes, double tau,
+         double beta) {
+        auto [g, H] = trajopt::grad_hess_collision(
+            vec1d(cg_a), vec1d(cd_a), k_sp_a, n_cp_sp_a, k_tmp_a, n_cp_tmp_a, duration_a,
+            trajopt::reparam_from_string(reparam_a.c_str()), vec1d(cg_b), vec1d(cd_b), k_sp_b,
+            n_cp_sp_b, k_tmp_b, n_cp_tmp_b, duration_b,
+            trajopt::reparam_from_string(reparam_b.c_str()), vec1d(t_nodes), tau, beta);
+        const int n = 2 * n_cp_sp_a + n_cp_tmp_a + 2 * n_cp_sp_b + n_cp_tmp_b;
+        return to_arrays(g, H, n);
+      },
+      py::arg("cg_a"), py::arg("cd_a"), py::arg("k_sp_a"), py::arg("n_cp_sp_a"), py::arg("k_tmp_a"),
+      py::arg("n_cp_tmp_a"), py::arg("duration_a"), py::arg("reparam_a"), py::arg("cg_b"),
+      py::arg("cd_b"), py::arg("k_sp_b"), py::arg("n_cp_sp_b"), py::arg("k_tmp_b"),
+      py::arg("n_cp_tmp_b"), py::arg("duration_b"), py::arg("reparam_b"), py::arg("t_nodes"),
+      py::arg("tau"), py::arg("beta"));
+
+  m.def(
+      "grad_hess_attraction",
+      [](py::array_t<double> cg_a, py::array_t<double> cd_a, int k_sp_a, int n_cp_sp_a, int k_tmp_a,
+         int n_cp_tmp_a, double duration_a, const std::string& reparam_a, py::array_t<double> cg_b,
+         py::array_t<double> cd_b, int k_sp_b, int n_cp_sp_b, int k_tmp_b, int n_cp_tmp_b,
+         double duration_b, const std::string& reparam_b, py::array_t<double> t_nodes, double sigma,
+         double beta) {
+        auto [g, H] = trajopt::grad_hess_attraction(
+            vec1d(cg_a), vec1d(cd_a), k_sp_a, n_cp_sp_a, k_tmp_a, n_cp_tmp_a, duration_a,
+            trajopt::reparam_from_string(reparam_a.c_str()), vec1d(cg_b), vec1d(cd_b), k_sp_b,
+            n_cp_sp_b, k_tmp_b, n_cp_tmp_b, duration_b,
+            trajopt::reparam_from_string(reparam_b.c_str()), vec1d(t_nodes), sigma, beta);
+        const int n = 2 * n_cp_sp_a + n_cp_tmp_a + 2 * n_cp_sp_b + n_cp_tmp_b;
+        return to_arrays(g, H, n);
+      },
+      py::arg("cg_a"), py::arg("cd_a"), py::arg("k_sp_a"), py::arg("n_cp_sp_a"), py::arg("k_tmp_a"),
+      py::arg("n_cp_tmp_a"), py::arg("duration_a"), py::arg("reparam_a"), py::arg("cg_b"),
+      py::arg("cd_b"), py::arg("k_sp_b"), py::arg("n_cp_sp_b"), py::arg("k_tmp_b"),
+      py::arg("n_cp_tmp_b"), py::arg("duration_b"), py::arg("reparam_b"), py::arg("t_nodes"),
+      py::arg("sigma"), py::arg("beta"));
+
+  m.def(
       "grad_hess_attraction_pair",
       [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
          int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,

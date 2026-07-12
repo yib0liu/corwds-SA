@@ -133,6 +133,63 @@ def _pl_flat(traj_other: Trajectory, t: torch.Tensor) -> np.ndarray:
     return out
 
 
+def _agent_cpp_args(traj: Trajectory) -> tuple:
+    k_sp, n_sp = _sp_kn(traj)
+    k_tmp, n_tmp = _tmp_kn(traj)
+    return (
+        _flat_cg(traj),
+        _flat_cd(traj),
+        k_sp,
+        n_sp,
+        k_tmp,
+        n_tmp,
+        float(traj.duration),
+        traj.reparam,
+    )
+
+
+def grad_hess_collision(
+    traj_a: Trajectory, traj_b: Trajectory, t: torch.Tensor, tau: float, beta: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    _require_cpp()
+    args_a = _agent_cpp_args(traj_a)
+    args_b = _agent_cpp_args(traj_b)
+    g_np, H_np = _cpp.grad_hess_collision(
+        *args_a,
+        *args_b,
+        t.detach().cpu().numpy().astype(np.float64),
+        float(tau),
+        float(beta),
+    )
+    n = traj_a.cg.numel() + traj_a.cd.numel() + traj_b.cg.numel() + traj_b.cd.numel()
+    dtype, device = traj_a.cg.dtype, traj_a.cg.device
+    return (
+        torch.as_tensor(g_np, dtype=dtype, device=device),
+        torch.as_tensor(H_np, dtype=dtype, device=device).reshape(n, n),
+    )
+
+
+def grad_hess_attraction(
+    traj_a: Trajectory, traj_b: Trajectory, t: torch.Tensor, sigma: float, beta: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    _require_cpp()
+    args_a = _agent_cpp_args(traj_a)
+    args_b = _agent_cpp_args(traj_b)
+    g_np, H_np = _cpp.grad_hess_attraction(
+        *args_a,
+        *args_b,
+        t.detach().cpu().numpy().astype(np.float64),
+        float(sigma),
+        float(beta),
+    )
+    n = traj_a.cg.numel() + traj_a.cd.numel() + traj_b.cg.numel() + traj_b.cd.numel()
+    dtype, device = traj_a.cg.dtype, traj_a.cg.device
+    return (
+        torch.as_tensor(g_np, dtype=dtype, device=device),
+        torch.as_tensor(H_np, dtype=dtype, device=device).reshape(n, n),
+    )
+
+
 def grad_hess_collision_pair(
     traj_a: Trajectory, traj_b: Trajectory, t: torch.Tensor, tau: float, beta: float
 ) -> tuple[torch.Tensor, torch.Tensor]:

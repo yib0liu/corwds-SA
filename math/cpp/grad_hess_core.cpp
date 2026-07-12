@@ -262,6 +262,32 @@ std::vector<double> quad_weights(const std::vector<double>& nodes) {
   return w;
 }
 
+void hess_d2_JtJ(int nr, int nc, const std::vector<double>& J, std::vector<double>& H, double w) {
+  std::vector<double> block(static_cast<size_t>(nc * nc), 0.0);
+  hess_d2norm_J(J, nc, block);
+  for (int i = 0; i < nc; ++i)
+    for (int j = 0; j < nc; ++j) H[static_cast<size_t>(i) * nc + j] += w * block[static_cast<size_t>(i * nc + j)];
+}
+
+void hess_d2N_dcd2(const Vec2& gss, const Vec2& gsss, const Vec2& dn, const std::vector<double>& dx,
+                   std::vector<double>& Hdd, double w) {
+  const double S = 2.0 * gss.sqnorm() + dn.dot(gsss);
+  outer_add(Hdd, static_cast<int>(dx.size()), dx, dx, w * S);
+}
+
+void hess_d_dcd_gscg_dn(const std::vector<double>& gscg, const std::vector<double>& gss_cg, int nc,
+                        const Vec2& dn, const Vec2& gss, const std::vector<double>& dx,
+                        std::vector<double>& Hcd, double w) {
+  const int nd = static_cast<int>(dx.size());
+  for (int i = 0; i < nc; ++i) {
+    const double coeff =
+        (gscg[static_cast<size_t>(i)] * gss.x + gscg[static_cast<size_t>(nc + i)] * gss.y) * 2.0 +
+        (gss_cg[static_cast<size_t>(i)] * dn.x + gss_cg[static_cast<size_t>(nc + i)] * dn.y);
+    for (int j = 0; j < nd; ++j)
+      Hcd[static_cast<size_t>(i) * nd + j] += w * coeff * dx[static_cast<size_t>(j)];
+  }
+}
+
 std::tuple<std::vector<double>, std::vector<double>> grad_hess_velocity(
     const std::vector<double>& cg, const std::vector<double>& cd, int k_sp, int n_cp_sp, int k_tmp,
     int n_cp_tmp, double duration, const std::vector<double>& t_nodes, ReparamMode reparam,
@@ -289,25 +315,35 @@ std::tuple<std::vector<double>, std::vector<double>> grad_hess_velocity(
 
     if (v_target == 0.0) {
       const Vec2 dn = dnorm_sq(gs);
-      std::vector<double> gc;
-      Jv(gscg, nc, dn * (xdot * xdot), gc);
-      axpy(g_cg, gc, wi);
+      const Vec2 gsss = gamma_at(xi, cg, k_sp, n_cp_sp, ctx.Usp, 3);
+      std::vector<double> gss_cg;
+      spatial_J(xi, k_sp, n_cp_sp, ctx.Usp, 2, gss_cg);
+      const double xdot2 = xdot * xdot;
       const double gs2 = gs.sqnorm();
+      std::vector<double> d_xdot2(static_cast<size_t>(nd));
+      for (int c = 0; c < nd; ++c) d_xdot2[static_cast<size_t>(c)] = 2.0 * xdot * dxd[static_cast<size_t>(c)];
+
+      std::vector<double> gc;
+      Jv(gscg, nc, dn * xdot2, gc);
+      axpy(g_cg, gc, wi);
+
       for (int c = 0; c < nd; ++c) {
-        const double add = wi * (gs2 * 2.0 * dxd[static_cast<size_t>(c)] +
-                                 (xdot * xdot) * (dn.dot(gss) * dx[static_cast<size_t>(c)]));
+        const double add = wi * (gs2 * d_xdot2[static_cast<size_t>(c)] +
+                                 xdot2 * dn.dot(gss) * dx[static_cast<size_t>(c)]);
         g_cd[static_cast<size_t>(c)] += add;
       }
-      std::vector<double> hcc(static_cast<size_t>(nc * nc), 0.0);
-      hess_d2norm_J(gscg, nc, hcc);
-      for (auto& v : hcc) v *= wi * xdot * xdot;
-      for (size_t i = 0; i < hcc.size(); ++i) Hcc[i] += hcc[i];
-      std::vector<double> v(nd);
+
+      hess_d2_JtJ(2, nc, gscg, Hcc, wi * xdot2);
+      outer_add(Hdd, nd, dxd, dxd, wi * 2.0 * gs2);
+      std::vector<double> v(static_cast<size_t>(nd));
       for (int c = 0; c < nd; ++c) v[static_cast<size_t>(c)] = dn.dot(gss) * dx[static_cast<size_t>(c)];
-      outer_add(Hdd, nd, v, dxd, wi * xdot * xdot);
+      outer_add(Hdd, nd, v, d_xdot2, wi);
+      outer_add(Hdd, nd, d_xdot2, v, wi);
+      hess_d2N_dcd2(gss, gsss, dn, dx, Hdd, wi * xdot2);
       std::vector<double> gcg_vec;
       Jv(gscg, nc, dn, gcg_vec);
-      outer_add_rect(Hcd, nc, nd, gcg_vec, dxd, wi * xdot * xdot);
+      outer_add_rect(Hcd, nc, nd, gcg_vec, d_xdot2, wi);
+      hess_d_dcd_gscg_dn(gscg, gss_cg, nc, dn, gss, dx, Hcd, wi * xdot2);
     } else {
       double speed;
       std::vector<double> gc, dc;
@@ -442,6 +478,113 @@ std::tuple<std::vector<double>, std::vector<double>> grad_hess_wall_halfplane(
   return {g, H};
 }
 
+struct TrajState {
+  Vec2 p{0, 0};
+  Vec2 gs{0, 0};
+  Vec2 gss{0, 0};
+  std::vector<double> Jg;
+  std::vector<double> Jd;
+  std::vector<double> gscg;
+  std::vector<double> dx;
+};
+
+void eval_traj_state(const Ctx& ctx, const std::vector<double>& cg, const std::vector<double>& cd, double ti,
+                     TrajState& st) {
+  const TempState ts = eval_temp(ctx.reparam, ti, ctx.duration, cd, ctx.k_tmp, ctx.n_cp_tmp, ctx.Utmp);
+  st.p = gamma_at(ts.xi, cg, ctx.k_sp, ctx.n_cp_sp, ctx.Usp, 0);
+  spatial_J(ts.xi, ctx.k_sp, ctx.n_cp_sp, ctx.Usp, 0, st.Jg);
+  st.gs = gamma_at(ts.xi, cg, ctx.k_sp, ctx.n_cp_sp, ctx.Usp, 1);
+  st.gss = gamma_at(ts.xi, cg, ctx.k_sp, ctx.n_cp_sp, ctx.Usp, 2);
+  spatial_J(ts.xi, ctx.k_sp, ctx.n_cp_sp, ctx.Usp, 1, st.gscg);
+  st.dx = ts.dx;
+  const int nd = ctx.n_cp_tmp;
+  st.Jd.assign(static_cast<size_t>(2 * nd), 0.0);
+  for (int c = 0; c < nd; ++c) {
+    st.Jd[static_cast<size_t>(c)] = st.gs.x * st.dx[static_cast<size_t>(c)];
+    st.Jd[static_cast<size_t>(nd + c)] = st.gs.y * st.dx[static_cast<size_t>(c)];
+  }
+}
+
+void Jv_rect(const std::vector<double>& J, int nr, int nc, const Vec2& v, std::vector<double>& out) {
+  out.resize(static_cast<size_t>(nc));
+  for (int j = 0; j < nc; ++j) out[static_cast<size_t>(j)] = J[static_cast<size_t>(j)] * v.x + J[static_cast<size_t>(nr + j)] * v.y;
+}
+
+void hess_JtJ_cross(int nc_l, int nc_k, const std::vector<double>& Ja, const std::vector<double>& Jb,
+                    std::vector<double>& H, double w) {
+  for (int i = 0; i < nc_l; ++i)
+    for (int j = 0; j < nc_k; ++j)
+      H[static_cast<size_t>(i) * nc_k + j] +=
+          w * (Ja[static_cast<size_t>(i)] * Jb[static_cast<size_t>(j)] +
+               Ja[static_cast<size_t>(nc_l + i)] * Jb[static_cast<size_t>(nc_k + j)]);
+}
+
+void accumulate_pair_coll_attr(
+    const TrajState& sk, const Vec2& pl, double wi, bool is_coll, double p1, double p2,
+    int nc, int nd, std::vector<double>& g_cg, std::vector<double>& g_cd,
+    std::vector<double>& H_cg_cg, std::vector<double>& H_cd_cd, std::vector<double>& H_cg_cd,
+    std::vector<double>& H_cd_cg) {
+  const Vec2 diff = sk.p - pl;
+  const double d2 = diff.sqnorm();
+  const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
+  const double h2 = is_coll ? d2h_coll(d2, p1, p2) : d2h_attr(d2, p1, p2);
+  const Vec2 dd2 = diff * 2.0;
+  std::vector<double> gc, dc;
+  Jv(sk.Jg, nc, dd2, gc);
+  Jv_Jd_dd2(sk.gs, sk.dx, dd2, dc);
+  axpy(g_cg, gc, wi * h1);
+  axpy(g_cd, dc, wi * h1);
+
+  outer_add(H_cg_cg, nc, gc, gc, wi * h2);
+  hess_d2_JtJ(2, nc, sk.Jg, H_cg_cg, wi * h1);
+  outer_add(H_cd_cd, nd, dc, dc, wi * h2);
+  hess_d2_JtJ(2, nd, sk.Jd, H_cd_cd, wi * h1);
+  const double dd2_gss = dd2.dot(sk.gss);
+  outer_add(H_cd_cd, nd, sk.dx, sk.dx, wi * h1 * dd2_gss);
+
+  std::vector<double> mix(static_cast<size_t>(nc * nd), 0.0);
+  outer_add_rect(mix, nc, nd, gc, dc, wi * h2);
+  std::vector<double> jcross(static_cast<size_t>(nc * nd), 0.0);
+  hess_JtJ_cross(nc, nd, sk.Jg, sk.Jd, jcross, wi * h1 * 2.0);
+  for (size_t idx = 0; idx < mix.size(); ++idx) mix[idx] += jcross[idx];
+  std::vector<double> dd2_gscg(static_cast<size_t>(nc), 0.0);
+  for (int a = 0; a < nc; ++a)
+    dd2_gscg[static_cast<size_t>(a)] =
+        dd2.x * sk.gscg[static_cast<size_t>(a)] + dd2.y * sk.gscg[static_cast<size_t>(nc + a)];
+  outer_add_rect(mix, nc, nd, dd2_gscg, sk.dx, wi * h1);
+  for (int i = 0; i < nc; ++i)
+    for (int j = 0; j < nd; ++j) {
+      H_cg_cd[static_cast<size_t>(i) * nd + j] += mix[static_cast<size_t>(i * nd + j)];
+      H_cd_cg[static_cast<size_t>(j) * nc + i] += mix[static_cast<size_t>(i * nd + j)];
+    }
+}
+
+void accumulate_cross_coll_attr(const TrajState& sk, const TrajState& sl, double wi, bool is_coll,
+                                double p1, double p2, int nc_k, int nd_k, int nc_l, int nd_l,
+                                std::vector<double>& H_cg_cg, std::vector<double>& H_cg_cd,
+                                std::vector<double>& H_cd_cg, std::vector<double>& H_cd_cd) {
+  const Vec2 diff = sk.p - sl.p;
+  const double d2 = diff.sqnorm();
+  const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
+  const double h2 = is_coll ? d2h_coll(d2, p1, p2) : d2h_attr(d2, p1, p2);
+  const Vec2 dd2_k = diff * 2.0;
+  const Vec2 dd2_l2 = (sl.p - sk.p) * 2.0;
+  std::vector<double> gc_k, gc_l, dc_k, dc_l;
+  Jv(sk.Jg, nc_k, dd2_k, gc_k);
+  Jv(sl.Jg, nc_l, dd2_l2, gc_l);
+  Jv_Jd_dd2(sk.gs, sk.dx, dd2_k, dc_k);
+  Jv_Jd_dd2(sl.gs, sl.dx, dd2_l2, dc_l);
+
+  outer_add_rect(H_cg_cg, nc_l, nc_k, gc_l, gc_k, wi * h2);
+  hess_JtJ_cross(nc_l, nc_k, sl.Jg, sk.Jg, H_cg_cg, wi * h1 * (-2.0));
+  outer_add_rect(H_cd_cg, nc_l, nd_k, gc_l, dc_k, wi * h2);
+  hess_JtJ_cross(nc_l, nd_k, sl.Jg, sk.Jd, H_cd_cg, wi * h1 * (-2.0));
+  outer_add_rect(H_cg_cd, nd_l, nc_k, dc_l, gc_k, wi * h2);
+  hess_JtJ_cross(nd_l, nc_k, sl.Jd, sk.Jg, H_cg_cd, wi * h1 * (-2.0));
+  outer_add_rect(H_cd_cd, nd_l, nd_k, dc_l, dc_k, wi * h2);
+  hess_JtJ_cross(nd_l, nd_k, sl.Jd, sk.Jd, H_cd_cd, wi * h1 * (-2.0));
+}
+
 std::tuple<std::vector<double>, std::vector<double>> grad_hess_collision_pair(
     const std::vector<double>& cg_k, const std::vector<double>& cd_k, int k_sp, int n_cp_sp,
     int k_tmp, int n_cp_tmp, double duration, ReparamMode reparam,
@@ -451,43 +594,18 @@ std::tuple<std::vector<double>, std::vector<double>> grad_hess_collision_pair(
   const auto w = quad_weights(t_nodes);
   const int nc = 2 * n_cp_sp, nd = n_cp_tmp;
   std::vector<double> g_cg(static_cast<size_t>(nc), 0.0), g_cd(static_cast<size_t>(nd), 0.0);
-  std::vector<double> Hcc(static_cast<size_t>(nc * nc), 0.0), Hdd(static_cast<size_t>(nd * nd), 0.0),
-      Hcd(static_cast<size_t>(nc * nd), 0.0);
+  std::vector<double> H_cg_cg(static_cast<size_t>(nc * nc), 0.0), H_cd_cd(static_cast<size_t>(nd * nd), 0.0),
+      H_cg_cd(static_cast<size_t>(nc * nd), 0.0), H_cd_cg(static_cast<size_t>(nd * nc), 0.0);
+  TrajState sk;
   for (size_t i = 0; i < t_nodes.size(); ++i) {
-    const double wi = w[i];
-    Vec2 pk, gs;
-    std::vector<double> Jg, dx;
-    eval_pk_Jg(ctx, cg_k, cd_k, t_nodes[i], pk, Jg, gs, dx);
+    eval_traj_state(ctx, cg_k, cd_k, t_nodes[i], sk);
     const Vec2 pl{p_l_flat[2 * i], p_l_flat[2 * i + 1]};
-    const Vec2 diff = pk - pl;
-    const double d2 = diff.sqnorm();
-    const double h1 = dh_coll(d2, tau, beta);
-    const double h2 = d2h_coll(d2, tau, beta);
-    const Vec2 dd2 = diff * 2.0;
-    std::vector<double> gc, dc;
-    Jv(Jg, nc, dd2, gc);
-    Jv_Jd_dd2(gs, dx, dd2, dc);
-    axpy(g_cg, gc, wi * h1);
-    axpy(g_cd, dc, wi * h1);
-    std::vector<double> Jd;
-    Jv_Jd_dd2(gs, dx, dd2, Jd);
-    for (int a = 0; a < nc; ++a)
-      for (int b = 0; b < nc; ++b) Hcc[static_cast<size_t>(a * nc + b)] += wi * h2 * gc[a] * gc[b];
-    for (int a = 0; a < nd; ++a)
-      for (int b = 0; b < nd; ++b) Hdd[static_cast<size_t>(a * nd + b)] += wi * h2 * dc[a] * dc[b];
-    const double dd2_gss = dd2.dot(gs);
-    for (int a = 0; a < nd; ++a)
-      for (int b = 0; b < nd; ++b)
-        Hdd[static_cast<size_t>(a * nd + b)] += wi * h1 * dd2_gss * dx[static_cast<size_t>(a)] * dx[static_cast<size_t>(b)];
-    for (int a = 0; a < nc; ++a)
-      for (int b = 0; b < nd; ++b)
-        Hcd[static_cast<size_t>(a * nd + b)] += wi * h2 * gc[a] * dc[b];
-    (void)Jg;
-    (void)h2;
+    accumulate_pair_coll_attr(sk, pl, w[i], true, tau, beta, nc, nd, g_cg, g_cd, H_cg_cg, H_cd_cd, H_cg_cd,
+                              H_cd_cg);
   }
   std::vector<double> g, H;
   pack_flat(g_cg, g_cd, g);
-  pack_hess(nc, nd, Hcc, Hdd, Hcd, H);
+  pack_hess(nc, nd, H_cg_cg, H_cd_cd, H_cg_cd, H);
   return {g, H};
 }
 
@@ -500,32 +618,18 @@ std::tuple<std::vector<double>, std::vector<double>> grad_hess_attraction_pair(
   const auto w = quad_weights(t_nodes);
   const int nc = 2 * n_cp_sp, nd = n_cp_tmp;
   std::vector<double> g_cg(nc, 0.0), g_cd(nd, 0.0);
-  std::vector<double> Hcc(nc * nc, 0.0), Hdd(nd * nd, 0.0), Hcd(nc * nd, 0.0);
+  std::vector<double> H_cg_cg(nc * nc, 0.0), H_cd_cd(nd * nd, 0.0), H_cg_cd(nc * nd, 0.0),
+      H_cd_cg(nd * nc, 0.0);
+  TrajState sk;
   for (size_t i = 0; i < t_nodes.size(); ++i) {
-    Vec2 pk, gs;
-    std::vector<double> Jg, dx;
-    eval_pk_Jg(ctx, cg_k, cd_k, t_nodes[i], pk, Jg, gs, dx);
+    eval_traj_state(ctx, cg_k, cd_k, t_nodes[i], sk);
     const Vec2 pl{p_l_flat[2 * i], p_l_flat[2 * i + 1]};
-    const Vec2 diff = pk - pl;
-    const double d2 = diff.sqnorm();
-    const double h1 = dh_attr(d2, sigma, beta);
-    const double h2 = d2h_attr(d2, sigma, beta);
-    const Vec2 dd2 = diff * 2.0;
-    std::vector<double> gc, dc;
-    Jv(Jg, nc, dd2, gc);
-    Jv_Jd_dd2(gs, dx, dd2, dc);
-    axpy(g_cg, gc, w[i] * h1);
-    axpy(g_cd, dc, w[i] * h1);
-    for (int a = 0; a < nc; ++a)
-      for (int b = 0; b < nc; ++b) Hcc[static_cast<size_t>(a * nc + b)] += w[i] * h2 * gc[a] * gc[b];
-    for (int a = 0; a < nd; ++a)
-      for (int b = 0; b < nd; ++b) Hdd[static_cast<size_t>(a * nd + b)] += w[i] * h2 * dc[a] * dc[b];
-    for (int a = 0; a < nc; ++a)
-      for (int b = 0; b < nd; ++b) Hcd[static_cast<size_t>(a * nd + b)] += w[i] * h2 * gc[a] * dc[b];
+    accumulate_pair_coll_attr(sk, pl, w[i], false, sigma, beta, nc, nd, g_cg, g_cd, H_cg_cg, H_cd_cd,
+                              H_cg_cd, H_cd_cg);
   }
   std::vector<double> g, H;
   pack_flat(g_cg, g_cd, g);
-  pack_hess(nc, nd, Hcc, Hdd, Hcd, H);
+  pack_hess(nc, nd, H_cg_cg, H_cd_cd, H_cg_cd, H);
   return {g, H};
 }
 
@@ -721,6 +825,106 @@ double energy_full(const std::vector<double>& cg, const std::vector<double>& cd,
                                              reparam, t_attr, pl_flat, attr_sigma, pair_beta);
   }
   return e;
+}
+
+std::tuple<std::vector<double>, std::vector<double>> grad_hess_two_agent_pair(
+    const std::vector<double>& cg_a, const std::vector<double>& cd_a, int k_sp_a, int n_cp_sp_a,
+    int k_tmp_a, int n_cp_tmp_a, double duration_a, ReparamMode reparam_a,
+    const std::vector<double>& cg_b, const std::vector<double>& cd_b, int k_sp_b, int n_cp_sp_b,
+    int k_tmp_b, int n_cp_tmp_b, double duration_b, ReparamMode reparam_b,
+    const std::vector<double>& t_nodes, bool is_coll, double p1, double p2) {
+  const Ctx ctx_a = make_ctx(k_sp_a, n_cp_sp_a, k_tmp_a, n_cp_tmp_a, duration_a, reparam_a);
+  const Ctx ctx_b = make_ctx(k_sp_b, n_cp_sp_b, k_tmp_b, n_cp_tmp_b, duration_b, reparam_b);
+  const int nc_a = n_cg(n_cp_sp_a), nd_a = n_cp_tmp_a;
+  const int nc_b = n_cg(n_cp_sp_b), nd_b = n_cp_tmp_b;
+  const int n_a = nc_a + nd_a, n_b = nc_b + nd_b;
+  const int n = n_a + n_b;
+
+  std::vector<double> pl_b(t_nodes.size() * 2), pl_a(t_nodes.size() * 2);
+  for (size_t i = 0; i < t_nodes.size(); ++i) {
+    Vec2 pb, pa, gs;
+    std::vector<double> Jg, dx;
+    eval_pk_Jg(ctx_b, cg_b, cd_b, t_nodes[i], pb, Jg, gs, dx);
+    pl_b[2 * i] = pb.x;
+    pl_b[2 * i + 1] = pb.y;
+    eval_pk_Jg(ctx_a, cg_a, cd_a, t_nodes[i], pa, Jg, gs, dx);
+    pl_a[2 * i] = pa.x;
+    pl_a[2 * i + 1] = pa.y;
+  }
+
+  std::vector<double> ga, Haa, gb, Hbb;
+  if (is_coll) {
+    std::tie(ga, Haa) = grad_hess_collision_pair(cg_a, cd_a, k_sp_a, n_cp_sp_a, k_tmp_a, n_cp_tmp_a,
+                                                 duration_a, reparam_a, t_nodes, pl_b, p1, p2);
+    std::tie(gb, Hbb) = grad_hess_collision_pair(cg_b, cd_b, k_sp_b, n_cp_sp_b, k_tmp_b, n_cp_tmp_b,
+                                                 duration_b, reparam_b, t_nodes, pl_a, p1, p2);
+  } else {
+    std::tie(ga, Haa) = grad_hess_attraction_pair(cg_a, cd_a, k_sp_a, n_cp_sp_a, k_tmp_a, n_cp_tmp_a,
+                                                  duration_a, reparam_a, t_nodes, pl_b, p1, p2);
+    std::tie(gb, Hbb) = grad_hess_attraction_pair(cg_b, cd_b, k_sp_b, n_cp_sp_b, k_tmp_b, n_cp_tmp_b,
+                                                  duration_b, reparam_b, t_nodes, pl_a, p1, p2);
+  }
+
+  std::vector<double> H_ba(static_cast<size_t>(n_b * n_a), 0.0), H_ab(static_cast<size_t>(n_a * n_b), 0.0);
+  std::vector<double> Hba_cc(nc_b * nc_a, 0.0), Hba_cd(nc_b * nd_a, 0.0), Hba_dc(nd_b * nc_a, 0.0),
+      Hba_dd(nd_b * nd_a, 0.0);
+  std::vector<double> Hab_cc(nc_a * nc_b, 0.0), Hab_cd(nc_a * nd_b, 0.0), Hab_dc(nd_a * nc_b, 0.0),
+      Hab_dd(nd_a * nd_b, 0.0);
+  const auto w = quad_weights(t_nodes);
+  TrajState sa, sb;
+  for (size_t i = 0; i < t_nodes.size(); ++i) {
+    const double wi = w[i];
+    eval_traj_state(ctx_a, cg_a, cd_a, t_nodes[i], sa);
+    eval_traj_state(ctx_b, cg_b, cd_b, t_nodes[i], sb);
+    accumulate_cross_coll_attr(sa, sb, wi, is_coll, p1, p2, nc_a, nd_a, nc_b, nd_b, Hba_cc, Hba_cd,
+                               Hba_dc, Hba_dd);
+    accumulate_cross_coll_attr(sb, sa, wi, is_coll, p1, p2, nc_b, nd_b, nc_a, nd_a, Hab_cc, Hab_cd,
+                               Hab_dc, Hab_dd);
+  }
+
+  std::vector<double> g(n, 0.0), H(static_cast<size_t>(n * n), 0.0);
+  for (int i = 0; i < n_a; ++i) g[static_cast<size_t>(i)] = ga[static_cast<size_t>(i)];
+  for (int i = 0; i < n_b; ++i) g[static_cast<size_t>(n_a + i)] = gb[static_cast<size_t>(i)];
+  for (int i = 0; i < n_a; ++i)
+    for (int j = 0; j < n_a; ++j) H[static_cast<size_t>(i) * n + j] = Haa[static_cast<size_t>(i * n_a + j)];
+  for (int i = 0; i < n_b; ++i)
+    for (int j = 0; j < n_b; ++j)
+      H[static_cast<size_t>(n_a + i) * n + (n_a + j)] = Hbb[static_cast<size_t>(i * n_b + j)];
+  add_block(H_ba, n_a, 0, 0, nc_b, nc_a, Hba_cc, 1.0);
+  add_block(H_ba, n_a, nc_b, 0, nd_b, nc_a, Hba_cd, 1.0);
+  add_block(H_ba, n_a, 0, nc_a, nc_b, nd_a, Hba_dc, 1.0);
+  add_block(H_ba, n_a, nc_b, nc_a, nd_b, nd_a, Hba_dd, 1.0);
+  add_block(H_ab, n_b, 0, 0, nc_a, nc_b, Hab_cc, 1.0);
+  add_block(H_ab, n_b, nc_a, 0, nd_a, nc_b, Hab_cd, 1.0);
+  add_block(H_ab, n_b, 0, nc_b, nc_a, nd_b, Hab_dc, 1.0);
+  add_block(H_ab, n_b, nc_a, nc_b, nd_a, nd_b, Hab_dd, 1.0);
+  for (int i = 0; i < n_b; ++i)
+    for (int j = 0; j < n_a; ++j) H[static_cast<size_t>(n_a + i) * n + j] = H_ba[static_cast<size_t>(i * n_a + j)];
+  for (int i = 0; i < n_a; ++i)
+    for (int j = 0; j < n_b; ++j) H[static_cast<size_t>(i) * n + (n_a + j)] = H_ab[static_cast<size_t>(i * n_b + j)];
+  return {g, H};
+}
+
+std::tuple<std::vector<double>, std::vector<double>> grad_hess_collision(
+    const std::vector<double>& cg_a, const std::vector<double>& cd_a, int k_sp_a, int n_cp_sp_a,
+    int k_tmp_a, int n_cp_tmp_a, double duration_a, ReparamMode reparam_a,
+    const std::vector<double>& cg_b, const std::vector<double>& cd_b, int k_sp_b, int n_cp_sp_b,
+    int k_tmp_b, int n_cp_tmp_b, double duration_b, ReparamMode reparam_b,
+    const std::vector<double>& t_nodes, double tau, double beta) {
+  return grad_hess_two_agent_pair(cg_a, cd_a, k_sp_a, n_cp_sp_a, k_tmp_a, n_cp_tmp_a, duration_a, reparam_a,
+                                  cg_b, cd_b, k_sp_b, n_cp_sp_b, k_tmp_b, n_cp_tmp_b, duration_b, reparam_b,
+                                  t_nodes, true, tau, beta);
+}
+
+std::tuple<std::vector<double>, std::vector<double>> grad_hess_attraction(
+    const std::vector<double>& cg_a, const std::vector<double>& cd_a, int k_sp_a, int n_cp_sp_a,
+    int k_tmp_a, int n_cp_tmp_a, double duration_a, ReparamMode reparam_a,
+    const std::vector<double>& cg_b, const std::vector<double>& cd_b, int k_sp_b, int n_cp_sp_b,
+    int k_tmp_b, int n_cp_tmp_b, double duration_b, ReparamMode reparam_b,
+    const std::vector<double>& t_nodes, double sigma, double beta) {
+  return grad_hess_two_agent_pair(cg_a, cd_a, k_sp_a, n_cp_sp_a, k_tmp_a, n_cp_tmp_a, duration_a, reparam_a,
+                                  cg_b, cd_b, k_sp_b, n_cp_sp_b, k_tmp_b, n_cp_tmp_b, duration_b, reparam_b,
+                                  t_nodes, false, sigma, beta);
 }
 
 }  // namespace trajopt
