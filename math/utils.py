@@ -106,6 +106,33 @@ def unpack(flat: torch.Tensor, n_cg, n_cd) -> tuple[torch.Tensor, torch.Tensor]:
     return flat[:n_cg].reshape(-1, 2), flat[n_cg:]
 
 
+def pack_hess(
+    H_cg_cg: torch.Tensor,
+    H_cd_cd: torch.Tensor,
+    H_cg_cd: torch.Tensor,
+    H_cd_cg: torch.Tensor,
+) -> torch.Tensor:
+    """Assemble flat H for x=[c_g, c_d] from (cg,cg),(cd,cd),(cg,cd),(cd,cg) blocks."""
+    n_cg = H_cg_cg.shape[0]
+    n_cd = H_cd_cd.shape[0]
+    n = n_cg + n_cd
+    H = H_cg_cg.new_zeros(n, n)
+    H[:n_cg, :n_cg] = H_cg_cg
+    H[n_cg:, n_cg:] = H_cd_cd
+    H[:n_cg, n_cg:] = H_cg_cd
+    H[n_cg:, :n_cg] = H_cd_cg
+    return H
+
+
+def unpack_hess(
+    H: torch.Tensor, n_cg: int, n_cd: int
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Split flat H for x=[c_g, c_d] into (H_cg_cg, H_cd_cd, H_cg_cd, H_cd_cg) blocks."""
+    n = n_cg + n_cd
+    H = H.reshape(n, n)
+    return H[:n_cg, :n_cg], H[n_cg:, n_cg:], H[:n_cg, n_cg:], H[n_cg:, :n_cg]
+
+
 def pack_batch(cgs: list[torch.Tensor], cds: list[torch.Tensor]) -> torch.Tensor:
     return torch.cat([pack(cg, cd) for cg, cd in zip(cgs, cds)])
 

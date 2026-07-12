@@ -196,41 +196,54 @@ class Problem(polysolve.Problem):
             "weights": self.weights,
         }
 
-    def _grad_hess_full(self, traj: Trajectory):
-        kw = self._energy_kwargs()
-        if self.backend == "autograd":
-            return gh.autograd_grad_hess_full(traj, **kw)
-        if self.backend == "cpp":
-            return ghc.analytic_grad_hess_full(traj, **kw)
-        if self.backend == "ana":
-            return gh.analytic_grad_hess_full(traj, **kw)
-        raise ValueError(f"unknown backend {self.backend!r} (use autograd | ana | cpp)")
-
-    def _energy_full(self, traj: Trajectory) -> float:
-        kw = self._energy_kwargs()
-        if self.backend == "cpp":
-            return ghc.energy_full(traj, **kw)
-        return float(gh.energy_full(traj, **kw).item())
+    # def _grad_hess_full(self, traj: Trajectory):
+    #     kw = self._energy_kwargs()
+    #     if self.backend == "autograd":
+    #         return gh.autograd_grad_hess_full(traj, **kw)
+    #     if self.backend == "cpp":
+    #         return ghc.analytic_grad_hess_full(traj, **kw)
+    #     if self.backend == "ana":
+    #         return gh.analytic_grad_hess_full(traj, **kw)
+    #     raise ValueError(f"unknown backend {self.backend!r} (use autograd | ana | cpp)")
 
     def value(self, x) -> float:
         t0 = time.perf_counter()
-        with torch.no_grad():
-            out = self._energy_full(self._traj_from_flat(self.unmask(x)))
+        kw = self._energy_kwargs()
+        traj = self._traj_from_flat(self.unmask(x))
+        if self.backend == "autograd":
+            with torch.no_grad():
+                out = gh.energy_full(traj, **kw).item()
+        elif self.backend == "ana":
+            out = gh.energy_full(traj, **kw).item()
+        elif self.backend == "cpp":
+            out = ghc.energy_full(traj, **kw)
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
 
     def gradient(self, x) -> np.ndarray:
         t0 = time.perf_counter()
+        kw = self._energy_kwargs()
         traj = self._traj_from_flat(self.unmask(x))
-        g, _ = self._grad_hess_full(traj)
+        if self.backend == "autograd":
+            g, _ = gh.autograd_grad_hess_full(traj, **kw)
+        elif self.backend == "ana":
+            g, _ = gh.analytic_grad_hess_full(traj, **kw)
+        elif self.backend == "cpp":
+            g, _ = ghc.analytic_grad_hess_full(traj, **kw)
         out = g.detach().cpu().numpy()[self._mask]
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
 
     def hessian(self, x):
         t0 = time.perf_counter()
+        kw = self._energy_kwargs()
         traj = self._traj_from_flat(self.unmask(x))
-        _, H = self._grad_hess_full(traj)
+        if self.backend == "autograd":
+            _, H = gh.autograd_grad_hess_full(traj, **kw)
+        elif self.backend == "ana":
+            _, H = gh.analytic_grad_hess_full(traj, **kw)
+        elif self.backend == "cpp":
+            _, H = ghc.analytic_grad_hess_full(traj, **kw)
         H = H.detach().cpu().numpy()
         out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
