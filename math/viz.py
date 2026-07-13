@@ -38,7 +38,10 @@ def save_fig(out_dir: Path, name: str, *, dpi: int = 140) -> None:
 
 def _scatter_energy(ax, xy: np.ndarray, density: np.ndarray, *, size_base: float = 40.0, label: str = "quad nodes"):
     plt = require_plt()
-    c = np.asarray(density, dtype=float)
+    xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+    c = np.asarray(density, dtype=float).reshape(-1)
+    if c.size != xy.shape[0]:
+        raise ValueError(f"scatter energy: density has {c.size} values but xy has {xy.shape[0]} points")
     c_pos = np.maximum(c, 0.0)
     sizes = size_base + size_base * 2.5 * (c_pos / max(c_pos.max(), 1e-30))
     return ax.scatter(
@@ -295,11 +298,16 @@ def _viz_agent_losses(
             curve_dense=p_dense, curve_quad=p_quad, quad_axis=t_np,
             density=d_np, contrib=c_np, axis_name="t", f_label=r"\|\dot p\|^2", total_e=e)
     if "len" in losses:
+        s_len = gh._length_nodes(spatial)
+        gamma_len = spatial.gamma(s_len).detach().cpu().numpy()
+        s_len_np = s_len.detach().cpu().numpy()
+        seg_xy = 0.5 * (gamma_len[1:] + gamma_len[:-1])
+        seg_s = 0.5 * (s_len_np[1:] + s_len_np[:-1])
         d, c, e = gh.quad_length(spatial, s)
         d_np, c_np = d.detach().cpu().numpy(), c.detach().cpu().numpy()
         _plot_quad_energy(agent_dir, "len_spatial", "E_len",
-            curve_dense=gamma_dense, curve_quad=gamma_quad, quad_axis=s_np,
-            density=d_np, contrib=c_np, axis_name="s", f_label=r"\|\gamma_s\|^2", total_e=e)
+            curve_dense=gamma_dense, curve_quad=seg_xy, quad_axis=seg_s,
+            density=d_np, contrib=c_np, axis_name="s (segment mid)", f_label=r"\|\Delta\gamma\|^2", total_e=e)
     if "tgt" in losses:
         e = gh.energy_target(spatial, p_star).item()
         _plot_target(agent_dir, "tgt_spatial", "E_tgt",
