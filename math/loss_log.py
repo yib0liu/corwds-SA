@@ -86,7 +86,9 @@ class LossLogProblem(Protocol):
 
 def _term_grad(problem: LossLogProblem, autograd_fn, ana_fn, cpp_fn) -> torch.Tensor:
     if problem.backend == "autograd":
-        return autograd_fn()
+        # auto_* rebuilds z.requires_grad; must run outside torch.no_grad()
+        with torch.enable_grad():
+            return autograd_fn()
     if problem.backend == "ana":
         return ana_fn()
     g, _ = cpp_fn()
