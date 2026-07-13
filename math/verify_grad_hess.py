@@ -170,4 +170,3 @@ def check_attraction(
         lambda: gh.ana_hess_attraction(traj_a, traj_b, t, sigma, beta),
         lambda: ghc.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
     )
-

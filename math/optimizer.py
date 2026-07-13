@@ -115,7 +115,7 @@ class Problem(polysolve.Problem):
             CONFIG["attr_t0"], self.duration * CONFIG["attr_t1_frac"], CONFIG["viz_n_t"]
         )
         one = torch.tensor(1.0, dtype=cg1.dtype)
-        self.p_star1 = torch.tensor([25.0, 10.0], dtype=cg1.dtype)
+        self.p_star1 = torch.tensor([25.0, 20.0], dtype=cg1.dtype)
         self.p_star2 = torch.tensor([25.0, 20.0], dtype=cg2.dtype)
 
         self.d_wall = CONFIG["d_wall"]
@@ -125,15 +125,7 @@ class Problem(polysolve.Problem):
         self.coll_tau = CONFIG["coll_tau"]
         self.pair_beta = CONFIG["pair_beta"]
         self.attr_sigma = CONFIG["attr_sigma"]
-        # backend: "autograd" | "ana" | "cpp"
-        if "backend" in CONFIG:
-            self.backend = str(CONFIG["backend"]).lower()
-        elif CONFIG.get("autograd", False):
-            self.backend = "autograd"
-        else:
-            self.backend = "ana"
-        if self.backend == "cpp" and (ghc is None or not ghc.available()):
-            raise ImportError("backend=cpp but trajopt_grad_hess not built (cd math/cpp && python setup.py build_ext --inplace)")
+        self.backend = str(CONFIG["backend"]).lower()
         self.weights = CONFIG["weights"]
         self.log_steps = CONFIG.get("log_steps", True)
 
@@ -150,13 +142,13 @@ class Problem(polysolve.Problem):
         t_ana_total = 0.0
         t_cpp_total = 0.0
         for t_auto, t_ana, t_cpp in (
-            # check_velocity(self.traj1, self.t, v_target=0.0),
-            # check_velocity(self.traj1, self.t, v_target=1.0),
-            # check_length(self.traj1, self.s),
-            # check_target(self.traj1, self.p_star1),
-            # check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
-            # check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0, use_cpp=False),
-            # check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
+            check_velocity(self.traj1, self.t, v_target=0.0),
+            check_velocity(self.traj1, self.t, v_target=1.0),
+            check_length(self.traj1, self.s),
+            check_target(self.traj1, self.p_star1),
+            check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
+            check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0, use_cpp=False),
+            check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
         ):
             t_auto_total += t_auto
             t_ana_total += t_ana
@@ -219,6 +211,7 @@ class Problem(polysolve.Problem):
                     w = t / num_checks
                     xt = w * s0 + (1.0 - w) * pts
                     if torch.any(self.sdf.distance(xt) <= 1e-5):
+                    # if torch.any(self.sdf.distance(xt) <= self.d_wall):
                         hit = True
                         alpha /= 2
                         break
@@ -284,7 +277,6 @@ def main() -> None:
         "--weights",
         type=_parse_weights,
         default=None,
-        help='override CONFIG weights, e.g. "0,1,100,0,0,0"',
     )
     args = parser.parse_args()
 
@@ -328,7 +320,7 @@ def main() -> None:
         x0,
         {
             "solver": "Newton",
-            "max_iterations": 100,
+            "max_iterations": 30,
             "allow_out_of_iterations": True,
             "grad_norm_tol": 1e-6   # ??
         },

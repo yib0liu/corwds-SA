@@ -159,7 +159,11 @@ class GridSDF:
         return out[0] if squeeze else out
 
     def hess(self, gamma: Tensor) -> Tensor:
-        return torch.zeros(2, 2, dtype=gamma.dtype, device=gamma.device)
+        """Affine plane per cell: ∂²d/∂γ² = 0. Batch (N,2) → (N,2,2); single point → (2,2)."""
+        squeeze = gamma.ndim == 1
+        g = gamma.reshape(-1, 2)
+        out = torch.zeros(g.shape[0], 2, 2, dtype=gamma.dtype, device=gamma.device)
+        return out[0] if squeeze else out
 
 
 def load_sdf(map_path: str | Path, *, math_dir: Path | None = None) -> GridSDF:

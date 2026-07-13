@@ -226,9 +226,18 @@ def energy_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: flo
     return (w * (speed - v_target).square()).sum()
 
 
-def energy_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
-    w = quad_weights(s)
-    return (w * spatial.gamma_s(s).square().sum(dim=-1)).sum()
+def _length_nodes(spatial: SpatialCurve) -> Tensor:
+    """Uniform samples in s for chord-length energy (world/test2 squared_polyline_length)."""
+    n = int(CONFIG["len_n_samples"])
+    return torch.linspace(0.0, 1.0, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
+
+
+def energy_length(spatial: SpatialCurve, s: Tensor | None = None) -> Tensor:
+    """Σ_m ‖γ(s_{m+1}) − γ(s_m)‖² — quadratic in c_g (world/test2 style)."""
+    nodes = _length_nodes(spatial)
+    pts = spatial.gamma(nodes)
+    edges = pts[1:] - pts[:-1]
+    return edges.square().sum()
 
 
 def energy_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
@@ -297,9 +306,11 @@ def quad_velocity(
 
 
 def quad_length(spatial: SpatialCurve, s: Tensor) -> tuple[Tensor, Tensor, float]:
-    density = spatial.gamma_s(s).square().sum(dim=-1)
-    contrib = quad_weights(s) * density
-    return density, contrib, contrib.sum().item()
+    nodes = _length_nodes(spatial)
+    pts = spatial.gamma(nodes)
+    edges = pts[1:] - pts[:-1]
+    density = edges.square().sum(dim=-1)
+    return density, density, density.sum().item()
 
 
 def quad_wall(
@@ -432,18 +443,20 @@ def hess_velocity(
     return H_cg_cg, H_cd_cd, H_cg_cd, H_cg_cd.T
 
 
-def grad_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
-    w = quad_weights(s)
-    gs = spatial.gamma_s(s)
-    J = spatial.dgamma_s_dcg_batch(s)
-    return torch.einsum("m,mdn,md->n", w, J, dnorm_sq(gs))
+def grad_length(spatial: SpatialCurve, s: Tensor | None = None) -> Tensor:
+    nodes = _length_nodes(spatial)
+    pts = spatial.gamma(nodes)
+    edges = pts[1:] - pts[:-1]
+    J = spatial.dgamma_dcg_batch(nodes)
+    Jd = J[1:] - J[:-1]
+    return 2.0 * torch.einsum("mdi,md->i", Jd, edges)
 
 
-def hess_length(spatial: SpatialCurve, s: Tensor) -> Tensor:
-    w = quad_weights(s)
-    J = spatial.dgamma_s_dcg_batch(s)
-    d2 = d2norm_sq(spatial.cg[0])
-    return torch.einsum("m,mdi,de,mdj->ij", w, J, d2, J)
+def hess_length(spatial: SpatialCurve, s: Tensor | None = None) -> Tensor:
+    nodes = _length_nodes(spatial)
+    J = spatial.dgamma_dcg_batch(nodes)
+    Jd = J[1:] - J[:-1]
+    return 2.0 * torch.einsum("mdi,mdj->ij", Jd, Jd)
 
 
 def grad_target(spatial: SpatialCurve, p_star: Tensor) -> Tensor:
@@ -478,12 +491,15 @@ def hess_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float,
     xi = sdf.distance(gammas) - d_wall
     _, dclog, d2clog = clog_and_derivs(xi, x0)
     dd = sdf.grad(gammas)
-    d2d = sdf.hess(gammas[0])
+    d2d = sdf.hess(gammas)
     J = spatial.dgamma_dcg_batch(s)
     dxi_dcg = torch.einsum("mdn,md->mn", J, dd)
+    if d2d.ndim == 3:
+        h_dd = torch.einsum("m,mdi,mde,mdj->ij", dclog, J, d2d, J)
+    else:
+        h_dd = torch.einsum("m,mdi,de,mdj->ij", dclog, J, d2d, J)
     return inv_n * (
-        torch.einsum("m,mn,mo->no", d2clog, dxi_dcg, dxi_dcg)
-        + torch.einsum("m,mdi,de,mdj->ij", dclog, J, d2d, J)
+        torch.einsum("m,mn,mo->no", d2clog, dxi_dcg, dxi_dcg) + h_dd
     )
 
 
