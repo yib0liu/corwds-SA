@@ -1,7 +1,7 @@
-"""Occupancy grid (0/1 map txt) → vertex SDF → piecewise-linear field.
+"""Occupancy grid (0/1 map txt) → vertex SDF → bilinear field.
 
-Each grid cell fits one plane d(x,y) = a + bx + cy by least squares on its
-four corner vertex samples (linear fit, not interpolation).
+Vertex samples come from the same grid SDF as trajopt/sdf_utils.build_vertex_sdf.
+The continuous field is piecewise bilinear on each cell (C⁰, exact at vertices).
 world_size = map side length (number of rows); one cell = one world unit.
 """
 
@@ -84,30 +84,11 @@ def _vertex_sdf(occ: np.ndarray, world_size: float) -> np.ndarray:
     return sdf
 
 
-def _fit_planes(vertex: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
-    h_v, w_v = vertex.shape
-    planes = np.empty((h_v - 1, w_v - 1, 3), dtype=np.float64)
-    for i in range(h_v - 1):
-        y0, y1 = ys[i], ys[i + 1]
-        for j in range(w_v - 1):
-            x0, x1 = xs[j], xs[j + 1]
-            design = np.array(
-                [[1.0, x0, y0], [1.0, x1, y0], [1.0, x0, y1], [1.0, x1, y1]],
-                dtype=np.float64,
-            )
-            values = np.array(
-                [vertex[i, j], vertex[i, j + 1], vertex[i + 1, j], vertex[i + 1, j + 1]],
-                dtype=np.float64,
-            )
-            planes[i, j], *_ = np.linalg.lstsq(design, values, rcond=None)
-    return planes
-
-
 @dataclass(frozen=True)
 class GridSDF:
-    """AnalyticSDF backed by per-cell affine least-squares fits."""
+    """AnalyticSDF: bilinear interpolation on a vertex SDF grid."""
 
-    planes: np.ndarray
+    vertex: np.ndarray
     xs: np.ndarray
     ys: np.ndarray
     world_size: float
@@ -118,52 +99,94 @@ class GridSDF:
         vertex = _vertex_sdf(occ, world_size)
         xs = np.linspace(0.0, world_size, vertex.shape[1])
         ys = np.linspace(0.0, world_size, vertex.shape[0])
-        return cls(
-            planes=_fit_planes(vertex, xs, ys),
-            xs=xs,
-            ys=ys,
-            world_size=world_size,
-        )
+        return cls(vertex=vertex, xs=xs, ys=ys, world_size=world_size)
 
-    def _planes_t(self, ref: Tensor) -> Tensor:
-        return torch.as_tensor(self.planes, dtype=ref.dtype, device=ref.device)
+    def _vertex_t(self, ref: Tensor) -> Tensor:
+        return torch.as_tensor(self.vertex, dtype=ref.dtype, device=ref.device)
 
     def _axes_t(self, ref: Tensor) -> tuple[Tensor, Tensor]:
         xs = torch.as_tensor(self.xs, dtype=ref.dtype, device=ref.device)
         ys = torch.as_tensor(self.ys, dtype=ref.dtype, device=ref.device)
         return xs, ys
 
-    def _cell_indices_torch(self, g: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+    def _index_space(self, g: Tensor) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
+        """Map world coords to vertex index space and bilinear weights."""
         xs, ys = self._axes_t(g)
+        vertex = self._vertex_t(g)
+        h_v, w_v = vertex.shape
+
         x = g[:, 0].clamp(xs[0], xs[-1])
         y = g[:, 1].clamp(ys[0], ys[-1])
-        i = torch.searchsorted(ys, y, right=True) - 1
-        j = torch.searchsorted(xs, x, right=True) - 1
-        i = i.clamp(0, ys.numel() - 2)
-        j = j.clamp(0, xs.numel() - 2)
-        return i, j, x, y
+
+        x_span = xs[-1] - xs[0]
+        y_span = ys[-1] - ys[0]
+        ix = (x - xs[0]) / x_span * (w_v - 1)
+        iy = (y - ys[0]) / y_span * (h_v - 1)
+        ix = ix.clamp(0.0, w_v - 1.001)
+        iy = iy.clamp(0.0, h_v - 1.001)
+
+        ix0 = torch.floor(ix).long()
+        iy0 = torch.floor(iy).long()
+        ix1 = ix0 + 1
+        iy1 = iy0 + 1
+        tx = ix - ix0.to(g.dtype)
+        ty = iy - iy0.to(g.dtype)
+        return vertex, ix0, iy0, ix1, iy1, tx, ty
+
+    def _corner_values(
+        self, vertex: Tensor, ix0: Tensor, iy0: Tensor, ix1: Tensor, iy1: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+        v00 = vertex[iy0, ix0]
+        v10 = vertex[iy1, ix0]
+        v01 = vertex[iy0, ix1]
+        v11 = vertex[iy1, ix1]
+        return v00, v10, v01, v11
+
+    def _bilinear(self, g: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+        """Batch bilinear sample: distance, grad, hess at (N,2) points."""
+        vertex, ix0, iy0, ix1, iy1, tx, ty = self._index_space(g)
+        v00, v10, v01, v11 = self._corner_values(vertex, ix0, iy0, ix1, iy1)
+
+        w00 = (1.0 - tx) * (1.0 - ty)
+        w10 = (1.0 - tx) * ty
+        w01 = tx * (1.0 - ty)
+        w11 = tx * ty
+        dist = w00 * v00 + w10 * v10 + w01 * v01 + w11 * v11
+
+        cross_v = v11 - v01 - v10 + v00
+        d_dtx = (v01 - v00) + ty * cross_v
+        d_dty = (v10 - v00) + tx * cross_v
+
+        h_v, w_v = vertex.shape
+        xs, ys = self._axes_t(g)
+        scale_x = (w_v - 1) / (xs[-1] - xs[0])
+        scale_y = (h_v - 1) / (ys[-1] - ys[0])
+        grad = torch.stack([d_dtx * scale_x, d_dty * scale_y], dim=-1)
+
+        cross_xy = cross_v * scale_x * scale_y
+        hess = torch.zeros(g.shape[0], 2, 2, dtype=g.dtype, device=g.device)
+        hess[:, 0, 1] = cross_xy
+        hess[:, 1, 0] = cross_xy
+        return dist, grad, hess
 
     def distance(self, gamma: Tensor) -> Tensor:
         squeeze = gamma.ndim == 1
         g = gamma.reshape(-1, 2)
-        i, j, x, y = self._cell_indices_torch(g)
-        c = self._planes_t(g)[i, j]
-        out = c[:, 0] + c[:, 1] * x + c[:, 2] * y
-        return out[0] if squeeze else out
+        dist, _, _ = self._bilinear(g)
+        return dist[0] if squeeze else dist
 
     def grad(self, gamma: Tensor) -> Tensor:
         squeeze = gamma.ndim == 1
         g = gamma.reshape(-1, 2)
-        i, j, _, _ = self._cell_indices_torch(g)
-        out = self._planes_t(g)[i, j, 1:3]
-        return out[0] if squeeze else out
+        _, grad, _ = self._bilinear(g)
+        return grad[0] if squeeze else grad
 
     def hess(self, gamma: Tensor) -> Tensor:
-        """Affine plane per cell: ∂²d/∂γ² = 0. Batch (N,2) → (N,2,2); single point → (2,2)."""
+        """Bilinear cell: ∂²d/∂x² = ∂²d/∂y² = 0; ∂²d/∂x∂y ≠ 0 in general."""
         squeeze = gamma.ndim == 1
         g = gamma.reshape(-1, 2)
-        out = torch.zeros(g.shape[0], 2, 2, dtype=gamma.dtype, device=gamma.device)
-        return out[0] if squeeze else out
+        _, _, hess = self._bilinear(g)
+        return hess[0] if squeeze else hess
 
 
 def load_sdf(map_path: str | Path, *, math_dir: Path | None = None) -> GridSDF:
