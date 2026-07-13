@@ -206,13 +206,12 @@ class BicubicGridSDF:
     xs: np.ndarray
     ys: np.ndarray
     world_size: float
-    vertex: np.ndarray
 
     @classmethod
     def from_map(cls, map_path: Path) -> BicubicGridSDF:
         vertex, xs, ys, world_size = _load_vertex_grid(map_path)
         spl = RectBivariateSpline(xs, ys, vertex.T, kx=3, ky=3, s=0)
-        return cls(spl=spl, xs=xs, ys=ys, world_size=world_size, vertex=vertex)
+        return cls(spl=spl, xs=xs, ys=ys, world_size=world_size)
 
     def _clamp_xy(self, g: Tensor) -> tuple[np.ndarray, np.ndarray]:
         x = g[:, 0].detach().cpu().numpy()
@@ -270,9 +269,9 @@ GridSDF = BilinearGridSDF | BicubicGridSDF
 
 def _normalize_interp(sdf_interp: str) -> SdfInterp:
     key = sdf_interp.strip().lower()
-    if key in {"bilinear", "bi-linear", "linear"}:
+    if key in {"bilinear", "bi-linear"}:
         return "bilinear"
-    if key in {"bicubic", "bi-cubic", "rectbivariatespline", "spline"}:
+    if key in {"bicubic", "bi-cubic", "rectbivariatespline"}:
         return "bicubic"
     raise ValueError(
         f"unknown sdf_interp {sdf_interp!r}; expected 'bilinear' or 'bicubic' (RectBivariateSpline)"

@@ -123,7 +123,7 @@ def log_step(problem: LossLogProblem, x) -> None:
             h["grad_norm_cg_vel"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
             h["grad_norm_cd_vel"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
         if w[1] > 0.0:
-            h["total_len"].append(w[1] * float(gh.energy_length(traj.spatial, problem.s).item()))
+            h["total_len"].append(w[1] * float(gh.energy_length(traj.spatial).item()))
             gl = _term_grad(
                 problem,
                 lambda: gh.auto_grad_length(traj, problem.s),

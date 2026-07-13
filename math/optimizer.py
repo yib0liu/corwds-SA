@@ -114,7 +114,6 @@ class Problem(polysolve.Problem):
         self.t_attr = torch.linspace(
             CONFIG["attr_t0"], self.duration * CONFIG["attr_t1_frac"], CONFIG["viz_n_t"]
         )
-        one = torch.tensor(1.0, dtype=cg1.dtype)
         self.p_star1 = torch.tensor([25.0, 20.0], dtype=cg1.dtype)
         self.p_star2 = torch.tensor([25.0, 20.0], dtype=cg2.dtype)
 

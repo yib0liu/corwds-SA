@@ -6,7 +6,6 @@ Implements loss.py formulas in PyTorch (used by opt_spline and verify_grad_hess)
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 from typing import Protocol
 
@@ -95,49 +94,6 @@ class AnalyticSDF(Protocol):
     def distance(self, gamma: Tensor) -> Tensor: ...
     def grad(self, gamma: Tensor) -> Tensor: ...
     def hess(self, gamma: Tensor) -> Tensor: ...
-
-
-@dataclass(frozen=True)
-class HalfPlaneSDF:
-    """Vertical wall at x = wall_x; free half-space is x >= wall_x, d = γ_x − wall_x."""
-
-    wall_x: float = 0.15
-
-    def distance(self, gamma: Tensor) -> Tensor:
-        return gamma[..., 0] - self.wall_x
-
-    def grad(self, gamma: Tensor) -> Tensor:
-        g = torch.zeros(2, dtype=gamma.dtype, device=gamma.device)
-        g[0] = 1.0
-        return g
-
-    def hess(self, gamma: Tensor) -> Tensor:
-        return torch.zeros(2, 2, dtype=gamma.dtype, device=gamma.device)
-
-
-@dataclass(frozen=True)
-class QuadraticSDF:
-    """Bowl d(γ) = ax(γ_x−cx)² + by(γ_y−cy)² + c — nonzero ∂²d/∂γ² for Hessian tests."""
-
-    cx: float = 0.6
-    cy: float = 0.5
-    ax: float = 0.5
-    by: float = 0.4
-    c: float = 0.08
-
-    def distance(self, gamma: Tensor) -> Tensor:
-        dx, dy = gamma[0] - self.cx, gamma[1] - self.cy
-        return self.ax * dx * dx + self.by * dy * dy + self.c
-
-    def grad(self, gamma: Tensor) -> Tensor:
-        return torch.stack(
-            [2.0 * self.ax * (gamma[0] - self.cx), 2.0 * self.by * (gamma[1] - self.cy)]
-        )
-
-    def hess(self, gamma: Tensor) -> Tensor:
-        return torch.diag(
-            torch.tensor([2.0 * self.ax, 2.0 * self.by], dtype=gamma.dtype, device=gamma.device)
-        )
 
 
 def clog(x: Tensor, x0: float) -> Tensor:
@@ -232,7 +188,7 @@ def _length_nodes(spatial: SpatialCurve) -> Tensor:
     return torch.linspace(0.0, 1.0, n, dtype=spatial.cg.dtype, device=spatial.cg.device)
 
 
-def energy_length(spatial: SpatialCurve, s: Tensor | None = None) -> Tensor:
+def energy_length(spatial: SpatialCurve) -> Tensor:
     """Σ_m ‖γ(s_{m+1}) − γ(s_m)‖² — quadratic in c_g (world/test2 style)."""
     nodes = _length_nodes(spatial)
     pts = spatial.gamma(nodes)
@@ -305,7 +261,7 @@ def quad_velocity(
     return density, contrib, contrib.sum().item()
 
 
-def quad_length(spatial: SpatialCurve, s: Tensor) -> tuple[Tensor, Tensor, float]:
+def quad_length(spatial: SpatialCurve) -> tuple[Tensor, Tensor, float]:
     nodes = _length_nodes(spatial)
     pts = spatial.gamma(nodes)
     edges = pts[1:] - pts[:-1]
@@ -443,7 +399,7 @@ def hess_velocity(
     return H_cg_cg, H_cd_cd, H_cg_cd, H_cg_cd.T
 
 
-def grad_length(spatial: SpatialCurve, s: Tensor | None = None) -> Tensor:
+def grad_length(spatial: SpatialCurve) -> Tensor:
     nodes = _length_nodes(spatial)
     pts = spatial.gamma(nodes)
     edges = pts[1:] - pts[:-1]
@@ -452,7 +408,7 @@ def grad_length(spatial: SpatialCurve, s: Tensor | None = None) -> Tensor:
     return 2.0 * torch.einsum("mdi,md->i", Jd, edges)
 
 
-def hess_length(spatial: SpatialCurve, s: Tensor | None = None) -> Tensor:
+def hess_length(spatial: SpatialCurve) -> Tensor:
     nodes = _length_nodes(spatial)
     J = spatial.dgamma_dcg_batch(nodes)
     Jd = J[1:] - J[:-1]
@@ -801,14 +757,14 @@ def ana_hess_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: f
     return pack_hess(Hcc, Hdd, Hcd, Hdc)
 
 
-def ana_grad_length(traj: Trajectory, s: Tensor) -> Tensor:
-    return pack(grad_length(traj.spatial, s), traj.cd.new_zeros(traj.cd.numel()))
+def ana_grad_length(traj: Trajectory, _s: Tensor) -> Tensor:
+    return pack(grad_length(traj.spatial), traj.cd.new_zeros(traj.cd.numel()))
 
 
-def ana_hess_length(traj: Trajectory, s: Tensor) -> Tensor:
+def ana_hess_length(traj: Trajectory, _s: Tensor) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
     z = traj.cd.new_zeros
-    return pack_hess(hess_length(traj.spatial, s), z(n_cd, n_cd), z(n_cg, n_cd), z(n_cd, n_cg))
+    return pack_hess(hess_length(traj.spatial), z(n_cd, n_cd), z(n_cg, n_cd), z(n_cd, n_cg))
 
 
 def ana_grad_target(traj: Trajectory, p_star: Tensor) -> Tensor:
@@ -855,7 +811,7 @@ def energy_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: 
     if weights[0] > 0.0:
         e = e + weights[0] * energy_velocity(traj, t, v_target=v_target, eps=eps)
     if weights[1] > 0.0:
-        e = e + weights[1] * energy_length(traj.spatial, s)
+        e = e + weights[1] * energy_length(traj.spatial)
     if weights[2] > 0.0:
         e = e + weights[2] * energy_target(traj.spatial, p_star)
     if weights[3] > 0.0:
@@ -923,7 +879,7 @@ def auto_energy_velocity(z: Tensor, traj: Trajectory, t: Tensor, v_target: float
 def auto_energy_length(z: Tensor, traj: Trajectory, s: Tensor) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
     cg, _ = unpack(z, n_cg, n_cd)
-    return energy_length(SpatialCurve(cg, k=traj.spatial.k, n=traj.spatial.n), s)
+    return energy_length(SpatialCurve(cg, k=traj.spatial.k, n=traj.spatial.n))
 
 
 def auto_energy_target(z: Tensor, traj: Trajectory, p_star: Tensor) -> Tensor:

@@ -282,11 +282,10 @@ def _viz_agent_losses(
     s_dense = torch.linspace(0.0, 1.0, n_plot, dtype=dtype, device=device)
     t_dense = torch.linspace(t[0], t[-1], n_plot, dtype=dtype, device=device)
     gamma_dense = spatial.gamma(s_dense).detach().cpu().numpy()
-    gamma_quad = spatial.gamma(s).detach().cpu().numpy()
     p_dense = traj.p(t_dense).detach().cpu().numpy()
     p_quad = traj.p(t).detach().cpu().numpy()
     s_at_t = traj.x(t).detach().cpu().numpy()
-    t_np, s_np = t.detach().cpu().numpy(), s.detach().cpu().numpy()
+    t_np = t.detach().cpu().numpy()
 
     if "vel" in losses:
         d, c, e = gh.quad_velocity(traj, t, v_target=v_target)
@@ -303,7 +302,7 @@ def _viz_agent_losses(
         s_len_np = s_len.detach().cpu().numpy()
         seg_xy = 0.5 * (gamma_len[1:] + gamma_len[:-1])
         seg_s = 0.5 * (s_len_np[1:] + s_len_np[:-1])
-        d, c, e = gh.quad_length(spatial, s)
+        d, c, e = gh.quad_length(spatial)
         d_np, c_np = d.detach().cpu().numpy(), c.detach().cpu().numpy()
         _plot_quad_energy(agent_dir, "len_spatial", "E_len",
             curve_dense=gamma_dense, curve_quad=seg_xy, quad_axis=seg_s,
