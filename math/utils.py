@@ -24,6 +24,7 @@ _FLOAT_KEYS = frozenset({
     "traj_duration", "init_traj_start_x_min", "traj_plot_xy_max",
     "d_wall", "wall_x0", "coll_tau", "pair_beta", "attr_sigma",
     "attr_t0", "attr_t1_frac", "v_target",
+    "reparam_box_weight", "reparam_mono_weight",
 })
 _STR_KEYS = frozenset({"reparam", "dtype", "device", "backend", "map_path", "sdf_interp"})
 _BOOL_KEYS = frozenset({"log_steps"})

@@ -21,6 +21,7 @@ import grid_sdf as gsdf
 from utils import CONFIG, n_spans2n_cp, pack, unpack
 from verify_grad_hess import (
     check_attraction,
+    check_cd_penalty,
     check_collision,
     check_length,
     check_target,
@@ -148,6 +149,7 @@ class Problem(polysolve.Problem):
             check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
             check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0, use_cpp=False),
             check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
+            check_cd_penalty(self.traj1),
         ):
             t_auto_total += t_auto
             t_ana_total += t_ana
@@ -229,6 +231,8 @@ class Problem(polysolve.Problem):
             out = gh.energy_full(traj, **kw).item()
         elif self.backend == "cpp":
             out = ghc.energy_full(traj, **kw)
+            if traj.reparam == "spline" and traj.cd.numel() > 0:
+                out = out + gh.energy_cd_penalty(traj.cd).item()
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
 
@@ -242,6 +246,8 @@ class Problem(polysolve.Problem):
             g = gh.ana_grad_full(traj, **kw)
         elif self.backend == "cpp":
             g, _ = ghc.analytic_grad_hess_full(traj, **kw)
+            if traj.reparam == "spline" and traj.cd.numel() > 0:
+                g = g + gh.ana_grad_cd_penalty(traj)
         out = g.detach().cpu().numpy()[self._mask]
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
@@ -256,6 +262,8 @@ class Problem(polysolve.Problem):
             H = gh.ana_hess_full(traj, **kw)
         elif self.backend == "cpp":
             _, H = ghc.analytic_grad_hess_full(traj, **kw)
+            if traj.reparam == "spline" and traj.cd.numel() > 0:
+                H = H + gh.ana_hess_cd_penalty(traj)
         H = H.detach().cpu().numpy()
         out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)

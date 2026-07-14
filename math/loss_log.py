@@ -10,6 +10,7 @@ import torch
 
 import grad_hess as gh
 import grad_hess_cpp as ghc
+from utils import CONFIG
 
 from viz import require_plt
 
@@ -29,6 +30,7 @@ def new_history() -> dict[str, list[float]]:
         "total_wall": [], "grad_norm_wall": [], "grad_norm_cg_wall": [], "grad_norm_cd_wall": [],
         "total_coll": [], "grad_norm_coll": [], "grad_norm_cg_coll": [], "grad_norm_cd_coll": [],
         "total_attr": [], "grad_norm_attr": [], "grad_norm_cg_attr": [], "grad_norm_cd_attr": [],
+        "total_cd_pen": [], "grad_norm_cd_pen": [], "grad_norm_cg_cd_pen": [], "grad_norm_cd_cd_pen": [],
     }
 
 
@@ -182,6 +184,21 @@ def log_step(problem: LossLogProblem, x) -> None:
             h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
             h["grad_norm_cg_attr"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
             h["grad_norm_cd_attr"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+        if traj.reparam == "spline" and traj.cd.numel() > 0 and (
+            float(CONFIG["reparam_box_weight"]) > 0.0 or float(CONFIG["reparam_mono_weight"]) > 0.0
+        ):
+            e_pen = float(gh.energy_cd_penalty(traj.cd).item())
+            h["total_cd_pen"].append(e_pen)
+            gp = _term_grad(
+                problem,
+                lambda: gh.auto_grad_cd_penalty(traj),
+                lambda: gh.ana_grad_cd_penalty(traj),
+                lambda: (gh.ana_grad_cd_penalty(traj), gh.ana_hess_cd_penalty(traj)),
+            )
+            gf = gp.detach().cpu().numpy()
+            h["grad_norm_cd_pen"].append(float(np.linalg.norm(gf[problem._mask])))
+            h["grad_norm_cg_cd_pen"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
+            h["grad_norm_cd_cd_pen"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
 
 
 def plot_loss_curves(
@@ -195,6 +212,13 @@ def plot_loss_curves(
     h = loss_history
     if term == "total":
         ekey, gkey, cgkey, cdkey = "total", "grad_norm", "grad_norm_cg", "grad_norm_cd"
+    elif term == "cd_pen":
+        ekey, gkey, cgkey, cdkey = (
+            "total_cd_pen",
+            "grad_norm_cd_pen",
+            "grad_norm_cg_cd_pen",
+            "grad_norm_cd_cd_pen",
+        )
     else:
         ekey = f"total_{term}"
         gkey = f"grad_norm_{term}"
@@ -254,3 +278,5 @@ def plot_loss_curve_set(
     for i, name in enumerate(LOSS_TERM_NAMES):
         if weights[i] > 0.0:
             plot_loss_curves(loss_history, out_dir / f"loss_curves_{name}.png", term=name, log_y=log_y)
+    if loss_history.get("total_cd_pen"):
+        plot_loss_curves(loss_history, out_dir / "loss_curves_cd_pen.png", term="cd_pen", log_y=log_y)
