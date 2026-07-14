@@ -55,6 +55,7 @@ class Problem(polysolve.Problem):
         # n_cd = n_spans2n_cp(CONFIG["n_spans_temporal"], k)
         # cd1 = linspace(0,1,n_cd)
         # cd2 = linspace(0,1,n_cd)
+
         # cg1 = torch.tensor(
         #     [
         #         [4.2, 3.0],
@@ -144,11 +145,8 @@ class Problem(polysolve.Problem):
         self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
         self.t_coll = self.t
-        # Legacy single-window t_attr (viz); energy uses attraction_constraints from config.
-        self.t_attr = torch.linspace(
-            CONFIG["attr_t0"], self.duration * CONFIG["attr_t1_frac"], CONFIG["viz_n_t"]
-        )
-        self.attraction_constraints = CONFIG["attraction_constraints"]
+        self.t_attr = self.t
+        self.attraction_constraints = payload.get("attraction_constraints", [])
         self.attr_n_t = int(CONFIG["viz_n_t"])
 
         self.d_wall = CONFIG["d_wall"]
@@ -189,12 +187,8 @@ class Problem(polysolve.Problem):
         ]
         if len(self.trajs) >= 2:
             tr1 = self.trajs[1]
-            checks.extend(
-                [
-                    check_collision(tr0, tr1, self.t_coll, self.coll_tau, self.pair_beta),
-                    check_attraction(tr0, tr1, self.t_attr, self.attr_sigma, self.pair_beta),
-                ]
-            )
+            checks.append(check_collision(tr0, tr1, self.t_coll, self.coll_tau, self.pair_beta))
+            checks.append(check_attraction(tr0, tr1, self.t_attr, self.attr_sigma, self.pair_beta))
         for t_auto, t_ana, t_cpp in checks:
             t_auto_total += t_auto
             t_ana_total += t_ana
