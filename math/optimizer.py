@@ -80,8 +80,8 @@ class Problem(polysolve.Problem):
         wp2 = torch.tensor(
             [
                 [3.3, 24.6],
-                [25.2, 18.0],
-                [6.0, 9.0],
+                [15.2, 18.0],
+                [6.0, 3.0],
                 [27.0, 5.4],
             ],
         )
@@ -386,6 +386,8 @@ def main() -> None:
         duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
         agents=agents, structure=trajs_after[0], subdir="after",
     )
+
+    
 
 
 if __name__ == "__main__":
