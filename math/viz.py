@@ -273,7 +273,8 @@ def _wall_mesh(sdf: gh.AnalyticSDF, xy_max: float, dtype, device):
 def _viz_agent_losses(
     agent_dir: Path, traj: Trajectory, *,
     t: Tensor, s: Tensor, p_star: Tensor, sdf: gh.AnalyticSDF | None,
-    d_wall: float, wall_x0: float, losses: frozenset[str], v_target: float, n_plot: int, xy_max: float,
+    d_wall: float, wall_x0: float, losses: frozenset[str],
+    v_min: float, v_max: float, vel_beta: float, n_plot: int, xy_max: float,
 ) -> None:
     agent_dir.mkdir(parents=True, exist_ok=True)
     spatial = traj.spatial
@@ -288,14 +289,14 @@ def _viz_agent_losses(
     t_np = t.detach().cpu().numpy()
 
     if "vel" in losses:
-        d, c, e = gh.quad_velocity(traj, t, v_target=v_target)
+        d, c, e = gh.quad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta)
         d_np, c_np = d.detach().cpu().numpy(), c.detach().cpu().numpy()
         _plot_quad_energy(agent_dir, "vel_gamma_s", "E_vel on γ(s)",
             curve_dense=gamma_dense, curve_quad=p_quad, quad_axis=s_at_t,
-            density=d_np, contrib=c_np, axis_name="s = x(t_i)", f_label=r"\|\dot p\|^2", total_e=e)
+            density=d_np, contrib=c_np, axis_name="s = x(t_i)", f_label=r"hinge(\|\dot p\|)", total_e=e)
         _plot_quad_energy(agent_dir, "vel_trajectory", "E_vel on p(t)",
             curve_dense=p_dense, curve_quad=p_quad, quad_axis=t_np,
-            density=d_np, contrib=c_np, axis_name="t", f_label=r"\|\dot p\|^2", total_e=e)
+            density=d_np, contrib=c_np, axis_name="t", f_label=r"hinge(\|\dot p\|)", total_e=e)
     if "len" in losses:
         s_len = gh._length_nodes(spatial)
         gamma_len = spatial.gamma(s_len).detach().cpu().numpy()
@@ -369,7 +370,9 @@ def viz_losses(
     pair_beta: float,
     attr_sigma: float,
     duration: float,
-    vel_target: float = 0.0,
+    vel_min: float,
+    vel_max: float,
+    vel_beta: float,
     agents: tuple[int, ...] | None = None,
     structure: Trajectory | None = None,
     subdir: str = "",
@@ -389,7 +392,7 @@ def viz_losses(
         if k < len(trajs) and single:
             _viz_agent_losses(
                 base / f"agent_{k}", trajs[k], t=t, s=s, p_star=p_stars[k], sdf=sdf,
-                d_wall=d_wall, wall_x0=wall_x0, losses=single, v_target=vel_target,
+                d_wall=d_wall, wall_x0=wall_x0, losses=single, v_min=vel_min, v_max=vel_max, vel_beta=vel_beta,
                 n_plot=n_plot, xy_max=CONFIG["traj_plot_xy_max"],
             )
 

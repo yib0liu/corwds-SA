@@ -1,4 +1,4 @@
-"""Fast analytical grad/Hess (C++ via pybind11)."""
+"""Fast analytical grad/Hess (C++ via pybind11). Mirrors grad_hess.py ana paths."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ else:
     _IMPORT_ERR = None
 
 from trajectory import Trajectory
+from utils import CONFIG
 
 
 def available() -> bool:
@@ -50,6 +51,22 @@ def _tmp_kn(traj: Trajectory) -> tuple[int, int]:
     if traj.reparam != "spline":
         return int(traj.spatial.k), 0
     return int(traj.temporal.k), int(traj.temporal.n)
+
+
+def _sdf_cpp_args(sdf) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, int]:
+    """GridSDF arrays for C++ (legacy per-cell planes API)."""
+    if not hasattr(sdf, "planes"):
+        raise NotImplementedError(
+            "GridSDF now uses vertex bilinear interpolation; C++ still expects planes. "
+            "Use backend: ana, or update math/cpp/grid_sdf to bilinear."
+        )
+    return (
+        np.ascontiguousarray(sdf.planes, dtype=np.float64),
+        np.ascontiguousarray(sdf.xs, dtype=np.float64),
+        np.ascontiguousarray(sdf.ys, dtype=np.float64),
+        float(sdf.world_size),
+        int(CONFIG.get("wall_n_samples", 300)),
+    )
 
 
 def _to_torch(g_np, H_np, traj: Trajectory) -> tuple[torch.Tensor, torch.Tensor]:
@@ -108,15 +125,19 @@ def grad_hess_wall(
     _require_cpp()
     k_sp, n_sp = _sp_kn(traj)
     n_cd = int(traj.cd.numel())
+    planes, xs, ys, world_size, wall_n_samples = _sdf_cpp_args(sdf)
     g_np, H_np = _cpp.grad_hess_wall(
         _flat_cg(traj),
         k_sp,
         n_sp,
         n_cd,
-        s.detach().cpu().numpy().astype(np.float64),
-        float(sdf.wall_x),
+        planes,
+        xs,
+        ys,
+        world_size,
         float(d_wall),
         float(wall_x0),
+        wall_n_samples,
     )
     return _to_torch(g_np, H_np, traj)
 
@@ -178,6 +199,19 @@ def grad_hess_attraction(
     )
 
 
+def grad_hess_cd_penalty(
+    traj: Trajectory, *, box_weight: float, mono_weight: float
+) -> tuple[torch.Tensor, torch.Tensor]:
+    _require_cpp()
+    g_np, H_np = _cpp.grad_hess_cd_penalty(
+        _flat_cd(traj),
+        int(traj.cg.numel()),
+        float(box_weight),
+        float(mono_weight),
+    )
+    return _to_torch(g_np, H_np, traj)
+
+
 def analytic_grad_hess_full(
     traj: Trajectory,
     *,
@@ -200,6 +234,9 @@ def analytic_grad_hess_full(
     _require_cpp()
     k_sp, n_sp = _sp_kn(traj)
     k_tmp, n_tmp = _tmp_kn(traj)
+    k_sp_o, n_sp_o = _sp_kn(traj_other)
+    k_tmp_o, n_tmp_o = _tmp_kn(traj_other)
+    planes, xs, ys, world_size, wall_n_samples = _sdf_cpp_args(sdf)
     g_np, H_np = _cpp.analytic_grad_hess_full(
         _flat_cg(traj),
         _flat_cd(traj),
@@ -213,12 +250,21 @@ def analytic_grad_hess_full(
         s.detach().cpu().numpy().astype(np.float64),
         float(p_star[0].item()),
         float(p_star[1].item()),
-        float(sdf.wall_x),
+        planes,
+        xs,
+        ys,
+        world_size,
         float(d_wall),
         float(wall_x0),
+        wall_n_samples,
         float(v_target),
         _flat_cg(traj_other),
         _flat_cd(traj_other),
+        k_sp_o,
+        n_sp_o,
+        k_tmp_o,
+        n_tmp_o,
+        float(traj_other.duration),
         traj_other.reparam,
         t_coll.detach().cpu().numpy().astype(np.float64),
         t_attr.detach().cpu().numpy().astype(np.float64),
@@ -252,6 +298,9 @@ def energy_full(
     _require_cpp()
     k_sp, n_sp = _sp_kn(traj)
     k_tmp, n_tmp = _tmp_kn(traj)
+    k_sp_o, n_sp_o = _sp_kn(traj_other)
+    k_tmp_o, n_tmp_o = _tmp_kn(traj_other)
+    planes, xs, ys, world_size, wall_n_samples = _sdf_cpp_args(sdf)
     return float(
         _cpp.energy_full(
             _flat_cg(traj),
@@ -266,12 +315,21 @@ def energy_full(
             s.detach().cpu().numpy().astype(np.float64),
             float(p_star[0].item()),
             float(p_star[1].item()),
-            float(sdf.wall_x),
+            planes,
+            xs,
+            ys,
+            world_size,
             float(d_wall),
             float(wall_x0),
+            wall_n_samples,
             float(v_target),
             _flat_cg(traj_other),
             _flat_cd(traj_other),
+            k_sp_o,
+            n_sp_o,
+            k_tmp_o,
+            n_tmp_o,
+            float(traj_other.duration),
             traj_other.reparam,
             t_coll.detach().cpu().numpy().astype(np.float64),
             t_attr.detach().cpu().numpy().astype(np.float64),

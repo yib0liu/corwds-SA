@@ -39,7 +39,9 @@ class Problem(polysolve.Problem):
         self.k = k
         self.duration = CONFIG["traj_duration"]
         self.reparam = CONFIG["reparam"]
-        self.v_target = CONFIG["v_target"]
+        self.v_min = CONFIG["v_min"]
+        self.v_max = CONFIG["v_max"]
+        self.vel_beta = CONFIG["vel_beta"]
         self.map_path = CONFIG["map_path"]
 
         # waypoints
@@ -142,12 +144,11 @@ class Problem(polysolve.Problem):
         t_ana_total = 0.0
         t_cpp_total = 0.0
         for t_auto, t_ana, t_cpp in (
-            check_velocity(self.traj1, self.t, v_target=0.0),
-            check_velocity(self.traj1, self.t, v_target=1.0),
+            check_velocity(self.traj1, self.t, v_min=self.v_min, v_max=self.v_max, vel_beta=self.vel_beta),
             check_length(self.traj1, self.s),
             check_target(self.traj1, self.p_star1),
             check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
-            check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0, use_cpp=False),
+            check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
             check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
             check_cd_penalty(self.traj1),
         ):
@@ -182,7 +183,9 @@ class Problem(polysolve.Problem):
             "sdf": self.sdf,
             "d_wall": self.d_wall,
             "wall_x0": self.wall_x0,
-            "v_target": self.v_target,
+            "v_min": self.v_min,
+            "v_max": self.v_max,
+            "vel_beta": self.vel_beta,
             "traj_other": self.traj2,
             "t_coll": self.t_coll,
             "t_attr": self.t_attr,
@@ -231,8 +234,6 @@ class Problem(polysolve.Problem):
             out = gh.energy_full(traj, **kw).item()
         elif self.backend == "cpp":
             out = ghc.energy_full(traj, **kw)
-            if self.weights[6] > 0.0 or self.weights[7] > 0.0:
-                out = out + gh.energy_cd_penalty(traj.cd, box_weight=self.weights[6], mono_weight=self.weights[7]).item()
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
 
@@ -246,8 +247,6 @@ class Problem(polysolve.Problem):
             g = gh.ana_grad_full(traj, **kw)
         elif self.backend == "cpp":
             g, _ = ghc.analytic_grad_hess_full(traj, **kw)
-            if self.weights[6] > 0.0 or self.weights[7] > 0.0:
-                g = g + gh.ana_grad_cd_penalty(traj, box_weight=self.weights[6], mono_weight=self.weights[7])
         out = g.detach().cpu().numpy()[self._mask]
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
@@ -262,8 +261,6 @@ class Problem(polysolve.Problem):
             H = gh.ana_hess_full(traj, **kw)
         elif self.backend == "cpp":
             _, H = ghc.analytic_grad_hess_full(traj, **kw)
-            if self.weights[6] > 0.0 or self.weights[7] > 0.0:
-                H = H + gh.ana_hess_cd_penalty(traj, box_weight=self.weights[6], mono_weight=self.weights[7])
         H = H.detach().cpu().numpy()
         out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
@@ -309,7 +306,7 @@ def main() -> None:
         p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
         d_wall=problem.d_wall, wall_x0=problem.wall_x0,
         coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
-        duration=problem.duration, vel_target=problem.v_target,
+        duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
         agents=(0,), structure=problem.traj1, subdir="before",
     )
 
@@ -359,7 +356,7 @@ def main() -> None:
         p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
         d_wall=problem.d_wall, wall_x0=problem.wall_x0,
         coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
-        duration=problem.duration, vel_target=problem.v_target,
+        duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
         agents=(0,), structure=traj1_after, subdir="after",
     )
 

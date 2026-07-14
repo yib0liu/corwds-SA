@@ -71,7 +71,9 @@ class LossLogProblem(Protocol):
     sdf: gh.AnalyticSDF
     d_wall: float
     wall_x0: float
-    v_target: float
+    v_min: float
+    v_max: float
+    vel_beta: float
     traj2: Trajectory
     t_coll: torch.Tensor
     t_attr: torch.Tensor
@@ -85,15 +87,14 @@ class LossLogProblem(Protocol):
     def _traj_from_flat(self, flat) -> Trajectory: ...
 
 
-def _term_grad(problem: LossLogProblem, autograd_fn, ana_fn, cpp_fn) -> torch.Tensor:
+def _term_grad(problem: LossLogProblem, autograd_fn, ana_fn, cpp_grad_fn=None) -> torch.Tensor:
     if problem.backend == "autograd":
         # auto_* rebuilds z.requires_grad; must run outside torch.no_grad()
         with torch.enable_grad():
             return autograd_fn()
-    if problem.backend == "ana":
+    if problem.backend == "ana" or cpp_grad_fn is None:
         return ana_fn()
-    g, _ = cpp_fn()
-    return g
+    return cpp_grad_fn()
 
 
 def log_step(problem: LossLogProblem, x) -> None:
@@ -112,12 +113,12 @@ def log_step(problem: LossLogProblem, x) -> None:
 
     with torch.no_grad():
         if w[0] > 0.0:
-            h["total_vel"].append(w[0] * float(gh.energy_velocity(traj, problem.t, v_target=problem.v_target).item()))
+            h["total_vel"].append(w[0] * float(gh.energy_velocity(traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta).item()))
             gv = _term_grad(
                 problem,
-                lambda: gh.auto_grad_velocity(traj, problem.t, v_target=problem.v_target),
-                lambda: gh.ana_grad_velocity(traj, problem.t, v_target=problem.v_target),
-                lambda: ghc.grad_hess_velocity(traj, problem.t, v_target=problem.v_target),
+                lambda: gh.auto_grad_velocity(traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta),
+                lambda: gh.ana_grad_velocity(traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta),
+                lambda: ghc.grad_hess_velocity(traj, problem.t, v_target=0.0)[0],  # old cpp API
             )
             gf = (w[0] * gv).detach().cpu().numpy()
             h["grad_norm_vel"].append(float(np.linalg.norm(gf[problem._mask])))
@@ -129,7 +130,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 problem,
                 lambda: gh.auto_grad_length(traj, problem.s),
                 lambda: gh.ana_grad_length(traj, problem.s),
-                lambda: ghc.grad_hess_length(traj, problem.s),
+                lambda: ghc.grad_hess_length(traj, problem.s)[0],
             )
             gf = (w[1] * gl).detach().cpu().numpy()
             h["grad_norm_len"].append(float(np.linalg.norm(gf[problem._mask])))
@@ -141,7 +142,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 problem,
                 lambda: gh.auto_grad_target(traj, problem.p_star1),
                 lambda: gh.ana_grad_target(traj, problem.p_star1),
-                lambda: ghc.grad_hess_target(traj, problem.p_star1),
+                lambda: ghc.grad_hess_target(traj, problem.p_star1)[0],
             )
             gf = (w[2] * gt).detach().cpu().numpy()
             h["grad_norm_tgt"].append(float(np.linalg.norm(gf[problem._mask])))
@@ -153,7 +154,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 problem,
                 lambda: gh.auto_grad_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0),
                 lambda: gh.ana_grad_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0),
-                lambda: ghc.grad_hess_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0),
+                lambda: ghc.grad_hess_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0)[0],
             )
             gf = (w[3] * gw).detach().cpu().numpy()
             h["grad_norm_wall"].append(float(np.linalg.norm(gf[problem._mask])))
@@ -165,7 +166,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 problem,
                 lambda: gh.auto_grad_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta),
                 lambda: gh.ana_grad_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta),
-                lambda: ghc.grad_hess_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta),
+                lambda: ghc.grad_hess_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta)[0],
             )
             gf = (w[4] * gc[:n]).detach().cpu().numpy()
             h["grad_norm_coll"].append(float(np.linalg.norm(gf[problem._mask])))
@@ -177,7 +178,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 problem,
                 lambda: gh.auto_grad_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta),
                 lambda: gh.ana_grad_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta),
-                lambda: ghc.grad_hess_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta),
+                lambda: ghc.grad_hess_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta)[0],
             )
             gf = (w[5] * ga[:n]).detach().cpu().numpy()
             h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
@@ -190,10 +191,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 problem,
                 lambda: gh.auto_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
                 lambda: gh.ana_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
-                lambda: (
-                    gh.ana_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
-                    gh.ana_hess_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
-                ),
+                lambda: ghc.grad_hess_cd_penalty(traj, box_weight=w[6], mono_weight=w[7])[0],
             )
             gf = gp.detach().cpu().numpy()
             h["grad_norm_cd_pen"].append(float(np.linalg.norm(gf[problem._mask])))

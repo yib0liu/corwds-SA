@@ -42,7 +42,8 @@ def _verify_grad_hess(
     auto_hess_fn,
     ana_grad_fn,
     ana_hess_fn,
-    cpp_fn,
+    cpp_grad_fn,
+    cpp_hess_fn,
 ) -> tuple[float, float, float]:
     print(f"\n  checking {name}...")
     print(f"  {energy_line}")
@@ -58,29 +59,31 @@ def _verify_grad_hess(
     t2 = time.perf_counter()
     t_ana = t2 - t1
 
-    g_cpp, H_cpp = cpp_fn()
-    t_cpp = time.perf_counter() - t2
-
     print(f"  autograd time:   {t_auto:.3f}s")
     print(f"  analytical time: {t_ana:.3f}s")
-    print(f"  cpp time:        {t_cpp:.3f}s")
     print("  autograd vs analytical:")
     print_stat(g_auto, g_ana, H_auto, H_ana)
+
+    g_cpp = cpp_grad_fn()
+    H_cpp = cpp_hess_fn()
+    t_cpp = time.perf_counter() - t2
+    print(f"  cpp time:        {t_cpp:.3f}s")
     print(f"  analytical vs C++ ({name}):")
     print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
     return t_auto, t_ana, t_cpp
 
 
-def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0) -> tuple[float, float, float]:
-    e = gh.energy_velocity(traj, t, v_target=v_target).item()
+def check_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float) -> tuple[float, float, float]:
+    e = gh.energy_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta).item()
     return _verify_grad_hess(
-        f"velocity (v_target={v_target})",
+        f"velocity (box=[{v_min:g},{v_max:g}], β={vel_beta:g})",
         f"E_vel = {e:.{4}e}",
-        lambda: gh.auto_grad_velocity(traj, t, v_target=v_target),
-        lambda: gh.auto_hess_velocity(traj, t, v_target=v_target),
-        lambda: gh.ana_grad_velocity(traj, t, v_target=v_target),
-        lambda: gh.ana_hess_velocity(traj, t, v_target=v_target),
-        lambda: ghc.grad_hess_velocity(traj, t, v_target=v_target),
+        lambda: gh.auto_grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
+        lambda: gh.auto_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
+        lambda: gh.ana_grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
+        lambda: gh.ana_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
+        lambda: ghc.grad_hess_velocity(traj, t, v_target=0.0)[0],  # old cpp API; soft-box not in cpp yet
+        lambda: ghc.grad_hess_velocity(traj, t, v_target=0.0)[1],
     )
 
 
@@ -93,7 +96,8 @@ def check_length(traj: Trajectory, s: Tensor) -> tuple[float, float, float]:
         lambda: gh.auto_hess_length(traj, s),
         lambda: gh.ana_grad_length(traj, s),
         lambda: gh.ana_hess_length(traj, s),
-        lambda: ghc.grad_hess_length(traj, s),
+        lambda: ghc.grad_hess_length(traj, s)[0],
+        lambda: ghc.grad_hess_length(traj, s)[1],
     )
 
 
@@ -106,24 +110,13 @@ def check_target(traj: Trajectory, p_star: Tensor) -> tuple[float, float, float]
         lambda: gh.auto_hess_target(traj, p_star),
         lambda: gh.ana_grad_target(traj, p_star),
         lambda: gh.ana_hess_target(traj, p_star),
-        lambda: ghc.grad_hess_target(traj, p_star),
+        lambda: ghc.grad_hess_target(traj, p_star)[0],
+        lambda: ghc.grad_hess_target(traj, p_star)[1],
     )
 
 
-def check_wall(
-    traj: Trajectory,
-    s: Tensor,
-    sdf,
-    d_wall: float,
-    x0: float,
-    *,
-    use_cpp: bool = True,
-) -> tuple[float, float, float]:
+def check_wall(traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float) -> tuple[float, float, float]:
     e = gh.energy_wall(traj.spatial, s, sdf, d_wall, x0).item()
-    if use_cpp:
-        cpp_fn = lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)
-    else:
-        cpp_fn = lambda: (gh.ana_grad_wall(traj, s, sdf, d_wall, x0), gh.ana_hess_wall(traj, s, sdf, d_wall, x0))
     return _verify_grad_hess(
         "wall",
         f"E_wall = {e:.{4}e}",
@@ -131,13 +124,12 @@ def check_wall(
         lambda: gh.auto_hess_wall(traj, s, sdf, d_wall, x0),
         lambda: gh.ana_grad_wall(traj, s, sdf, d_wall, x0),
         lambda: gh.ana_hess_wall(traj, s, sdf, d_wall, x0),
-        cpp_fn,
+        lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)[0],
+        lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)[1],
     )
 
 
-def check_collision(
-    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float
-) -> tuple[float, float, float]:
+def check_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float) -> tuple[float, float, float]:
     e = gh.energy_collision([traj_a, traj_b], t, tau, beta).item()
     return _verify_grad_hess(
         "collision",
@@ -146,27 +138,27 @@ def check_collision(
         lambda: gh.auto_hess_collision(traj_a, traj_b, t, tau, beta),
         lambda: gh.ana_grad_collision(traj_a, traj_b, t, tau, beta),
         lambda: gh.ana_hess_collision(traj_a, traj_b, t, tau, beta),
-        lambda: ghc.grad_hess_collision(traj_a, traj_b, t, tau, beta),
+        lambda: ghc.grad_hess_collision(traj_a, traj_b, t, tau, beta)[0],
+        lambda: ghc.grad_hess_collision(traj_a, traj_b, t, tau, beta)[1],
     )
 
 
-def check_attraction(
-    traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float
-) -> tuple[float, float, float]:
+def check_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float) -> tuple[float, float, float]:
     e = gh.energy_attraction([traj_a, traj_b], t, sigma, beta, agent_indices=[0, 1]).item()
     return _verify_grad_hess(
         "attraction",
-        f"E_attr = {e:.{4}e}   window [{t[0].item():.2f}, {t[-1].item():.2f}], σ = {sigma}",
+        f"E_attr = {e:.{4}e}",
         lambda: gh.auto_grad_attraction(traj_a, traj_b, t, sigma, beta),
         lambda: gh.auto_hess_attraction(traj_a, traj_b, t, sigma, beta),
         lambda: gh.ana_grad_attraction(traj_a, traj_b, t, sigma, beta),
         lambda: gh.ana_hess_attraction(traj_a, traj_b, t, sigma, beta),
-        lambda: ghc.grad_hess_attraction(traj_a, traj_b, t, sigma, beta),
+        lambda: ghc.grad_hess_attraction(traj_a, traj_b, t, sigma, beta)[0],
+        lambda: ghc.grad_hess_attraction(traj_a, traj_b, t, sigma, beta)[1],
     )
 
 
 def check_cd_penalty(traj: Trajectory) -> tuple[float, float, float]:
-    """Verify reparam box+mono soft penalty (no C++ path yet). Uses a violated c_d."""
+    """Verify reparam box+mono soft penalty. Uses a violated c_d."""
     cd = traj.cd.detach().clone()
     if cd.numel() >= 2:
         cd[1] = -0.4
@@ -182,8 +174,6 @@ def check_cd_penalty(traj: Trajectory) -> tuple[float, float, float]:
         lambda: gh.auto_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
         lambda: gh.ana_grad_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
         lambda: gh.ana_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
-        lambda: (
-            gh.ana_grad_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
-            gh.ana_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
-        ),
+        lambda: ghc.grad_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0)[0],
+        lambda: ghc.grad_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0)[1],
     )

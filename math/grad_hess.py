@@ -192,10 +192,13 @@ def _d_dcd_gscg_dn(
 # ---------------------------------------------------------------------------
 
 
-def energy_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> Tensor:
+def energy_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+    """Soft box on ‖ṗ‖ like world/test2 walk_speed: (softplus(βu)/β)² outside [v_min, v_max]."""
     w = quad_weights(t)
     speed = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
-    return (w * (speed - v_target).square()).sum()
+    lo = (torch.nn.functional.softplus(vel_beta * (v_min - speed)) / vel_beta).square()
+    hi = (torch.nn.functional.softplus(vel_beta * (speed - v_max)) / vel_beta).square()
+    return (w * (lo + hi)).sum()
 
 
 def _length_nodes(spatial: SpatialCurve) -> Tensor:
@@ -339,9 +342,12 @@ def hess_cd_penalty(
 # viz utils
 
 def quad_velocity(
-    traj: Trajectory, t: Tensor, *, v_target: float = 0.0, eps: float = 1e-12
+    traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12
 ) -> tuple[Tensor, Tensor, float]:
-    density = (traj.p_dot(t).norm(dim=-1).clamp_min(eps) - v_target).square()
+    speed = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
+    lo = (torch.nn.functional.softplus(vel_beta * (v_min - speed)) / vel_beta).square()
+    hi = (torch.nn.functional.softplus(vel_beta * (speed - v_max)) / vel_beta).square()
+    density = lo + hi
     contrib = quad_weights(t) * density
     return density, contrib, contrib.sum().item()
 
@@ -388,7 +394,7 @@ def quad_attraction(
 
 
 def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tensor, Tensor, Tensor]:
-    """||p_dot|| and ∂||p_dot||/∂c_g, ∂||p_dot||/∂c_d at quadrature time ti (v_target ≠ 0)."""
+    """||p_dot|| and ∂||p_dot||/∂c_g, ∂||p_dot||/∂c_d at quadrature time ti."""
     xi = traj.x(ti)
     xdot = traj.temporal.x_dot(ti)
     gs = traj.spatial.gamma_s(xi)
@@ -401,7 +407,6 @@ def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tens
     speed = pd.norm().clamp_min(eps)
     inv_speed = 1.0 / speed
 
-    # ṗ = γ_s(x) ẋ  →  ∂ṗ/∂c_g = ẋ ∂γ_s/∂c_g,  ∂ṗ/∂c_d = γ_s ∂ẋ/∂c_d + ẋ γ_ss ∂x/∂c_d
     j_cg = xdot * gscg
     j_cd = gs.unsqueeze(1) * dx_dot.unsqueeze(0) + xdot * gss.unsqueeze(1) * dx.unsqueeze(0)
     grad_cg = _Jv(j_cg, pd) * inv_speed
@@ -409,36 +414,30 @@ def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tens
     return speed, grad_cg, grad_cd
 
 
-def grad_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> tuple[Tensor, Tensor]:
+def _vel_box_d1_d2(speed: Tensor, v_min: float, v_max: float, vel_beta: float) -> tuple[Tensor, Tensor]:
+    """∂e/∂speed and ∂²e/∂speed² for soft box density e = Σ (softplus(βu)/β)²."""
+    z_lo = vel_beta * (v_min - speed)
+    z_hi = vel_beta * (speed - v_max)
+    d1 = (_d_softplus_sq(z_hi) - _d_softplus_sq(z_lo)) / vel_beta
+    d2 = _d2_softplus_sq(z_lo) + _d2_softplus_sq(z_hi)
+    return d1, d2
+
+
+def grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> tuple[Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     g_cg = torch.zeros(n_cg, dtype=traj.spatial.cg.dtype, device=traj.spatial.cg.device)
     g_cd = torch.zeros(n_cd, dtype=traj.temporal.cd.dtype, device=traj.temporal.cd.device)
 
     for i in range(t.numel()):
-        ti, wi = t[i], w[i]
-        if v_target == 0.0:
-            xi = traj.x(ti)
-            xdot = traj.temporal.x_dot(ti)
-            gs = traj.spatial.gamma_s(xi)
-            gscg = traj.spatial.dgamma_s_dcg(xi)
-            gss = traj.spatial.gamma_ss(xi)
-            dn = dnorm_sq(gs)
-            dx = traj.temporal.dx_dcd(ti)
-            d_xdot2 = traj.temporal.d2x_dot2_dcd(ti)
-            g_cg = g_cg + wi * (xdot**2) * _Jv(gscg, dn)
-            g_cd = g_cd + wi * (gs.square().sum() * d_xdot2 + (xdot**2) * torch.dot(dn, gss) * dx)
-        else:
-            speed, gc, dc = _velocity_node_speed(traj, ti, eps)
-            coeff = 2.0 * (speed - v_target)
-            g_cg = g_cg + wi * coeff * gc
-            g_cd = g_cd + wi * coeff * dc
+        speed, gc, dc = _velocity_node_speed(traj, t[i], eps)
+        e_s, _ = _vel_box_d1_d2(speed, v_min, v_max, vel_beta)
+        g_cg = g_cg + w[i] * e_s * gc
+        g_cd = g_cd + w[i] * e_s * dc
     return g_cg, g_cd
 
 
-def hess_velocity(
-    traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12
-) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+def hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     dtype, device = traj.spatial.cg.dtype, traj.spatial.cg.device
@@ -469,17 +468,13 @@ def hess_velocity(
         d_dcd = _d_dcd_gscg_dn(gscg, gss_cg, dn, d2n, gss, gsss, dx)
         h_cg_cd = torch.outer(g_cg, d_xdot2) + (xdot**2) * d_dcd
 
-        if v_target == 0.0:
-            H_cg_cg = H_cg_cg + wi * h_cg_cg
-            H_cd_cd = H_cd_cd + wi * h_cd_cd
-            H_cg_cd = H_cg_cd + wi * h_cg_cd
-        else:
-            speed, gc, dc = _velocity_node_speed(traj, ti, eps)
-            alpha = (speed - v_target) / speed
-            H_cg_cg = H_cg_cg + wi * (2.0 * torch.outer(gc, gc) + alpha * (h_cg_cg - 2.0 * torch.outer(gc, gc)))
-            H_cd_cd = H_cd_cd + wi * (2.0 * torch.outer(dc, dc) + alpha * (h_cd_cd - 2.0 * torch.outer(dc, dc)))
-            mix = 2.0 * torch.outer(gc, dc) + alpha * (h_cg_cd - 2.0 * torch.outer(gc, dc))
-            H_cg_cd = H_cg_cd + wi * mix
+        speed, gc, dc = _velocity_node_speed(traj, ti, eps)
+        e_s, e_ss = _vel_box_d1_d2(speed, v_min, v_max, vel_beta)
+        alpha = e_s / (2.0 * speed)
+        H_cg_cg = H_cg_cg + wi * (e_ss * torch.outer(gc, gc) + alpha * (h_cg_cg - 2.0 * torch.outer(gc, gc)))
+        H_cd_cd = H_cd_cd + wi * (e_ss * torch.outer(dc, dc) + alpha * (h_cd_cd - 2.0 * torch.outer(dc, dc)))
+        mix = e_ss * torch.outer(gc, dc) + alpha * (h_cg_cd - 2.0 * torch.outer(gc, dc))
+        H_cg_cd = H_cg_cd + wi * mix
 
     return H_cg_cg, H_cd_cd, H_cg_cd, H_cg_cd.T
 
@@ -829,13 +824,13 @@ def assemble_two_agent_hess(
 
 ### Analytical — packed grad/hess (x = [c_g, c_d]) ###
 
-def ana_grad_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> Tensor:
-    g_cg, g_cd = grad_velocity(traj, t, v_target=v_target, eps=eps)
+def ana_grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+    g_cg, g_cd = grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return pack(g_cg, g_cd)
 
 
-def ana_hess_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> Tensor:
-    Hcc, Hdd, Hcd, Hdc = hess_velocity(traj, t, v_target=v_target, eps=eps)
+def ana_hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+    Hcc, Hdd, Hcd, Hdc = hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return pack_hess(Hcc, Hdd, Hcd, Hdc)
 
 
@@ -914,10 +909,10 @@ def ana_hess_cd_penalty(
 ### Analytical — full energy ###
 
 
-def energy_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_target: float = 1.0, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
+def energy_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
     e = traj.cg.new_zeros(())
     if weights[0] > 0.0:
-        e = e + weights[0] * energy_velocity(traj, t, v_target=v_target, eps=eps)
+        e = e + weights[0] * energy_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
     if weights[1] > 0.0:
         e = e + weights[1] * energy_length(traj.spatial)
     if weights[2] > 0.0:
@@ -935,11 +930,11 @@ def energy_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: 
     return e
 
 
-def ana_grad_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_target: float = 1.0, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
+def ana_grad_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
     n = traj.cg.numel() + traj.temporal.cd.numel()
     g = torch.zeros(n, dtype=traj.cg.dtype, device=traj.cg.device)
     if weights[0] > 0.0:
-        g = g + weights[0] * ana_grad_velocity(traj, t, v_target=v_target, eps=eps)
+        g = g + weights[0] * ana_grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
     if weights[1] > 0.0:
         g = g + weights[1] * ana_grad_length(traj, s)
     if weights[2] > 0.0:
@@ -957,11 +952,11 @@ def ana_grad_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf
     return g
 
 
-def ana_hess_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_target: float = 1.0, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
+def ana_hess_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
     n = traj.cg.numel() + traj.temporal.cd.numel()
     H = torch.zeros(n, n, dtype=traj.cg.dtype, device=traj.cg.device)
     if weights[0] > 0.0:
-        H = H + weights[0] * ana_hess_velocity(traj, t, v_target=v_target, eps=eps)
+        H = H + weights[0] * ana_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
     if weights[1] > 0.0:
         H = H + weights[1] * ana_hess_length(traj, s)
     if weights[2] > 0.0:
@@ -984,10 +979,13 @@ def ana_hess_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf
 # ---------------------------------------------------------------------------
 
 
-def auto_energy_velocity(z: Tensor, traj: Trajectory, t: Tensor, v_target: float, eps: float) -> Tensor:
+def auto_energy_velocity(z: Tensor, traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
     cg, cd = unpack(z, n_cg, n_cd)
-    return energy_velocity(make_trajectory(cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam), t, v_target=v_target, eps=eps)
+    return energy_velocity(
+        make_trajectory(cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam),
+        t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
+    )
 
 
 def auto_energy_length(z: Tensor, traj: Trajectory, s: Tensor) -> Tensor:
@@ -1030,22 +1028,22 @@ def auto_energy_attraction(z: Tensor, traj_a: Trajectory, traj_b: Trajectory, t:
     return energy_attraction(trajs, t, sigma, beta, agent_indices=[0, 1])
 
 
-def auto_energy_full(z: Tensor, traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_target: float = 1.0, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
+def auto_energy_full(z: Tensor, traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
     cg, cd = unpack(z, n_cg, n_cd)
     ti = make_trajectory(cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam)
-    return energy_full(ti, t=t, s=s, p_star=p_star, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0, v_target=v_target, eps=eps, traj_other=traj_other, t_coll=t_coll, t_attr=t_attr, coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights)
+    return energy_full(ti, t=t, s=s, p_star=p_star, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps, traj_other=traj_other, t_coll=t_coll, t_attr=t_attr, coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights)
 
 
-def auto_grad_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> Tensor:
+def auto_grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
-    e = auto_energy_velocity(z, traj, t, v_target, eps)
+    e = auto_energy_velocity(z, traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
 
 
-def auto_hess_velocity(traj: Trajectory, t: Tensor, v_target: float = 1.0, eps: float = 1e-12) -> Tensor:
+def auto_hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
-    e_fn = partial(auto_energy_velocity, traj=traj, t=t, v_target=v_target, eps=eps)
+    e_fn = partial(auto_energy_velocity, traj=traj, t=t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return torch.autograd.functional.hessian(e_fn, z).detach()
 
 
@@ -1145,14 +1143,14 @@ def auto_hess_cd_penalty(
     return torch.autograd.functional.hessian(e_fn, z).detach()
 
 
-def auto_grad_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_target: float = 1.0, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
+def auto_grad_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
-    e = auto_energy_full(z, traj, t=t, s=s, p_star=p_star, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0, v_target=v_target, eps=eps, traj_other=traj_other, t_coll=t_coll, t_attr=t_attr, coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights)
+    e = auto_energy_full(z, traj, t=t, s=s, p_star=p_star, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps, traj_other=traj_other, t_coll=t_coll, t_attr=t_attr, coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights)
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
 
 
-def auto_hess_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_target: float = 1.0, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
+def auto_hess_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: AnalyticSDF, d_wall: float, wall_x0: float, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12, traj_other: Trajectory, t_coll: Tensor, t_attr: Tensor, coll_tau: float = 0.0, pair_beta: float = 0.0, attr_sigma: float = 0.0, weights: list[float]) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
-    e_fn = partial(auto_energy_full, traj=traj, t=t, s=s, p_star=p_star, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0, v_target=v_target, eps=eps, traj_other=traj_other, t_coll=t_coll, t_attr=t_attr, coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights)
+    e_fn = partial(auto_energy_full, traj=traj, t=t, s=s, p_star=p_star, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps, traj_other=traj_other, t_coll=t_coll, t_attr=t_attr, coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights)
     return torch.autograd.functional.hessian(e_fn, z).detach()
 
