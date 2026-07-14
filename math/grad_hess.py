@@ -271,75 +271,63 @@ def energy_attraction(
 def energy_cd_penalty(
     cd: Tensor,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
-    free_start: int = 1,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     """Box + mono soft penalties on temporal control points c_d.
 
-    Box (free c_d[j], j >= free_start): softplus(-c)² + softplus(c-1)²
+    Box (free c_d[j], j >= 1): softplus(-c)² + softplus(c-1)²
     Mono (all adjacent pairs): softplus(c[j] - c[j+1])²
     """
-    w_box = float(CONFIG["reparam_box_weight"] if box_weight is None else box_weight)
-    w_mono = float(CONFIG["reparam_mono_weight"] if mono_weight is None else mono_weight)
     cd = cd.reshape(-1)
     e = cd.new_zeros(())
     if cd.numel() == 0:
         return e
-    if w_box != 0.0 and cd.numel() > free_start:
-        c = cd[free_start:]
-        e = e + w_box * (_softplus_sq(-c) + _softplus_sq(c - 1.0)).sum()
-    if w_mono != 0.0 and cd.numel() >= 2:
-        e = e + w_mono * _softplus_sq(cd[:-1] - cd[1:]).sum()
+    if box_weight != 0.0:
+        e = e + box_weight * (_softplus_sq(-cd[1:]) + _softplus_sq(cd[1:] - 1.0)).sum()
+    if mono_weight != 0.0:
+        e = e + mono_weight * _softplus_sq(cd[:-1] - cd[1:]).sum()
     return e
 
 
 def grad_cd_penalty(
     cd: Tensor,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
-    free_start: int = 1,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     """∂E_cd_penalty / ∂c_d → (n_cd,)."""
-    w_box = float(CONFIG["reparam_box_weight"] if box_weight is None else box_weight)
-    w_mono = float(CONFIG["reparam_mono_weight"] if mono_weight is None else mono_weight)
     cd = cd.reshape(-1)
     g = torch.zeros_like(cd)
     if cd.numel() == 0:
         return g
-    if w_box != 0.0 and cd.numel() > free_start:
-        c = cd[free_start:]
-        g[free_start:] = g[free_start:] + w_box * (_d_softplus_sq(c - 1.0) - _d_softplus_sq(-c))
-    if w_mono != 0.0 and cd.numel() >= 2:
+    if box_weight != 0.0:
+        g[1:] = g[1:] + box_weight * (_d_softplus_sq(cd[1:] - 1.0) - _d_softplus_sq(-cd[1:]))
+    if mono_weight != 0.0:
         d1 = _d_softplus_sq(cd[:-1] - cd[1:])
-        g[:-1] = g[:-1] + w_mono * d1
-        g[1:] = g[1:] - w_mono * d1
+        g[:-1] = g[:-1] + mono_weight * d1
+        g[1:] = g[1:] - mono_weight * d1
     return g
 
 
 def hess_cd_penalty(
     cd: Tensor,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
-    free_start: int = 1,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     """∂²E_cd_penalty / ∂c_d² → (n_cd, n_cd)."""
-    w_box = float(CONFIG["reparam_box_weight"] if box_weight is None else box_weight)
-    w_mono = float(CONFIG["reparam_mono_weight"] if mono_weight is None else mono_weight)
     cd = cd.reshape(-1)
     n = cd.numel()
     H = torch.zeros(n, n, dtype=cd.dtype, device=cd.device)
     if n == 0:
         return H
-    if w_box != 0.0 and n > free_start:
-        c = cd[free_start:]
-        diag = w_box * (_d2_softplus_sq(c - 1.0) + _d2_softplus_sq(-c))
-        idx = torch.arange(free_start, n, device=cd.device)
+    if box_weight != 0.0:
+        diag = box_weight * (_d2_softplus_sq(cd[1:] - 1.0) + _d2_softplus_sq(-cd[1:]))
+        idx = torch.arange(1, n, device=cd.device)
         H[idx, idx] = H[idx, idx] + diag
-    if w_mono != 0.0 and n >= 2:
-        d2 = w_mono * _d2_softplus_sq(cd[:-1] - cd[1:])
+    if mono_weight != 0.0:
+        d2 = mono_weight * _d2_softplus_sq(cd[:-1] - cd[1:])
         i = torch.arange(n - 1, device=cd.device)
         H[i, i] = H[i, i] + d2
         H[i + 1, i + 1] = H[i + 1, i + 1] + d2
@@ -900,8 +888,8 @@ def ana_hess_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma
 def ana_grad_cd_penalty(
     traj: Trajectory,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     g_cd = grad_cd_penalty(traj.cd, box_weight=box_weight, mono_weight=mono_weight)
     return pack(traj.cg.new_zeros(traj.cg.numel()), g_cd)
@@ -910,8 +898,8 @@ def ana_grad_cd_penalty(
 def ana_hess_cd_penalty(
     traj: Trajectory,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
     z = traj.cd.new_zeros
@@ -942,8 +930,8 @@ def energy_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf: 
         e = e + weights[5] * energy_attraction(
             [traj, traj_other], t_attr, attr_sigma, pair_beta, agent_indices=[0, 1]
         )
-    if traj.reparam == "spline" and traj.cd.numel() > 0:
-        e = e + energy_cd_penalty(traj.cd)
+    if weights[6] > 0.0 or weights[7] > 0.0:
+        e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], mono_weight=weights[7])
     return e
 
 
@@ -964,8 +952,8 @@ def ana_grad_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf
     if weights[5] > 0.0:
         pair = ana_grad_attraction(traj, traj_other, t_attr, attr_sigma, pair_beta)
         g = g + weights[5] * pair[:n]
-    if traj.reparam == "spline" and traj.cd.numel() > 0:
-        g = g + ana_grad_cd_penalty(traj)
+    if weights[6] > 0.0 or weights[7] > 0.0:
+        g = g + ana_grad_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
     return g
 
 
@@ -986,8 +974,8 @@ def ana_hess_full(traj: Trajectory, *, t: Tensor, s: Tensor, p_star: Tensor, sdf
     if weights[5] > 0.0:
         pair = ana_hess_attraction(traj, traj_other, t_attr, attr_sigma, pair_beta)
         H = H + weights[5] * pair[:n, :n]
-    if traj.reparam == "spline" and traj.cd.numel() > 0:
-        H = H + ana_hess_cd_penalty(traj)
+    if weights[6] > 0.0 or weights[7] > 0.0:
+        H = H + ana_hess_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
     return H
 
 
@@ -1125,8 +1113,8 @@ def auto_energy_cd_penalty(
     z: Tensor,
     traj: Trajectory,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
     _, cd = unpack(z, n_cg, n_cd)
@@ -1136,8 +1124,8 @@ def auto_energy_cd_penalty(
 def auto_grad_cd_penalty(
     traj: Trajectory,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
     e = auto_energy_cd_penalty(z, traj, box_weight=box_weight, mono_weight=mono_weight)
@@ -1147,8 +1135,8 @@ def auto_grad_cd_penalty(
 def auto_hess_cd_penalty(
     traj: Trajectory,
     *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
+    box_weight: float,
+    mono_weight: float,
 ) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
     e_fn = partial(

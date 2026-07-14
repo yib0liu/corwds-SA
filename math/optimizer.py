@@ -231,8 +231,8 @@ class Problem(polysolve.Problem):
             out = gh.energy_full(traj, **kw).item()
         elif self.backend == "cpp":
             out = ghc.energy_full(traj, **kw)
-            if traj.reparam == "spline" and traj.cd.numel() > 0:
-                out = out + gh.energy_cd_penalty(traj.cd).item()
+            if self.weights[6] > 0.0 or self.weights[7] > 0.0:
+                out = out + gh.energy_cd_penalty(traj.cd, box_weight=self.weights[6], mono_weight=self.weights[7]).item()
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
 
@@ -246,8 +246,8 @@ class Problem(polysolve.Problem):
             g = gh.ana_grad_full(traj, **kw)
         elif self.backend == "cpp":
             g, _ = ghc.analytic_grad_hess_full(traj, **kw)
-            if traj.reparam == "spline" and traj.cd.numel() > 0:
-                g = g + gh.ana_grad_cd_penalty(traj)
+            if self.weights[6] > 0.0 or self.weights[7] > 0.0:
+                g = g + gh.ana_grad_cd_penalty(traj, box_weight=self.weights[6], mono_weight=self.weights[7])
         out = g.detach().cpu().numpy()[self._mask]
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
@@ -262,8 +262,8 @@ class Problem(polysolve.Problem):
             H = gh.ana_hess_full(traj, **kw)
         elif self.backend == "cpp":
             _, H = ghc.analytic_grad_hess_full(traj, **kw)
-            if traj.reparam == "spline" and traj.cd.numel() > 0:
-                H = H + gh.ana_hess_cd_penalty(traj)
+            if self.weights[6] > 0.0 or self.weights[7] > 0.0:
+                H = H + gh.ana_hess_cd_penalty(traj, box_weight=self.weights[6], mono_weight=self.weights[7])
         H = H.detach().cpu().numpy()
         out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
@@ -271,10 +271,7 @@ class Problem(polysolve.Problem):
 
 
 def _parse_weights(s: str) -> list[float]:
-    parts = [p.strip() for p in s.split(",")]
-    if len(parts) != 6:
-        raise argparse.ArgumentTypeError("expected 6 comma-separated weights (vel,len,tgt,wall,coll,attr)")
-    return [float(p) for p in parts]
+    return [float(p.strip()) for p in s.split(",")]
 
 
 def main() -> None:

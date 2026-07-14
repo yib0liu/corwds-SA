@@ -10,7 +10,6 @@ import torch
 
 import grad_hess as gh
 import grad_hess_cpp as ghc
-from utils import CONFIG
 
 from viz import require_plt
 
@@ -184,16 +183,17 @@ def log_step(problem: LossLogProblem, x) -> None:
             h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
             h["grad_norm_cg_attr"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
             h["grad_norm_cd_attr"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
-        if traj.reparam == "spline" and traj.cd.numel() > 0 and (
-            float(CONFIG["reparam_box_weight"]) > 0.0 or float(CONFIG["reparam_mono_weight"]) > 0.0
-        ):
-            e_pen = float(gh.energy_cd_penalty(traj.cd).item())
+        if w[6] > 0.0 or w[7] > 0.0:
+            e_pen = float(gh.energy_cd_penalty(traj.cd, box_weight=w[6], mono_weight=w[7]).item())
             h["total_cd_pen"].append(e_pen)
             gp = _term_grad(
                 problem,
-                lambda: gh.auto_grad_cd_penalty(traj),
-                lambda: gh.ana_grad_cd_penalty(traj),
-                lambda: (gh.ana_grad_cd_penalty(traj), gh.ana_hess_cd_penalty(traj)),
+                lambda: gh.auto_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
+                lambda: gh.ana_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
+                lambda: (
+                    gh.ana_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
+                    gh.ana_hess_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
+                ),
             )
             gf = gp.detach().cpu().numpy()
             h["grad_norm_cd_pen"].append(float(np.linalg.norm(gf[problem._mask])))

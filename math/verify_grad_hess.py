@@ -10,7 +10,7 @@ import time
 import torch
 from torch import Tensor
 
-from utils import max_abs_err, rel_err, CONFIG
+from utils import max_abs_err, rel_err
 from trajectory import Trajectory, make_trajectory
 
 import grad_hess as gh
@@ -165,17 +165,8 @@ def check_attraction(
     )
 
 
-def check_cd_penalty(
-    traj: Trajectory,
-    *,
-    box_weight: float | None = None,
-    mono_weight: float | None = None,
-) -> tuple[float, float, float]:
+def check_cd_penalty(traj: Trajectory) -> tuple[float, float, float]:
     """Verify reparam box+mono soft penalty (no C++ path yet). Uses a violated c_d."""
-    bw = float(box_weight if box_weight is not None else CONFIG["reparam_box_weight"])
-    mw = float(mono_weight if mono_weight is not None else CONFIG["reparam_mono_weight"])
-    if bw == 0.0 and mw == 0.0:
-        bw, mw = 1.0, 1.0
     cd = traj.cd.detach().clone()
     if cd.numel() >= 2:
         cd[1] = -0.4
@@ -183,16 +174,16 @@ def check_cd_penalty(
         if cd.numel() >= 3:
             cd[2] = cd[1] - 0.25
     traj_v = make_trajectory(traj.cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam)
-    e = gh.energy_cd_penalty(traj_v.cd, box_weight=bw, mono_weight=mw).item()
+    e = gh.energy_cd_penalty(traj_v.cd, box_weight=1.0, mono_weight=1.0).item()
     return _verify_grad_hess(
-        f"cd_penalty (box={bw:g}, mono={mw:g})",
+        "cd_penalty (box=1, mono=1)",
         f"E_cd = {e:.{4}e}",
-        lambda: gh.auto_grad_cd_penalty(traj_v, box_weight=bw, mono_weight=mw),
-        lambda: gh.auto_hess_cd_penalty(traj_v, box_weight=bw, mono_weight=mw),
-        lambda: gh.ana_grad_cd_penalty(traj_v, box_weight=bw, mono_weight=mw),
-        lambda: gh.ana_hess_cd_penalty(traj_v, box_weight=bw, mono_weight=mw),
+        lambda: gh.auto_grad_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
+        lambda: gh.auto_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
+        lambda: gh.ana_grad_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
+        lambda: gh.ana_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
         lambda: (
-            gh.ana_grad_cd_penalty(traj_v, box_weight=bw, mono_weight=mw),
-            gh.ana_hess_cd_penalty(traj_v, box_weight=bw, mono_weight=mw),
+            gh.ana_grad_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
+            gh.ana_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
         ),
     )
