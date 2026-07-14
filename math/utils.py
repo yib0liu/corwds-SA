@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import sys
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator, TextIO
 
 import torch
 import yaml
@@ -92,6 +95,43 @@ def apply_torch_defaults() -> None:
 
 
 apply_torch_defaults()
+
+
+class _TeeIO:
+    """Write to several text streams (e.g. terminal + log file)."""
+
+    def __init__(self, *streams: TextIO) -> None:
+        self.streams = streams
+
+    def write(self, data: str) -> int:
+        n = 0
+        for s in self.streams:
+            n = s.write(data)
+            s.flush()
+        return n
+
+    def flush(self) -> None:
+        for s in self.streams:
+            s.flush()
+
+    def isatty(self) -> bool:
+        return any(getattr(s, "isatty", lambda: False)() for s in self.streams)
+
+
+@contextmanager
+def tee_stdio(log_path: str | Path) -> Iterator[Path]:
+    """Mirror stdout/stderr to ``log_path`` while keeping the terminal."""
+    path = Path(log_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = path.open("w", encoding="utf-8")
+    old_out, old_err = sys.stdout, sys.stderr
+    sys.stdout = _TeeIO(old_out, f)  # type: ignore[assignment]
+    sys.stderr = _TeeIO(old_err, f)  # type: ignore[assignment]
+    try:
+        yield path
+    finally:
+        sys.stdout, sys.stderr = old_out, old_err
+        f.close()
 
 
 def max_abs_err(a: torch.Tensor, b: torch.Tensor) -> float:

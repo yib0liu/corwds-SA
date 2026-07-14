@@ -16,7 +16,7 @@ import grad_hess_cpp as ghc
 import loss_log
 import viz
 import grid_sdf as gsdf
-from utils import CONFIG, n_spans2n_cp, pack_batch, unpack
+from utils import CONFIG, load_agents_init, n_spans2n_cp, pack_batch, tee_stdio, unpack
 from verify_grad_hess import (
     check_attraction,
     check_cd_penalty,
@@ -28,8 +28,6 @@ from verify_grad_hess import (
 )
 
 from waypoint_spline_init import init_spatial_cg_from_waypoints
-
-from utils import load_agents_init
 
 _MATH_DIR = Path(__file__).resolve().parent
 
@@ -336,87 +334,89 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.weights is not None:
-        CONFIG["weights"] = args.weights
+    with tee_stdio(out_dir / "run.log") as log_path:
+        print(f"logging stdout/stderr → {log_path.resolve()}")
+        if args.weights is not None:
+            CONFIG["weights"] = args.weights
 
-    problem = Problem()
-    print(
-        f"reparam={problem.reparam}, backend={problem.backend}, "
-        f"map={problem.map_path}, world_size={problem.world_size}, "
-        f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}"
-    )
+        problem = Problem()
+        print(
+            f"reparam={problem.reparam}, backend={problem.backend}, "
+            f"map={problem.map_path}, world_size={problem.world_size}, "
+            f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}"
+        )
 
-    x0 = problem.mask(problem._x_full)
-    e_before = problem.value(x0)
-    print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
+        x0 = problem.mask(problem._x_full)
+        e_before = problem.value(x0)
+        print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
-    agents = tuple(range(len(problem.trajs)))
-    viz.viz_losses(
-        out_dir,
-        problem.trajs,
-        losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-        t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
-        p_stars=problem.p_stars, sdf=problem.sdf,
-        d_wall=problem.d_wall, wall_x0=problem.wall_x0,
-        coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
-        duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
-        agents=agents, structure=problem.trajs[0], subdir="before",
-    )
+        agents = tuple(range(len(problem.trajs)))
+        viz.viz_losses(
+            out_dir,
+            problem.trajs,
+            losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+            t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
+            p_stars=problem.p_stars, sdf=problem.sdf,
+            d_wall=problem.d_wall, wall_x0=problem.wall_x0,
+            coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
+            duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
+            agents=agents, structure=problem.trajs[0], subdir="before",
+        )
 
-    if problem.log_steps:
-        loss_log.log_step(problem, x0)
-    shutil.copy(Path(__file__).resolve().parent / "config.yml", out_dir / "config.yml")
+        if problem.log_steps:
+            loss_log.log_step(problem, x0)
+        shutil.copy(Path(__file__).resolve().parent / "config.yml", out_dir / "config.yml")
 
-    problem.profile = loss_log.new_profile()
-    t_opt0 = time.perf_counter()
-    x_opt, result = polysolve.minimize(
-        problem,
-        x0,
-        {
-            "solver": "Newton",
-            "max_iterations": 30,
-            "allow_out_of_iterations": True,
-            "grad_norm_tol": 1e-6   # ??
-        },
-        {"solver": "Eigen::AccelerateLDLT"},
-        log_level=polysolve.LogLevel.debug,
-    )
-    print(result)
-    print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
-    loss_log.print_profile(problem.profile, problem.backend)
+        problem.profile = loss_log.new_profile()
+        t_opt0 = time.perf_counter()
+        x_opt, result = polysolve.minimize(
+            problem,
+            x0,
+            {
+                "solver": "Newton",
+                "max_iterations": 30,
+                "allow_out_of_iterations": True,
+                "grad_norm_tol": 1e-6   # ??
+            },
+            {"solver": "Eigen::AccelerateLDLT"},
+            log_level=polysolve.LogLevel.debug,
+        )
+        print(result)
+        print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
+        loss_log.print_profile(problem.profile, problem.backend)
 
-    e_after = problem.value(x_opt)
-    print(f"E(x_opt)={e_after:.6e}")
-    trajs_after = problem._traj_from_flat(problem.unmask(x_opt))
+        e_after = problem.value(x_opt)
+        print(f"E(x_opt)={e_after:.6e}")
+        trajs_after = problem._traj_from_flat(problem.unmask(x_opt))
 
-    viz.plot_trajectory_overlay(
-        problem.trajs,
-        trajs_after,
-        out_path=out_dir / "trajectories_overlay.png",
-        p_stars=problem.p_stars,
-        sdf=problem.sdf,
-        e_before=e_before,
-        e_after=e_after,
-    )
-    if problem.log_steps:
-        loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
+        viz.plot_trajectory_overlay(
+            problem.trajs,
+            trajs_after,
+            out_path=out_dir / "trajectories_overlay.png",
+            p_stars=problem.p_stars,
+            sdf=problem.sdf,
+            e_before=e_before,
+            e_after=e_after,
+        )
+        if problem.log_steps:
+            loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
 
-    viz.viz_losses(
-        out_dir,
-        trajs_after,
-        losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-        t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
-        p_stars=problem.p_stars, sdf=problem.sdf,
-        d_wall=problem.d_wall, wall_x0=problem.wall_x0,
-        coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
-        duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
-        agents=agents, structure=trajs_after[0], subdir="after",
-    )
+        viz.viz_losses(
+            out_dir,
+            trajs_after,
+            losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+            t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
+            p_stars=problem.p_stars, sdf=problem.sdf,
+            d_wall=problem.d_wall, wall_x0=problem.wall_x0,
+            coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
+            duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
+            agents=agents, structure=trajs_after[0], subdir="after",
+        )
 
-    cgs_opt = [tr.cg.detach().cpu() for tr in trajs_after]
-    cds_opt = [tr.cd.detach().cpu() for tr in trajs_after]
-    print("cgs_opt =", [cg.tolist() for cg in cgs_opt])
-    print("cds_opt =", [cd.tolist() for cd in cds_opt])
+        cgs_opt = [tr.cg.detach().cpu() for tr in trajs_after]
+        cds_opt = [tr.cd.detach().cpu() for tr in trajs_after]
+        print("cgs_opt =", [cg.tolist() for cg in cgs_opt])
+        print("cds_opt =", [cd.tolist() for cd in cds_opt])
 
 
 if __name__ == "__main__":
