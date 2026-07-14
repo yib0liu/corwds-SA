@@ -18,7 +18,7 @@ except ImportError:
 import loss_log
 import viz
 import grid_sdf as gsdf
-from utils import CONFIG, n_spans2n_cp, pack, unpack
+from utils import CONFIG, n_spans2n_cp, pack_batch, unpack
 from verify_grad_hess import (
     check_attraction,
     check_cd_penalty,
@@ -111,14 +111,21 @@ class Problem(polysolve.Problem):
         self.traj1 = make_trajectory(cg1, cd1, self.duration, k=k, reparam=self.reparam)
         self.traj2 = make_trajectory(cg2, cd2, self.duration, k=k, reparam=self.reparam)
 
+        self.cgs = [cg1, cg2]
+        self.cds = [cd1, cd2]
+        self.n_cgs = [self.n_cg1, self.n_cg2]
+        self.n_cds = [self.n_cd1, self.n_cd2]
+        self.trajs = [self.traj1, self.traj2]
+
         self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
         self.t_coll = self.t
         self.t_attr = torch.linspace(
             CONFIG["attr_t0"], self.duration * CONFIG["attr_t1_frac"], CONFIG["viz_n_t"]
         )
-        self.p_star1 = torch.tensor([25.0, 20.0], dtype=cg1.dtype)
+        self.p_star1 = torch.tensor([25.0, 10.0], dtype=cg1.dtype)
         self.p_star2 = torch.tensor([25.0, 20.0], dtype=cg2.dtype)
+        self.p_stars = [self.p_star1, self.p_star2]
 
         self.d_wall = CONFIG["d_wall"]
         self.wall_x0 = CONFIG["wall_x0"]
@@ -128,14 +135,19 @@ class Problem(polysolve.Problem):
         self.pair_beta = CONFIG["pair_beta"]
         self.attr_sigma = CONFIG["attr_sigma"]
         self.backend = str(CONFIG["backend"]).lower()
+        if self.backend == "auto":
+            self.backend = "autograd"
         self.weights = CONFIG["weights"]
         self.log_steps = CONFIG.get("log_steps", True)
 
-        self._x_full = pack(cg1, cd1).detach().cpu().numpy()
+        self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
         self._mask = np.ones(self._x_full.size, dtype=bool)
-        self._mask[0:2] = False  # c_g[0]: p(0)=γ(0)
-        if self.reparam == "spline" and self.n_cd1 > 0:
-            self._mask[self.n_cg1] = False  # c_d[0]: x(0)=0
+        off = 0
+        for n_cg, n_cd in zip(self.n_cgs, self.n_cds):
+            self._mask[off : off + 2] = False  # c_g[0]: p(0)=γ(0)
+            if self.reparam == "spline" and n_cd > 0:
+                self._mask[off + n_cg] = False  # c_d[0]: x(0)=0
+            off += n_cg + n_cd
 
         self.loss_history = loss_log.new_history()
         self.profile = loss_log.new_profile()
@@ -171,22 +183,33 @@ class Problem(polysolve.Problem):
         x[self._mask] = np.asarray(x_free, dtype=np.float64).reshape(-1)
         return x
 
-    def _traj_from_flat(self, flat) -> Trajectory:
-        cg, cd = unpack(torch.as_tensor(flat, dtype=self.cg1.dtype), self.n_cg1, self.n_cd1)
-        return make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam)
+    def _traj_from_flat(self, flat) -> list[Trajectory]:
+        flat = np.asarray(flat, dtype=np.float64).reshape(-1)
+        trajs = []
+        for i in range(len(self.n_cgs)):
+            # offset = sum of (n_cg+n_cd) over agents before i
+            off0 = sum(self.n_cgs[:i] + self.n_cds[:i])
+            off1 = sum(self.n_cgs[: i + 1] + self.n_cds[: i + 1])
+            flat_i = flat[off0:off1]
+            cg, cd = unpack(
+                torch.as_tensor(flat_i, dtype=self.cgs[i].dtype),
+                self.n_cgs[i],
+                self.n_cds[i],
+            )
+            trajs.append(make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam))
+        return trajs
 
     def _energy_kwargs(self) -> dict:
         return {
             "t": self.t,
             "s": self.s,
-            "p_star": self.p_star1,
             "sdf": self.sdf,
             "d_wall": self.d_wall,
             "wall_x0": self.wall_x0,
             "v_min": self.v_min,
             "v_max": self.v_max,
             "vel_beta": self.vel_beta,
-            "traj_other": self.traj2,
+            "traj_other": self.traj2,  # coll/attr still use old 1+partner path
             "t_coll": self.t_coll,
             "t_attr": self.t_attr,
             "coll_tau": self.coll_tau,
@@ -198,10 +221,7 @@ class Problem(polysolve.Problem):
     def max_step_size(self, x0, x1):
         p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
         p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
-
-        traj0 = self._traj_from_flat(self.unmask(p0))
-        s = gh._wall_nodes(traj0.spatial)
-        s0 = traj0.spatial.gamma(s)
+        trajs0 = self._traj_from_flat(self.unmask(p0))
         num_checks = 5
         num_iters = 20
         alpha = 1.0
@@ -209,44 +229,50 @@ class Problem(polysolve.Problem):
         with torch.no_grad():
             for _ in range(num_iters):
                 mid = alpha * p1 + (1.0 - alpha) * p0
-                pts = self._traj_from_flat(self.unmask(mid)).spatial.gamma(s)
+                trajs_m = self._traj_from_flat(self.unmask(mid))
                 hit = False
-                for t in range(1, num_checks + 1):
-                    w = t / num_checks
-                    xt = w * s0 + (1.0 - w) * pts
-                    if torch.any(self.sdf.distance(xt) <= 1e-5):
-                    # if torch.any(self.sdf.distance(xt) <= self.d_wall):
-                        hit = True
-                        alpha /= 2
+                for tr0, trm in zip(trajs0, trajs_m):
+                    s = gh._wall_nodes(tr0.spatial)
+                    s0 = tr0.spatial.gamma(s)
+                    pts = trm.spatial.gamma(s)
+                    for t in range(1, num_checks + 1):
+                        w = t / num_checks
+                        xt = w * s0 + (1.0 - w) * pts
+                        if torch.any(self.sdf.distance(xt) <= 1e-5):
+                            hit = True
+                            break
+                    if hit:
                         break
-                if not hit:
+                if hit:
+                    alpha /= 2
+                else:
                     return alpha
         return max(float(alpha), 1e-10)
 
     def value(self, x) -> float:
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
-        traj = self._traj_from_flat(self.unmask(x))
+        trajs = self._traj_from_flat(self.unmask(x))
         if self.backend == "autograd":
             with torch.no_grad():
-                out = gh.energy_full(traj, **kw).item()
+                out = gh.energy_full(trajs, self.p_stars, **kw).item()
         elif self.backend == "ana":
-            out = gh.energy_full(traj, **kw).item()
+            out = gh.energy_full(trajs, self.p_stars, **kw).item()
         elif self.backend == "cpp":
-            out = ghc.energy_full(traj, **kw)
+            raise NotImplementedError("cpp backend not wired for joint multi-agent yet")
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
 
     def gradient(self, x) -> np.ndarray:
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
-        traj = self._traj_from_flat(self.unmask(x))
+        trajs = self._traj_from_flat(self.unmask(x))
         if self.backend == "autograd":
-            g = gh.auto_grad_full(traj, **kw)
+            g = gh.auto_grad_full(trajs, self.p_stars, **kw)
         elif self.backend == "ana":
-            g = gh.ana_grad_full(traj, **kw)
+            g = gh.ana_grad_full(trajs, self.p_stars, **kw)
         elif self.backend == "cpp":
-            g, _ = ghc.analytic_grad_hess_full(traj, **kw)
+            raise NotImplementedError("cpp backend not wired for joint multi-agent yet")
         out = g.detach().cpu().numpy()[self._mask]
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
@@ -254,13 +280,13 @@ class Problem(polysolve.Problem):
     def hessian(self, x):
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
-        traj = self._traj_from_flat(self.unmask(x))
+        trajs = self._traj_from_flat(self.unmask(x))
         if self.backend == "autograd":
-            H = gh.auto_hess_full(traj, **kw)
+            H = gh.auto_hess_full(trajs, self.p_stars, **kw)
         elif self.backend == "ana":
-            H = gh.ana_hess_full(traj, **kw)
+            H = gh.ana_hess_full(trajs, self.p_stars, **kw)
         elif self.backend == "cpp":
-            _, H = ghc.analytic_grad_hess_full(traj, **kw)
+            raise NotImplementedError("cpp backend not wired for joint multi-agent yet")
         H = H.detach().cpu().numpy()
         out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
@@ -298,16 +324,17 @@ def main() -> None:
     e_before = problem.value(x0)
     print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
+    agents = tuple(range(len(problem.trajs)))
     viz.viz_losses(
         out_dir,
-        [problem.traj1, problem.traj2],
+        problem.trajs,
         losses=("vel", "len", "tgt", "wall", "coll", "attr"),
         t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
-        p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
+        p_stars=problem.p_stars, sdf=problem.sdf,
         d_wall=problem.d_wall, wall_x0=problem.wall_x0,
         coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
         duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
-        agents=(0,), structure=problem.traj1, subdir="before",
+        agents=agents, structure=problem.trajs[0], subdir="before",
     )
 
     if problem.log_steps:
@@ -334,13 +361,13 @@ def main() -> None:
 
     e_after = problem.value(x_opt)
     print(f"E(x_opt)={e_after:.6e}")
-    traj1_after = problem._traj_from_flat(problem.unmask(x_opt))
+    trajs_after = problem._traj_from_flat(problem.unmask(x_opt))
 
     viz.plot_trajectory_overlay(
-        [problem.traj1, problem.traj2],
-        [traj1_after, problem.traj2],
+        problem.trajs,
+        trajs_after,
         out_path=out_dir / "trajectories_overlay.png",
-        p_stars=[problem.p_star1, problem.p_star2],
+        p_stars=problem.p_stars,
         sdf=problem.sdf,
         e_before=e_before,
         e_after=e_after,
@@ -350,14 +377,14 @@ def main() -> None:
 
     viz.viz_losses(
         out_dir,
-        [traj1_after, problem.traj2],
+        trajs_after,
         losses=("vel", "len", "tgt", "wall", "coll", "attr"),
         t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
-        p_stars=[problem.p_star1, problem.p_star2], sdf=problem.sdf,
+        p_stars=problem.p_stars, sdf=problem.sdf,
         d_wall=problem.d_wall, wall_x0=problem.wall_x0,
         coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
         duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
-        agents=(0,), structure=traj1_after, subdir="after",
+        agents=agents, structure=trajs_after[0], subdir="after",
     )
 
 

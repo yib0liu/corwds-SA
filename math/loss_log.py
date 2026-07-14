@@ -61,12 +61,15 @@ class LossLogProblem(Protocol):
     backend: str
     loss_history: dict[str, list[float]]
     weights: list[float]
+    n_cgs: list[int]
+    n_cds: list[int]
     n_cg1: int
     n_cd1: int
     _x_full: np.ndarray
     _mask: np.ndarray
     t: torch.Tensor
     s: torch.Tensor
+    p_stars: list[torch.Tensor]
     p_star1: torch.Tensor
     sdf: gh.AnalyticSDF
     d_wall: float
@@ -84,7 +87,20 @@ class LossLogProblem(Protocol):
     def value(self, x) -> float: ...
     def gradient(self, x) -> np.ndarray: ...
     def unmask(self, x_free) -> np.ndarray: ...
-    def _traj_from_flat(self, flat) -> Trajectory: ...
+    def _traj_from_flat(self, flat) -> list[Trajectory]: ...
+
+
+def _agent_off(n_cgs: list[int], n_cds: list[int], i: int) -> int:
+    return sum(n_cgs[:i] + n_cds[:i])
+
+
+def _cg_cd_norms(g_full: np.ndarray, n_cgs: list[int], n_cds: list[int]) -> tuple[float, float]:
+    cg_sq = cd_sq = 0.0
+    for i, (n_cg, n_cd) in enumerate(zip(n_cgs, n_cds)):
+        o = _agent_off(n_cgs, n_cds, i)
+        cg_sq += float(np.dot(g_full[o : o + n_cg], g_full[o : o + n_cg]))
+        cd_sq += float(np.dot(g_full[o + n_cg : o + n_cg + n_cd], g_full[o + n_cg : o + n_cg + n_cd]))
+    return float(np.sqrt(cg_sq)), float(np.sqrt(cd_sq))
 
 
 def _term_grad(problem: LossLogProblem, autograd_fn, ana_fn, cpp_grad_fn=None) -> torch.Tensor:
@@ -98,105 +114,163 @@ def _term_grad(problem: LossLogProblem, autograd_fn, ana_fn, cpp_grad_fn=None) -
 
 
 def log_step(problem: LossLogProblem, x) -> None:
-    traj = problem._traj_from_flat(problem.unmask(x))
+    trajs = problem._traj_from_flat(problem.unmask(x))
     w = problem.weights
     h = problem.loss_history
-    n = problem.n_cg1 + problem.n_cd1
+    n0 = problem.n_cgs[0] + problem.n_cds[0]
 
     h["total"].append(float(problem.value(x)))
     g = problem.gradient(x)
     h["grad_norm"].append(float(np.linalg.norm(g)))
     g_full = np.zeros(problem._x_full.size)
     g_full[problem._mask] = g
-    h["grad_norm_cg"].append(float(np.linalg.norm(g_full[: problem.n_cg1])))
-    h["grad_norm_cd"].append(float(np.linalg.norm(g_full[problem.n_cg1 :])))
+    cg_n, cd_n = _cg_cd_norms(g_full, problem.n_cgs, problem.n_cds)
+    h["grad_norm_cg"].append(cg_n)
+    h["grad_norm_cd"].append(cd_n)
 
     with torch.no_grad():
         if w[0] > 0.0:
-            h["total_vel"].append(w[0] * float(gh.energy_velocity(traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta).item()))
-            gv = _term_grad(
-                problem,
-                lambda: gh.auto_grad_velocity(traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta),
-                lambda: gh.ana_grad_velocity(traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta),
-                lambda: ghc.grad_hess_velocity(traj, problem.t, v_target=0.0)[0],  # old cpp API
-            )
-            gf = (w[0] * gv).detach().cpu().numpy()
+            e = 0.0
+            gf = np.zeros(problem._x_full.size)
+            for i, traj in enumerate(trajs):
+                e += float(gh.energy_velocity(
+                    traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta
+                ).item())
+                gv = _term_grad(
+                    problem,
+                    lambda tr=traj: gh.auto_grad_velocity(
+                        tr, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta
+                    ),
+                    lambda tr=traj: gh.ana_grad_velocity(
+                        tr, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta
+                    ),
+                    None,
+                )
+                o = _agent_off(problem.n_cgs, problem.n_cds, i)
+                na = problem.n_cgs[i] + problem.n_cds[i]
+                gf[o : o + na] = (w[0] * gv).detach().cpu().numpy()
+            h["total_vel"].append(w[0] * e)
             h["grad_norm_vel"].append(float(np.linalg.norm(gf[problem._mask])))
-            h["grad_norm_cg_vel"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
-            h["grad_norm_cd_vel"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
+            h["grad_norm_cg_vel"].append(cgn)
+            h["grad_norm_cd_vel"].append(cdn)
         if w[1] > 0.0:
-            h["total_len"].append(w[1] * float(gh.energy_length(traj.spatial).item()))
-            gl = _term_grad(
-                problem,
-                lambda: gh.auto_grad_length(traj, problem.s),
-                lambda: gh.ana_grad_length(traj, problem.s),
-                lambda: ghc.grad_hess_length(traj, problem.s)[0],
-            )
-            gf = (w[1] * gl).detach().cpu().numpy()
+            e = 0.0
+            gf = np.zeros(problem._x_full.size)
+            for i, traj in enumerate(trajs):
+                e += float(gh.energy_length(traj.spatial).item())
+                gl = _term_grad(
+                    problem,
+                    lambda tr=traj: gh.auto_grad_length(tr, problem.s),
+                    lambda tr=traj: gh.ana_grad_length(tr, problem.s),
+                    None,
+                )
+                o = _agent_off(problem.n_cgs, problem.n_cds, i)
+                na = problem.n_cgs[i] + problem.n_cds[i]
+                gf[o : o + na] = (w[1] * gl).detach().cpu().numpy()
+            h["total_len"].append(w[1] * e)
             h["grad_norm_len"].append(float(np.linalg.norm(gf[problem._mask])))
-            h["grad_norm_cg_len"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
-            h["grad_norm_cd_len"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
+            h["grad_norm_cg_len"].append(cgn)
+            h["grad_norm_cd_len"].append(cdn)
         if w[2] > 0.0:
-            h["total_tgt"].append(w[2] * float(gh.energy_target(traj.spatial, problem.p_star1).item()))
-            gt = _term_grad(
-                problem,
-                lambda: gh.auto_grad_target(traj, problem.p_star1),
-                lambda: gh.ana_grad_target(traj, problem.p_star1),
-                lambda: ghc.grad_hess_target(traj, problem.p_star1)[0],
-            )
-            gf = (w[2] * gt).detach().cpu().numpy()
+            e = 0.0
+            gf = np.zeros(problem._x_full.size)
+            for i, traj in enumerate(trajs):
+                e += float(gh.energy_target(traj.spatial, problem.p_stars[i]).item())
+                gt = _term_grad(
+                    problem,
+                    lambda tr=traj, ps=problem.p_stars[i]: gh.auto_grad_target(tr, ps),
+                    lambda tr=traj, ps=problem.p_stars[i]: gh.ana_grad_target(tr, ps),
+                    None,
+                )
+                o = _agent_off(problem.n_cgs, problem.n_cds, i)
+                na = problem.n_cgs[i] + problem.n_cds[i]
+                gf[o : o + na] = (w[2] * gt).detach().cpu().numpy()
+            h["total_tgt"].append(w[2] * e)
             h["grad_norm_tgt"].append(float(np.linalg.norm(gf[problem._mask])))
-            h["grad_norm_cg_tgt"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
-            h["grad_norm_cd_tgt"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
+            h["grad_norm_cg_tgt"].append(cgn)
+            h["grad_norm_cd_tgt"].append(cdn)
         if w[3] > 0.0:
-            h["total_wall"].append(w[3] * float(gh.energy_wall(traj.spatial, problem.s, problem.sdf, problem.d_wall, problem.wall_x0).item()))
-            gw = _term_grad(
-                problem,
-                lambda: gh.auto_grad_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0),
-                lambda: gh.ana_grad_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0),
-                lambda: ghc.grad_hess_wall(traj, problem.s, problem.sdf, problem.d_wall, problem.wall_x0)[0],
-            )
-            gf = (w[3] * gw).detach().cpu().numpy()
+            e = 0.0
+            gf = np.zeros(problem._x_full.size)
+            for i, traj in enumerate(trajs):
+                e += float(gh.energy_wall(
+                    traj.spatial, problem.s, problem.sdf, problem.d_wall, problem.wall_x0
+                ).item())
+                gw = _term_grad(
+                    problem,
+                    lambda tr=traj: gh.auto_grad_wall(
+                        tr, problem.s, problem.sdf, problem.d_wall, problem.wall_x0
+                    ),
+                    lambda tr=traj: gh.ana_grad_wall(
+                        tr, problem.s, problem.sdf, problem.d_wall, problem.wall_x0
+                    ),
+                    None,
+                )
+                o = _agent_off(problem.n_cgs, problem.n_cds, i)
+                na = problem.n_cgs[i] + problem.n_cds[i]
+                gf[o : o + na] = (w[3] * gw).detach().cpu().numpy()
+            h["total_wall"].append(w[3] * e)
             h["grad_norm_wall"].append(float(np.linalg.norm(gf[problem._mask])))
-            h["grad_norm_cg_wall"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
-            h["grad_norm_cd_wall"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
-        if w[4] > 0.0:
-            h["total_coll"].append(w[4] * float(gh.energy_collision([traj, problem.traj2], problem.t_coll, problem.coll_tau, problem.pair_beta).item()))
+            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
+            h["grad_norm_cg_wall"].append(cgn)
+            h["grad_norm_cd_wall"].append(cdn)
+        if w[4] > 0.0 and len(trajs) >= 2:
+            # keep old 2-agent coll logging
+            ta, tb = trajs[0], trajs[1]
+            h["total_coll"].append(w[4] * float(gh.energy_collision(
+                [ta, tb], problem.t_coll, problem.coll_tau, problem.pair_beta
+            ).item()))
             gc = _term_grad(
                 problem,
-                lambda: gh.auto_grad_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta),
-                lambda: gh.ana_grad_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta),
-                lambda: ghc.grad_hess_collision(traj, problem.traj2, problem.t_coll, problem.coll_tau, problem.pair_beta)[0],
+                lambda: gh.auto_grad_collision(ta, tb, problem.t_coll, problem.coll_tau, problem.pair_beta),
+                lambda: gh.ana_grad_collision(ta, tb, problem.t_coll, problem.coll_tau, problem.pair_beta),
+                None,
             )
-            gf = (w[4] * gc[:n]).detach().cpu().numpy()
+            gf = np.zeros(problem._x_full.size)
+            gf[:n0] = (w[4] * gc[:n0]).detach().cpu().numpy()
             h["grad_norm_coll"].append(float(np.linalg.norm(gf[problem._mask])))
-            h["grad_norm_cg_coll"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
-            h["grad_norm_cd_coll"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
-        if w[5] > 0.0:
-            h["total_attr"].append(w[5] * float(gh.energy_attraction([traj, problem.traj2], problem.t_attr, problem.attr_sigma, problem.pair_beta, agent_indices=[0, 1]).item()))
+            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
+            h["grad_norm_cg_coll"].append(cgn)
+            h["grad_norm_cd_coll"].append(cdn)
+        if w[5] > 0.0 and len(trajs) >= 2:
+            ta, tb = trajs[0], trajs[1]
+            h["total_attr"].append(w[5] * float(gh.energy_attraction(
+                [ta, tb], problem.t_attr, problem.attr_sigma, problem.pair_beta, agent_indices=[0, 1]
+            ).item()))
             ga = _term_grad(
                 problem,
-                lambda: gh.auto_grad_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta),
-                lambda: gh.ana_grad_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta),
-                lambda: ghc.grad_hess_attraction(traj, problem.traj2, problem.t_attr, problem.attr_sigma, problem.pair_beta)[0],
+                lambda: gh.auto_grad_attraction(ta, tb, problem.t_attr, problem.attr_sigma, problem.pair_beta),
+                lambda: gh.ana_grad_attraction(ta, tb, problem.t_attr, problem.attr_sigma, problem.pair_beta),
+                None,
             )
-            gf = (w[5] * ga[:n]).detach().cpu().numpy()
+            gf = np.zeros(problem._x_full.size)
+            gf[:n0] = (w[5] * ga[:n0]).detach().cpu().numpy()
             h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
-            h["grad_norm_cg_attr"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
-            h["grad_norm_cd_attr"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
+            h["grad_norm_cg_attr"].append(cgn)
+            h["grad_norm_cd_attr"].append(cdn)
         if w[6] > 0.0 or w[7] > 0.0:
-            e_pen = float(gh.energy_cd_penalty(traj.cd, box_weight=w[6], mono_weight=w[7]).item())
-            h["total_cd_pen"].append(e_pen)
-            gp = _term_grad(
-                problem,
-                lambda: gh.auto_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
-                lambda: gh.ana_grad_cd_penalty(traj, box_weight=w[6], mono_weight=w[7]),
-                lambda: ghc.grad_hess_cd_penalty(traj, box_weight=w[6], mono_weight=w[7])[0],
-            )
-            gf = gp.detach().cpu().numpy()
+            e = 0.0
+            gf = np.zeros(problem._x_full.size)
+            for i, traj in enumerate(trajs):
+                e += float(gh.energy_cd_penalty(traj.cd, box_weight=w[6], mono_weight=w[7]).item())
+                gp = _term_grad(
+                    problem,
+                    lambda tr=traj: gh.auto_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7]),
+                    lambda tr=traj: gh.ana_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7]),
+                    None,
+                )
+                o = _agent_off(problem.n_cgs, problem.n_cds, i)
+                na = problem.n_cgs[i] + problem.n_cds[i]
+                gf[o : o + na] = gp.detach().cpu().numpy()
+            h["total_cd_pen"].append(e)
             h["grad_norm_cd_pen"].append(float(np.linalg.norm(gf[problem._mask])))
-            h["grad_norm_cg_cd_pen"].append(float(np.linalg.norm(gf[: problem.n_cg1])))
-            h["grad_norm_cd_cd_pen"].append(float(np.linalg.norm(gf[problem.n_cg1 :])))
+            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
+            h["grad_norm_cg_cd_pen"].append(cgn)
+            h["grad_norm_cd_cd_pen"].append(cdn)
 
 
 def plot_loss_curves(
