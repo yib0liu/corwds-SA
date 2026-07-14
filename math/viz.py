@@ -404,9 +404,14 @@ def viz_losses(
         )
 
 
-def _trajectory_xy(traj: Trajectory, n: int) -> np.ndarray:
-    """Spatial curve γ(s), uniform s ∈ [0, 1] — overlay line only."""
-    s = torch.linspace(0.0, 1.0, n, dtype=traj.cg.dtype, device=traj.cg.device)
+def _trajectory_xy(traj: Trajectory, n: int, *, s0: float = 0.0, s1: float = 1.0) -> np.ndarray:
+    """Spatial curve γ(s) on [s0, s1] — overlay line only."""
+    s0 = float(min(max(s0, 0.0), 1.0))
+    s1 = float(min(max(s1, 0.0), 1.0))
+    if s1 <= s0:
+        s = torch.tensor([s0], dtype=traj.cg.dtype, device=traj.cg.device)
+    else:
+        s = torch.linspace(s0, s1, n, dtype=traj.cg.dtype, device=traj.cg.device)
     return traj.spatial.gamma(s).detach().cpu().numpy()
 
 
@@ -414,6 +419,12 @@ def _trajectory_xy_t(traj: Trajectory, n: int) -> np.ndarray:
     """Physical path p(t) at uniform t ∈ [0, T] — dot spacing reflects speed."""
     t = torch.linspace(0.0, traj.duration, n, dtype=traj.cg.dtype, device=traj.cg.device)
     return traj.p(t).detach().cpu().numpy()
+
+
+def _s_at_T(traj: Trajectory) -> float:
+    """Progress s = x(T) reached by time samples (clamped to [0, 1])."""
+    tT = torch.tensor(traj.duration, dtype=traj.cg.dtype, device=traj.cg.device)
+    return float(min(max(traj.x(tT).reshape(-1)[0].item(), 0.0), 1.0))
 
 
 def plot_trajectory_overlay(
@@ -428,16 +439,16 @@ def plot_trajectory_overlay(
     e_before: float | None = None,
     e_after: float | None = None,
 ) -> None:
-    """Before (dashed) vs after (solid) spatial γ(s); start ○ end □."""
+    """Before (dashed) vs after: solid γ on walked [0,x(T)], faint γ on remainder."""
     plt = require_plt()
     n_plot = CONFIG["viz_n_plot"] if n_plot is None else n_plot
     p_stars = p_stars or []
     colors = ("C0", "C1", "C2", "C3")
 
     before = [_trajectory_xy(tr, n_plot) for tr in trajs_before]
-    after = [_trajectory_xy(tr, n_plot) for tr in trajs_after]
     before_t = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs_before]
     after_t = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs_after]
+    after_s_end = [_s_at_T(tr) for tr in trajs_after]
 
     fig, ax = plt.subplots(figsize=(7.0, 6.0))
     xy_max = CONFIG["traj_plot_xy_max"]
@@ -445,10 +456,21 @@ def plot_trajectory_overlay(
         gx_m, gy_m, gz = _wall_mesh(sdf, xy_max, trajs_before[0].cg.dtype, trajs_before[0].cg.device)
         ax.contour(gx_m, gy_m, gz, levels=[0.0], colors="k", linewidths=1.2, alpha=0.5)
         ax.contourf(gx_m, gy_m, gz, levels=20, cmap="RdBu", alpha=0.25)
-    for k, (xy0, xy1) in enumerate(zip(before, after)):
+    for k, xy0 in enumerate(before):
         c = colors[k % len(colors)]
-        ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.75, label=rf"agent {k} before")
-        ax.plot(xy1[:, 0], xy1[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} after")
+        tr_after = trajs_after[k]
+        s_end = after_s_end[k]
+        n_walk = max(2, int(round(n_plot * max(s_end, 1e-6))))
+        n_rest = max(2, n_plot - n_walk + 1)
+        xy_walk = _trajectory_xy(tr_after, n_walk, s0=0.0, s1=s_end)
+        ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.5, label=rf"agent {k} before")
+        ax.plot(xy_walk[:, 0], xy_walk[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} after (walked)")
+        if s_end < 1.0 - 1e-6:
+            xy_rest = _trajectory_xy(tr_after, n_rest, s0=s_end, s1=1.0)
+            ax.plot(
+                xy_rest[:, 0], xy_rest[:, 1], "-", color=c, lw=2.0, alpha=0.5,
+                label=rf"agent {k} after ($\gamma$ rest)",
+            )
         for pts, alpha in ((before_t[k], 0.75), (after_t[k], 1.0)):
             ax.scatter(
                 pts[:, 0], pts[:, 1], s=16, c=c, marker="o",
@@ -475,7 +497,10 @@ def plot_trajectory_overlay(
     e_txt = ""
     if e_before is not None and e_after is not None:
         e_txt = f"   ($E$: {e_before:.4g} → {e_after:.4g})"
-    ax.set_title(rf"$\gamma(s)$ line; dots = $p(t)$ uniform in $t${e_txt}")
+    ax.set_title(
+        rf"after: solid = walked $\gamma([0,x(T)])$, faint = rest; "
+        rf"dots = $p(t)${e_txt}"
+    )
     ax.legend(fontsize=8, loc="best")
     fig.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
