@@ -1,7 +1,9 @@
 """Sample random start/goal, A* waypoints (wall-free), build c_g, dump JSON + plot.
 
-Example:
-  python gen_agents_init.py -n 3 --out_dir logs/map --map maps/map1.txt --seed 0
+Examples:
+  python agent_init.py -n 3 --out_dir logs/map --map maps/map1.txt --seed 0
+  python agent_init.py --viz logs/map/agents_init_pair_test.json
+  python agent_init.py --viz logs/map/agents_init_pair_test.json --out logs/map/pair_test.png
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ import grid_sdf as gsdf
 import map_plan
 import viz
 from trajectory import make_trajectory
-from utils import CONFIG, n_spans2n_cp
+from utils import CONFIG, load_agents_init, n_spans2n_cp
 from waypoint_spline_init import init_spatial_cg_from_waypoints
 
 _MATH_DIR = Path(__file__).resolve().parent
@@ -28,6 +30,20 @@ def _resolve_path(p: str | Path) -> Path:
     if not path.is_absolute():
         path = _MATH_DIR / path
     return path.resolve()
+
+
+def plot_agents_payload(payload: dict, out_plot: Path, *, map_path: Path | None = None) -> None:
+    """Rebuild trajs from agents-init JSON and write waypoint init plot."""
+    trajs, waypoints, p_stars = trajs_from_payload(payload)
+    mp = map_path
+    if mp is None:
+        mp = _resolve_path(payload.get("map_path", CONFIG["map_path"]))
+    sdf = gsdf.load_sdf(mp)
+    out_plot.parent.mkdir(parents=True, exist_ok=True)
+    viz.plot_waypoint_init(
+        trajs, waypoints, out_path=out_plot, p_stars=p_stars, sdf=sdf,
+    )
+    print(f"wrote {out_plot}  ({len(trajs)} agents)")
 
 
 def generate_agents(
@@ -111,9 +127,23 @@ def trajs_from_payload(payload: dict):
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Random multi-agent A* waypoint init → JSON + plot")
-    ap.add_argument("-n", "--num_agents", type=int, required=True, help="number of agents")
-    ap.add_argument("--out_dir", type=str, required=True, help="write agents_init.json / .png here")
+    ap = argparse.ArgumentParser(
+        description="Multi-agent waypoint init: generate A* JSON+plot, or viz an existing JSON",
+    )
+    ap.add_argument(
+        "--viz",
+        type=str,
+        default=None,
+        help="path to agents_init*.json — only plot (no regenerate)",
+    )
+    ap.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="output png path for --viz (default: same stem as JSON with .png)",
+    )
+    ap.add_argument("-n", "--num_agents", type=int, default=None, help="number of agents (generate mode)")
+    ap.add_argument("--out_dir", type=str, default=None, help="write agents_init.json / .png here")
     ap.add_argument("--map", type=str, default="maps/map1.txt", help="occupancy map txt (e.g. maps/map1.txt)")
     ap.add_argument("--spans_per_segment", type=int, default=4)
     ap.add_argument("--wp_seg", type=float, default=5.0, help="max A* polyline segment length")
@@ -126,6 +156,17 @@ def main() -> None:
     )
     ap.add_argument("--seed", type=int, default=2026)
     args = ap.parse_args()
+
+    if args.viz is not None:
+        json_path = _resolve_path(args.viz)
+        payload = load_agents_init(json_path)
+        out_plot = _resolve_path(args.out) if args.out else json_path.with_suffix(".png")
+        print(f"viz {json_path} → {out_plot}")
+        plot_agents_payload(payload, out_plot)
+        return
+
+    if args.num_agents is None or args.out_dir is None:
+        raise SystemExit("generate mode needs -n and --out_dir (or use --viz <json>)")
     if args.num_agents < 1:
         raise SystemExit("-n must be >= 1")
 
@@ -147,12 +188,7 @@ def main() -> None:
     )
     out_json.write_text(json.dumps(payload, indent=2) + "\n")
     print(f"wrote {out_json}")
-
-    trajs, waypoints, p_stars = trajs_from_payload(payload)
-    sdf = gsdf.load_sdf(map_path)
-    viz.plot_waypoint_init(
-        trajs, waypoints, out_path=out_plot, p_stars=p_stars, sdf=sdf,
-    )
+    plot_agents_payload(payload, out_plot, map_path=map_path)
 
 
 if __name__ == "__main__":
