@@ -108,87 +108,86 @@ _d2p_dcg2 = r"\frac{\partial^2 " + _p + r"}{\partial c_{g}^{2}}"
 _d2p_dcd2 = r"\frac{\partial^2 " + _p + r"}{\partial c_{d}^{2}}"
 _d2p_dcg_cd = r"\frac{\partial^2 " + _p + r"}{\partial c_{g}\partial c_{d}}"
 
-# --- velocity: f = ||p_dot||² = ||γ_s(x^{c_d})||² ẋ² ---
-N_s = sp.Function(r"\left\|\gamma_s^{c_g}\right\|^2")(t, cd, cg)
-integrand_vel = N_s * x_dot**2
-E_v = sp.Integral(integrand_vel, (t, 0, T))
-
+# --- velocity soft box on v=||ṗ|| (world/test2 walk_speed); β = vel_beta ---
+# h(v) = (softplus(β(v_min−v))/β)² + (softplus(β(v−v_max))/β)²
+# ṗ = γ_s(x^{c_d}) ẋ^{c_d}
+v_min, v_max, beta_vel = sp.symbols(r"v_{\mathrm{min}} v_{\mathrm{max}} \beta_{\mathrm{vel}}")
+_v_def = r"v(t)=\left\|\dot{p}(t)\right\|=\left\|" + _gs_x + r"\right\|\,\left|" + _dot_xcd + r"\right|"
+_h_vel = (
+    r"h_{\mathrm{vel}}(v)"
+    r"=\left(\frac{\mathrm{softplus}\!\left(\beta_{\mathrm{vel}}(v_{\mathrm{min}}-v)\right)}"
+    r"{\beta_{\mathrm{vel}}}\right)^{2}"
+    r"+\left(\frac{\mathrm{softplus}\!\left(\beta_{\mathrm{vel}}(v-v_{\mathrm{max}})\right)}"
+    r"{\beta_{\mathrm{vel}}}\right)^{2}"
+)
+E_v = sp.Symbol(
+    r"E_{\mathrm{vel}}=\int_0^T h_{\mathrm{vel}}\!\left(v(t)\right)\,\mathrm{d}t",
+)
 grad_cg_vel = sp.Symbol(
-    r"\int_0^T \left(" + _dot_xcd + r"\right)^2 "
-    + _dnorm_gamma_s_x
-    + r"\cdot" + _gscg_x
-    + r"\,\mathrm{d}t",
+    r"\int_0^T h_{\mathrm{vel}}'(v)\,"
+    r"\frac{\partial v}{\partial c_{g}}\,\mathrm{d}t",
 )
 grad_cd_vel = sp.Symbol(
-    r"\int_0^T \Bigl("
-    + _gamma_s_norm2_x
-    + r"\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}"
-    + r"+ \left(" + _dot_xcd + r"\right)^2 " + _dnorm_gamma_s_x
-    + r"\cdot" + _gss_x
-    + r"\cdot" + _dx_dcd
-    + r"\Bigr)\,\mathrm{d}t",
+    r"\int_0^T h_{\mathrm{vel}}'(v)\,"
+    r"\frac{\partial v}{\partial c_{d}}\,\mathrm{d}t",
 )
-# SymPy expands the ẋ² factor (x^{c_d} = u symbolically in code):
-grad_cd_vel_xpart = sp.diff(x_dot**2, cd)
-hess_cd_cd_vel_xpart = sp.diff(x_dot**2, cd, cd)
-
-# ∂N/∂c_d  with  N = ||γ_s(x^{c_d})||²  (chain through x^{c_d})
-_dN_dcd_vel = (
-    _dnorm_gamma_s_x + r"\cdot" + _gss_x + r"\cdot" + _dx_dcd
-)
-# ∂²N/∂c_d²  (scalar x^{c_d}:  outer = (∂x/∂c_d)(∂x/∂c_d)^⊤ times scalar bracket)
-_d2N_dcd2_vel = (
-    r"\left(" + _dx_dcd + r"\right)\left(" + _dx_dcd + r"\right)^{\!\top}"
-    r"\left[ "
-    + r"\left(" + _gss_x + r"\right)^{\!\top}\!"
-    + _d2norm_gamma_s_x + " " + _gss_x
-    + r"+ " + _dnorm_gamma_s_x + r"\cdot" + _gsss_x
-    + r"\right]"
-)
-_d_dcd_gscg_dn = (
-    r"\frac{\partial}{\partial c_{d}}\!\left("
-    + _dnorm_gamma_s_x + r"\cdot" + _gscg_x
-    + r"\right)"
-)
-
 hess_cg_cg_vel = sp.Symbol(
-    r"\int_0^T \left(" + _dot_xcd + r"\right)^2 \left("
-    + _d2norm_gamma_s_x
-    + r"\left(" + _gscg_x + r"\right)^2"
-    + r"+ " + _dnorm_gamma_s_x
-    + r"\cdot" + _gscgcg_x
-    + r"\right)\,\mathrm{d}t",
+    r"\int_0^T \Bigl("
+    r"h_{\mathrm{vel}}''(v)\,"
+    r"\frac{\partial v}{\partial c_{g}}\left(\frac{\partial v}{\partial c_{g}}\right)^{\!\top}"
+    r"+ h_{\mathrm{vel}}'(v)\,\frac{\partial^2 v}{\partial c_{g}^{2}}"
+    r"\Bigr)\,\mathrm{d}t",
 )
 hess_cd_cd_vel = sp.Symbol(
     r"\int_0^T \Bigl("
-    + _gamma_s_norm2_x
-    + r"\frac{\partial^2\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}^{2}}"
-    + r"+ \frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}\,"
-    + _dN_dcd_vel
-    + r"+ " + _dN_dcd_vel
-    + r"\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}"
-    + r"+ \left(" + _dot_xcd + r"\right)^2 "
-    + _d2N_dcd2_vel
-    + r"\Bigr)\,\mathrm{d}t",
+    r"h_{\mathrm{vel}}''(v)\,"
+    r"\frac{\partial v}{\partial c_{d}}\left(\frac{\partial v}{\partial c_{d}}\right)^{\!\top}"
+    r"+ h_{\mathrm{vel}}'(v)\,\frac{\partial^2 v}{\partial c_{d}^{2}}"
+    r"\Bigr)\,\mathrm{d}t",
 )
 hess_cg_cd_vel = sp.Symbol(
     r"\int_0^T \Bigl("
-    r"\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}\,"
-    + _dnorm_gamma_s_x
-    + r"\cdot" + _gscg_x
-    + r"+ \left(" + _dot_xcd + r"\right)^2 "
-    + _d_dcd_gscg_dn
-    + r"\Bigr)\,\mathrm{d}t",
+    r"h_{\mathrm{vel}}''(v)\,"
+    r"\frac{\partial v}{\partial c_{g}}\left(\frac{\partial v}{\partial c_{d}}\right)^{\!\top}"
+    r"+ h_{\mathrm{vel}}'(v)\,\frac{\partial^2 v}{\partial c_{g}\partial c_{d}}"
+    r"\Bigr)\,\mathrm{d}t",
 )
 hess_cd_cg_vel = sp.Symbol(
     r"\int_0^T \Bigl("
-    + _dnorm_gamma_s_x
-    + r"\cdot" + _gscg_x
-    + r"\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}}"
-    + r"+ \left(" + _dot_xcd + r"\right)^2 "
-    + _d_dcd_gscg_dn
-    + r"^{\,\top}"
-    + r"\Bigr)\,\mathrm{d}t",
+    r"h_{\mathrm{vel}}''(v)\,"
+    r"\frac{\partial v}{\partial c_{d}}\left(\frac{\partial v}{\partial c_{g}}\right)^{\!\top}"
+    r"+ h_{\mathrm{vel}}'(v)\,\frac{\partial^2 v}{\partial c_{d}\partial c_{g}}"
+    r"\Bigr)\,\mathrm{d}t",
+)
+
+# --- c_d box + mono soft penalties (discrete on free temporal CPs; j≥1 skips pinned c_d[0]=0) ---
+lam_box, lam_mono = sp.symbols(r"\lambda_{\mathrm{box}} \lambda_{\mathrm{mono}}")
+E_cd_box = sp.Symbol(
+    r"E_{\mathrm{box}}=\lambda_{\mathrm{box}}"
+    r"\sum_{j\ge 1}\Bigl("
+    r"\mathrm{softplus}(-c_d^{(j)})^{2}"
+    r"+\mathrm{softplus}(c_d^{(j)}-1)^{2}"
+    r"\Bigr)",
+)
+E_cd_mono = sp.Symbol(
+    r"E_{\mathrm{mono}}=\lambda_{\mathrm{mono}}"
+    r"\sum_{j}\mathrm{softplus}\!\left(c_d^{(j)}-c_d^{(j+1)}\right)^{2}",
+)
+grad_cd_box = sp.Symbol(
+    r"\frac{\partial E_{\mathrm{box}}}{\partial c_{d}}"
+    r"\quad\text{(diag.; only free }j\ge 1\text{; chain through softplus}^{2})",
+)
+grad_cd_mono = sp.Symbol(
+    r"\frac{\partial E_{\mathrm{mono}}}{\partial c_{d}}"
+    r"\quad\text{(tridiag. from adjacent softplus}^{2}\text{ terms)}",
+)
+hess_cd_box = sp.Symbol(
+    r"\frac{\partial^2 E_{\mathrm{box}}}{\partial c_{d}^{2}}"
+    r"\quad\text{(diagonal on free indices)}",
+)
+hess_cd_mono = sp.Symbol(
+    r"\frac{\partial^2 E_{\mathrm{mono}}}{\partial c_{d}^{2}}"
+    r"\quad\text{(tridiagonal)}",
 )
 
 # --- length: ∫ ||γ_s(s)||² ds ---
@@ -530,24 +529,32 @@ disp(
     r"p^{(l)}(t) = \gamma^{c_g^{(l)}}\!\left(x^{c_d^{(l)}}(t)\right)",
 )
 
-section("Velocity energy")
+section("Velocity energy (soft box on speed)")
+disp(_v_def)
+disp(_h_vel)
+disp(E_v)
 disp(
-    r"E_v(c_g,c_d) = \int_0^T \|\dot{p}(t)\|^2\,\mathrm{d}t"
-    r"= \int_0^T " + _gamma_s_norm2_x + r"\left(" + _dot_xcd + r"\right)^2 \mathrm{d}t",
+    r"\beta_{\mathrm{vel}}\text{ (config }\mathtt{vel\_beta}\text{):}"
+    r"\ \text{softplus hinge sharpness; larger }\Rightarrow\text{ closer to hard }[v_{\mathrm{min}},v_{\mathrm{max}}]",
 )
-disp(r"\frac{\partial E_v}{\partial c_{d}} =", grad_cd_vel)
-disp(
-    r"\frac{\partial\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}} =",
-    grad_cd_vel_xpart,
-)
-disp(r"\frac{\partial E_v}{\partial c_{g}} =", grad_cg_vel)
+disp(r"\frac{\partial E_{\mathrm{vel}}}{\partial c_{g}} =", grad_cg_vel)
+disp(r"\frac{\partial E_{\mathrm{vel}}}{\partial c_{d}} =", grad_cd_vel)
 
 section("Velocity Hessian")
+disp_hess(r"E_{\mathrm{vel}}", hess_cg_cg_vel, hess_cd_cd_vel, hess_cg_cd_vel, hess_cd_cg_vel)
+
+section("Reparam c_d penalties (box + mono)")
+disp(E_cd_box)
+disp(E_cd_mono)
 disp(
-    r"\frac{\partial^2\left(" + _dot_xcd + r"\right)^2}{\partial c_{d}^{2}} =",
-    hess_cd_cd_vel_xpart,
+    r"\lambda_{\mathrm{box}}=\mathtt{weights}[6],\ "
+    r"\lambda_{\mathrm{mono}}=\mathtt{weights}[7];\ "
+    r"c_d^{(0)}\text{ pinned (excluded from box sum)}",
 )
-disp_hess(r"E_v", hess_cg_cg_vel, hess_cd_cd_vel, hess_cg_cd_vel, hess_cd_cg_vel)
+disp(grad_cd_box)
+disp(grad_cd_mono)
+disp(hess_cd_box)
+disp(hess_cd_mono)
 
 section("Length energy")
 disp(
