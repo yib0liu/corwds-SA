@@ -28,4 +28,4 @@ v_max: 2.1
 vel_beta: 10.0  # softplus hinge sharpness
 backend: ana  # autograd | ana | cpp (grid wall SDF in all backends)
 log_steps: true  # false: skip per-Newton loss logging (faster)
-weights: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr, box, mono
+weights: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 10.0, 10.0]  # vel, len, tgt, wall, coll, attr, box, mono
