@@ -63,21 +63,17 @@ class LossLogProblem(Protocol):
     weights: list[float]
     n_cgs: list[int]
     n_cds: list[int]
-    n_cg1: int
-    n_cd1: int
     _x_full: np.ndarray
     _mask: np.ndarray
     t: torch.Tensor
     s: torch.Tensor
     p_stars: list[torch.Tensor]
-    p_star1: torch.Tensor
     sdf: gh.AnalyticSDF
     d_wall: float
     wall_x0: float
     v_min: float
     v_max: float
     vel_beta: float
-    traj2: Trajectory
     t_coll: torch.Tensor
     t_attr: torch.Tensor
     coll_tau: float
@@ -117,9 +113,12 @@ def log_step(problem: LossLogProblem, x) -> None:
     trajs = problem._traj_from_flat(problem.unmask(x))
     w = problem.weights
     h = problem.loss_history
-    n0 = problem.n_cgs[0] + problem.n_cds[0]
+    n01 = problem.n_cgs[0] + problem.n_cds[0]
+    if len(problem.n_cgs) >= 2:
+        n01 += problem.n_cgs[1] + problem.n_cds[1]
 
     h["total"].append(float(problem.value(x)))
+
     g = problem.gradient(x)
     h["grad_norm"].append(float(np.linalg.norm(g)))
     g_full = np.zeros(problem._x_full.size)
@@ -218,7 +217,6 @@ def log_step(problem: LossLogProblem, x) -> None:
             h["grad_norm_cg_wall"].append(cgn)
             h["grad_norm_cd_wall"].append(cdn)
         if w[4] > 0.0 and len(trajs) >= 2:
-            # keep old 2-agent coll logging
             ta, tb = trajs[0], trajs[1]
             h["total_coll"].append(w[4] * float(gh.energy_collision(
                 [ta, tb], problem.t_coll, problem.coll_tau, problem.pair_beta
@@ -230,7 +228,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 None,
             )
             gf = np.zeros(problem._x_full.size)
-            gf[:n0] = (w[4] * gc[:n0]).detach().cpu().numpy()
+            gf[:n01] = (w[4] * gc).detach().cpu().numpy()
             h["grad_norm_coll"].append(float(np.linalg.norm(gf[problem._mask])))
             cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
             h["grad_norm_cg_coll"].append(cgn)
@@ -247,7 +245,7 @@ def log_step(problem: LossLogProblem, x) -> None:
                 None,
             )
             gf = np.zeros(problem._x_full.size)
-            gf[:n0] = (w[5] * ga[:n0]).detach().cpu().numpy()
+            gf[:n01] = (w[5] * ga).detach().cpu().numpy()
             h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
             cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
             h["grad_norm_cg_attr"].append(cgn)

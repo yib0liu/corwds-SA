@@ -922,7 +922,6 @@ def energy_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    traj_other: Trajectory | None = None,
     t_coll: Tensor | None = None,
     t_attr: Tensor | None = None,
     coll_tau: float = 0.0,
@@ -942,13 +941,14 @@ def energy_full(
             e = e + weights[3] * energy_wall(traj.spatial, s, sdf, d_wall, wall_x0)
         if weights[6] > 0.0 or weights[7] > 0.0:
             e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], mono_weight=weights[7])
-    # coll / attr: keep old 1+partner path (not multi-pair yet)
-    if weights[4] > 0.0 and traj_other is not None:
-        e = e + weights[4] * energy_collision([trajs[0], traj_other], t_coll, coll_tau, pair_beta)
-    if weights[5] > 0.0 and traj_other is not None:
-        e = e + weights[5] * energy_attraction(
-            [trajs[0], traj_other], t_attr, attr_sigma, pair_beta, agent_indices=[0, 1]
-        )
+    # coll / attr: agents 0–1 only (not all pairs yet)
+    if len(trajs) >= 2:
+        if weights[4] > 0.0:
+            e = e + weights[4] * energy_collision([trajs[0], trajs[1]], t_coll, coll_tau, pair_beta)
+        if weights[5] > 0.0:
+            e = e + weights[5] * energy_attraction(
+                [trajs[0], trajs[1]], t_attr, attr_sigma, pair_beta, agent_indices=[0, 1]
+            )
     return e
 
 
@@ -965,7 +965,6 @@ def ana_grad_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    traj_other: Trajectory | None = None,
     t_coll: Tensor | None = None,
     t_attr: Tensor | None = None,
     coll_tau: float = 0.0,
@@ -990,14 +989,14 @@ def ana_grad_full(
             gk = gk + ana_grad_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
         g[off : off + n] = gk
         off += n
-    # coll / attr: keep old path → write into agent-0 block only
-    n0 = ns[0]
-    if weights[4] > 0.0 and traj_other is not None:
-        pair = ana_grad_collision(trajs[0], traj_other, t_coll, coll_tau, pair_beta)
-        g[:n0] = g[:n0] + weights[4] * pair[:n0]
-    if weights[5] > 0.0 and traj_other is not None:
-        pair = ana_grad_attraction(trajs[0], traj_other, t_attr, attr_sigma, pair_beta)
-        g[:n0] = g[:n0] + weights[5] * pair[:n0]
+    if len(trajs) >= 2:
+        n01 = ns[0] + ns[1]
+        if weights[4] > 0.0:
+            pair = ana_grad_collision(trajs[0], trajs[1], t_coll, coll_tau, pair_beta)
+            g[:n01] = g[:n01] + weights[4] * pair
+        if weights[5] > 0.0:
+            pair = ana_grad_attraction(trajs[0], trajs[1], t_attr, attr_sigma, pair_beta)
+            g[:n01] = g[:n01] + weights[5] * pair
     return g
 
 
@@ -1014,7 +1013,6 @@ def ana_hess_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    traj_other: Trajectory | None = None,
     t_coll: Tensor | None = None,
     t_attr: Tensor | None = None,
     coll_tau: float = 0.0,
@@ -1040,14 +1038,14 @@ def ana_hess_full(
             Hk = Hk + ana_hess_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
         H[off : off + n, off : off + n] = Hk
         off += n
-    # coll / attr: keep old path → agent-0 block only
-    n0 = ns[0]
-    if weights[4] > 0.0 and traj_other is not None:
-        pair = ana_hess_collision(trajs[0], traj_other, t_coll, coll_tau, pair_beta)
-        H[:n0, :n0] = H[:n0, :n0] + weights[4] * pair[:n0, :n0]
-    if weights[5] > 0.0 and traj_other is not None:
-        pair = ana_hess_attraction(trajs[0], traj_other, t_attr, attr_sigma, pair_beta)
-        H[:n0, :n0] = H[:n0, :n0] + weights[5] * pair[:n0, :n0]
+    if len(trajs) >= 2:
+        n01 = ns[0] + ns[1]
+        if weights[4] > 0.0:
+            pair = ana_hess_collision(trajs[0], trajs[1], t_coll, coll_tau, pair_beta)
+            H[:n01, :n01] = H[:n01, :n01] + weights[4] * pair
+        if weights[5] > 0.0:
+            pair = ana_hess_attraction(trajs[0], trajs[1], t_attr, attr_sigma, pair_beta)
+            H[:n01, :n01] = H[:n01, :n01] + weights[5] * pair
     return H
 
 
@@ -1119,7 +1117,6 @@ def auto_energy_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    traj_other: Trajectory | None = None,
     t_coll: Tensor | None = None,
     t_attr: Tensor | None = None,
     coll_tau: float = 0.0,
@@ -1137,7 +1134,7 @@ def auto_energy_full(
     return energy_full(
         trajs_z, p_stars, t=t, s=s, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0,
         v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
-        traj_other=traj_other, t_coll=t_coll, t_attr=t_attr,
+        t_coll=t_coll, t_attr=t_attr,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
     )
 
@@ -1263,7 +1260,6 @@ def auto_grad_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    traj_other: Trajectory | None = None,
     t_coll: Tensor | None = None,
     t_attr: Tensor | None = None,
     coll_tau: float = 0.0,
@@ -1275,7 +1271,7 @@ def auto_grad_full(
     e = auto_energy_full(
         z, trajs, p_stars, t=t, s=s, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0,
         v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
-        traj_other=traj_other, t_coll=t_coll, t_attr=t_attr,
+        t_coll=t_coll, t_attr=t_attr,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
     )
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
@@ -1294,7 +1290,6 @@ def auto_hess_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    traj_other: Trajectory | None = None,
     t_coll: Tensor | None = None,
     t_attr: Tensor | None = None,
     coll_tau: float = 0.0,
@@ -1306,7 +1301,7 @@ def auto_hess_full(
     e_fn = partial(
         auto_energy_full, trajs=trajs, p_stars=p_stars, t=t, s=s, sdf=sdf,
         d_wall=d_wall, wall_x0=wall_x0, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
-        traj_other=traj_other, t_coll=t_coll, t_attr=t_attr,
+        t_coll=t_coll, t_attr=t_attr,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
     )
     return torch.autograd.functional.hessian(e_fn, z).detach()

@@ -15,6 +15,7 @@ wall_x0: 0.06
 wall_n_samples: 300
 len_n_samples: 300  # chord-length polyline samples (world/test2 style)
 map_path: maps/map1.txt
+agents_init_path: logs/map/agents_init.json  # from gen_agents_init.py
 sdf_interp: bicubic  # bilinear | bicubic (scipy RectBivariateSpline)
 coll_tau: 0.4
 pair_beta: 25.0
@@ -26,6 +27,6 @@ device: cpu # cpu | mps | cuda
 v_min: -0.1   # soft box on ||p_dot|| (world/test2 walk_speed)
 v_max: 2.1
 vel_beta: 10.0  # softplus hinge sharpness
-backend: ana  # autograd | ana | cpp (grid wall SDF in all backends)
+backend: autograd  # autograd | ana | cpp (grid wall SDF in all backends)
 log_steps: true  # false: skip per-Newton loss logging (faster)
 weights: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 10.0, 10.0]  # vel, len, tgt, wall, coll, attr, box, mono

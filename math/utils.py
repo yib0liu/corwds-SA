@@ -29,6 +29,16 @@ _STR_KEYS = frozenset({"reparam", "dtype", "device", "backend", "map_path", "sdf
 _BOOL_KEYS = frozenset({"log_steps"})
 
 
+def load_agents_init(path: str | Path) -> dict:
+    p = Path(path)
+    if not p.is_absolute():
+        p = _MATH_DIR / p
+    if not p.is_file():
+        raise FileNotFoundError(
+            f"agents_init not found: {p}  (run: python gen_agents_init.py -n <N>)"
+        )
+    return json.loads(p.read_text())
+
 def load_config(config_path: str | Path) -> dict:
     with open(config_path) as f:
         raw = yaml.safe_load(f) or {}

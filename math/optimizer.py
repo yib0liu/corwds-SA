@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import shutil
 
 import argparse
@@ -31,6 +32,10 @@ from verify_grad_hess import (
 
 from waypoint_spline_init import init_spatial_cg_from_waypoints
 
+from utils import load_agents_init
+
+_MATH_DIR = Path(__file__).resolve().parent
+
 
 class Problem(polysolve.Problem):
     def __init__(self) -> None:
@@ -53,79 +58,91 @@ class Problem(polysolve.Problem):
         # n_cd = n_spans2n_cp(CONFIG["n_spans_temporal"], k)
         # cd1 = linspace(0,1,n_cd)
         # cd2 = linspace(0,1,n_cd)
+        # cg1 = torch.tensor(
+        #     [
+        #         [4.2, 3.0],
+        #         [4.515783392666077, 4.011937129097517],
+        #         [5.384601243783831, 5.777970711106666],
+        #         [6.282966622759794, 7.745674312304077],
+        #         [7.261699135582873, 9.567737905966274],
+        #         [9.116339316027952, 10.804116413075947],
+        #         [11.746115680430377, 11.073817774431932],
+        #         [13.619444433845048, 11.677845602984773],
+        #         [14.603225171867846, 13.415357077479943],
+        #         [15.369122103399098, 15.5998219474928],
+        #         [16.291629975161573, 17.42281655965725],
+        #         [17.293137096619603, 18.59942720317866],
+        #         [18.932580510004705, 19.40256332148812],
+        #         [20.54264806988688, 20.578274094255143],
+        #         [21.70806607826603, 19.563076268309132],
+        #         [22.063715793266926, 17.594439604351052],
+        #         [22.58142106267699, 14.615339322599356],
+        #         [22.82907488673266, 13.641966061088205],
+        #         [23.39468264849251, 10.654237396321351],
+        #         [23.675721633083523, 9.806114380993623],
+        #         [23.995994678263926, 8.684140325485586],
+        #         [24.272680043987346, 8.945567121884103],
+        #         [24.610017434818015, 9.986518672608716],
+        #         [24.934859716532724, 11.041125430226142],
+        #         [25.1160677439821, 9.771704671912449],
+        #         [25.200365898098806, 11.442234803703588],
+        #     ],
+        # )
+        # cg2 = torch.tensor(
+        #     [
+        #         [3.3, 24.6],
+        #         [4.7013712458905745, 23.633819207260718],
+        #         [6.7525079204772425, 21.482955706975865],
+        #         [9.648458903822117, 18.95938622208415],
+        #         [10.78392316584934, 17.087472126459787],
+        #         [12.046004978189682, 15.031303054689197],
+        #         [13.254400065237322, 12.99448998847526],
+        #         [14.481824984790846, 10.954705644762715],
+        #         [15.731079472870837, 8.980903375680588],
+        #         [17.61043437062968, 7.304784597427431],
+        #         [19.150148906319885, 5.5048094739718305],
+        #         [21.296717952585006, 3.77693928183003],
+        #         [23.501897775536637, 13.66463881252595],
+        #         [25.183944386378084, 18.365903031032634],
+        #     ],
+        # )
+        # cd1 = torch.tensor([0.0, 0.35953646271240436, 0.5176893348824776, 0.9811834647436918])
+        # cd2 = torch.tensor([0.0, 0.4148208169168574, 0.6317273657018623, 0.885186969757242])
+        # self.cgs = [cg1, cg2]
+        # self.cds = [cd1, cd2]
+        # self.n_cgs = [cg1.numel(), cg2.numel()]
+        # self.n_cds = [cd1.numel(), cd2.numel()]
+        # self.p_stars = [torch.tensor([25.0, 10.0]), torch.tensor([25.0, 20.0])]
+        # self.trajs = [
+        #     make_trajectory(cg1, cd1, self.duration, k=k, reparam=self.reparam),
+        #     make_trajectory(cg2, cd2, self.duration, k=k, reparam=self.reparam),
+        # ]
 
-        cg1 = torch.tensor(
-            [
-                [4.2, 3.0],
-                [4.515783392666077, 4.011937129097517],
-                [5.384601243783831, 5.777970711106666],
-                [6.282966622759794, 7.745674312304077],
-                [7.261699135582873, 9.567737905966274],
-                [9.116339316027952, 10.804116413075947],
-                [11.746115680430377, 11.073817774431932],
-                [13.619444433845048, 11.677845602984773],
-                [14.603225171867846, 13.415357077479943],
-                [15.369122103399098, 15.5998219474928],
-                [16.291629975161573, 17.42281655965725],
-                [17.293137096619603, 18.59942720317866],
-                [18.932580510004705, 19.40256332148812],
-                [20.54264806988688, 20.578274094255143],
-                [21.70806607826603, 19.563076268309132],
-                [22.063715793266926, 17.594439604351052],
-                [22.58142106267699, 14.615339322599356],
-                [22.82907488673266, 13.641966061088205],
-                [23.39468264849251, 10.654237396321351],
-                [23.675721633083523, 9.806114380993623],
-                [23.995994678263926, 8.684140325485586],
-                [24.272680043987346, 8.945567121884103],
-                [24.610017434818015, 9.986518672608716],
-                [24.934859716532724, 11.041125430226142],
-                [25.1160677439821, 9.771704671912449],
-                [25.200365898098806, 11.442234803703588],
-            ],
-        )
-        cg2 = torch.tensor(
-            [
-                [3.3, 24.6],
-                [4.7013712458905745, 23.633819207260718],
-                [6.7525079204772425, 21.482955706975865],
-                [9.648458903822117, 18.95938622208415],
-                [10.78392316584934, 17.087472126459787],
-                [12.046004978189682, 15.031303054689197],
-                [13.254400065237322, 12.99448998847526],
-                [14.481824984790846, 10.954705644762715],
-                [15.731079472870837, 8.980903375680588],
-                [17.61043437062968, 7.304784597427431],
-                [19.150148906319885, 5.5048094739718305],
-                [21.296717952585006, 3.77693928183003],
-                [23.501897775536637, 13.66463881252595],
-                [25.183944386378084, 18.365903031032634],
-            ],
-        )
-        cd1 = torch.tensor([0.0, 0.35953646271240436, 0.5176893348824776, 0.9811834647436918])
-        cd2 = torch.tensor([0.0, 0.4148208169168574, 0.6317273657018623, 0.885186969757242])
-
-        self.cg1 = cg1
-        self.cg2 = cg2
-        self.n_cg1 = cg1.numel()
-        self.n_cg2 = cg2.numel()
-        self.cd1 = cd1
-        self.cd2 = cd2
-        self.n_cd1 = cd1.numel()
-        self.n_cd2 = cd2.numel()
-
-        self.traj1 = make_trajectory(cg1, cd1, self.duration, k=k, reparam=self.reparam)
-        self.traj2 = make_trajectory(cg2, cd2, self.duration, k=k, reparam=self.reparam)
-
-        self.cgs = [cg1, cg2]
-        self.cds = [cd1, cd2]
-        self.n_cgs = [self.n_cg1, self.n_cg2]
-        self.n_cds = [self.n_cd1, self.n_cd2]
-        self.trajs = [self.traj1, self.traj2]
-
-        self.p_star1 = torch.tensor([25.0, 10.0], dtype=cg1.dtype)
-        self.p_star2 = torch.tensor([25.0, 20.0], dtype=cg2.dtype)
-        self.p_stars = [self.p_star1, self.p_star2]
+        # Load random A* agents from gen_agents_init.py JSON
+        init_path = CONFIG.get("agents_init_path", "logs/map/agents_init.json")
+        payload = load_agents_init(init_path)
+        spans = int(payload.get("spans_per_segment", 4))
+        n_cd = n_spans2n_cp(int(payload.get("n_spans_temporal", CONFIG["n_spans_temporal"])), k)
+        self.cgs, self.cds, self.p_stars = [], [], []
+        for ag in payload["agents"]:
+            wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
+            cg = init_spatial_cg_from_waypoints(wp, spans_per_segment=spans, k=k)
+            if self.reparam == "spline":
+                cd = torch.linspace(0.0, 1.0, n_cd)
+            else:
+                cd = torch.zeros(0)
+            self.cgs.append(cg)
+            self.cds.append(cd)
+            self.p_stars.append(torch.as_tensor(ag.get("p_star", ag["end"]), dtype=cg.dtype))
+        self.n_cgs = [cg.numel() for cg in self.cgs]
+        self.n_cds = [cd.numel() for cd in self.cds]
+        self.trajs = [
+            make_trajectory(cg, cd, self.duration, k=k, reparam=self.reparam)
+            for cg, cd in zip(self.cgs, self.cds)
+        ]
+        if not self.trajs:
+            raise ValueError(f"no agents in {init_path}")
+        print(f"loaded {len(self.trajs)} agents from {init_path}")
 
         self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
@@ -162,15 +179,23 @@ class Problem(polysolve.Problem):
         t_auto_total = 0.0
         t_ana_total = 0.0
         t_cpp_total = 0.0
-        for t_auto, t_ana, t_cpp in (
-            check_velocity(self.traj1, self.t, v_min=self.v_min, v_max=self.v_max, vel_beta=self.vel_beta),
-            check_length(self.traj1, self.s),
-            check_target(self.traj1, self.p_star1),
-            check_collision(self.traj1, self.traj2, self.t_coll, self.coll_tau, self.pair_beta),
-            check_wall(self.traj1, self.s, self.sdf, self.d_wall, self.wall_x0),
-            check_attraction(self.traj1, self.traj2, self.t_attr, self.attr_sigma, self.pair_beta),
-            check_cd_penalty(self.traj1),
-        ):
+        tr0 = self.trajs[0]
+        checks = [
+            check_velocity(tr0, self.t, v_min=self.v_min, v_max=self.v_max, vel_beta=self.vel_beta),
+            check_length(tr0, self.s),
+            check_target(tr0, self.p_stars[0]),
+            check_wall(tr0, self.s, self.sdf, self.d_wall, self.wall_x0),
+            check_cd_penalty(tr0),
+        ]
+        if len(self.trajs) >= 2:
+            tr1 = self.trajs[1]
+            checks.extend(
+                [
+                    check_collision(tr0, tr1, self.t_coll, self.coll_tau, self.pair_beta),
+                    check_attraction(tr0, tr1, self.t_attr, self.attr_sigma, self.pair_beta),
+                ]
+            )
+        for t_auto, t_ana, t_cpp in checks:
             t_auto_total += t_auto
             t_ana_total += t_ana
             t_cpp_total += t_cpp
@@ -216,7 +241,6 @@ class Problem(polysolve.Problem):
             "v_min": self.v_min,
             "v_max": self.v_max,
             "vel_beta": self.vel_beta,
-            "traj_other": self.traj2,  # coll/attr still use old 1+partner path
             "t_coll": self.t_coll,
             "t_attr": self.t_attr,
             "coll_tau": self.coll_tau,

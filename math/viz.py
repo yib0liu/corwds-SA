@@ -427,6 +427,94 @@ def _s_at_T(traj: Trajectory) -> float:
     return float(min(max(traj.x(tT).reshape(-1)[0].item(), 0.0), 1.0))
 
 
+def _agent_colors(n: int) -> list[str]:
+    base = ("C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9")
+    return [base[i % len(base)] for i in range(n)]
+
+
+def plot_waypoint_init(
+    trajs: list[Trajectory],
+    waypoints: list[Tensor],
+    *,
+    out_path: Path,
+    p_stars: list[Tensor] | None = None,
+    sdf: gh.AnalyticSDF | None = None,
+    n_plot: int | None = None,
+    n_time_marks: int = 20,
+) -> None:
+    """Init viz: A* waypoints (dashed) + B-spline γ(s) (solid) + c_g polygon + p(t) dots."""
+    plt = require_plt()
+    n_plot = CONFIG["viz_n_plot"] if n_plot is None else n_plot
+    p_stars = p_stars or []
+    colors = _agent_colors(len(trajs))
+    curves = [_trajectory_xy(tr, n_plot) for tr in trajs]
+    marks = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs]
+
+    fig, ax = plt.subplots(figsize=(7.0, 6.0))
+    xy_max = CONFIG["traj_plot_xy_max"]
+    if sdf is not None:
+        gx_m, gy_m, gz = _wall_mesh(sdf, xy_max, trajs[0].cg.dtype, trajs[0].cg.device)
+        ax.contour(gx_m, gy_m, gz, levels=[0.0], colors="k", linewidths=1.2, alpha=0.5)
+        ax.contourf(gx_m, gy_m, gz, levels=20, cmap="RdBu", alpha=0.25)
+    for k, (xy, pts, tr) in enumerate(zip(curves, marks, trajs)):
+        c = colors[k]
+        # 1) A* polyline underneath
+        if k < len(waypoints):
+            wp = waypoints[k].detach().cpu().numpy().reshape(-1, 2)
+            ax.plot(
+                wp[:, 0], wp[:, 1], ls=(0, (4, 3)), color=c, lw=1.4, alpha=0.55,
+                zorder=3, label=rf"agent {k} A* waypoints",
+            )
+            ax.scatter(
+                wp[:, 0], wp[:, 1], s=36, facecolors="none", edgecolors=c,
+                marker="D", linewidths=1.0, zorder=5, alpha=0.9,
+            )
+        # 2) control polygon c_g
+        cg = tr.cg.detach().cpu().numpy().reshape(-1, 2)
+        ax.plot(
+            cg[:, 0], cg[:, 1], ":", color=c, lw=1.0, alpha=0.45,
+            zorder=4, label=rf"agent {k} $c_g$ polygon",
+        )
+        ax.scatter(
+            cg[:, 0], cg[:, 1], s=22, c=c, marker="x", linewidths=1.0,
+            zorder=5, alpha=0.7,
+        )
+        # 3) B-spline γ(s) on top (black outline so it stays visible when ≈ polyline)
+        ax.plot(xy[:, 0], xy[:, 1], "-", color="k", lw=4.0, alpha=0.35, zorder=6, solid_capstyle="round")
+        ax.plot(
+            xy[:, 0], xy[:, 1], "-", color=c, lw=2.6, alpha=1.0,
+            zorder=7, solid_capstyle="round", label=rf"agent {k} spline $\gamma(s)$",
+        )
+        ax.scatter(
+            pts[:, 0], pts[:, 1], s=14, c=c, marker="o",
+            alpha=0.9, zorder=7, linewidths=0, edgecolors="none",
+        )
+        ax.scatter(
+            [pts[0, 0]], [pts[0, 1]], s=90, c=c, marker="o",
+            edgecolors="k", linewidths=0.35, zorder=8,
+        )
+        ax.scatter(
+            [pts[-1, 0]], [pts[-1, 1]], s=90, c=c, marker="s",
+            edgecolors="k", linewidths=0.35, zorder=8,
+        )
+        if k < len(p_stars):
+            p = p_stars[k].detach().cpu().numpy()
+            ax.scatter([p[0]], [p[1]], s=130, c=c, marker="*", zorder=9, label=rf"agent {k} $p^*$")
+    ax.set_xlim(0.0, xy_max)
+    ax.set_ylim(0.0, xy_max)
+    ax.set_aspect("equal", adjustable="box")
+    ax.grid(True, alpha=0.3)
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title(r"init: thick solid = B-spline $\gamma(s)$; dashed = A*; dotted = $c_g$; dots = $p(t)$")
+    ax.legend(fontsize=7, loc="best")
+    fig.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=140)
+    plt.close(fig)
+    print(f"  saved {out_path.resolve()}")
+
+
 def plot_trajectory_overlay(
     trajs_before: list[Trajectory],
     trajs_after: list[Trajectory],
@@ -443,7 +531,7 @@ def plot_trajectory_overlay(
     plt = require_plt()
     n_plot = CONFIG["viz_n_plot"] if n_plot is None else n_plot
     p_stars = p_stars or []
-    colors = ("C0", "C1", "C2", "C3")
+    colors = _agent_colors(len(trajs_before))
 
     before = [_trajectory_xy(tr, n_plot) for tr in trajs_before]
     before_t = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs_before]
@@ -457,7 +545,7 @@ def plot_trajectory_overlay(
         ax.contour(gx_m, gy_m, gz, levels=[0.0], colors="k", linewidths=1.2, alpha=0.5)
         ax.contourf(gx_m, gy_m, gz, levels=20, cmap="RdBu", alpha=0.25)
     for k, xy0 in enumerate(before):
-        c = colors[k % len(colors)]
+        c = colors[k]
         tr_after = trajs_after[k]
         s_end = after_s_end[k]
         n_walk = max(2, int(round(n_plot * max(s_end, 1e-6))))
