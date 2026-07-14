@@ -27,7 +27,6 @@ def print_stat(g_auto: Tensor, g_ana: Tensor, H_auto: Tensor, H_ana: Tensor) -> 
 
 
 def print_cpp_stat(g_ana: Tensor, H_ana: Tensor, g_cpp: Tensor, H_cpp: Tensor) -> None:
-    """Same layout as print_stat, but analytical vs C++ binding."""
     print(f"  grad max|Δ|={max_abs_err(g_ana, g_cpp):.3e}   rel: {rel_err(g_ana, g_cpp):.3e}")
     print(f"  grad ana  min/max: {g_ana.min().item():.3e} / {g_ana.max().item():.3e}")
     print(f"  grad cpp  min/max: {g_cpp.min().item():.3e} / {g_cpp.max().item():.3e}")
@@ -45,7 +44,6 @@ def _verify_grad_hess(
     ana_hess_fn,
     cpp_fn,
 ) -> tuple[float, float, float]:
-    """Shared: autograd vs analytical vs C++, with timings."""
     print(f"\n  checking {name}...")
     print(f"  {energy_line}")
 
@@ -60,21 +58,16 @@ def _verify_grad_hess(
     t2 = time.perf_counter()
     t_ana = t2 - t1
 
-    t3 = time.perf_counter()
     g_cpp, H_cpp = cpp_fn()
-    t4 = time.perf_counter()
-    t_cpp = t4 - t3
+    t_cpp = time.perf_counter() - t2
 
     print(f"  autograd time:   {t_auto:.3f}s")
     print(f"  analytical time: {t_ana:.3f}s")
     print(f"  cpp time:        {t_cpp:.3f}s")
-
     print("  autograd vs analytical:")
     print_stat(g_auto, g_ana, H_auto, H_ana)
-
     print(f"  analytical vs C++ ({name}):")
     print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
-
     return t_auto, t_ana, t_cpp
 
 
@@ -92,7 +85,7 @@ def check_velocity(traj: Trajectory, t: Tensor, *, v_target: float = 0.0) -> tup
 
 
 def check_length(traj: Trajectory, s: Tensor) -> tuple[float, float, float]:
-    e = gh.energy_length(traj.spatial, s).item()
+    e = gh.energy_length(traj.spatial).item()
     return _verify_grad_hess(
         "length",
         f"E_len = {e:.{4}e}",

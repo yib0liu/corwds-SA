@@ -450,10 +450,7 @@ def hess_wall(spatial: SpatialCurve, s: Tensor, sdf: AnalyticSDF, d_wall: float,
     d2d = sdf.hess(gammas)
     J = spatial.dgamma_dcg_batch(s)
     dxi_dcg = torch.einsum("mdn,md->mn", J, dd)
-    if d2d.ndim == 3:
-        h_dd = torch.einsum("m,mdi,mde,mdj->ij", dclog, J, d2d, J)
-    else:
-        h_dd = torch.einsum("m,mdi,de,mdj->ij", dclog, J, d2d, J)
+    h_dd = torch.einsum("m,mdi,mde,mej->ij", dclog, J, d2d, J)
     return inv_n * (
         torch.einsum("m,mn,mo->no", d2clog, dxi_dcg, dxi_dcg) + h_dd
     )
