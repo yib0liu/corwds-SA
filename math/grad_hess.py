@@ -754,34 +754,23 @@ def hess_attraction_cross_pair(
     return H_cg_cg, H_cg_cd, H_cd_cg, H_cd_cd
 
 
-### Analytical — two-agent assembly ###
-
-
-def agent_block_sizes(trajs: list[Trajectory]) -> list[int]:
-    return [tr.cg.numel() + tr.cd.numel() for tr in trajs]
-
-
-def agent_block_offsets(ns: list[int]) -> list[int]:
-    offs, o = [], 0
-    for n in ns:
-        offs.append(o)
-        o += n
-    return offs
+### Analytical — multi-agent pack helpers ###
 
 
 def embed_pair_grad(g: Tensor, pair_g: Tensor, ns: list[int], i: int, j: int, weight: float = 1.0) -> None:
     """Scatter packed pair grad [θ_i, θ_j] into global g."""
-    offs = agent_block_offsets(ns)
+    oi = sum(ns[:i])
+    oj = sum(ns[:j])
     ni, nj = ns[i], ns[j]
-    g[offs[i] : offs[i] + ni] += weight * pair_g[:ni]
-    g[offs[j] : offs[j] + nj] += weight * pair_g[ni : ni + nj]
+    g[oi : oi + ni] += weight * pair_g[:ni]
+    g[oj : oj + nj] += weight * pair_g[ni : ni + nj]
 
 
 def embed_pair_hess(H: Tensor, pair_H: Tensor, ns: list[int], i: int, j: int, weight: float = 1.0) -> None:
     """Scatter packed pair Hess into global H at blocks (i,i),(j,j),(i,j),(j,i)."""
-    offs = agent_block_offsets(ns)
+    oi = sum(ns[:i])
+    oj = sum(ns[:j])
     ni, nj = ns[i], ns[j]
-    oi, oj = offs[i], offs[j]
     H[oi : oi + ni, oi : oi + ni] += weight * pair_H[:ni, :ni]
     H[oj : oj + nj, oj : oj + nj] += weight * pair_H[ni:, ni:]
     H[oi : oi + ni, oj : oj + nj] += weight * pair_H[:ni, ni:]
@@ -792,78 +781,11 @@ def parse_attraction_item(item) -> tuple[list[int], float, float]:
     """Accept ([ids], t0, t1) or ([ids], [t0, t1])."""
     if len(item) == 2:
         ids, win = item
-        t0, t1 = float(win[0]), float(win[1])
-    elif len(item) == 3:
-        ids, t0, t1 = item[0], float(item[1]), float(item[2])
-    else:
-        raise ValueError(f"bad attraction item {item!r}; want ([ids],t0,t1) or ([ids],[t0,t1])")
-    return [int(a) for a in ids], t0, t1
+        return [int(a) for a in ids], float(win[0]), float(win[1])
+    if len(item) == 3:
+        return [int(a) for a in item[0]], float(item[1]), float(item[2])
+    raise ValueError(f"bad attraction item {item!r}; want ([ids],t0,t1) or ([ids],[t0,t1])")
 
-
-def assemble_two_agent_grad(
-    traj_a: Trajectory,
-    traj_b: Trajectory,
-    t: Tensor,
-    *,
-    grad_pair_fn,
-    pair_args: tuple,
-) -> Tensor:
-    """Gradient for x=[c_g^A,c_d^A,c_g^B,c_d^B] with one mutual pair (variable block sizes)."""
-    ga_cg, ga_cd = grad_pair_fn(traj_a, traj_b, t, *pair_args)
-    gb_cg, gb_cd = grad_pair_fn(traj_b, traj_a, t, *pair_args)
-    g = pack_batch([ga_cg, gb_cg], [ga_cd, gb_cd])
-    return g
-
-
-def assemble_two_agent_hess(
-    traj_a: Trajectory,
-    traj_b: Trajectory,
-    t: Tensor,
-    *,
-    hess_pair_fn,
-    hess_cross_pair_fn,
-    pair_args: tuple,
-) -> Tensor:
-    """24×24 Hessian for x=[c_g^A,c_d^A,c_g^B,c_d^B] with one mutual pair."""
-    n_a = traj_a.spatial.cg.numel() + traj_a.temporal.cd.numel()
-    n_b = traj_b.spatial.cg.numel() + traj_b.temporal.cd.numel()
-    H = torch.zeros(n_a + n_b, n_a + n_b)
-
-    H_aa_cg_cg, H_aa_cd_cd, H_aa_cg_cd, H_aa_cd_cg = hess_pair_fn(traj_a, traj_b, t, *pair_args)
-    H_bb_cg_cg, H_bb_cd_cd, H_bb_cg_cd, H_bb_cd_cg = hess_pair_fn(traj_b, traj_a, t, *pair_args)
-    # cross(k,l): ∂²/∂θ^{(l)}∂θ^{(k)} → rows l, cols k
-    H_ba_cg_cg, H_ba_cg_cd, H_ba_cd_cg, H_ba_cd_cd = hess_cross_pair_fn(traj_a, traj_b, t, *pair_args)
-    H_ab_cg_cg, H_ab_cg_cd, H_ab_cd_cg, H_ab_cd_cd = hess_cross_pair_fn(traj_b, traj_a, t, *pair_args)
-
-    n_cg_a = traj_a.spatial.cg.numel()
-    n_cd_a = traj_a.temporal.cd.numel()
-    n_cg_b = traj_b.spatial.cg.numel()
-    n_cd_b = traj_b.temporal.cd.numel()
-
-    H[:n_cg_a, :n_cg_a] = H_aa_cg_cg
-    H[n_cg_a : n_a, n_cg_a : n_a] = H_aa_cd_cd
-    H[:n_cg_a, n_cg_a : n_a] = H_aa_cg_cd
-    H[n_cg_a : n_a, :n_cg_a] = H_aa_cd_cg
-
-    off = n_a
-    H[off : off + n_cg_b, off : off + n_cg_b] = H_bb_cg_cg
-    H[off + n_cg_b : off + n_b, off + n_cg_b : off + n_b] = H_bb_cd_cd
-    H[off : off + n_cg_b, off + n_cg_b : off + n_b] = H_bb_cg_cd
-    H[off + n_cg_b : off + n_b, off : off + n_cg_b] = H_bb_cd_cg
-
-    # B rows, A cols (k=A, l=B)
-    H[off : off + n_cg_b, :n_cg_a] = H_ba_cg_cg
-    H[off + n_cg_b : off + n_b, :n_cg_a] = H_ba_cg_cd
-    H[off : off + n_cg_b, n_cg_a : n_a] = H_ba_cd_cg
-    H[off + n_cg_b : off + n_b, n_cg_a : n_a] = H_ba_cd_cd
-
-    # A rows, B cols (k=B, l=A)
-    H[:n_cg_a, off : off + n_cg_b] = H_ab_cg_cg
-    H[n_cg_a : n_a, off : off + n_cg_b] = H_ab_cg_cd
-    H[:n_cg_a, off + n_cg_b : off + n_b] = H_ab_cd_cg
-    H[n_cg_a : n_a, off + n_cg_b : off + n_b] = H_ab_cd_cd
-
-    return H
 
 ### Analytical — packed grad/hess (x = [c_g, c_d]) ###
 
@@ -908,19 +830,75 @@ def ana_hess_wall(traj: Trajectory, s: Tensor, sdf: AnalyticSDF, d_wall: float, 
 
 
 def ana_grad_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float) -> Tensor:
-    return assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=grad_collision_pair, pair_args=(tau, beta))
+    ga_cg, ga_cd = grad_collision_pair(traj_a, traj_b, t, tau, beta)
+    gb_cg, gb_cd = grad_collision_pair(traj_b, traj_a, t, tau, beta)
+    return pack_batch([ga_cg, gb_cg], [ga_cd, gb_cd])
 
 
 def ana_hess_collision(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, tau: float, beta: float) -> Tensor:
-    return assemble_two_agent_hess(traj_a, traj_b, t, hess_pair_fn=hess_collision_pair, hess_cross_pair_fn=hess_collision_cross_pair, pair_args=(tau, beta))
+    return _pack_two_agent_hess(
+        traj_a, traj_b, t, hess_collision_pair, hess_collision_cross_pair, (tau, beta)
+    )
 
 
 def ana_grad_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float) -> Tensor:
-    return assemble_two_agent_grad(traj_a, traj_b, t, grad_pair_fn=grad_attraction_pair, pair_args=(sigma, beta))
+    ga_cg, ga_cd = grad_attraction_pair(traj_a, traj_b, t, sigma, beta)
+    gb_cg, gb_cd = grad_attraction_pair(traj_b, traj_a, t, sigma, beta)
+    return pack_batch([ga_cg, gb_cg], [ga_cd, gb_cd])
 
 
 def ana_hess_attraction(traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float) -> Tensor:
-    return assemble_two_agent_hess(traj_a, traj_b, t, hess_pair_fn=hess_attraction_pair, hess_cross_pair_fn=hess_attraction_cross_pair, pair_args=(sigma, beta))
+    return _pack_two_agent_hess(
+        traj_a, traj_b, t, hess_attraction_pair, hess_attraction_cross_pair, (sigma, beta)
+    )
+
+
+def _pack_two_agent_hess(traj_a, traj_b, t, hess_pair_fn, hess_cross_pair_fn, pair_args) -> Tensor:
+    """Assemble full Hessian of a mutual pair energy into packed variables
+
+        x = [c_g^A, c_d^A, c_g^B, c_d^B].
+
+    Blocks (each agent further splits c_g | c_d):
+
+        |  H_AA  |  H_AB  |
+        |  H_BA  |  H_BB  |
+
+    - `hess_pair_fn(k, l)` → ∂²E/∂θ_k² treating agent l as the frozen partner.
+    - `hess_cross_pair_fn(k, l)` → ∂²E/∂θ_l ∂θ_k  (rows = l, cols = k).
+    """
+    n_cg_a, n_cd_a = traj_a.spatial.cg.numel(), traj_a.temporal.cd.numel()
+    n_cg_b, n_cd_b = traj_b.spatial.cg.numel(), traj_b.temporal.cd.numel()
+    n_a, n_b = n_cg_a + n_cd_a, n_cg_b + n_cd_b
+    H = torch.zeros(n_a + n_b, n_a + n_b)
+
+    # Diagonal agent blocks
+    H_aa_cg_cg, H_aa_cd_cd, H_aa_cg_cd, H_aa_cd_cg = hess_pair_fn(traj_a, traj_b, t, *pair_args)
+    H_bb_cg_cg, H_bb_cd_cd, H_bb_cg_cd, H_bb_cd_cg = hess_pair_fn(traj_b, traj_a, t, *pair_args)
+    # Cross blocks: BA = ∂²/∂θ_B ∂θ_A, AB = ∂²/∂θ_A ∂θ_B
+    H_ba_cg_cg, H_ba_cg_cd, H_ba_cd_cg, H_ba_cd_cd = hess_cross_pair_fn(traj_a, traj_b, t, *pair_args)
+    H_ab_cg_cg, H_ab_cg_cd, H_ab_cd_cg, H_ab_cd_cd = hess_cross_pair_fn(traj_b, traj_a, t, *pair_args)
+
+    # H_AA: top-left [0:n_a, 0:n_a]
+    H[:n_cg_a, :n_cg_a] = H_aa_cg_cg
+    H[n_cg_a:n_a, n_cg_a:n_a] = H_aa_cd_cd
+    H[:n_cg_a, n_cg_a:n_a] = H_aa_cg_cd
+    H[n_cg_a:n_a, :n_cg_a] = H_aa_cd_cg
+    # H_BB: bottom-right [n_a:n_a+n_b, n_a:n_a+n_b]
+    H[n_a : n_a + n_cg_b, n_a : n_a + n_cg_b] = H_bb_cg_cg
+    H[n_a + n_cg_b : n_a + n_b, n_a + n_cg_b : n_a + n_b] = H_bb_cd_cd
+    H[n_a : n_a + n_cg_b, n_a + n_cg_b : n_a + n_b] = H_bb_cg_cd
+    H[n_a + n_cg_b : n_a + n_b, n_a : n_a + n_cg_b] = H_bb_cd_cg
+    # H_BA: bottom-left (rows B, cols A)
+    H[n_a : n_a + n_cg_b, :n_cg_a] = H_ba_cg_cg
+    H[n_a + n_cg_b : n_a + n_b, :n_cg_a] = H_ba_cg_cd
+    H[n_a : n_a + n_cg_b, n_cg_a:n_a] = H_ba_cd_cg
+    H[n_a + n_cg_b : n_a + n_b, n_cg_a:n_a] = H_ba_cd_cd
+    # H_AB: top-right (rows A, cols B)
+    H[:n_cg_a, n_a : n_a + n_cg_b] = H_ab_cg_cg
+    H[n_cg_a:n_a, n_a : n_a + n_cg_b] = H_ab_cg_cd
+    H[:n_cg_a, n_a + n_cg_b : n_a + n_b] = H_ab_cd_cg
+    H[n_cg_a:n_a, n_a + n_cg_b : n_a + n_b] = H_ab_cd_cd
+    return H
 
 
 def ana_grad_cd_penalty(
@@ -952,11 +930,6 @@ def ana_hess_cd_penalty(
 ### Analytical — full energy ###
 
 
-def _attr_quad_t(trajs: list[Trajectory], t0: float, t1: float, n_t: int) -> Tensor:
-    dtype, device = trajs[0].cg.dtype, trajs[0].cg.device
-    return torch.linspace(float(t0), float(t1), int(n_t), dtype=dtype, device=device)
-
-
 def energy_full(
     trajs: list[Trajectory],
     p_stars: list[Tensor],
@@ -970,9 +943,9 @@ def energy_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
@@ -990,17 +963,14 @@ def energy_full(
             e = e + weights[3] * energy_wall(traj.spatial, s, sdf, d_wall, wall_x0)
         if weights[6] > 0.0 or weights[7] > 0.0:
             e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], mono_weight=weights[7])
-    # collision: all agent pairs on t_coll
-    if weights[4] > 0.0 and len(trajs) >= 2 and t_coll is not None:
+    if weights[4] > 0.0 and len(trajs) >= 2:
         e = e + weights[4] * energy_collision(trajs, t_coll, coll_tau, pair_beta)
-    # attraction: list of ([agent ids], [t0,t1])
-    if weights[5] > 0.0 and attraction_constraints:
-        n_t = int(attr_n_t if attr_n_t is not None else t.numel())
+    if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = parse_attraction_item(item)
             if len(ids) < 2:
                 continue
-            ta = _attr_quad_t(trajs, t0, t1, n_t)
+            ta = torch.linspace(t0, t1, attr_n_t, dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
             e = e + weights[5] * energy_attraction(trajs, ta, attr_sigma, pair_beta, agent_indices=ids)
     return e
 
@@ -1018,15 +988,15 @@ def ana_grad_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
 ) -> Tensor:
-    ns = agent_block_sizes(trajs)
+    ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     g = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
     off = 0
     for traj, p_star, n in zip(trajs, p_stars, ns):
@@ -1043,18 +1013,17 @@ def ana_grad_full(
             gk = gk + ana_grad_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
         g[off : off + n] = gk
         off += n
-    if weights[4] > 0.0 and len(trajs) >= 2 and t_coll is not None:
+    if weights[4] > 0.0 and len(trajs) >= 2:
         for i in range(len(trajs)):
             for j in range(i + 1, len(trajs)):
                 pair = ana_grad_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
                 embed_pair_grad(g, pair, ns, i, j, weights[4])
-    if weights[5] > 0.0 and attraction_constraints:
-        n_t = int(attr_n_t if attr_n_t is not None else t.numel())
+    if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = parse_attraction_item(item)
             if len(ids) < 2:
                 continue
-            ta = _attr_quad_t(trajs, t0, t1, n_t)
+            ta = torch.linspace(t0, t1, attr_n_t, dtype=g.dtype, device=g.device)
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]
@@ -1076,15 +1045,15 @@ def ana_hess_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
 ) -> Tensor:
-    ns = agent_block_sizes(trajs)
+    ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     n_tot = sum(ns)
     H = torch.zeros(n_tot, n_tot, dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
     off = 0
@@ -1102,18 +1071,17 @@ def ana_hess_full(
             Hk = Hk + ana_hess_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
         H[off : off + n, off : off + n] = Hk
         off += n
-    if weights[4] > 0.0 and len(trajs) >= 2 and t_coll is not None:
+    if weights[4] > 0.0 and len(trajs) >= 2:
         for i in range(len(trajs)):
             for j in range(i + 1, len(trajs)):
                 pair = ana_hess_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
                 embed_pair_hess(H, pair, ns, i, j, weights[4])
-    if weights[5] > 0.0 and attraction_constraints:
-        n_t = int(attr_n_t if attr_n_t is not None else t.numel())
+    if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = parse_attraction_item(item)
             if len(ids) < 2:
                 continue
-            ta = _attr_quad_t(trajs, t0, t1, n_t)
+            ta = torch.linspace(t0, t1, attr_n_t, dtype=H.dtype, device=H.device)
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]
@@ -1190,9 +1158,9 @@ def auto_energy_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
@@ -1334,9 +1302,9 @@ def auto_grad_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
@@ -1365,9 +1333,9 @@ def auto_hess_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,

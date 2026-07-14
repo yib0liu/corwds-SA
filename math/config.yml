@@ -22,8 +22,13 @@ pair_beta: 25.0
 attr_sigma: 0.55
 attr_t0: 0.4
 attr_t1_frac: 0.76
-# Attraction groups: ([agent ids], t0, t1) or ([ids], [t0, t1]). null → all agents on [attr_t0, T*attr_t1_frac]
-attraction_constraints: null
+# Attraction groups: ([agent ids], t0, t1) or ([ids], [t0, t1])
+# From agents_init waypoints (T=30, const-speed): 0↔2 travel side-by-side early;
+# 0↔1 / 1↔2 stay ~4–5 apart in time — not natural co-travel.
+attraction_constraints:
+  - [[0, 2], 0.0, 9.0]    # co-travel window (d≲2 on init paths)
+  - [[0, 1, 2], 12.0, 18.0]  # short mid-horizon all-three window (stress / LLM-like)
+
 dtype: float64
 device: cpu # cpu | mps | cuda
 v_min: -0.1   # soft box on ||p_dot|| (world/test2 walk_speed)

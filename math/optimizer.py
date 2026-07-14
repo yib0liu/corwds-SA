@@ -12,10 +12,7 @@ import torch
 from trajectory import Trajectory, make_trajectory
 
 import grad_hess as gh
-try:
-    import grad_hess_cpp as ghc
-except ImportError:
-    ghc = None
+import grad_hess_cpp as ghc
 import loss_log
 import viz
 import grid_sdf as gsdf
@@ -147,22 +144,11 @@ class Problem(polysolve.Problem):
         self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
         self.t_coll = self.t
-        # Legacy single-window t_attr (viz); energy uses attraction_constraints.
+        # Legacy single-window t_attr (viz); energy uses attraction_constraints from config.
         self.t_attr = torch.linspace(
             CONFIG["attr_t0"], self.duration * CONFIG["attr_t1_frac"], CONFIG["viz_n_t"]
         )
-        raw_attr = payload.get("attraction_constraints", CONFIG.get("attraction_constraints"))
-        if raw_attr:
-            self.attraction_constraints = [gh.parse_attraction_item(item) for item in raw_attr]
-        else:
-            # Default: all agents attract on [attr_t0, T * attr_t1_frac]
-            self.attraction_constraints = [
-                (
-                    list(range(len(self.trajs))),
-                    float(CONFIG["attr_t0"]),
-                    float(self.duration * CONFIG["attr_t1_frac"]),
-                )
-            ]
+        self.attraction_constraints = CONFIG["attraction_constraints"]
         self.attr_n_t = int(CONFIG["viz_n_t"])
 
         self.d_wall = CONFIG["d_wall"]
@@ -305,8 +291,6 @@ class Problem(polysolve.Problem):
         elif self.backend == "ana":
             out = gh.energy_full(trajs, self.p_stars, **kw).item()
         elif self.backend == "cpp":
-            if ghc is None:
-                raise ImportError("grad_hess_cpp unavailable; build math/cpp first")
             out = ghc.energy_full_multi(trajs, self.p_stars, **kw)
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
@@ -320,8 +304,6 @@ class Problem(polysolve.Problem):
         elif self.backend == "ana":
             g = gh.ana_grad_full(trajs, self.p_stars, **kw)
         elif self.backend == "cpp":
-            if ghc is None:
-                raise ImportError("grad_hess_cpp unavailable; build math/cpp first")
             g = ghc.ana_grad_full(trajs, self.p_stars, **kw)
         out = g.detach().cpu().numpy()[self._mask]
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
@@ -336,8 +318,6 @@ class Problem(polysolve.Problem):
         elif self.backend == "ana":
             H = gh.ana_hess_full(trajs, self.p_stars, **kw)
         elif self.backend == "cpp":
-            if ghc is None:
-                raise ImportError("grad_hess_cpp unavailable; build math/cpp first")
             H = ghc.ana_hess_full(trajs, self.p_stars, **kw)
         H = H.detach().cpu().numpy()
         out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])

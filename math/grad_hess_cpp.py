@@ -273,9 +273,9 @@ def ana_grad_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: torch.Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: torch.Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
@@ -283,7 +283,7 @@ def ana_grad_full(
 ) -> torch.Tensor:
     """Assemble multi-agent grad from C++ per-term APIs (matches gh.ana_grad_full)."""
     _require_cpp()
-    ns = gh.agent_block_sizes(trajs)
+    ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     g = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
     off = 0
     for traj, p_star, n in zip(trajs, p_stars, ns):
@@ -307,18 +307,17 @@ def ana_grad_full(
             gk = gk + gp
         g[off : off + n] = gk
         off += n
-    if weights[4] > 0.0 and len(trajs) >= 2 and t_coll is not None:
+    if weights[4] > 0.0 and len(trajs) >= 2:
         for i in range(len(trajs)):
             for j in range(i + 1, len(trajs)):
                 pair, _ = grad_hess_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
                 gh.embed_pair_grad(g, pair, ns, i, j, weights[4])
-    if weights[5] > 0.0 and attraction_constraints:
-        n_t = int(attr_n_t if attr_n_t is not None else t.numel())
+    if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = gh.parse_attraction_item(item)
             if len(ids) < 2:
                 continue
-            ta = torch.linspace(float(t0), float(t1), n_t, dtype=t.dtype, device=t.device)
+            ta = torch.linspace(float(t0), float(t1), attr_n_t, dtype=t.dtype, device=t.device)
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]
@@ -340,9 +339,9 @@ def ana_hess_full(
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
-    t_coll: torch.Tensor | None = None,
-    attraction_constraints: list | None = None,
-    attr_n_t: int | None = None,
+    t_coll: torch.Tensor,
+    attraction_constraints: list,
+    attr_n_t: int,
     coll_tau: float = 0.0,
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
@@ -350,7 +349,7 @@ def ana_hess_full(
 ) -> torch.Tensor:
     """Assemble multi-agent Hess from C++ per-term APIs (matches gh.ana_hess_full)."""
     _require_cpp()
-    ns = gh.agent_block_sizes(trajs)
+    ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     n_tot = sum(ns)
     H = torch.zeros(n_tot, n_tot, dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
     off = 0
@@ -375,18 +374,17 @@ def ana_hess_full(
             Hk = Hk + Hp
         H[off : off + n, off : off + n] = Hk
         off += n
-    if weights[4] > 0.0 and len(trajs) >= 2 and t_coll is not None:
+    if weights[4] > 0.0 and len(trajs) >= 2:
         for i in range(len(trajs)):
             for j in range(i + 1, len(trajs)):
                 _, pair = grad_hess_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
                 gh.embed_pair_hess(H, pair, ns, i, j, weights[4])
-    if weights[5] > 0.0 and attraction_constraints:
-        n_t = int(attr_n_t if attr_n_t is not None else t.numel())
+    if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = gh.parse_attraction_item(item)
             if len(ids) < 2:
                 continue
-            ta = torch.linspace(float(t0), float(t1), n_t, dtype=t.dtype, device=t.device)
+            ta = torch.linspace(float(t0), float(t1), attr_n_t, dtype=t.dtype, device=t.device)
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]

@@ -64,14 +64,12 @@ def _verify_grad_hess(
     print("  autograd vs analytical:")
     print_stat(g_auto, g_ana, H_auto, H_ana)
 
-    t_cpp = 0.0
-    if cpp_grad_fn is not None and cpp_hess_fn is not None and ghc.available():
-        g_cpp = cpp_grad_fn()
-        H_cpp = cpp_hess_fn()
-        t_cpp = time.perf_counter() - t2
-        print(f"  cpp time:        {t_cpp:.3f}s")
-        print(f"  analytical vs C++ ({name}):")
-        print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
+    g_cpp = cpp_grad_fn()
+    H_cpp = cpp_hess_fn()
+    t_cpp = time.perf_counter() - t2
+    print(f"  cpp time:        {t_cpp:.3f}s")
+    print(f"  analytical vs C++ ({name}):")
+    print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
     return t_auto, t_ana, t_cpp
 
 
