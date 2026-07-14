@@ -17,6 +17,7 @@ endif()
 pybind11_add_module(trajopt_grad_hess
   bindings.cpp
   bspline.cpp
+  grid_sdf.cpp
   grad_hess_core.cpp
 )
 

@@ -10,6 +10,7 @@ ext = Pybind11Extension(
     [
         str(here / "bindings.cpp"),
         str(here / "bspline.cpp"),
+        str(here / "grid_sdf.cpp"),
         str(here / "grad_hess_core.cpp"),
     ],
     include_dirs=[str(here)],
