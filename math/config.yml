@@ -23,7 +23,9 @@ attr_t0: 0.4
 attr_t1_frac: 0.76
 dtype: float64
 device: cpu # cpu | mps | cuda
-v_target: 1.0
+v_min: -0.1   # soft box on ||p_dot|| (world/test2 walk_speed)
+v_max: 2.1
+vel_beta: 10.0  # softplus hinge sharpness
 backend: ana  # autograd | ana | cpp (grid wall SDF in all backends)
 log_steps: true  # false: skip per-Newton loss logging (faster)
-weights: [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr, box, mono
+weights: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]  # vel, len, tgt, wall, coll, attr, box, mono
