@@ -64,14 +64,14 @@ def _verify_grad_hess(
     print("  autograd vs analytical:")
     print_stat(g_auto, g_ana, H_auto, H_ana)
 
-    t_cpp=-1.0
-    # g_cpp = cpp_grad_fn()
-    # H_cpp = cpp_hess_fn()
-    # t_cpp = time.perf_counter() - t2
-    # print(f"  cpp time:        {t_cpp:.3f}s")
-    # print(f"  analytical vs C++ ({name}):")
-    # print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
-    
+    t_cpp = 0.0
+    if cpp_grad_fn is not None and cpp_hess_fn is not None and ghc.available():
+        g_cpp = cpp_grad_fn()
+        H_cpp = cpp_hess_fn()
+        t_cpp = time.perf_counter() - t2
+        print(f"  cpp time:        {t_cpp:.3f}s")
+        print(f"  analytical vs C++ ({name}):")
+        print_cpp_stat(g_ana, H_ana, g_cpp, H_cpp)
     return t_auto, t_ana, t_cpp
 
 
@@ -84,8 +84,8 @@ def check_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, v
         lambda: gh.auto_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
         lambda: gh.ana_grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
         lambda: gh.ana_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
-        lambda: ghc.grad_hess_velocity(traj, t, v_target=0.0)[0],  # old cpp API; soft-box not in cpp yet
-        lambda: ghc.grad_hess_velocity(traj, t, v_target=0.0)[1],
+        lambda: ghc.grad_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta)[0],
+        lambda: ghc.grad_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta)[1],
     )
 
 
@@ -126,8 +126,8 @@ def check_wall(traj: Trajectory, s: Tensor, sdf, d_wall: float, x0: float) -> tu
         lambda: gh.auto_hess_wall(traj, s, sdf, d_wall, x0),
         lambda: gh.ana_grad_wall(traj, s, sdf, d_wall, x0),
         lambda: gh.ana_hess_wall(traj, s, sdf, d_wall, x0),
-        None, # lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)[0],
-        None # lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)[1],
+        lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)[0],
+        lambda: ghc.grad_hess_wall(traj, s, sdf, d_wall, x0)[1],
     )
 
 

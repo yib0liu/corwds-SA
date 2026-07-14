@@ -24,71 +24,51 @@ static std::vector<double> vec1d(py::array_t<double> arr) {
   return out;
 }
 
-static trajopt::GridSDF make_grid_sdf(py::array_t<double> planes, py::array_t<double> xs,
-                                     py::array_t<double> ys, double world_size) {
-  auto p = planes.unchecked<3>();
-  const int n_rows = static_cast<int>(p.shape(0));
-  const int n_cols = static_cast<int>(p.shape(1));
-  std::vector<double> flat(static_cast<size_t>(n_rows * n_cols * 3));
+static trajopt::GridSDF make_grid_sdf(py::array_t<double> vertex, py::array_t<double> xs,
+                                      py::array_t<double> ys, double world_size, int sdf_mode,
+                                      py::array_t<double> tx, py::array_t<double> ty,
+                                      py::array_t<double> coeffs, int kx, int ky) {
+  if (sdf_mode == 1) {
+    return trajopt::GridSDF::from_bicubic(vec1d(tx), vec1d(ty), vec1d(coeffs), kx, ky, world_size);
+  }
+  auto v = vertex.unchecked<2>();
+  const int n_rows = static_cast<int>(v.shape(0));
+  const int n_cols = static_cast<int>(v.shape(1));
+  std::vector<double> flat(static_cast<size_t>(n_rows * n_cols));
   for (int i = 0; i < n_rows; ++i)
-    for (int j = 0; j < n_cols; ++j)
-      for (int c = 0; c < 3; ++c)
-        flat[static_cast<size_t>((i * n_cols + j) * 3 + c)] = p(i, j, c);
-  return trajopt::GridSDF::from_arrays(flat, n_rows, n_cols, vec1d(xs), vec1d(ys), world_size);
+    for (int j = 0; j < n_cols; ++j) flat[static_cast<size_t>(i * n_cols + j)] = v(i, j);
+  return trajopt::GridSDF::from_bilinear(flat, n_rows, n_cols, vec1d(xs), vec1d(ys), world_size);
 }
 
 PYBIND11_MODULE(trajopt_grad_hess, m) {
-  m.doc() = "Fast analytical grad/Hess for spline trajectories";
-
-  m.def(
-      "analytic_grad_hess_full",
-      [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
-         int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,
-         py::array_t<double> s_nodes, double pstar_x, double pstar_y, py::array_t<double> planes,
-         py::array_t<double> xs, py::array_t<double> ys, double world_size, double d_wall,
-         double wall_x0, int wall_n_samples, double v_target, py::array_t<double> cg_other,
-         py::array_t<double> cd_other, int k_sp_other, int n_cp_sp_other, int k_tmp_other,
-         int n_cp_tmp_other, double duration_other, const std::string& reparam_other,
-         py::array_t<double> t_coll,
-         py::array_t<double> t_attr, double coll_tau, double pair_beta, double attr_sigma,
-         py::array_t<double> weights) {
-        auto w_v = weights.unchecked<1>();
-        std::vector<double> w(6);
-        for (py::ssize_t i = 0; i < std::min<py::ssize_t>(6, w_v.shape(0)); ++i)
-          w[static_cast<size_t>(i)] = w_v(i);
-        const auto sdf = make_grid_sdf(planes, xs, ys, world_size);
-        auto [g, H] = trajopt::analytic_grad_hess_full(
-            vec1d(cg), vec1d(cd), k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
-            trajopt::reparam_from_string(reparam.c_str()), vec1d(t_nodes), vec1d(s_nodes), pstar_x,
-            pstar_y, sdf, d_wall, wall_x0, wall_n_samples, v_target, vec1d(cg_other),
-            vec1d(cd_other), k_sp_other, n_cp_sp_other, k_tmp_other, n_cp_tmp_other, duration_other,
-            trajopt::reparam_from_string(reparam_other.c_str()), vec1d(t_coll),
-            vec1d(t_attr), coll_tau, pair_beta, attr_sigma, w);
-        return to_arrays(g, H, 2 * n_cp_sp + n_cp_tmp);
-      },
-      py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
-      py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
-      py::arg("s_nodes"), py::arg("pstar_x"), py::arg("pstar_y"), py::arg("planes"), py::arg("xs"),
-      py::arg("ys"), py::arg("world_size"), py::arg("d_wall"), py::arg("wall_x0"),
-      py::arg("wall_n_samples"), py::arg("v_target"), py::arg("cg_other"), py::arg("cd_other"),
-      py::arg("k_sp_other"), py::arg("n_cp_sp_other"), py::arg("k_tmp_other"),
-      py::arg("n_cp_tmp_other"), py::arg("duration_other"), py::arg("reparam_other"),
-      py::arg("t_coll"), py::arg("t_attr"), py::arg("coll_tau"),
-      py::arg("pair_beta"), py::arg("attr_sigma"), py::arg("weights"));
+  m.doc() = "Fast analytical grad/Hess for spline trajectories (aligned with grad_hess ana)";
 
   m.def(
       "grad_hess_velocity",
       [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
          int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,
-         double v_target, double eps) {
+         double v_min, double v_max, double vel_beta, double eps) {
         auto [g, H] = trajopt::grad_hess_velocity(
             vec1d(cg), vec1d(cd), k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, vec1d(t_nodes),
-            trajopt::reparam_from_string(reparam.c_str()), v_target, eps);
+            trajopt::reparam_from_string(reparam.c_str()), v_min, v_max, vel_beta, eps);
         return to_arrays(g, H, 2 * n_cp_sp + n_cp_tmp);
       },
       py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
       py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
-      py::arg("v_target") = 1.0, py::arg("eps") = 1e-12);
+      py::arg("v_min"), py::arg("v_max"), py::arg("vel_beta"), py::arg("eps") = 1e-12);
+
+  m.def(
+      "energy_velocity",
+      [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
+         int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,
+         double v_min, double v_max, double vel_beta, double eps) {
+        return trajopt::energy_velocity(
+            vec1d(cg), vec1d(cd), k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, vec1d(t_nodes),
+            trajopt::reparam_from_string(reparam.c_str()), v_min, v_max, vel_beta, eps);
+      },
+      py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
+      py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
+      py::arg("v_min"), py::arg("v_max"), py::arg("vel_beta"), py::arg("eps") = 1e-12);
 
   m.def(
       "grad_hess_length",
@@ -100,6 +80,13 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("cg"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("n_cd_pad"), py::arg("s_nodes"));
 
   m.def(
+      "energy_length",
+      [](py::array_t<double> cg, int k_sp, int n_cp_sp, py::array_t<double> s_nodes) {
+        return trajopt::energy_length(vec1d(cg), k_sp, n_cp_sp, vec1d(s_nodes));
+      },
+      py::arg("cg"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("s_nodes"));
+
+  m.def(
       "grad_hess_target",
       [](py::array_t<double> cg, int k_sp, int n_cp_sp, int n_cd_pad, double pstar_x, double pstar_y) {
         auto [g, H] = trajopt::grad_hess_target(vec1d(cg), k_sp, n_cp_sp, n_cd_pad, pstar_x, pstar_y);
@@ -109,18 +96,39 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("pstar_y"));
 
   m.def(
+      "sdf_eval",
+      [](double x, double y, py::array_t<double> vertex, py::array_t<double> xs, py::array_t<double> ys,
+         double world_size, int sdf_mode, py::array_t<double> tx, py::array_t<double> ty,
+         py::array_t<double> coeffs, int kx, int ky) {
+        const auto sdf =
+            make_grid_sdf(vertex, xs, ys, world_size, sdf_mode, tx, ty, coeffs, kx, ky);
+        double d = 0, hxx = 0, hxy = 0, hyy = 0;
+        trajopt::Vec2 g;
+        sdf.eval({x, y}, d, g, hxx, hxy, hyy);
+        return py::make_tuple(d, g.x, g.y, hxx, hxy, hyy);
+      },
+      py::arg("x"), py::arg("y"), py::arg("vertex"), py::arg("xs"), py::arg("ys"),
+      py::arg("world_size"), py::arg("sdf_mode") = 0, py::arg("tx") = py::array_t<double>(),
+      py::arg("ty") = py::array_t<double>(), py::arg("coeffs") = py::array_t<double>(),
+      py::arg("kx") = 3, py::arg("ky") = 3);
+
+  m.def(
       "grad_hess_wall",
-      [](py::array_t<double> cg, int k_sp, int n_cp_sp, int n_cd_pad, py::array_t<double> planes,
+      [](py::array_t<double> cg, int k_sp, int n_cp_sp, int n_cd_pad, py::array_t<double> vertex,
          py::array_t<double> xs, py::array_t<double> ys, double world_size, double d_wall,
-         double wall_x0, int wall_n_samples) {
-        const auto sdf = make_grid_sdf(planes, xs, ys, world_size);
+         double wall_x0, int wall_n_samples, int sdf_mode, py::array_t<double> tx,
+         py::array_t<double> ty, py::array_t<double> coeffs, int kx, int ky) {
+        const auto sdf =
+            make_grid_sdf(vertex, xs, ys, world_size, sdf_mode, tx, ty, coeffs, kx, ky);
         auto [g, H] = trajopt::grad_hess_wall(vec1d(cg), k_sp, n_cp_sp, n_cd_pad, sdf, d_wall,
                                               wall_x0, wall_n_samples);
         return to_arrays(g, H, 2 * n_cp_sp + n_cd_pad);
       },
-      py::arg("cg"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("n_cd_pad"), py::arg("planes"),
+      py::arg("cg"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("n_cd_pad"), py::arg("vertex"),
       py::arg("xs"), py::arg("ys"), py::arg("world_size"), py::arg("d_wall"), py::arg("wall_x0"),
-      py::arg("wall_n_samples"));
+      py::arg("wall_n_samples"), py::arg("sdf_mode") = 0, py::arg("tx") = py::array_t<double>(),
+      py::arg("ty") = py::array_t<double>(), py::arg("coeffs") = py::array_t<double>(),
+      py::arg("kx") = 3, py::arg("ky") = 3);
 
   m.def(
       "grad_hess_collision",
@@ -174,37 +182,9 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("cd"), py::arg("n_cg"), py::arg("box_weight"), py::arg("mono_weight"));
 
   m.def(
-      "energy_full",
-      [](py::array_t<double> cg, py::array_t<double> cd, int k_sp, int n_cp_sp, int k_tmp,
-         int n_cp_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes,
-         py::array_t<double> s_nodes, double pstar_x, double pstar_y, py::array_t<double> planes,
-         py::array_t<double> xs, py::array_t<double> ys, double world_size, double d_wall,
-         double wall_x0, int wall_n_samples, double v_target, py::array_t<double> cg_other,
-         py::array_t<double> cd_other, int k_sp_other, int n_cp_sp_other, int k_tmp_other,
-         int n_cp_tmp_other, double duration_other, const std::string& reparam_other,
-         py::array_t<double> t_coll,
-         py::array_t<double> t_attr, double coll_tau, double pair_beta, double attr_sigma,
-         py::array_t<double> weights, double eps) {
-        auto w_v = weights.unchecked<1>();
-        std::vector<double> w(6);
-        for (py::ssize_t i = 0; i < std::min<py::ssize_t>(6, w_v.shape(0)); ++i)
-          w[static_cast<size_t>(i)] = w_v(i);
-        const auto sdf = make_grid_sdf(planes, xs, ys, world_size);
-        return trajopt::energy_full(
-            vec1d(cg), vec1d(cd), k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
-            trajopt::reparam_from_string(reparam.c_str()), vec1d(t_nodes), vec1d(s_nodes), pstar_x,
-            pstar_y, sdf, d_wall, wall_x0, wall_n_samples, v_target, vec1d(cg_other),
-            vec1d(cd_other), k_sp_other, n_cp_sp_other, k_tmp_other, n_cp_tmp_other, duration_other,
-            trajopt::reparam_from_string(reparam_other.c_str()), vec1d(t_coll),
-            vec1d(t_attr), coll_tau, pair_beta, attr_sigma, w, eps);
+      "energy_cd_penalty",
+      [](py::array_t<double> cd, double box_weight, double mono_weight) {
+        return trajopt::energy_cd_penalty(vec1d(cd), box_weight, mono_weight);
       },
-      py::arg("cg"), py::arg("cd"), py::arg("k_sp"), py::arg("n_cp_sp"), py::arg("k_tmp"),
-      py::arg("n_cp_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_nodes"),
-      py::arg("s_nodes"), py::arg("pstar_x"), py::arg("pstar_y"), py::arg("planes"), py::arg("xs"),
-      py::arg("ys"), py::arg("world_size"), py::arg("d_wall"), py::arg("wall_x0"),
-      py::arg("wall_n_samples"), py::arg("v_target"), py::arg("cg_other"), py::arg("cd_other"),
-      py::arg("k_sp_other"), py::arg("n_cp_sp_other"), py::arg("k_tmp_other"),
-      py::arg("n_cp_tmp_other"), py::arg("duration_other"), py::arg("reparam_other"),
-      py::arg("t_coll"), py::arg("t_attr"), py::arg("coll_tau"),
-      py::arg("pair_beta"), py::arg("attr_sigma"), py::arg("weights"), py::arg("eps") = 1e-12);
+      py::arg("cd"), py::arg("box_weight"), py::arg("mono_weight"));
 }

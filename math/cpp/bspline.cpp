@@ -39,7 +39,8 @@ void basis_ders(double u, int k, int n_cp, const std::vector<double>& U, int max
   const int p = k - 1;
   const int order = max_deriv + 1;
   ders.assign(static_cast<size_t>(order * n_cp), 0.0);
-  u = std::clamp(u, 0.0, 1.0);
+  // Domain [U[p], U[n_cp]] (unit interval for traj; world coords for FITPACK SDF)
+  u = std::clamp(u, U[static_cast<size_t>(p)], U[static_cast<size_t>(n_cp)]);
   const int span = find_span(u, p, n_cp, U);
 
   std::vector<double> ndu(static_cast<size_t>((p + 1) * (p + 1)), 0.0);

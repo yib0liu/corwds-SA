@@ -10,7 +10,8 @@ import torch
 
 import grad_hess as gh
 import grad_hess_cpp as ghc
-
+from trajectory import make_trajectory
+from utils import pack_batch, unpack_batch
 from viz import require_plt
 
 if TYPE_CHECKING:
@@ -76,6 +77,8 @@ class LossLogProblem(Protocol):
     vel_beta: float
     t_coll: torch.Tensor
     t_attr: torch.Tensor
+    attraction_constraints: list
+    attr_n_t: int
     coll_tau: float
     pair_beta: float
     attr_sigma: float
@@ -113,9 +116,7 @@ def log_step(problem: LossLogProblem, x) -> None:
     trajs = problem._traj_from_flat(problem.unmask(x))
     w = problem.weights
     h = problem.loss_history
-    n01 = problem.n_cgs[0] + problem.n_cds[0]
-    if len(problem.n_cgs) >= 2:
-        n01 += problem.n_cgs[1] + problem.n_cds[1]
+    ns = [ncg + ncd for ncg, ncd in zip(problem.n_cgs, problem.n_cds)]
 
     h["total"].append(float(problem.value(x)))
 
@@ -217,35 +218,67 @@ def log_step(problem: LossLogProblem, x) -> None:
             h["grad_norm_cg_wall"].append(cgn)
             h["grad_norm_cd_wall"].append(cdn)
         if w[4] > 0.0 and len(trajs) >= 2:
-            ta, tb = trajs[0], trajs[1]
             h["total_coll"].append(w[4] * float(gh.energy_collision(
-                [ta, tb], problem.t_coll, problem.coll_tau, problem.pair_beta
+                trajs, problem.t_coll, problem.coll_tau, problem.pair_beta
             ).item()))
-            gc = _term_grad(
-                problem,
-                lambda: gh.auto_grad_collision(ta, tb, problem.t_coll, problem.coll_tau, problem.pair_beta),
-                lambda: gh.ana_grad_collision(ta, tb, problem.t_coll, problem.coll_tau, problem.pair_beta),
-                None,
-            )
             gf = np.zeros(problem._x_full.size)
-            gf[:n01] = (w[4] * gc).detach().cpu().numpy()
+
+            def _auto_coll_g():
+                z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
+                n_cgs = [tr.cg.numel() for tr in trajs]
+                n_cds = [tr.cd.numel() for tr in trajs]
+                cgs, cds = unpack_batch(z, n_cgs, n_cds)
+                trajs_z = [
+                    make_trajectory(cg, cd, tr.duration, k=tr.spatial.k, reparam=tr.reparam)
+                    for tr, cg, cd in zip(trajs, cgs, cds)
+                ]
+                e = gh.energy_collision(trajs_z, problem.t_coll, problem.coll_tau, problem.pair_beta)
+                return torch.autograd.grad(e, z)[0].detach()
+
+            def _ana_coll_g():
+                g = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype)
+                for i in range(len(trajs)):
+                    for j in range(i + 1, len(trajs)):
+                        pair = gh.ana_grad_collision(
+                            trajs[i], trajs[j], problem.t_coll, problem.coll_tau, problem.pair_beta
+                        )
+                        gh.embed_pair_grad(g, pair, ns, i, j, 1.0)
+                return g
+
+            gc = _term_grad(problem, _auto_coll_g, _ana_coll_g, None)
+            gf[:] = (w[4] * gc).detach().cpu().numpy()
             h["grad_norm_coll"].append(float(np.linalg.norm(gf[problem._mask])))
             cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
             h["grad_norm_cg_coll"].append(cgn)
             h["grad_norm_cd_coll"].append(cdn)
-        if w[5] > 0.0 and len(trajs) >= 2:
-            ta, tb = trajs[0], trajs[1]
-            h["total_attr"].append(w[5] * float(gh.energy_attraction(
-                [ta, tb], problem.t_attr, problem.attr_sigma, problem.pair_beta, agent_indices=[0, 1]
-            ).item()))
-            ga = _term_grad(
-                problem,
-                lambda: gh.auto_grad_attraction(ta, tb, problem.t_attr, problem.attr_sigma, problem.pair_beta),
-                lambda: gh.ana_grad_attraction(ta, tb, problem.t_attr, problem.attr_sigma, problem.pair_beta),
-                None,
-            )
+        if w[5] > 0.0 and problem.attraction_constraints:
+            e_attr = 0.0
             gf = np.zeros(problem._x_full.size)
-            gf[:n01] = (w[5] * ga).detach().cpu().numpy()
+            gt = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype)
+            for item in problem.attraction_constraints:
+                ids, t0, t1 = gh.parse_attraction_item(item)
+                if len(ids) < 2:
+                    continue
+                ta = torch.linspace(t0, t1, problem.attr_n_t, dtype=trajs[0].cg.dtype)
+                e_attr += float(gh.energy_attraction(
+                    trajs, ta, problem.attr_sigma, problem.pair_beta, agent_indices=ids
+                ).item())
+                for ii in range(len(ids)):
+                    for jj in range(ii + 1, len(ids)):
+                        i, j = ids[ii], ids[jj]
+                        ga = _term_grad(
+                            problem,
+                            lambda i=i, j=j, ta=ta: gh.auto_grad_attraction(
+                                trajs[i], trajs[j], ta, problem.attr_sigma, problem.pair_beta
+                            ),
+                            lambda i=i, j=j, ta=ta: gh.ana_grad_attraction(
+                                trajs[i], trajs[j], ta, problem.attr_sigma, problem.pair_beta
+                            ),
+                            None,
+                        )
+                        gh.embed_pair_grad(gt, ga, ns, i, j, 1.0)
+            h["total_attr"].append(w[5] * e_attr)
+            gf[:] = (w[5] * gt).detach().cpu().numpy()
             h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
             cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
             h["grad_norm_cg_attr"].append(cgn)
