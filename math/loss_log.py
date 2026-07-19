@@ -369,6 +369,97 @@ def plot_loss_curves(
     print(f"  saved {save_path.resolve()}")
 
 
+def _active_loss_terms(loss_history: dict[str, list[float]], weights: list[float]) -> list[str]:
+    """Ordered term names with non-empty history (weights > 0, plus cd_pen if logged)."""
+    names: list[str] = ["total"]
+    for i, name in enumerate(LOSS_TERM_NAMES):
+        if weights[i] > 0.0 and loss_history.get(f"total_{name}"):
+            names.append(name)
+    if loss_history.get("total_cd_pen"):
+        names.append("cd_pen")
+    return names
+
+
+def _term_keys(term: str) -> tuple[str, str, str, str]:
+    if term == "total":
+        return "total", "grad_norm", "grad_norm_cg", "grad_norm_cd"
+    if term == "cd_pen":
+        return (
+            "total_cd_pen",
+            "grad_norm_cd_pen",
+            "grad_norm_cg_cd_pen",
+            "grad_norm_cd_cd_pen",
+        )
+    return (
+        f"total_{term}",
+        f"grad_norm_{term}",
+        f"grad_norm_cg_{term}",
+        f"grad_norm_cd_{term}",
+    )
+
+
+def plot_loss_curves_overlay(
+    loss_history: dict[str, list[float]],
+    save_path: Path,
+    weights: list[float],
+    *,
+    log_y: bool = True,
+) -> None:
+    """Same 3-panel layout as plot_loss_curves, all terms overlaid (shared y-scale)."""
+    plt = require_plt()
+    terms = _active_loss_terms(loss_history, weights)
+    series = []
+    for term in terms:
+        ekey, gkey, cgkey, cdkey = _term_keys(term)
+        if not loss_history.get(ekey):
+            continue
+        series.append((term, ekey, gkey, cgkey, cdkey))
+    if not series:
+        print(f"  (no loss history for {save_path})")
+        return
+
+    fig = plt.figure(figsize=(12.0, 6.5))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
+    ax_loss = fig.add_subplot(gs[0, :])
+    ax_cg = fig.add_subplot(gs[1, 0])
+    ax_cd = fig.add_subplot(gs[1, 1])
+
+    for i, (term, ekey, gkey, cgkey, cdkey) in enumerate(series):
+        c = f"C{i % 10}"
+        ax_loss.plot(loss_history[ekey], label=ekey, linewidth=2.0, color=c)
+        ax_cg.plot(loss_history[cgkey], color=c, linewidth=1.6, label=term)
+        ax_cd.plot(loss_history[cdkey], color=c, linewidth=1.6, label=term)
+
+    ax_loss.set_ylabel("loss")
+    ax_loss.set_title("E — all terms (shared scale)")
+    ax_loss.grid(True, alpha=0.3)
+    ax_loss.legend(fontsize=8, ncol=2)
+    if log_y:
+        ax_loss.set_yscale("symlog", linthresh=1e-3)
+
+    ax_cg.set_title(r"grad $\|\cdot\|$ on $c_g$ block")
+    ax_cg.set_xlabel("Newton step")
+    ax_cg.set_ylabel(r"$\|g\|$")
+    ax_cg.grid(True, alpha=0.3)
+    ax_cg.legend(fontsize=8, ncol=2)
+    if log_y:
+        ax_cg.set_yscale("symlog", linthresh=1e-8)
+
+    ax_cd.set_title(r"grad $\|\cdot\|$ on $c_d$ block")
+    ax_cd.set_xlabel("Newton step")
+    ax_cd.set_ylabel(r"$\|g\|$")
+    ax_cd.grid(True, alpha=0.3)
+    ax_cd.legend(fontsize=8, ncol=2)
+    if log_y:
+        ax_cd.set_yscale("symlog", linthresh=1e-8)
+
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  saved {save_path.resolve()}")
+
+
 def plot_loss_curve_set(
     out_dir: Path,
     loss_history: dict[str, list[float]],
@@ -383,3 +474,6 @@ def plot_loss_curve_set(
             plot_loss_curves(loss_history, out_dir / f"loss_curves_{name}.png", term=name, log_y=log_y)
     if loss_history.get("total_cd_pen"):
         plot_loss_curves(loss_history, out_dir / "loss_curves_cd_pen.png", term="cd_pen", log_y=log_y)
+    plot_loss_curves_overlay(
+        loss_history, out_dir / "loss_curves_all.png", weights, log_y=log_y,
+    )

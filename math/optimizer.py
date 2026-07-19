@@ -379,7 +379,7 @@ def main() -> None:
                 "grad_norm_tol": 1e-6   # ??
             },
             {"solver": "Eigen::AccelerateLDLT"},
-            log_level=polysolve.LogLevel.debug,
+            log_level=polysolve.LogLevel.trace,
         )
         print(result)
         print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
@@ -413,10 +413,11 @@ def main() -> None:
             agents=agents, structure=trajs_after[0], subdir="after",
         )
 
-        cgs_opt = [tr.cg.detach().cpu() for tr in trajs_after]
-        cds_opt = [tr.cd.detach().cpu() for tr in trajs_after]
-        print("cgs_opt =", [cg.tolist() for cg in cgs_opt])
-        print("cds_opt =", [cd.tolist() for cd in cds_opt])
+        cgs_opt = [tr.cg.detach().cpu().tolist() for tr in trajs_after]
+        cds_opt = [tr.cd.detach().cpu().tolist() for tr in trajs_after]
+        opt_path = out_dir / "cg_cd_opt.json"
+        opt_path.write_text(json.dumps({"cg": cgs_opt, "cd": cds_opt}, indent=2) + "\n")
+        print(f"wrote {opt_path.resolve()}")
 
 
 if __name__ == "__main__":

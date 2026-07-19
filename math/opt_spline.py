@@ -97,7 +97,9 @@ class OptConfig:
     use_autograd: bool = False
     init: str = "uniform"  # "uniform" | "waypoints"
     temporal_reparam: str = "spline"  # "linear": x(t)=t/T; "constant": x(t)=0; "spline": B-spline
-    vel_target: float = CONFIG["v_target"]
+    v_min: float = CONFIG["v_min"]
+    v_max: float = CONFIG["v_max"]
+    vel_beta: float = CONFIG["vel_beta"]
 
 
 # Per agent flat [c_g, c_d]: fix c_g[0] (γ(0)=p(0) when x(0)=0) and c_d[0] (x(0)=0).
@@ -244,9 +246,9 @@ class SplineTrajProblem(polysolve.Problem):
     ) -> torch.Tensor:
         e = traj.spatial.cg.new_zeros(())
         if (w := self._w("vel")):
-            e = e + w * gh.energy_velocity(traj, self.t, v_target=self.cfg.vel_target)
+            e = e + w * gh.energy_velocity(traj, self.t, v_min=self.cfg.v_min, v_max=self.cfg.v_max, vel_beta=self.cfg.vel_beta)
         if (w := self._w("len")):
-            e = e + w * gh.energy_length(spatial, self.s)
+            e = e + w * gh.energy_length(spatial)
         if (w := self._w("tgt")):
             e = e + w * gh.energy_target(spatial, p_star)
         if (w := self._w("wall")) and self.sdf is not None:
@@ -283,8 +285,8 @@ class SplineTrajProblem(polysolve.Problem):
         H = torch.zeros(n, n)
 
         if (w := self._w("vel")):
-            g += w * gh.ana_grad_velocity(traj, self.t, v_target=self.cfg.vel_target)
-            H += w * gh.ana_hess_velocity(traj, self.t, v_target=self.cfg.vel_target)
+            g += w * gh.ana_grad_velocity(traj, self.t, v_min=self.cfg.v_min, v_max=self.cfg.v_max, vel_beta=self.cfg.vel_beta)
+            H += w * gh.ana_hess_velocity(traj, self.t, v_min=self.cfg.v_min, v_max=self.cfg.v_max, vel_beta=self.cfg.vel_beta)
 
         if (w := self._w("len")):
             g += w * gh.ana_grad_length(traj, self.s)
@@ -484,11 +486,11 @@ def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, flo
 
     if (w := problem._w("vel")):
         out["vel"] = w * sum(
-            gh.energy_velocity(traj, problem.t, v_target=problem.cfg.vel_target).item()
+            gh.energy_velocity(traj, problem.t, v_min=problem.cfg.v_min, v_max=problem.cfg.v_max, vel_beta=problem.cfg.vel_beta).item()
             for traj in trajs
         )
     if (w := problem._w("len")):
-        out["len"] = w * sum(gh.energy_length(traj.spatial, problem.s).item() for traj in trajs)
+        out["len"] = w * sum(gh.energy_length(traj.spatial).item() for traj in trajs)
     if (w := problem._w("tgt")):
         out["tgt"] = w * sum(
             gh.energy_target(traj.spatial, problem.p_stars[k]).item()
@@ -672,7 +674,9 @@ def main() -> None:
         default=CONFIG["init_traj_start_x_min"],
         help="Require init p(0).x > this",
     )
-    parser.add_argument("--vel-target", type=float, default=CONFIG["v_target"], help="E_vel target ||p_dot||")
+    parser.add_argument("--v-min", type=float, default=CONFIG["v_min"], help="soft-box ||p_dot|| min")
+    parser.add_argument("--v-max", type=float, default=CONFIG["v_max"], help="soft-box ||p_dot|| max")
+    parser.add_argument("--vel-beta", type=float, default=CONFIG["vel_beta"], help="softplus hinge beta")
     parser.add_argument("--map", dest="map_path", default=CONFIG.get("map_path"), help="Occupancy map.txt")
     parser.add_argument(
         "--temporal-reparam",
@@ -704,7 +708,9 @@ def main() -> None:
         init_x_min=args.init_x_min,
         init=args.init,
         temporal_reparam=args.temporal_reparam,
-        vel_target=args.vel_target,
+        v_min=args.v_min,
+        v_max=args.v_max,
+        vel_beta=args.vel_beta,
         map_path=args.map_path,
     )
 
@@ -798,7 +804,7 @@ def main() -> None:
         p_stars=problem.p_stars, sdf=problem.sdf,
         d_wall=problem.cfg.d_wall, wall_x0=problem.cfg.wall_x0,
         coll_tau=problem.cfg.tau, pair_beta=problem.cfg.beta, attr_sigma=problem.cfg.sigma,
-        duration=problem.cfg.duration, vel_target=problem.cfg.vel_target,
+        duration=problem.cfg.duration, vel_min=problem.cfg.v_min, vel_max=problem.cfg.v_max, vel_beta=problem.cfg.vel_beta,
         n_plot=args.n_plot,
     )
 
