@@ -9,7 +9,6 @@ import numpy as np
 import torch
 
 import grad_hess as gh
-import grad_hess_cpp as ghc
 from trajectory import make_trajectory
 from utils import pack_batch, unpack_batch
 from viz import require_plt

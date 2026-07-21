@@ -21,6 +21,7 @@ from verify_grad_hess import (
     check_attraction,
     check_cd_penalty,
     check_collision,
+    check_cpp_full,
     check_length,
     check_target,
     check_velocity,
@@ -191,6 +192,7 @@ class Problem(polysolve.Problem):
             t_auto_total += t_auto
             t_ana_total += t_ana
             t_cpp_total += t_cpp
+        check_cpp_full(self.trajs, self.p_stars, **self._energy_kwargs())
         print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
@@ -283,7 +285,7 @@ class Problem(polysolve.Problem):
         elif self.backend == "ana":
             out = gh.energy_full(trajs, self.p_stars, **kw).item()
         elif self.backend == "cpp":
-            out = ghc.energy_full_multi(trajs, self.p_stars, **kw)
+            out = ghc.energy_full(trajs, self.p_stars, **kw)
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
 

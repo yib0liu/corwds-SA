@@ -529,20 +529,25 @@ def plot_trajectory_overlay(
 ) -> None:
     """Before (dashed) vs after: solid γ on walked [0,x(T)], faint γ on remainder."""
     plt = require_plt()
+    from matplotlib.lines import Line2D
+
     n_plot = CONFIG["viz_n_plot"] if n_plot is None else n_plot
     p_stars = p_stars or []
-    colors = _agent_colors(len(trajs_before))
+    n_agents = len(trajs_before)
+    colors = _agent_colors(n_agents)
 
     before = [_trajectory_xy(tr, n_plot) for tr in trajs_before]
     before_t = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs_before]
     after_t = [_trajectory_xy_t(tr, n_time_marks) for tr in trajs_after]
     after_s_end = [_s_at_T(tr) for tr in trajs_after]
 
-    fig, ax = plt.subplots(figsize=(7.0, 6.0))
+    # Fixed square map area; color-id legend sits in the right margin (does not shrink axes).
+    fig = plt.figure(figsize=(11.4, 10.0))
+    ax = fig.add_axes([0.07, 0.07, 0.80, 0.86])
     xy_max = CONFIG["traj_plot_xy_max"]
     if sdf is not None:
         gx_m, gy_m, gz = _wall_mesh(sdf, xy_max, trajs_before[0].cg.dtype, trajs_before[0].cg.device)
-        ax.contour(gx_m, gy_m, gz, levels=[0.0], colors="k", linewidths=1.2, alpha=0.5)
+        ax.contour(gx_m, gy_m, gz, levels=[0.0], colors="k", linewidths=0.9, alpha=0.5)
         ax.contourf(gx_m, gy_m, gz, levels=20, cmap="RdBu", alpha=0.25)
     for k, xy0 in enumerate(before):
         c = colors[k]
@@ -551,30 +556,27 @@ def plot_trajectory_overlay(
         n_walk = max(2, int(round(n_plot * max(s_end, 1e-6))))
         n_rest = max(2, n_plot - n_walk + 1)
         xy_walk = _trajectory_xy(tr_after, n_walk, s0=0.0, s1=s_end)
-        ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=2.0, alpha=0.5, label=rf"agent {k} before")
-        ax.plot(xy_walk[:, 0], xy_walk[:, 1], "-", color=c, lw=2.5, label=rf"agent {k} after (walked)")
+        ax.plot(xy0[:, 0], xy0[:, 1], "--", color=c, lw=0.7, alpha=0.4)
+        ax.plot(xy_walk[:, 0], xy_walk[:, 1], "-", color=c, lw=0.95)
         if s_end < 1.0 - 1e-6:
             xy_rest = _trajectory_xy(tr_after, n_rest, s0=s_end, s1=1.0)
-            ax.plot(
-                xy_rest[:, 0], xy_rest[:, 1], "-", color=c, lw=2.0, alpha=0.5,
-                label=rf"agent {k} after ($\gamma$ rest)",
-            )
-        for pts, alpha in ((before_t[k], 0.75), (after_t[k], 1.0)):
+            ax.plot(xy_rest[:, 0], xy_rest[:, 1], "-", color=c, lw=0.7, alpha=0.4)
+        for pts, alpha in ((before_t[k], 0.5), (after_t[k], 0.9)):
             ax.scatter(
-                pts[:, 0], pts[:, 1], s=16, c=c, marker="o",
+                pts[:, 0], pts[:, 1], s=6, c=c, marker="o",
                 alpha=alpha, zorder=4, linewidths=0, edgecolors="none",
             )
             ax.scatter(
-                [pts[0, 0]], [pts[0, 1]], s=90, c=c, marker="o",
-                edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
+                [pts[0, 0]], [pts[0, 1]], s=32, c=c, marker="o",
+                edgecolors="k", linewidths=0.25, zorder=7, alpha=alpha,
             )
             ax.scatter(
-                [pts[-1, 0]], [pts[-1, 1]], s=90, c=c, marker="s",
-                edgecolors="k", linewidths=0.35, zorder=7, alpha=alpha,
+                [pts[-1, 0]], [pts[-1, 1]], s=32, c=c, marker="s",
+                edgecolors="k", linewidths=0.25, zorder=7, alpha=alpha,
             )
         if k < len(p_stars):
             p = p_stars[k].detach().cpu().numpy()
-            ax.scatter([p[0]], [p[1]], s=120, c=c, marker="*", zorder=6, label=rf"agent {k} $p^*$")
+            ax.scatter([p[0]], [p[1]], s=55, c=c, marker="*", zorder=6)
 
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
@@ -589,9 +591,20 @@ def plot_trajectory_overlay(
         rf"after: solid = walked $\gamma([0,x(T)])$, faint = rest; "
         rf"dots = $p(t)${e_txt}"
     )
-    ax.legend(fontsize=8, loc="best")
-    fig.tight_layout()
+    handles = [Line2D([0], [0], color=colors[k], lw=2.0, label=str(k)) for k in range(n_agents)]
+    fig.legend(
+        handles=handles,
+        title="id",
+        fontsize=9,
+        title_fontsize=9,
+        loc="center left",
+        bbox_to_anchor=(0.885, 0.5),
+        frameon=True,
+        handlelength=1.1,
+        labelspacing=0.3,
+        borderaxespad=0.0,
+    )
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=140)
+    fig.savefig(out_path, dpi=170)
     plt.close(fig)
     print(f"  saved {out_path.resolve()}")

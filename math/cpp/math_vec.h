@@ -21,7 +21,8 @@ struct Vec2 {
 inline Vec2 dnorm_sq(const Vec2& v) { return {2.0 * v.x, 2.0 * v.y}; }
 
 inline void axpy(std::vector<double>& y, const std::vector<double>& x, double a) {
-  for (size_t i = 0; i < y.size(); ++i) y[i] += a * x[i];
+  const size_t n = std::min(y.size(), x.size());
+  for (size_t i = 0; i < n; ++i) y[i] += a * x[i];
 }
 
 inline double sigmoid(double z) {
