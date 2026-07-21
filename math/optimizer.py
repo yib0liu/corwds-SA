@@ -245,13 +245,23 @@ class Problem(polysolve.Problem):
         }
 
     def max_step_size(self, x0, x1):
+        t0 = time.perf_counter()
         p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
         p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
         trajs0 = self._traj_from_flat(self.unmask(p0))
+        trajs1 = self._traj_from_flat(self.unmask(p1))
         num_checks = 5
         num_iters = 20
-        alpha = 1.0
 
+        if self.backend == "cpp" and ghc.available():
+            # Linear interp of full cg ≡ free-var interp + unmask (pinned slots equal on both ends).
+            alpha = ghc.max_step_size_wall(
+                trajs0, trajs1, self.sdf, dist_tol=1e-5, num_checks=num_checks, num_iters=num_iters
+            )
+            loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
+            return float(alpha)
+
+        alpha = 1.0
         with torch.no_grad():
             for _ in range(num_iters):
                 mid = alpha * p1 + (1.0 - alpha) * p0
@@ -272,7 +282,9 @@ class Problem(polysolve.Problem):
                 if hit:
                     alpha /= 2
                 else:
+                    loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
                     return alpha
+        loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
         return max(float(alpha), 1e-10)
 
     def value(self, x) -> float:

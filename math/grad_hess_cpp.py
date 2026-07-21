@@ -112,4 +112,22 @@ def ana_hess_full(trajs, p_stars, **kw) -> torch.Tensor:
     return torch.as_tensor(H, dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
 
 
+def max_step_size_wall(trajs0, trajs1, sdf, *, dist_tol: float = 1e-5, num_checks: int = 5,
+                       num_iters: int = 20) -> float:
+    """CCD step limit along spatial cg interpolant (same logic as optimizer.max_step_size)."""
+    _require()
+    a = _sdf_args(sdf)
+    k_sp = int(trajs0[0].spatial.k)
+    return float(
+        _cpp.max_step_size_wall(
+            [_cg(tr) for tr in trajs0],
+            [_cg(tr) for tr in trajs1],
+            k_sp,
+            a["vertex"], a["xs"], a["ys"], a["world_size"], a["wall_n_samples"],
+            float(dist_tol), int(num_checks), int(num_iters),
+            a["sdf_mode"], a["tx"], a["ty"], a["coeffs"], a["kx"], a["ky"],
+        )
+    )
+
+
 energy_full_multi = energy_full  # back-compat

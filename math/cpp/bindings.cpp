@@ -129,5 +129,23 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
         return a;
       },
       FULL_ARGS);
+
+  m.def(
+      "max_step_size_wall",
+      [](const std::vector<py::array_t<double>>& cgs0, const std::vector<py::array_t<double>>& cgs1, int k_sp,
+         py::array_t<double> vertex, py::array_t<double> xs, py::array_t<double> ys, double world_size,
+         int wall_n, double dist_tol, int num_checks, int num_iters, int sdf_mode, py::array_t<double> tx,
+         py::array_t<double> ty, py::array_t<double> coeffs, int kx, int ky) {
+        std::vector<std::vector<double>> v0, v1;
+        for (auto& a : cgs0) v0.push_back(vec1d(a));
+        for (auto& a : cgs1) v1.push_back(vec1d(a));
+        auto sdf = make_sdf(vertex, xs, ys, world_size, sdf_mode, tx, ty, coeffs, kx, ky);
+        return trajopt::max_step_size_wall(v0, v1, k_sp, sdf, wall_n, dist_tol, num_checks, num_iters);
+      },
+      py::arg("cgs0"), py::arg("cgs1"), py::arg("k_sp"), py::arg("vertex"), py::arg("xs"), py::arg("ys"),
+      py::arg("world_size"), py::arg("wall_n_samples"), py::arg("dist_tol") = 1e-5,
+      py::arg("num_checks") = 5, py::arg("num_iters") = 20, py::arg("sdf_mode") = 0,
+      py::arg("tx") = py::array_t<double>(), py::arg("ty") = py::array_t<double>(),
+      py::arg("coeffs") = py::array_t<double>(), py::arg("kx") = 3, py::arg("ky") = 3);
 }
 #undef FULL_ARGS

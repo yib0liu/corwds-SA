@@ -33,7 +33,7 @@ def new_history() -> dict[str, list[float]]:
     }
 
 
-PROFILE_NAMES = ("value", "gradient", "hessian")
+PROFILE_NAMES = ("value", "gradient", "hessian", "max_step_size")
 
 
 def new_profile() -> dict[str, list]:

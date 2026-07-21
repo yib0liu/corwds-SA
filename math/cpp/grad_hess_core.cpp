@@ -1264,4 +1264,57 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
   return H;
 }
 
+double max_step_size_wall(const std::vector<std::vector<double>>& cgs0,
+                          const std::vector<std::vector<double>>& cgs1, int k_sp, const GridSDF& sdf,
+                          int wall_n_samples, double dist_tol, int num_checks, int num_iters) {
+  if (cgs0.empty() || cgs0.size() != cgs1.size()) return 1.0;
+  const int na = static_cast<int>(cgs0.size());
+  std::vector<std::vector<double>> s_nodes(static_cast<size_t>(na));
+  std::vector<std::vector<double>> U(static_cast<size_t>(na));
+  std::vector<std::vector<Vec2>> pts0(static_cast<size_t>(na));
+  for (int a = 0; a < na; ++a) {
+    const int n_cp = static_cast<int>(cgs0[static_cast<size_t>(a)].size() / 2);
+    U[static_cast<size_t>(a)] = open_uniform_knots(n_cp, k_sp);
+    s_nodes[static_cast<size_t>(a)] = wall_nodes(k_sp, n_cp, U[static_cast<size_t>(a)], wall_n_samples);
+    const int ns = static_cast<int>(s_nodes[static_cast<size_t>(a)].size());
+    pts0[static_cast<size_t>(a)].resize(static_cast<size_t>(ns));
+    for (int j = 0; j < ns; ++j)
+      pts0[static_cast<size_t>(a)][static_cast<size_t>(j)] =
+          gamma_at(s_nodes[static_cast<size_t>(a)][static_cast<size_t>(j)], cgs0[static_cast<size_t>(a)],
+                   k_sp, n_cp, U[static_cast<size_t>(a)], 0);
+  }
+
+  auto hits = [&](double alpha) -> bool {
+    for (int a = 0; a < na; ++a) {
+      const auto& cg0 = cgs0[static_cast<size_t>(a)];
+      const auto& cg1 = cgs1[static_cast<size_t>(a)];
+      const int n_cp = static_cast<int>(cg0.size() / 2);
+      std::vector<double> cgm(cg0.size());
+      for (size_t i = 0; i < cg0.size(); ++i)
+        cgm[i] = alpha * cg1[i] + (1.0 - alpha) * cg0[i];
+      const int ns = static_cast<int>(s_nodes[static_cast<size_t>(a)].size());
+      for (int j = 0; j < ns; ++j) {
+        const Vec2 p1 = gamma_at(s_nodes[static_cast<size_t>(a)][static_cast<size_t>(j)], cgm, k_sp, n_cp,
+                                 U[static_cast<size_t>(a)], 0);
+        const Vec2& p0 = pts0[static_cast<size_t>(a)][static_cast<size_t>(j)];
+        for (int t = 1; t <= num_checks; ++t) {
+          const double w = static_cast<double>(t) / static_cast<double>(num_checks);
+          const Vec2 xt = p0 * w + p1 * (1.0 - w);
+          if (sdf.distance(xt) <= dist_tol) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  double alpha = 1.0;
+  for (int it = 0; it < num_iters; ++it) {
+    if (hits(alpha))
+      alpha *= 0.5;
+    else
+      return alpha;
+  }
+  return std::max(alpha, 1e-10);
+}
+
 }  // namespace trajopt

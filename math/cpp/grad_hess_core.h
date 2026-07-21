@@ -114,4 +114,11 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights);
 
+/** Newton CCD step limit (mirrors Problem.max_step_size): binary-search alpha in [0,1] so
+ *  linear interpolants of spatial curves stay outside the wall (sdf.distance > dist_tol). */
+double max_step_size_wall(const std::vector<std::vector<double>>& cgs0,
+                          const std::vector<std::vector<double>>& cgs1, int k_sp, const GridSDF& sdf,
+                          int wall_n_samples, double dist_tol = 1e-5, int num_checks = 5,
+                          int num_iters = 20);
+
 }  // namespace trajopt
