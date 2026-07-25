@@ -35,7 +35,7 @@ _INT_KEYS = frozenset({
     "opt2_outer",
 })
 _BOOL_KEYS = frozenset({
-    "log_steps", "viz_before_after",
+    "log_steps", "viz_before_after", "verify_grad_hess",
     "opt2_joint_final", "opt2_cg_cd",
 })
 

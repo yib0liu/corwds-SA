@@ -175,36 +175,39 @@ class Problem(polysolve.Problem):
         self.loss_history = loss_log.new_history()
         self.profile = loss_log.new_profile()
 
-        t_auto_total = 0.0
-        t_ana_total = 0.0
-        t_cpp_total = 0.0
-        tr0 = self.trajs[0]
-        # Synthetic cd near (0,1) bounds + local mono violation for barrier/mono check.
-        cd_chk = tr0.cd.detach().clone()
-        if cd_chk.numel() >= 2:
-            x0b = self.cd_box_x0
-            cd_chk[1] = 0.5 * x0b
-            cd_chk[-1] = 1.0 - 0.5 * x0b
-            if cd_chk.numel() >= 3:
-                cd_chk[2] = max(min(float(cd_chk[1]) - 0.1, 0.2), 0.5 * x0b)
-        tr0_cd = make_trajectory(tr0.cg, cd_chk, tr0.duration, k=tr0.spatial.k, reparam=self.reparam)
-        checks = [
-            check_velocity(tr0, self.t, v_min=self.v_min, v_max=self.v_max, vel_beta=self.vel_beta),
-            check_length(tr0, self.s),
-            check_target(tr0, self.p_stars[0]),
-            check_wall(tr0, self.s, self.sdf, self.d_wall, self.wall_x0),
-            check_cd_penalty(tr0_cd, self.cd_box_x0, box_mode=self.cd_box_mode),
-        ]
-        if len(self.trajs) >= 2:
-            tr1 = self.trajs[1]
-            checks.append(check_collision(tr0, tr1, self.t_coll, self.coll_tau, self.pair_beta))
-            checks.append(check_attraction(tr0, tr1, self.t_attr, self.attr_sigma, self.pair_beta))
-        for t_auto, t_ana, t_cpp in checks:
-            t_auto_total += t_auto
-            t_ana_total += t_ana
-            t_cpp_total += t_cpp
-        check_cpp_full(self.trajs, self.p_stars, **self._energy_kwargs())
-        print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
+        if bool(CONFIG.get("verify_grad_hess", True)):
+            t_auto_total = 0.0
+            t_ana_total = 0.0
+            t_cpp_total = 0.0
+            tr0 = self.trajs[0]
+            # Synthetic cd near (0,1) bounds + local mono violation for barrier/mono check.
+            cd_chk = tr0.cd.detach().clone()
+            if cd_chk.numel() >= 2:
+                x0b = self.cd_box_x0
+                cd_chk[1] = 0.5 * x0b
+                cd_chk[-1] = 1.0 - 0.5 * x0b
+                if cd_chk.numel() >= 3:
+                    cd_chk[2] = max(min(float(cd_chk[1]) - 0.1, 0.2), 0.5 * x0b)
+            tr0_cd = make_trajectory(tr0.cg, cd_chk, tr0.duration, k=tr0.spatial.k, reparam=self.reparam)
+            checks = [
+                check_velocity(tr0, self.t, v_min=self.v_min, v_max=self.v_max, vel_beta=self.vel_beta),
+                check_length(tr0, self.s),
+                check_target(tr0, self.p_stars[0]),
+                check_wall(tr0, self.s, self.sdf, self.d_wall, self.wall_x0),
+                check_cd_penalty(tr0_cd, self.cd_box_x0, box_mode=self.cd_box_mode),
+            ]
+            if len(self.trajs) >= 2:
+                tr1 = self.trajs[1]
+                checks.append(check_collision(tr0, tr1, self.t_coll, self.coll_tau, self.pair_beta))
+                checks.append(check_attraction(tr0, tr1, self.t_attr, self.attr_sigma, self.pair_beta))
+            for t_auto, t_ana, t_cpp in checks:
+                t_auto_total += t_auto
+                t_ana_total += t_ana
+                t_cpp_total += t_cpp
+            check_cpp_full(self.trajs, self.p_stars, **self._energy_kwargs())
+            print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
+        else:
+            print("verify_grad_hess: skipped (CONFIG verify_grad_hess=false)")
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
         if self.log_steps:
