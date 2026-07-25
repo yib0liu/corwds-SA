@@ -22,12 +22,12 @@ _DTYPE_BY_NAME = {
 _INT_KEYS = frozenset({
     "k", "n_spans_spatial", "n_spans_temporal",
     "viz_n_t", "viz_n_s", "viz_n_plot", "viz_decimals", "viz_print_quad_rows",
-    "wall_n_samples", "len_n_samples",
+    "wall_n_samples", "len_n_samples", "max_iterations",
 })
 _FLOAT_KEYS = frozenset({
     "traj_duration", "init_traj_start_x_min", "traj_plot_xy_max",
     "d_wall", "wall_x0", "cd_box_x0", "coll_tau", "pair_beta", "attr_sigma",
-    "v_min", "v_max", "vel_beta",
+    "v_min", "v_max", "vel_beta", "grad_norm_tol",
 })
 _STR_KEYS = frozenset({
     "reparam", "dtype", "device", "backend", "map_path", "sdf_interp",

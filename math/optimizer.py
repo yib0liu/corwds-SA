@@ -403,9 +403,9 @@ def main() -> None:
             x0,
             {
                 "solver": "Newton",
-                "max_iterations": 300,
+                "max_iterations": int(CONFIG["max_iterations"]),
                 "allow_out_of_iterations": True,
-                "grad_norm_tol": 1e-6   # ??
+                "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
             },
             {"solver": "Eigen::AccelerateLDLT"},
             log_level=polysolve.LogLevel.trace,
