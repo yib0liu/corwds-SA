@@ -33,7 +33,7 @@ _STR_KEYS = frozenset({
     "reparam", "dtype", "device", "backend", "map_path", "sdf_interp",
     "agents_init_path",
 })
-_BOOL_KEYS = frozenset({"log_steps"})
+_BOOL_KEYS = frozenset({"log_steps", "viz_before_after"})
 
 
 def load_agents_init(path: str | Path) -> dict:

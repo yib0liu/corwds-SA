@@ -364,18 +364,20 @@ def main() -> None:
         e_before = problem.value(x0)
         print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
-        agents = tuple(range(len(problem.trajs)))
-        viz.viz_losses(
-            out_dir,
-            problem.trajs,
-            losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-            t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
-            p_stars=problem.p_stars, sdf=problem.sdf,
-            d_wall=problem.d_wall, wall_x0=problem.wall_x0,
-            coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
-            duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
-            agents=agents, structure=problem.trajs[0], subdir="before",
-        )
+        viz_ba = bool(CONFIG.get("viz_before_after", False))
+        agents_viz = tuple(range(min(10, len(problem.trajs))))
+        if viz_ba:
+            viz.viz_losses(
+                out_dir,
+                problem.trajs,
+                losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+                t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
+                p_stars=problem.p_stars, sdf=problem.sdf,
+                d_wall=problem.d_wall, wall_x0=problem.wall_x0,
+                coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
+                duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
+                agents=agents_viz, structure=problem.trajs[0], subdir="before",
+            )
 
         if problem.log_steps:
             loss_log.log_step(problem, x0)
@@ -415,17 +417,18 @@ def main() -> None:
         if problem.log_steps:
             loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
 
-        viz.viz_losses(
-            out_dir,
-            trajs_after,
-            losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-            t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
-            p_stars=problem.p_stars, sdf=problem.sdf,
-            d_wall=problem.d_wall, wall_x0=problem.wall_x0,
-            coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
-            duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
-            agents=agents, structure=trajs_after[0], subdir="after",
-        )
+        if viz_ba:
+            viz.viz_losses(
+                out_dir,
+                trajs_after,
+                losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+                t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
+                p_stars=problem.p_stars, sdf=problem.sdf,
+                d_wall=problem.d_wall, wall_x0=problem.wall_x0,
+                coll_tau=problem.coll_tau, pair_beta=problem.pair_beta, attr_sigma=problem.attr_sigma,
+                duration=problem.duration, vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
+                agents=agents_viz, structure=trajs_after[0], subdir="after",
+            )
 
         cgs_opt = [tr.cg.detach().cpu().tolist() for tr in trajs_after]
         cds_opt = [tr.cd.detach().cpu().tolist() for tr in trajs_after]
