@@ -1,3 +1,4 @@
+# Shared problem / energy (optimizer.py, optimizer2.py, viz, …)
 k: 3
 n_spans_spatial: 2
 n_spans_temporal: 2
@@ -16,23 +17,32 @@ cd_box_x0: 1.0e-4  # clog barrier width for c_d∈(0,1) box (only when cd_box_mo
 wall_n_samples: 300
 len_n_samples: 300  # chord-length polyline samples (world/test2 style)
 map_path: maps/map2.txt
-# Pair-test init: close 0↔1 (coll) + attraction_constraints inside JSON
 agents_init_path: agents/agents_init_100_map2.json
-sdf_interp: bicubic  # bilinear | bicubic (both supported in ana/autograd/cpp)
-cd_box_mode: clog  # softplus | clog  (c_d[j]∈(0,1) box)
-coll_tau: 0.4
-pair_beta: 25.0
-attr_sigma: 0.55
+sdf_interp: bicubic  # bilinear | bicubic
+cd_box_mode: clog  # softplus | clog
+coll_tau: 0.4  # collision soft distance scale (with pair_beta in h_coll)
+pair_beta: 25.0  # softplus sharpness for collision & attraction hinges
+attr_sigma: 0.55  # attraction soft length scale (with pair_beta in h_attr)
 # attraction_constraints live in agents_init JSON (not here)
 
 dtype: float64
 device: cpu # cpu | mps | cuda
-v_min: -0.1   # soft box on ||p_dot|| (world/test2 walk_speed)
+v_min: -0.1
 v_max: 2.1
-vel_beta: 10.0  # softplus hinge sharpness
-backend: cpp  # autograd | ana | cpp (grid wall SDF in all backends)
-max_iterations: 2000  # Newton max iters (optimizer / optimizer_alt)
-grad_norm_tol: 1.0e-6  # Newton ‖∇f‖ stop tol
-log_steps: false  # false: skip per-Newton loss logging (faster)
-viz_before_after: false  # before/after viz_losses per-agent plots (max 10 agents)
+vel_beta: 10.0
+backend: cpp  # autograd | ana | cpp
+max_iterations: 2000
+grad_norm_tol: 1.0e-6
+log_steps: false
+viz_before_after: false
 weights: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr, box, mono
+
+# ---------------------------------------------------------------------------
+# optimizer2.py only (ignored by optimizer.py)
+# ---------------------------------------------------------------------------
+# Each outer round always: solo → broadphase → groups.
+# opt2_joint_final is AFTER all outer rounds (optional polish).
+opt2_outer: 5                 # how many times to repeat (solo → bp → groups)
+opt2_joint_final: false       # after outers: optional full-joint polish
+opt2_cg_cd: false             # if true, each solo/group subproblem does cg then cd
+coll_bp_margin: 0.5           # broadphase thresh = coll_tau + margin

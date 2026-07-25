@@ -1,3 +1,19 @@
+"""Agent-block alternating Newton (solo ↔ coll/attr groups).
+
+Same CONFIG / CLI as optimizer.py (max_iterations, grad_norm_tol, weights, …).
+
+Each outer round always runs:
+  1. Solo — each agent alone, coll/attr weights forced to 0
+  2. Broad-phase — min_t dist < coll_tau + coll_bp_margin (+ attraction edges)
+  3. Groups — each multi-agent component jointly, full weights
+
+Optional after all outers: opt2_joint_final full-joint polish.
+
+CONFIG (optimizer2 section): opt2_outer, opt2_joint_final, opt2_cg_cd, coll_bp_margin
+"""
+
+from __future__ import annotations
+
 from pathlib import Path
 import json
 import shutil
@@ -6,346 +22,235 @@ import argparse
 import time
 import numpy as np
 import polysolve
-import scipy.sparse
 import torch
 
-from trajectory import Trajectory, make_trajectory
-
 import grad_hess as gh
-import grad_hess_cpp as ghc
 import loss_log
 import viz
-import grid_sdf as gsdf
-from utils import CONFIG, load_agents_init, n_spans2n_cp, pack_batch, tee_stdio, unpack
-from verify_grad_hess import (
-    check_attraction,
-    check_cd_penalty,
-    check_collision,
-    check_cpp_full,
-    check_length,
-    check_target,
-    check_velocity,
-    check_wall,
-)
-
-from waypoint_spline_init import init_spatial_cg_from_waypoints
-
-_MATH_DIR = Path(__file__).resolve().parent
+from optimizer import Problem as JointProblem, _parse_weights
+from trajectory import Trajectory
+from utils import CONFIG, tee_stdio
 
 
-class Problem(polysolve.Problem):
+class Problem(JointProblem):
+    """Mask = base pins ∩ optional cg/cd block ∩ optional active agent set."""
+
     def __init__(self) -> None:
         super().__init__()
-        k = CONFIG["k"]
-        self.k = k
-        self.duration = CONFIG["traj_duration"]
-        self.reparam = CONFIG["reparam"]
-        self.v_min = CONFIG["v_min"]
-        self.v_max = CONFIG["v_max"]
-        self.vel_beta = CONFIG["vel_beta"]
-        self.map_path = CONFIG["map_path"]
+        self._base_mask = self._mask.copy()
+        self._block = "joint"
+        self._active_agents: set[int] | None = None  # None = all agents
+        self._weights_full = [float(w) for w in self.weights]
 
-        # Warm start from autograd x_opt (logs/map) so init E_wall > 0 for auto↔ana check.
-        # Previous waypoint init:
-        # wp1 = [[4.2,3],[7.2,16.8],[15,13.2],[12,25.2],[22.8,21],[27,6],[27.6,25.8]]
-        # wp2 = [[3.3,24.6],[15.2,18],[6,3],[27,5.4]]
-        # cg1 = init_spatial_cg_from_waypoints(wp1, spans_per_segment=4, k=k)
-        # cg2 = init_spatial_cg_from_waypoints(wp2, spans_per_segment=4, k=k)
-        # n_cd = n_spans2n_cp(CONFIG["n_spans_temporal"], k)
-        # cd1 = linspace(0,1,n_cd)
-        # cd2 = linspace(0,1,n_cd)
+    def set_weights(self, weights: list[float]) -> None:
+        self.weights = [float(w) for w in weights]
 
-        # cg1 = torch.tensor(
-        #     [
-        #         [4.2, 3.0],
-        #         [4.515783392666077, 4.011937129097517],
-        #         [5.384601243783831, 5.777970711106666],
-        #         [6.282966622759794, 7.745674312304077],
-        #         [7.261699135582873, 9.567737905966274],
-        #         [9.116339316027952, 10.804116413075947],
-        #         [11.746115680430377, 11.073817774431932],
-        #         [13.619444433845048, 11.677845602984773],
-        #         [14.603225171867846, 13.415357077479943],
-        #         [15.369122103399098, 15.5998219474928],
-        #         [16.291629975161573, 17.42281655965725],
-        #         [17.293137096619603, 18.59942720317866],
-        #         [18.932580510004705, 19.40256332148812],
-        #         [20.54264806988688, 20.578274094255143],
-        #         [21.70806607826603, 19.563076268309132],
-        #         [22.063715793266926, 17.594439604351052],
-        #         [22.58142106267699, 14.615339322599356],
-        #         [22.82907488673266, 13.641966061088205],
-        #         [23.39468264849251, 10.654237396321351],
-        #         [23.675721633083523, 9.806114380993623],
-        #         [23.995994678263926, 8.684140325485586],
-        #         [24.272680043987346, 8.945567121884103],
-        #         [24.610017434818015, 9.986518672608716],
-        #         [24.934859716532724, 11.041125430226142],
-        #         [25.1160677439821, 9.771704671912449],
-        #         [25.200365898098806, 11.442234803703588],
-        #     ],
-        # )
-        # cg2 = torch.tensor(
-        #     [
-        #         [3.3, 24.6],
-        #         [4.7013712458905745, 23.633819207260718],
-        #         [6.7525079204772425, 21.482955706975865],
-        #         [9.648458903822117, 18.95938622208415],
-        #         [10.78392316584934, 17.087472126459787],
-        #         [12.046004978189682, 15.031303054689197],
-        #         [13.254400065237322, 12.99448998847526],
-        #         [14.481824984790846, 10.954705644762715],
-        #         [15.731079472870837, 8.980903375680588],
-        #         [17.61043437062968, 7.304784597427431],
-        #         [19.150148906319885, 5.5048094739718305],
-        #         [21.296717952585006, 3.77693928183003],
-        #         [23.501897775536637, 13.66463881252595],
-        #         [25.183944386378084, 18.365903031032634],
-        #     ],
-        # )
-        # cd1 = torch.tensor([0.0, 0.35953646271240436, 0.5176893348824776, 0.9811834647436918])
-        # cd2 = torch.tensor([0.0, 0.4148208169168574, 0.6317273657018623, 0.885186969757242])
-        # self.cgs = [cg1, cg2]
-        # self.cds = [cd1, cd2]
-        # self.n_cgs = [cg1.numel(), cg2.numel()]
-        # self.n_cds = [cd1.numel(), cd2.numel()]
-        # self.p_stars = [torch.tensor([25.0, 10.0]), torch.tensor([25.0, 20.0])]
-        # self.trajs = [
-        #     make_trajectory(cg1, cd1, self.duration, k=k, reparam=self.reparam),
-        #     make_trajectory(cg2, cd2, self.duration, k=k, reparam=self.reparam),
-        # ]
+    def restore_weights(self) -> None:
+        self.weights = list(self._weights_full)
 
-        # Load random A* agents from gen_agents_init.py JSON
-        init_path = CONFIG.get("agents_init_path", "logs/map/agents_init.json")
-        payload = load_agents_init(init_path)
-        spans = int(payload.get("spans_per_segment", 4))
-        n_cd = n_spans2n_cp(int(payload.get("n_spans_temporal", CONFIG["n_spans_temporal"])), k)
-        self.cgs, self.cds, self.p_stars = [], [], []
-        for ag in payload["agents"]:
-            wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
-            cg = init_spatial_cg_from_waypoints(wp, spans_per_segment=spans, k=k)
-            if self.reparam == "spline":
-                cd = torch.linspace(0.0, 1.0 - 1e-3, n_cd)  # epsilon larger than cd_box_x0
-            else:
-                cd = torch.zeros(0)
-            self.cgs.append(cg)
-            self.cds.append(cd)
-            self.p_stars.append(torch.as_tensor(ag.get("p_star", ag["end"]), dtype=cg.dtype))
-        self.n_cgs = [cg.numel() for cg in self.cgs]
-        self.n_cds = [cd.numel() for cd in self.cds]
-        self.trajs = [
-            make_trajectory(cg, cd, self.duration, k=k, reparam=self.reparam)
-            for cg, cd in zip(self.cgs, self.cds)
-        ]
-        if not self.trajs:
-            raise ValueError(f"no agents in {init_path}")
-        print(f"loaded {len(self.trajs)} agents from {init_path}")
-
-        self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
-        self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
-        self.t_coll = self.t
-        self.t_attr = self.t
-        self.attraction_constraints = payload.get("attraction_constraints", [])
-        self.attr_n_t = int(CONFIG["viz_n_t"])
-
-        self.d_wall = CONFIG["d_wall"]
-        self.wall_x0 = CONFIG["wall_x0"]
-        self.cd_box_mode = str(CONFIG["cd_box_mode"]).lower()
-        self.cd_box_x0 = float(CONFIG["cd_box_x0"])
-        self.sdf = gsdf.load_sdf(CONFIG["map_path"])
-        self.world_size = self.sdf.world_size
-        self.coll_tau = CONFIG["coll_tau"]
-        self.pair_beta = CONFIG["pair_beta"]
-        self.attr_sigma = CONFIG["attr_sigma"]
-        self.backend = str(CONFIG["backend"]).lower()
-        if self.backend == "auto":
-            self.backend = "autograd"
-        self.weights = CONFIG["weights"]
-        self.log_steps = CONFIG.get("log_steps", True)
-
-        self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
-        self._mask = np.ones(self._x_full.size, dtype=bool)
+    def _rebuild_mask(self) -> None:
+        m = self._base_mask.copy()
         off = 0
-        for n_cg, n_cd in zip(self.n_cgs, self.n_cds):
-            self._mask[off : off + 2] = False  # c_g[0]: p(0)=γ(0)
-            if self.reparam == "spline" and n_cd > 0:
-                self._mask[off + n_cg] = False  # c_d[0]: x(0)=0
+        for ai, (n_cg, n_cd) in enumerate(zip(self.n_cgs, self.n_cds)):
+            if self._active_agents is not None and ai not in self._active_agents:
+                m[off : off + n_cg + n_cd] = False
+            elif self._block == "cg":
+                m[off + n_cg : off + n_cg + n_cd] = False
+            elif self._block == "cd":
+                m[off : off + n_cg] = False
             off += n_cg + n_cd
+        self._mask = m
 
-        self.loss_history = loss_log.new_history()
-        self.profile = loss_log.new_profile()
+    def set_block(self, block: str) -> None:
+        block = str(block).lower()
+        if block not in ("cg", "cd", "joint"):
+            raise ValueError(f"block must be cg|cd|joint, got {block!r}")
+        self._block = block
+        self._rebuild_mask()
 
-        t_auto_total = 0.0
-        t_ana_total = 0.0
-        t_cpp_total = 0.0
-        tr0 = self.trajs[0]
-        # Synthetic cd near (0,1) bounds + local mono violation for barrier/mono check.
-        cd_chk = tr0.cd.detach().clone()
-        if cd_chk.numel() >= 2:
-            x0b = self.cd_box_x0
-            cd_chk[1] = 0.5 * x0b
-            cd_chk[-1] = 1.0 - 0.5 * x0b
-            if cd_chk.numel() >= 3:
-                cd_chk[2] = max(min(float(cd_chk[1]) - 0.1, 0.2), 0.5 * x0b)
-        tr0_cd = make_trajectory(tr0.cg, cd_chk, tr0.duration, k=tr0.spatial.k, reparam=self.reparam)
-        checks = [
-            check_velocity(tr0, self.t, v_min=self.v_min, v_max=self.v_max, vel_beta=self.vel_beta),
-            check_length(tr0, self.s),
-            check_target(tr0, self.p_stars[0]),
-            check_wall(tr0, self.s, self.sdf, self.d_wall, self.wall_x0),
-            check_cd_penalty(tr0_cd, self.cd_box_x0, box_mode=self.cd_box_mode),
-        ]
-        if len(self.trajs) >= 2:
-            tr1 = self.trajs[1]
-            checks.append(check_collision(tr0, tr1, self.t_coll, self.coll_tau, self.pair_beta))
-            checks.append(check_attraction(tr0, tr1, self.t_attr, self.attr_sigma, self.pair_beta))
-        for t_auto, t_ana, t_cpp in checks:
-            t_auto_total += t_auto
-            t_ana_total += t_ana
-            t_cpp_total += t_cpp
-        check_cpp_full(self.trajs, self.p_stars, **self._energy_kwargs())
-        print(f"\nTotal time — autograd: {t_auto_total:.3f}s  |  analytical: {t_ana_total:.3f}s  |  cpp: {t_cpp_total:.3f}s")
+    def set_agents(self, agents: list[int] | None) -> None:
+        """``None`` → all agents free (subject to block). Else only listed indices."""
+        if agents is None:
+            self._active_agents = None
+        else:
+            self._active_agents = {int(a) for a in agents}
+        self._rebuild_mask()
 
-    def post_step(self, iter_num, solver_info, x, grad) -> None:
-        if self.log_steps:
-            loss_log.log_step(self, x)
+    def sync_full_from_free(self, x_free: np.ndarray) -> np.ndarray:
+        self._x_full = self.unmask(x_free)
+        return self.mask(self._x_full)
 
-    def mask(self, x_full) -> np.ndarray:
-        """Full [c_g, c_d] → free optimization variables."""
-        return np.asarray(x_full, dtype=np.float64).reshape(-1)[self._mask].copy()
 
-    def unmask(self, x_free) -> np.ndarray:
-        """Free variables → full [c_g, c_d] (pinned slots from template)."""
-        x = self._x_full.copy()
-        x[self._mask] = np.asarray(x_free, dtype=np.float64).reshape(-1)
-        return x
+_LINEAR = {"solver": "Eigen::AccelerateLDLT"}
 
-    def _traj_from_flat(self, flat) -> list[Trajectory]:
-        flat = np.asarray(flat, dtype=np.float64).reshape(-1)
-        trajs = []
-        for i in range(len(self.n_cgs)):
-            # offset = sum of (n_cg+n_cd) over agents before i
-            off0 = sum(self.n_cgs[:i] + self.n_cds[:i])
-            off1 = sum(self.n_cgs[: i + 1] + self.n_cds[: i + 1])
-            flat_i = flat[off0:off1]
-            cg, cd = unpack(
-                torch.as_tensor(flat_i, dtype=self.cgs[i].dtype),
-                self.n_cgs[i],
-                self.n_cds[i],
-            )
-            trajs.append(make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam))
-        return trajs
 
-    def _energy_kwargs(self) -> dict:
-        return {
-            "t": self.t,
-            "s": self.s,
-            "sdf": self.sdf,
-            "d_wall": self.d_wall,
-            "wall_x0": self.wall_x0,
-            "v_min": self.v_min,
-            "v_max": self.v_max,
-            "vel_beta": self.vel_beta,
-            "t_coll": self.t_coll,
-            "attraction_constraints": self.attraction_constraints,
-            "attr_n_t": self.attr_n_t,
-            "coll_tau": self.coll_tau,
-            "pair_beta": self.pair_beta,
-            "attr_sigma": self.attr_sigma,
-            "weights": self.weights,
-            "cd_box_mode": self.cd_box_mode,
-            "cd_box_x0": self.cd_box_x0,
+def _solver_opts() -> dict:
+    return {
+        "solver": "Newton",
+        "max_iterations": int(CONFIG["max_iterations"]),
+        "allow_out_of_iterations": True,
+        "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
+    }
+
+
+def _newton(problem: Problem, x0: np.ndarray):
+    if x0.size == 0:
+        return np.asarray(x0, dtype=np.float64).copy(), {
+            "iterations": 0,
+            "energy": float("nan"),
+            "gradNorm": 0.0,
+            "status": "skipped_empty",
         }
-
-    def max_step_size(self, x0, x1):
-        t0 = time.perf_counter()
-        p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
-        p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
-        trajs0 = self._traj_from_flat(self.unmask(p0))
-        trajs1 = self._traj_from_flat(self.unmask(p1))
-        num_checks = 5
-        num_iters = 20
-
-        if self.backend == "cpp" and ghc.available():
-            # Linear interp of full cg ≡ free-var interp + unmask (pinned slots equal on both ends).
-            alpha = ghc.max_step_size_wall(
-                trajs0, trajs1, self.sdf, dist_tol=1e-5, num_checks=num_checks, num_iters=num_iters
-            )
-            loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
-            return float(alpha)
-
-        alpha = 1.0
-        with torch.no_grad():
-            for _ in range(num_iters):
-                mid = alpha * p1 + (1.0 - alpha) * p0
-                trajs_m = self._traj_from_flat(self.unmask(mid))
-                hit = False
-                for tr0, trm in zip(trajs0, trajs_m):
-                    s = gh._wall_nodes(tr0.spatial)
-                    s0 = tr0.spatial.gamma(s)
-                    pts = trm.spatial.gamma(s)
-                    for t in range(1, num_checks + 1):
-                        w = t / num_checks
-                        xt = w * s0 + (1.0 - w) * pts
-                        if torch.any(self.sdf.distance(xt) <= 1e-5):
-                            hit = True
-                            break
-                    if hit:
-                        break
-                if hit:
-                    alpha /= 2
-                else:
-                    loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
-                    return alpha
-        loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
-        return max(float(alpha), 1e-10)
-
-    def value(self, x) -> float:
-        t0 = time.perf_counter()
-        kw = self._energy_kwargs()
-        trajs = self._traj_from_flat(self.unmask(x))
-        if self.backend == "autograd":
-            with torch.no_grad():
-                out = gh.energy_full(trajs, self.p_stars, **kw).item()
-        elif self.backend == "ana":
-            out = gh.energy_full(trajs, self.p_stars, **kw).item()
-        elif self.backend == "cpp":
-            out = ghc.energy_full(trajs, self.p_stars, **kw)
-        loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
-        return out
-
-    def gradient(self, x) -> np.ndarray:
-        t0 = time.perf_counter()
-        kw = self._energy_kwargs()
-        trajs = self._traj_from_flat(self.unmask(x))
-        if self.backend == "autograd":
-            g = gh.auto_grad_full(trajs, self.p_stars, **kw)
-        elif self.backend == "ana":
-            g = gh.ana_grad_full(trajs, self.p_stars, **kw)
-        elif self.backend == "cpp":
-            g = ghc.ana_grad_full(trajs, self.p_stars, **kw)
-        out = g.detach().cpu().numpy()[self._mask]
-        loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
-        return out
-
-    def hessian(self, x):
-        t0 = time.perf_counter()
-        kw = self._energy_kwargs()
-        trajs = self._traj_from_flat(self.unmask(x))
-        if self.backend == "autograd":
-            H = gh.auto_hess_full(trajs, self.p_stars, **kw)
-        elif self.backend == "ana":
-            H = gh.ana_hess_full(trajs, self.p_stars, **kw)
-        elif self.backend == "cpp":
-            H = ghc.ana_hess_full(trajs, self.p_stars, **kw)
-        H = H.detach().cpu().numpy()
-        out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
-        loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
-        return out
+    return polysolve.minimize(
+        problem,
+        x0,
+        _solver_opts(),
+        dict(_LINEAR),
+        log_level=polysolve.LogLevel.trace,
+    )
 
 
-def _parse_weights(s: str) -> list[float]:
-    return [float(p.strip()) for p in s.split(",")]
+def _solo_weights(full: list[float]) -> list[float]:
+    w = list(full)
+    while len(w) < 8:
+        w.append(0.0)
+    w[4] = 0.0  # coll
+    w[5] = 0.0  # attr
+    return w
+
+
+# ---------------------------------------------------------------------------
+# Broad-phase (part of optimizer2 schedule; not optional)
+# ---------------------------------------------------------------------------
+
+
+class _UnionFind:
+    def __init__(self, n: int) -> None:
+        self.p = list(range(n))
+
+    def find(self, i: int) -> int:
+        while self.p[i] != i:
+            self.p[i] = self.p[self.p[i]]
+            i = self.p[i]
+        return i
+
+    def union(self, i: int, j: int) -> None:
+        ri, rj = self.find(i), self.find(j)
+        if ri != rj:
+            self.p[rj] = ri
+
+    def components(self) -> list[list[int]]:
+        buckets: dict[int, list[int]] = {}
+        for i in range(len(self.p)):
+            buckets.setdefault(self.find(i), []).append(i)
+        return [sorted(v) for v in buckets.values()]
+
+
+def _pair_is_near(dist: np.ndarray, *, thresh: float) -> tuple[bool, float]:
+    dmin = float(dist.min()) if dist.size else float("inf")
+    return bool(dmin < thresh), dmin
+
+
+@torch.no_grad()
+def _broadphase_groups(
+    trajs: list[Trajectory],
+    t_coll: torch.Tensor,
+    *,
+    dist_thresh: float,
+    attraction_constraints: list | None = None,
+) -> dict:
+    """Same-time min_t distance edges + attraction edges → Union-Find groups."""
+    n = len(trajs)
+    uf = _UnionFind(n)
+    edges: list[dict] = []
+    t0 = time.perf_counter()
+    pts = [tr.p(t_coll).detach().cpu().numpy() for tr in trajs]
+    for i in range(n):
+        for j in range(i + 1, n):
+            d = np.linalg.norm(pts[i] - pts[j], axis=-1)
+            near, dmin = _pair_is_near(d, thresh=dist_thresh)
+            if near:
+                uf.union(i, j)
+                edges.append({"i": i, "j": j, "min_dist": dmin, "source": "coll_bp"})
+    for item in attraction_constraints or []:
+        ids, _t0, _t1 = gh.parse_attraction_item(item)
+        for a in range(len(ids)):
+            for b in range(a + 1, len(ids)):
+                i, j = ids[a], ids[b]
+                if not (0 <= i < n and 0 <= j < n):
+                    continue
+                uf.union(i, j)
+                edges.append({"i": int(i), "j": int(j), "min_dist": None, "source": "attr"})
+    groups = uf.components()
+    multi = [g for g in groups if len(g) >= 2]
+    return {
+        "n_agents": n,
+        "dist_thresh": dist_thresh,
+        "mode": "min",
+        "n_edges": len(edges),
+        "n_groups": len(groups),
+        "n_multi_groups": len(multi),
+        "groups": groups,
+        "multi_groups": multi,
+        "edges": edges,
+        "time_s": time.perf_counter() - t0,
+    }
+
+
+def _print_broadphase(tag: str, info: dict) -> None:
+    print(
+        f"[coll_bp {tag}] mode={info['mode']} thresh={info['dist_thresh']:.4g}  "
+        f"edges={info['n_edges']} groups={info['n_groups']} "
+        f"(multi={info['n_multi_groups']})  {info['time_s']*1e3:.2f} ms"
+    )
+    if info["multi_groups"]:
+        show = info["multi_groups"][:12]
+        print(f"  multi-groups (≤12): {show}")
+        if len(info["multi_groups"]) > 12:
+            print(f"  … +{len(info['multi_groups']) - 12} more")
+
+
+def _run_bp(problem: Problem, tag: str) -> dict:
+    trajs = problem._traj_from_flat(problem._x_full)
+    thresh = float(problem.coll_tau) + float(CONFIG.get("coll_bp_margin", 0.5))
+    info = _broadphase_groups(
+        trajs,
+        problem.t_coll,
+        dist_thresh=thresh,
+        attraction_constraints=problem.attraction_constraints,
+    )
+    _print_broadphase(tag, info)
+    return info
+
+
+def _optimize_active(
+    problem: Problem,
+    *,
+    agents: list[int] | None,
+    use_cg_cd: bool,
+    label: str,
+) -> dict:
+    """Newton on the active agent set; optional cg→cd split inside."""
+    problem.set_agents(agents)
+    last: dict = {}
+    if use_cg_cd:
+        for block in ("cg", "cd"):
+            problem.set_block(block)
+            x = problem.mask(problem._x_full)
+            print(f"  [{label} block={block}] free={x.size} E={problem.value(x):.6e}")
+            x, last = _newton(problem, x)
+            problem.sync_full_from_free(x)
+            print(f"  [{label} block={block}] done iters={last.get('iterations')} "
+                  f"E={problem.value(x):.6e}")
+        problem.set_block("joint")
+    else:
+        problem.set_block("joint")
+        x = problem.mask(problem._x_full)
+        print(f"  [{label}] free={x.size} E={problem.value(x):.6e}")
+        x, last = _newton(problem, x)
+        problem.sync_full_from_free(x)
+        print(f"  [{label}] done iters={last.get('iterations')} E={problem.value(x):.6e}")
+    return last
 
 
 def main() -> None:
@@ -361,18 +266,34 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    opt2_outer = int(CONFIG.get("opt2_outer", 5))
+    opt2_joint_final = bool(CONFIG.get("opt2_joint_final", False))
+    opt2_cg_cd = bool(CONFIG.get("opt2_cg_cd", False))
+
     with tee_stdio(out_dir / "run.log") as log_path:
         print(f"logging stdout/stderr → {log_path.resolve()}")
         if args.weights is not None:
             CONFIG["weights"] = args.weights
 
         problem = Problem()
+        n_agents = len(problem.trajs)
+        w_full = list(problem._weights_full)
+        w_solo = _solo_weights(w_full)
         print(
             f"reparam={problem.reparam}, backend={problem.backend}, "
             f"map={problem.map_path}, world_size={problem.world_size}, "
-            f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}"
+            f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, "
+            f"free={problem._base_mask.sum()}, n_agents={n_agents}"
+        )
+        print(
+            f"opt2 schedule: outer={opt2_outer} (solo→bp→groups) "
+            f"joint_final={opt2_joint_final} cg_cd={opt2_cg_cd}  "
+            f"w_full={w_full} w_solo={w_solo}  (solver={_solver_opts()})"
         )
 
+        problem.set_agents(None)
+        problem.set_block("joint")
+        problem.restore_weights()
         x0 = problem.mask(problem._x_full)
         e_before = problem.value(x0)
         print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
@@ -398,25 +319,105 @@ def main() -> None:
 
         problem.profile = loss_log.new_profile()
         t_opt0 = time.perf_counter()
-        x_opt, result = polysolve.minimize(
-            problem,
-            x0,
-            {
-                "solver": "Newton",
-                "max_iterations": int(CONFIG["max_iterations"]),
-                "allow_out_of_iterations": True,
-                "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
-            },
-            {"solver": "Eigen::AccelerateLDLT"},
-            log_level=polysolve.LogLevel.trace,
-        )
-        print(result)
+        bp_log: list[dict] = []
+        phase_log: list[dict] = []
+
+        info0 = _run_bp(problem, "init")
+        bp_log.append({"tag": "init", **{k: v for k, v in info0.items() if k != "edges"},
+                       "edges": info0["edges"]})
+
+        for outer in range(opt2_outer):
+            print(f"\n######## opt2 outer {outer + 1}/{opt2_outer} ########")
+
+            # --- Solo: per-agent, no coll/attr ---
+            problem.set_weights(w_solo)
+            print(f"=== solo (coll=attr=0)  agents=0..{n_agents - 1} ===")
+            for ai in range(n_agents):
+                last = _optimize_active(
+                    problem,
+                    agents=[ai],
+                    use_cg_cd=opt2_cg_cd,
+                    label=f"outer{outer + 1}/solo/agent{ai}",
+                )
+                phase_log.append({
+                    "outer": outer + 1,
+                    "phase": "solo",
+                    "agents": [ai],
+                    "iterations": last.get("iterations"),
+                    "gradNorm": last.get("gradNorm"),
+                    "energy": last.get("energy"),
+                })
+
+            # --- Broad-phase on updated trajectories ---
+            problem.set_agents(None)
+            problem.set_block("joint")
+            problem.restore_weights()
+            info = _run_bp(problem, f"outer{outer + 1}/after_solo")
+            bp_log.append({
+                "tag": f"outer{outer + 1}/after_solo",
+                **{k: v for k, v in info.items() if k != "edges"},
+                "edges": info["edges"],
+            })
+
+            # --- Groups: multi-agent components with full weights ---
+            problem.restore_weights()
+            multi = info["multi_groups"]
+            couple = float(w_full[4]) > 0.0 or float(w_full[5]) > 0.0
+            if not couple:
+                print("=== groups: no coll/attr weight — skip Newton (nothing to couple) ===")
+            elif not multi:
+                print("=== groups: no multi-agent component ===")
+            else:
+                print(f"=== groups: {len(multi)} multi-component(s) ===")
+                for gi, group in enumerate(multi):
+                    last = _optimize_active(
+                        problem,
+                        agents=group,
+                        use_cg_cd=opt2_cg_cd,
+                        label=f"outer{outer + 1}/group{gi}{group}",
+                    )
+                    phase_log.append({
+                        "outer": outer + 1,
+                        "phase": "group",
+                        "agents": group,
+                        "iterations": last.get("iterations"),
+                        "gradNorm": last.get("gradNorm"),
+                        "energy": last.get("energy"),
+                    })
+
+        # --- Optional full joint polish ---
+        if opt2_joint_final:
+            problem.set_agents(None)
+            problem.set_block("joint")
+            problem.restore_weights()
+            print("\n=== joint_final (all agents, full weights) ===")
+            last = _optimize_active(
+                problem, agents=None, use_cg_cd=False, label="joint_final"
+            )
+            phase_log.append({
+                "outer": None,
+                "phase": "joint_final",
+                "agents": None,
+                "iterations": last.get("iterations"),
+                "gradNorm": last.get("gradNorm"),
+                "energy": last.get("energy"),
+            })
+
+        problem.set_agents(None)
+        problem.set_block("joint")
+        problem.restore_weights()
+        x = problem.mask(problem._x_full)
+
         print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
         loss_log.print_profile(problem.profile, problem.backend)
 
-        e_after = problem.value(x_opt)
+        e_after = problem.value(x)
         print(f"E(x_opt)={e_after:.6e}")
-        trajs_after = problem._traj_from_flat(problem.unmask(x_opt))
+        trajs_after = problem._traj_from_flat(problem.unmask(x))
+
+        info_f = _run_bp(problem, "final")
+        bp_log.append({"tag": "final", **{k: v for k, v in info_f.items() if k != "edges"},
+                       "edges": info_f["edges"]})
 
         viz.plot_trajectory_overlay(
             problem.trajs,
@@ -448,6 +449,21 @@ def main() -> None:
         opt_path = out_dir / "cg_cd_opt.json"
         opt_path.write_text(json.dumps({"cg": cgs_opt, "cd": cds_opt}, indent=2) + "\n")
         print(f"wrote {opt_path.resolve()}")
+
+        summary = {
+            "E_before": e_before,
+            "E_after": e_after,
+            "opt2_outer": opt2_outer,
+            "opt2_joint_final": opt2_joint_final,
+            "opt2_cg_cd": opt2_cg_cd,
+            "w_full": w_full,
+            "phases": phase_log,
+        }
+        (out_dir / "opt2_summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n")
+        print(f"wrote {(out_dir / 'opt2_summary.json').resolve()}")
+        bp_path = out_dir / "coll_bp_groups.json"
+        bp_path.write_text(json.dumps(bp_log, indent=2) + "\n")
+        print(f"wrote {bp_path.resolve()}")
 
 
 if __name__ == "__main__":
