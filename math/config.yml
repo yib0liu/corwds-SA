@@ -50,3 +50,6 @@ opt2_outer: 5                 # max outer rounds (solo → bp → groups)
 # After outers: full-joint polish unless ‖∇E‖ already < grad_norm_tol.
 opt2_cg_cd: false             # if true, each solo/group subproblem does cg then cd
 coll_bp_margin: 0.0           # broadphase thresh = coll_tau + margin
+# Pair edge only if d<thresh for ≥ this many *consecutive* t_coll samples
+# (not min_t). ~5s on [0,10]/n=40 → use ~20. Matches world/grouping min_run idea.
+coll_bp_min_run: 5

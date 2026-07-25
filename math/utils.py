@@ -32,7 +32,7 @@ _INT_KEYS = frozenset({
     "k", "n_spans_spatial", "n_spans_temporal",
     "viz_n_t", "viz_n_s", "viz_n_plot", "viz_decimals", "viz_print_quad_rows",
     "wall_n_samples", "len_n_samples", "max_iterations",
-    "opt2_outer",
+    "opt2_outer", "coll_bp_min_run",
 })
 _BOOL_KEYS = frozenset({
     "log_steps", "viz_before_after", "verify_grad_hess",

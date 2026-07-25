@@ -4,7 +4,8 @@ Same CONFIG / CLI as optimizer.py (max_iterations, grad_norm_tol, weights, …).
 
 Each outer round always runs:
   1. Solo — each agent alone, coll/attr weights forced to 0
-  2. Broad-phase — min_t dist < coll_tau + coll_bp_margin (+ attraction edges)
+  2. Broad-phase — consecutive near-run on t_coll (``coll_bp_min_run``
+     samples with d < coll_tau+margin; not min_t) + attraction edges
   3. Groups — each multi-agent component jointly, full weights
 
 After outers: full-joint polish unless joint ‖∇E‖ already < grad_norm_tol.
@@ -18,7 +19,7 @@ value/grad/hess call ``*_full`` on active agents only; active–frozen
 collision/attraction are added via onesided pair APIs (frozen = obstacles).
 Joint ``optimizer.py`` is unchanged (always full).
 
-CONFIG (optimizer2 section): opt2_outer, opt2_cg_cd, coll_bp_margin
+CONFIG (optimizer2 section): opt2_outer, opt2_cg_cd, coll_bp_margin, coll_bp_min_run
 """
 
 from __future__ import annotations
@@ -395,9 +396,25 @@ class _UnionFind:
         return [sorted(v) for v in buckets.values()]
 
 
-def _pair_is_near(dist: np.ndarray, *, thresh: float) -> tuple[bool, float]:
+def _longest_near_run(dist: np.ndarray, *, thresh: float) -> int:
+    """Longest consecutive run of ``dist[t] < thresh`` along the sample axis."""
+    near = np.asarray(dist, dtype=np.float64).reshape(-1) < float(thresh)
+    if near.size == 0 or not bool(near.any()):
+        return 0
+    padded = np.concatenate(([False], near, [False]))
+    d = np.diff(padded.astype(np.int8))
+    starts = np.where(d == 1)[0]
+    ends = np.where(d == -1)[0]
+    return int((ends - starts).max()) if starts.size else 0
+
+
+def _pair_is_near(
+    dist: np.ndarray, *, thresh: float, min_run: int
+) -> tuple[bool, float, int]:
+    """Near iff longest consecutive close samples ≥ ``min_run`` (not min_t)."""
     dmin = float(dist.min()) if dist.size else float("inf")
-    return bool(dmin < thresh), dmin
+    run = _longest_near_run(dist, thresh=thresh)
+    return run >= int(min_run), dmin, run
 
 
 @torch.no_grad()
@@ -406,27 +423,34 @@ def _broadphase_groups(
     t_coll: torch.Tensor,
     *,
     dist_thresh: float,
+    min_run: int = 5,
     attraction_constraints: list | None = None,
     attr_t_lo: float = 0.0,
     attr_t_hi: float | None = None,
 ) -> dict:
-    """Same-time min_t distance edges (on t_coll) + attraction edges → Union-Find.
+    """Collision edges: consecutive near-run on ``t_coll`` + attraction → UF.
 
-    Attraction edges are kept only if their [t0,t1] overlaps [attr_t_lo, attr_t_hi]
-    (default: full real line → keep all). Collision energy already uses t_coll only.
+    A coll edge exists only if ``d(t)<dist_thresh`` for ≥ ``min_run`` consecutive
+    samples (same spirit as ``world/grouping.temporal_spatial_clusters`` min_run).
+    Instantaneous min_t contact alone does **not** couple agents for block Newton.
+    Attraction edges still link if their [t0,t1] overlaps [attr_t_lo, attr_t_hi].
     """
     n = len(trajs)
     uf = _UnionFind(n)
     edges: list[dict] = []
     t0 = time.perf_counter()
+    min_run = max(1, int(min_run))
     pts = [tr.p(t_coll).detach().cpu().numpy() for tr in trajs]
     for i in range(n):
         for j in range(i + 1, n):
             d = np.linalg.norm(pts[i] - pts[j], axis=-1)
-            near, dmin = _pair_is_near(d, thresh=dist_thresh)
+            near, dmin, run = _pair_is_near(d, thresh=dist_thresh, min_run=min_run)
             if near:
                 uf.union(i, j)
-                edges.append({"i": i, "j": j, "min_dist": dmin, "source": "coll_bp"})
+                edges.append({
+                    "i": i, "j": j, "min_dist": dmin, "near_run": run,
+                    "source": "coll_bp",
+                })
     t_hi = float("inf") if attr_t_hi is None else float(attr_t_hi)
     t_lo = float(attr_t_lo)
     for item in attraction_constraints or []:
@@ -445,7 +469,8 @@ def _broadphase_groups(
     return {
         "n_agents": n,
         "dist_thresh": dist_thresh,
-        "mode": "min",
+        "min_run": min_run,
+        "mode": "min_run",
         "n_edges": len(edges),
         "n_groups": len(groups),
         "n_multi_groups": len(multi),
@@ -461,6 +486,7 @@ def _bp_compact(info: dict) -> dict:
         "n_edges": info["n_edges"],
         "n_multi": info["n_multi_groups"],
         "multi": info["multi_groups"],
+        "min_run": info.get("min_run"),
         "ms": round(float(info["time_s"]) * 1e3, 1),
     }
 
@@ -468,17 +494,20 @@ def _bp_compact(info: dict) -> dict:
 def _run_bp(problem: Problem, tag: str) -> dict:
     trajs = problem._traj_from_flat(problem._x_full)
     thresh = float(problem.coll_tau) + float(CONFIG.get("coll_bp_margin", 0.5))
+    min_run = int(CONFIG.get("coll_bp_min_run", 5))
     info = _broadphase_groups(
         trajs,
         problem.t_coll,
         dist_thresh=thresh,
+        min_run=min_run,
         attraction_constraints=problem.attraction_constraints,
         attr_t_lo=0.0,
         attr_t_hi=float(problem.coll_horizon),
     )
     multi = info["multi_groups"]
     print(
-        f"[bp {tag}] edges={info['n_edges']} multi={info['n_multi_groups']} "
+        f"[bp {tag}] min_run={min_run} edges={info['n_edges']} "
+        f"multi={info['n_multi_groups']} "
         f"{multi[:8]}{'…' if len(multi) > 8 else ''} {info['time_s']*1e3:.0f}ms"
     )
     return info
