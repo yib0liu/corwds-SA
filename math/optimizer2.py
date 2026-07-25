@@ -19,7 +19,7 @@ import loss_log
 import viz
 from optimizer import Problem as JointProblem, _parse_weights
 from trajectory import Trajectory
-from utils import CONFIG, pack, pack_hess, tee_stdio
+from utils import CONFIG, tee_stdio
 
 
 class Problem(JointProblem):
@@ -82,125 +82,10 @@ class Problem(JointProblem):
             out.append([[inv[i] for i in ids], [t0, t1]])
         return out
 
-    def _mixed_attr_pairs(self, active: list[int]) -> list[tuple[int, int, float, float]]:
-        active_set = set(active)
-        pairs = []
-        for item in self.attraction_constraints or []:
-            ids, t0, t1 = gh.parse_attraction_item(item)
-            if len(ids) < 2:
-                continue
-            if all(i in active_set for i in ids) or all(i not in active_set for i in ids):
-                continue
-            for ii in range(len(ids)):
-                for jj in range(ii + 1, len(ids)):
-                    a, b = ids[ii], ids[jj]
-                    if a in active_set and b not in active_set:
-                        pairs.append((a, b, t0, t1))
-                    elif b in active_set and a not in active_set:
-                        pairs.append((b, a, t0, t1))
-        return pairs
-
     def _kw_active(self, active: list[int]) -> dict:
         kw = self._energy_kwargs()
         kw["attraction_constraints"] = self._remap_attr_active_only(active)
         return kw
-
-    def _active_slices(self, active: list[int]) -> list[slice]:
-        slices, off = [], 0
-        for ai in active:
-            n = int(self.n_cgs[ai] + self.n_cds[ai])
-            slices.append(slice(off, off + n))
-            off += n
-        return slices
-
-    def _add_onesided_pair_value(self, e: float, traj_a, traj_b, t_nodes, *, is_coll: bool) -> float:
-        w = self.weights
-        if is_coll:
-            if w[4] <= 0.0:
-                return e
-            return e + float(w[4]) * float(
-                gh.energy_collision([traj_a, traj_b], t_nodes, self.coll_tau, self.pair_beta).item()
-            )
-        if w[5] <= 0.0:
-            return e
-        return e + float(w[5]) * float(
-            gh.energy_attraction(
-                [traj_a, traj_b], t_nodes, self.attr_sigma, self.pair_beta, agent_indices=[0, 1]
-            ).item()
-        )
-
-    def _add_onesided_pair_grad(self, g_a: torch.Tensor, traj_a, traj_b, t_nodes, *, is_coll: bool) -> None:
-        w = self.weights
-        if is_coll:
-            if w[4] <= 0.0:
-                return
-            g_cg, g_cd = gh.grad_collision_pair(traj_a, traj_b, t_nodes, self.coll_tau, self.pair_beta)
-            g_a += float(w[4]) * pack(g_cg, g_cd)
-            return
-        if w[5] <= 0.0:
-            return
-        g_cg, g_cd = gh.grad_attraction_pair(traj_a, traj_b, t_nodes, self.attr_sigma, self.pair_beta)
-        g_a += float(w[5]) * pack(g_cg, g_cd)
-
-    def _add_onesided_pair_hess(self, H_aa: torch.Tensor, traj_a, traj_b, t_nodes, *, is_coll: bool) -> None:
-        w = self.weights
-        if is_coll:
-            if w[4] <= 0.0:
-                return
-            blocks = gh.hess_collision_pair(traj_a, traj_b, t_nodes, self.coll_tau, self.pair_beta)
-            H_aa += float(w[4]) * pack_hess(*blocks)
-            return
-        if w[5] <= 0.0:
-            return
-        blocks = gh.hess_attraction_pair(traj_a, traj_b, t_nodes, self.attr_sigma, self.pair_beta)
-        H_aa += float(w[5]) * pack_hess(*blocks)
-
-    def _accumulate_frozen_obstacles(
-        self,
-        trajs: list[Trajectory],
-        active: list[int],
-        *,
-        mode: str,
-        g_active: torch.Tensor | None,
-        H_active: torch.Tensor | None,
-        e: float,
-    ) -> float:
-        active_set = set(active)
-        frozen = [i for i in range(len(trajs)) if i not in active_set]
-        inv = {a: k for k, a in enumerate(active)}
-        slices = self._active_slices(active)
-        w = self.weights
-
-        if w[4] > 0.0 and frozen:
-            for ai in active:
-                sl = slices[inv[ai]]
-                for fj in frozen:
-                    if mode == "value":
-                        e = self._add_onesided_pair_value(
-                            e, trajs[ai], trajs[fj], self.t_coll, is_coll=True
-                        )
-                    elif mode == "grad":
-                        self._add_onesided_pair_grad(
-                            g_active[sl], trajs[ai], trajs[fj], self.t_coll, is_coll=True
-                        )
-                    else:
-                        self._add_onesided_pair_hess(
-                            H_active[sl, sl], trajs[ai], trajs[fj], self.t_coll, is_coll=True
-                        )
-
-        if w[5] > 0.0:
-            for ai, fj, t0, t1 in self._mixed_attr_pairs(active):
-                ta = torch.linspace(
-                    t0, t1, self.attr_n_t, dtype=trajs[ai].cg.dtype, device=trajs[ai].cg.device
-                )
-                sl = slices[inv[ai]]
-                if mode == "value":
-                    e = self._add_onesided_pair_value(e, trajs[ai], trajs[fj], ta, is_coll=False)
-                elif mode == "grad":
-                    self._add_onesided_pair_grad(g_active[sl], trajs[ai], trajs[fj], ta, is_coll=False)
-                else:
-                    self._add_onesided_pair_hess(H_active[sl, sl], trajs[ai], trajs[fj], ta, is_coll=False)
-        return e
 
     def _free_from_active_grad(self, g_active: torch.Tensor, active: list[int]) -> np.ndarray:
         n_full = int(sum(n_cg + n_cd for n_cg, n_cd in zip(self.n_cgs, self.n_cds)))
@@ -242,9 +127,6 @@ class Problem(JointProblem):
         else:
             with torch.no_grad():
                 e = float(gh.energy_full(trajs_a, p_a, **kw).item())
-        e = self._accumulate_frozen_obstacles(
-            trajs, active, mode="value", g_active=None, H_active=None, e=e,
-        )
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return e
 
@@ -263,9 +145,6 @@ class Problem(JointProblem):
             g = ghc.ana_grad_full(trajs_a, p_a, **kw)
         else:
             g = gh.ana_grad_full(trajs_a, p_a, **kw)
-        self._accumulate_frozen_obstacles(
-            trajs, active, mode="grad", g_active=g, H_active=None, e=0.0,
-        )
         out = self._free_from_active_grad(g, active)
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
@@ -285,9 +164,6 @@ class Problem(JointProblem):
             H = ghc.ana_hess_full(trajs_a, p_a, **kw)
         else:
             H = gh.ana_hess_full(trajs_a, p_a, **kw)
-        self._accumulate_frozen_obstacles(
-            trajs, active, mode="hess", g_active=None, H_active=H, e=0.0,
-        )
         out = self._free_from_active_hess(H, active)
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
         return out
