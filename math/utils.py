@@ -20,7 +20,7 @@ _DTYPE_BY_NAME = {
 
 
 _FLOAT_KEYS = frozenset({
-    "traj_duration", "init_traj_start_x_min", "traj_plot_xy_max",
+    "traj_duration", "coll_horizon", "init_traj_start_x_min", "traj_plot_xy_max",
     "d_wall", "wall_x0", "cd_box_x0", "coll_tau", "pair_beta", "attr_sigma",
     "v_min", "v_max", "vel_beta", "grad_norm_tol", "coll_bp_margin",
 })
@@ -36,7 +36,7 @@ _INT_KEYS = frozenset({
 })
 _BOOL_KEYS = frozenset({
     "log_steps", "viz_before_after", "verify_grad_hess",
-    "opt2_joint_final", "opt2_cg_cd",
+    "opt2_cg_cd",
 })
 
 

@@ -4,6 +4,9 @@ n_spans_spatial: 2
 n_spans_temporal: 2
 reparam: "spline"
 traj_duration: 30
+# One MPC-style step: full spline on [0, traj_duration]; collision (energy + opt2 BP)
+# only on [0, coll_horizon]. Attraction keeps its own [t0,t1]. Set = traj_duration for full.
+coll_horizon: 10
 init_traj_start_x_min: 0.4
 traj_plot_xy_max: 30.0
 viz_n_t: 40
@@ -16,8 +19,8 @@ wall_x0: 0.06  # clog barrier width for wall SDF
 cd_box_x0: 1.0e-4  # clog barrier width for c_d∈(0,1) box (only when cd_box_mode=clog)
 wall_n_samples: 300
 len_n_samples: 300  # chord-length polyline samples (world/test2 style)
-map_path: maps/map1.txt
-agents_init_path: agents/agents_init_11.json
+map_path: maps/map2.txt
+agents_init_path: agents/agents_init_100_map2.json
 sdf_interp: bicubic  # bilinear | bicubic
 cd_box_mode: clog  # softplus | clog
 coll_tau: 0.4  # collision soft distance scale (with pair_beta in h_coll)
@@ -41,9 +44,9 @@ weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, 
 # ---------------------------------------------------------------------------
 # optimizer2.py only (ignored by optimizer.py)
 # ---------------------------------------------------------------------------
-# Each outer round always: solo → broadphase → groups.
-# opt2_joint_final is AFTER all outer rounds (optional polish).
-opt2_outer: 2                 # how many times to repeat (solo → bp → groups)
-opt2_joint_final: false       # after outers: optional full-joint polish
+# Each outer round: solo → broadphase → groups; opt2_outer is a MAX.
+# After each outer: joint ‖∇E‖ (all agents, full weights); stop if < grad_norm_tol.
+opt2_outer: 5                 # max outer rounds (solo → bp → groups)
+# After outers: full-joint polish unless ‖∇E‖ already < grad_norm_tol.
 opt2_cg_cd: false             # if true, each solo/group subproblem does cg then cd
-coll_bp_margin: 0.0        # broadphase thresh = coll_tau + margin
+coll_bp_margin: 0.0           # broadphase thresh = coll_tau + margin

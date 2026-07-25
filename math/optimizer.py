@@ -38,7 +38,9 @@ class Problem(polysolve.Problem):
         super().__init__()
         k = CONFIG["k"]
         self.k = k
-        self.duration = CONFIG["traj_duration"]
+        self.duration = float(CONFIG["traj_duration"])
+        ch = float(CONFIG.get("coll_horizon", self.duration))
+        self.coll_horizon = min(ch, self.duration)
         self.reparam = CONFIG["reparam"]
         self.v_min = CONFIG["v_min"]
         self.v_max = CONFIG["v_max"]
@@ -141,12 +143,14 @@ class Problem(polysolve.Problem):
             raise ValueError(f"no agents in {init_path}")
         print(f"loaded {len(self.trajs)} agents from {init_path}")
 
-        self.t = torch.linspace(0.0, self.duration, CONFIG["viz_n_t"])
+        n_t = int(CONFIG["viz_n_t"])
+        self.t = torch.linspace(0.0, self.duration, n_t)  # velocity / viz: full curve
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
-        self.t_coll = self.t
-        self.t_attr = self.t
+        # Same sample count on shorter window → denser collision quadrature in-horizon.
+        self.t_coll = torch.linspace(0.0, self.coll_horizon, n_t)
+        self.t_attr = self.t  # attr energy uses each constraint's own [t0,t1]
         self.attraction_constraints = payload.get("attraction_constraints", [])
-        self.attr_n_t = int(CONFIG["viz_n_t"])
+        self.attr_n_t = n_t
 
         self.d_wall = CONFIG["d_wall"]
         self.wall_x0 = CONFIG["wall_x0"]
@@ -373,7 +377,11 @@ def main() -> None:
         print(
             f"reparam={problem.reparam}, backend={problem.backend}, "
             f"map={problem.map_path}, world_size={problem.world_size}, "
-            f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, free={problem._mask.sum()}"
+            f"traj_duration={problem.duration}, coll_horizon={problem.coll_horizon}, "
+            f"t_coll=[{float(problem.t_coll[0]):.3g},{float(problem.t_coll[-1]):.3g}] "
+            f"n={problem.t_coll.numel()}, "
+            f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, "
+            f"free={problem._mask.sum()}, n_agents={len(problem.trajs)}"
         )
 
         x0 = problem.mask(problem._x_full)
