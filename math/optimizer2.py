@@ -1,26 +1,4 @@
-"""Agent-block alternating Newton (solo ↔ coll/attr groups).
-
-Same CONFIG / CLI as optimizer.py (max_iterations, grad_norm_tol, weights, …).
-
-Each outer round always runs:
-  1. Solo — each agent alone, coll/attr weights forced to 0
-  2. Broad-phase — consecutive near-run on t_coll (``coll_bp_min_run``
-     samples with d < coll_tau+margin; not min_t) + attraction edges
-  3. Groups — each multi-agent component jointly, full weights
-
-After outers: full-joint polish unless joint ‖∇E‖ already < grad_norm_tol.
-
-After each outer: evaluate joint ``‖∇E‖`` (all agents free, full weights) via
-``problem.gradient``; stop further outers when ``‖∇E‖ < grad_norm_tol``
-(``opt2_outer`` is a max).
-
-Active-set assembly (optimizer2 only): when ``set_agents`` is a subset,
-value/grad/hess call ``*_full`` on active agents only; active–frozen
-collision/attraction are added via onesided pair APIs (frozen = obstacles).
-Joint ``optimizer.py`` is unchanged (always full).
-
-CONFIG (optimizer2 section): opt2_outer, opt2_cg_cd, coll_bp_margin, coll_bp_min_run
-"""
+"""Block-coordinate Newton: solo → bp (min_run) → groups; early-stop on joint ‖∇E‖; optional joint_final."""
 
 from __future__ import annotations
 
@@ -45,13 +23,13 @@ from utils import CONFIG, pack, pack_hess, tee_stdio
 
 
 class Problem(JointProblem):
-    """Mask = base pins ∩ optional cg/cd block ∩ optional active agent set."""
+    """Mask = base pins ∩ cg/cd block ∩ optional active agents."""
 
     def __init__(self) -> None:
         super().__init__()
         self._base_mask = self._mask.copy()
         self._block = "joint"
-        self._active_agents: set[int] | None = None  # None = all agents
+        self._active_agents: set[int] | None = None
         self._weights_full = [float(w) for w in self.weights]
 
     def set_weights(self, weights: list[float]) -> None:
@@ -74,27 +52,16 @@ class Problem(JointProblem):
         self._mask = m
 
     def set_block(self, block: str) -> None:
-        block = str(block).lower()
-        if block not in ("cg", "cd", "joint"):
-            raise ValueError(f"block must be cg|cd|joint, got {block!r}")
-        self._block = block
+        self._block = str(block).lower()
         self._rebuild_mask()
 
     def set_agents(self, agents: list[int] | None) -> None:
-        """``None`` → all agents free (subject to block). Else only listed indices."""
-        if agents is None:
-            self._active_agents = None
-        else:
-            self._active_agents = {int(a) for a in agents}
+        self._active_agents = None if agents is None else {int(a) for a in agents}
         self._rebuild_mask()
 
     def sync_full_from_free(self, x_free: np.ndarray) -> np.ndarray:
         self._x_full = self.unmask(x_free)
         return self.mask(self._x_full)
-
-    # ------------------------------------------------------------------
-    # Active-set assembly (subset of agents as free vars)
-    # ------------------------------------------------------------------
 
     def _agent_offsets(self) -> list[int]:
         offs = [0]
@@ -103,11 +70,9 @@ class Problem(JointProblem):
         return offs
 
     def _active_ordered(self) -> list[int]:
-        assert self._active_agents is not None
         return sorted(self._active_agents)
 
     def _remap_attr_active_only(self, active: list[int]) -> list:
-        """Attraction windows whose agents all lie in ``active``, remapped to 0..|A|-1."""
         inv = {a: k for k, a in enumerate(active)}
         out = []
         for item in self.attraction_constraints or []:
@@ -118,7 +83,6 @@ class Problem(JointProblem):
         return out
 
     def _mixed_attr_pairs(self, active: list[int]) -> list[tuple[int, int, float, float]]:
-        """(active_global, frozen_global, t0, t1) pairs from mixed attraction constraints."""
         active_set = set(active)
         pairs = []
         for item in self.attraction_constraints or []:
@@ -142,8 +106,7 @@ class Problem(JointProblem):
         return kw
 
     def _active_slices(self, active: list[int]) -> list[slice]:
-        slices = []
-        off = 0
+        slices, off = [], 0
         for ai in active:
             n = int(self.n_cgs[ai] + self.n_cds[ai])
             slices.append(slice(off, off + n))
@@ -198,11 +161,10 @@ class Problem(JointProblem):
         active: list[int],
         *,
         mode: str,
-        g_active: torch.Tensor | None = None,
-        H_active: torch.Tensor | None = None,
-        e: float = 0.0,
+        g_active: torch.Tensor | None,
+        H_active: torch.Tensor | None,
+        e: float,
     ) -> float:
-        """Add active–frozen coll/attr into scalar e and/or active-packed g/H."""
         active_set = set(active)
         frozen = [i for i in range(len(trajs)) if i not in active_set]
         inv = {a: k for k, a in enumerate(active)}
@@ -218,12 +180,10 @@ class Problem(JointProblem):
                             e, trajs[ai], trajs[fj], self.t_coll, is_coll=True
                         )
                     elif mode == "grad":
-                        assert g_active is not None
                         self._add_onesided_pair_grad(
                             g_active[sl], trajs[ai], trajs[fj], self.t_coll, is_coll=True
                         )
                     else:
-                        assert H_active is not None
                         self._add_onesided_pair_hess(
                             H_active[sl, sl], trajs[ai], trajs[fj], self.t_coll, is_coll=True
                         )
@@ -237,15 +197,12 @@ class Problem(JointProblem):
                 if mode == "value":
                     e = self._add_onesided_pair_value(e, trajs[ai], trajs[fj], ta, is_coll=False)
                 elif mode == "grad":
-                    assert g_active is not None
                     self._add_onesided_pair_grad(g_active[sl], trajs[ai], trajs[fj], ta, is_coll=False)
                 else:
-                    assert H_active is not None
                     self._add_onesided_pair_hess(H_active[sl, sl], trajs[ai], trajs[fj], ta, is_coll=False)
         return e
 
     def _free_from_active_grad(self, g_active: torch.Tensor, active: list[int]) -> np.ndarray:
-        """Scatter active-packed grad → full, then apply ``self._mask``."""
         n_full = int(sum(n_cg + n_cd for n_cg, n_cd in zip(self.n_cgs, self.n_cds)))
         g_full = np.zeros(n_full, dtype=np.float64)
         offs = self._agent_offsets()
@@ -258,7 +215,6 @@ class Problem(JointProblem):
         return g_full[self._mask].copy()
 
     def _free_from_active_hess(self, H_active: torch.Tensor, active: list[int]):
-        """Map active-packed Hessian → free-variable sparse block."""
         H = H_active.detach().cpu().numpy()
         offs = self._agent_offsets()
         local_free: list[int] = []
@@ -286,7 +242,9 @@ class Problem(JointProblem):
         else:
             with torch.no_grad():
                 e = float(gh.energy_full(trajs_a, p_a, **kw).item())
-        e = self._accumulate_frozen_obstacles(trajs, active, mode="value", e=e)
+        e = self._accumulate_frozen_obstacles(
+            trajs, active, mode="value", g_active=None, H_active=None, e=e,
+        )
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return e
 
@@ -305,7 +263,9 @@ class Problem(JointProblem):
             g = ghc.ana_grad_full(trajs_a, p_a, **kw)
         else:
             g = gh.ana_grad_full(trajs_a, p_a, **kw)
-        self._accumulate_frozen_obstacles(trajs, active, mode="grad", g_active=g)
+        self._accumulate_frozen_obstacles(
+            trajs, active, mode="grad", g_active=g, H_active=None, e=0.0,
+        )
         out = self._free_from_active_grad(g, active)
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
@@ -325,7 +285,9 @@ class Problem(JointProblem):
             H = ghc.ana_hess_full(trajs_a, p_a, **kw)
         else:
             H = gh.ana_hess_full(trajs_a, p_a, **kw)
-        self._accumulate_frozen_obstacles(trajs, active, mode="hess", H_active=H)
+        self._accumulate_frozen_obstacles(
+            trajs, active, mode="hess", g_active=None, H_active=H, e=0.0,
+        )
         out = self._free_from_active_hess(H, active)
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
         return out
@@ -346,17 +308,10 @@ def _solver_opts() -> dict:
 def _newton(problem: Problem, x0: np.ndarray):
     if x0.size == 0:
         return np.asarray(x0, dtype=np.float64).copy(), {
-            "iterations": 0,
-            "energy": float("nan"),
-            "gradNorm": 0.0,
-            "status": "skipped_empty",
+            "iterations": 0, "energy": float("nan"), "gradNorm": 0.0, "status": "skipped_empty",
         }
     return polysolve.minimize(
-        problem,
-        x0,
-        _solver_opts(),
-        dict(_LINEAR),
-        log_level=polysolve.LogLevel.trace,
+        problem, x0, _solver_opts(), dict(_LINEAR), log_level=polysolve.LogLevel.trace,
     )
 
 
@@ -364,14 +319,8 @@ def _solo_weights(full: list[float]) -> list[float]:
     w = list(full)
     while len(w) < 8:
         w.append(0.0)
-    w[4] = 0.0  # coll
-    w[5] = 0.0  # attr
+    w[4] = w[5] = 0.0
     return w
-
-
-# ---------------------------------------------------------------------------
-# Broad-phase (part of optimizer2 schedule; not optional)
-# ---------------------------------------------------------------------------
 
 
 class _UnionFind:
@@ -397,21 +346,16 @@ class _UnionFind:
 
 
 def _longest_near_run(dist: np.ndarray, *, thresh: float) -> int:
-    """Longest consecutive run of ``dist[t] < thresh`` along the sample axis."""
     near = np.asarray(dist, dtype=np.float64).reshape(-1) < float(thresh)
     if near.size == 0 or not bool(near.any()):
         return 0
     padded = np.concatenate(([False], near, [False]))
     d = np.diff(padded.astype(np.int8))
-    starts = np.where(d == 1)[0]
-    ends = np.where(d == -1)[0]
+    starts, ends = np.where(d == 1)[0], np.where(d == -1)[0]
     return int((ends - starts).max()) if starts.size else 0
 
 
-def _pair_is_near(
-    dist: np.ndarray, *, thresh: float, min_run: int
-) -> tuple[bool, float, int]:
-    """Near iff longest consecutive close samples ≥ ``min_run`` (not min_t)."""
+def _pair_is_near(dist: np.ndarray, *, thresh: float, min_run: int) -> tuple[bool, float, int]:
     dmin = float(dist.min()) if dist.size else float("inf")
     run = _longest_near_run(dist, thresh=thresh)
     return run >= int(min_run), dmin, run
@@ -423,23 +367,16 @@ def _broadphase_groups(
     t_coll: torch.Tensor,
     *,
     dist_thresh: float,
-    min_run: int = 5,
-    attraction_constraints: list | None = None,
-    attr_t_lo: float = 0.0,
-    attr_t_hi: float | None = None,
+    min_run: int,
+    attraction_constraints: list,
+    attr_t_lo: float,
+    attr_t_hi: float,
 ) -> dict:
-    """Collision edges: consecutive near-run on ``t_coll`` + attraction → UF.
-
-    A coll edge exists only if ``d(t)<dist_thresh`` for ≥ ``min_run`` consecutive
-    samples (same spirit as ``world/grouping.temporal_spatial_clusters`` min_run).
-    Instantaneous min_t contact alone does **not** couple agents for block Newton.
-    Attraction edges still link if their [t0,t1] overlaps [attr_t_lo, attr_t_hi].
-    """
+    """Coll edge if consecutive d<thresh ≥ min_run; plus attraction overlap edges → UF."""
     n = len(trajs)
     uf = _UnionFind(n)
     edges: list[dict] = []
     t0 = time.perf_counter()
-    min_run = max(1, int(min_run))
     pts = [tr.p(t_coll).detach().cpu().numpy() for tr in trajs]
     for i in range(n):
         for j in range(i + 1, n):
@@ -447,16 +384,11 @@ def _broadphase_groups(
             near, dmin, run = _pair_is_near(d, thresh=dist_thresh, min_run=min_run)
             if near:
                 uf.union(i, j)
-                edges.append({
-                    "i": i, "j": j, "min_dist": dmin, "near_run": run,
-                    "source": "coll_bp",
-                })
-    t_hi = float("inf") if attr_t_hi is None else float(attr_t_hi)
-    t_lo = float(attr_t_lo)
-    for item in attraction_constraints or []:
+                edges.append({"i": i, "j": j, "min_dist": dmin, "near_run": run, "source": "coll_bp"})
+    for item in attraction_constraints:
         ids, a0, a1 = gh.parse_attraction_item(item)
-        if min(float(a1), t_hi) <= max(float(a0), t_lo) + 1e-12:
-            continue  # no overlap with this step's grouping window
+        if min(float(a1), attr_t_hi) <= max(float(a0), attr_t_lo) + 1e-12:
+            continue
         for a in range(len(ids)):
             for b in range(a + 1, len(ids)):
                 i, j = ids[a], ids[b]
@@ -467,68 +399,48 @@ def _broadphase_groups(
     groups = uf.components()
     multi = [g for g in groups if len(g) >= 2]
     return {
-        "n_agents": n,
-        "dist_thresh": dist_thresh,
-        "min_run": min_run,
-        "mode": "min_run",
-        "n_edges": len(edges),
-        "n_groups": len(groups),
-        "n_multi_groups": len(multi),
-        "groups": groups,
-        "multi_groups": multi,
-        "edges": edges,
+        "n_agents": n, "dist_thresh": dist_thresh, "min_run": min_run, "mode": "min_run",
+        "n_edges": len(edges), "n_groups": len(groups), "n_multi_groups": len(multi),
+        "groups": groups, "multi_groups": multi, "edges": edges,
         "time_s": time.perf_counter() - t0,
     }
 
 
 def _bp_compact(info: dict) -> dict:
     return {
-        "n_edges": info["n_edges"],
-        "n_multi": info["n_multi_groups"],
-        "multi": info["multi_groups"],
-        "min_run": info.get("min_run"),
+        "n_edges": info["n_edges"], "n_multi": info["n_multi_groups"],
+        "multi": info["multi_groups"], "min_run": info["min_run"],
         "ms": round(float(info["time_s"]) * 1e3, 1),
     }
 
 
 def _run_bp(problem: Problem, tag: str) -> dict:
     trajs = problem._traj_from_flat(problem._x_full)
-    thresh = float(problem.coll_tau) + float(CONFIG.get("coll_bp_margin", 0.5))
-    min_run = int(CONFIG.get("coll_bp_min_run", 5))
+    thresh = float(problem.coll_tau) + float(CONFIG["coll_bp_margin"])
+    min_run = int(CONFIG["coll_bp_min_run"])
+    attrs = list(problem.attraction_constraints or [])
     info = _broadphase_groups(
-        trajs,
-        problem.t_coll,
-        dist_thresh=thresh,
-        min_run=min_run,
-        attraction_constraints=problem.attraction_constraints,
-        attr_t_lo=0.0,
-        attr_t_hi=float(problem.coll_horizon),
+        trajs, problem.t_coll, dist_thresh=thresh, min_run=min_run,
+        attraction_constraints=attrs,
+        attr_t_lo=0.0, attr_t_hi=float(problem.coll_horizon),
     )
     multi = info["multi_groups"]
     print(
-        f"[bp {tag}] min_run={min_run} edges={info['n_edges']} "
-        f"multi={info['n_multi_groups']} "
+        f"[bp {tag}] min_run={min_run} edges={info['n_edges']} multi={info['n_multi_groups']} "
         f"{multi[:8]}{'…' if len(multi) > 8 else ''} {info['time_s']*1e3:.0f}ms"
     )
     return info
 
 
 def _optimize_active(
-    problem: Problem,
-    *,
-    agents: list[int] | None,
-    use_cg_cd: bool,
-    label: str,
+    problem: Problem, *, agents: list[int] | None, use_cg_cd: bool, label: str,
 ) -> dict:
-    """Newton on active agents; optional cg→cd split. Prints free DOF / block / E."""
     problem.set_agents(agents)
     last: dict = {}
-    blocks = ("cg", "cd") if use_cg_cd else ("joint",)
-    for block in blocks:
+    for block in (("cg", "cd") if use_cg_cd else ("joint",)):
         problem.set_block(block)
         x = problem.mask(problem._x_full)
-        e0 = float(problem.value(x))
-        print(f"  [{label} block={block}] free={x.size} E={e0:.6e}")
+        print(f"  [{label} block={block}] free={x.size} E={float(problem.value(x)):.6e}")
         x, last = _newton(problem, x)
         problem.sync_full_from_free(x)
         print(
@@ -541,7 +453,6 @@ def _optimize_active(
 
 
 def _joint_grad_norm(problem: Problem) -> tuple[float, float]:
-    """Full-problem ‖∇E‖ and E (all agents free, current full weights)."""
     problem.set_agents(None)
     problem.set_block("joint")
     problem.restore_weights()
@@ -554,19 +465,14 @@ def _joint_grad_norm(problem: Problem) -> tuple[float, float]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out_dir", type=str, default="log/ana_opt/viz_verify_opt")
-    parser.add_argument(
-        "--weights",
-        type=_parse_weights,
-        default=None,
-    )
+    parser.add_argument("--weights", type=_parse_weights, default=None)
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-
-    opt2_outer = int(CONFIG.get("opt2_outer", 5))
-    opt2_cg_cd = bool(CONFIG.get("opt2_cg_cd", False))
-    grad_tol = float(CONFIG.get("grad_norm_tol", 1e-6))
+    opt2_outer = int(CONFIG["opt2_outer"])
+    opt2_cg_cd = bool(CONFIG["opt2_cg_cd"])
+    grad_tol = float(CONFIG["grad_norm_tol"])
 
     with tee_stdio(out_dir / "run.log") as log_path:
         print(f"logging → {log_path.resolve()}")
@@ -581,9 +487,8 @@ def main() -> None:
             f"reparam={problem.reparam} backend={problem.backend} map={problem.map_path} "
             f"T={problem.duration} coll_h={problem.coll_horizon} "
             f"t_coll=[{float(problem.t_coll[0]):.3g},{float(problem.t_coll[-1]):.3g}]n={problem.t_coll.numel()} "
-            f"DOF={problem._x_full.size} free_base={int(problem._base_mask.sum())} n={n_agents}\n"
-            f"opt2 outer≤{opt2_outer} tol={grad_tol:g} "
-            f"cg_cd={opt2_cg_cd} w_full={w_full} w_solo={w_solo}"
+            f"DOF={problem._x_full.size} free_base={int(problem._base_mask.sum())} n={n_agents} "
+            f"opt2 outer≤{opt2_outer} tol={grad_tol:g} cg_cd={opt2_cg_cd} w_full={w_full} w_solo={w_solo}"
         )
 
         problem.set_agents(None)
@@ -593,13 +498,11 @@ def main() -> None:
         e_before = problem.value(x0)
         print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
-        viz_ba = bool(CONFIG.get("viz_before_after", False))
+        viz_ba = bool(CONFIG["viz_before_after"])
         agents_viz = tuple(range(min(10, len(problem.trajs))))
         if viz_ba:
             viz.viz_losses(
-                out_dir,
-                problem.trajs,
-                losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+                out_dir, problem.trajs, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
                 t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
                 p_stars=problem.p_stars, sdf=problem.sdf,
                 d_wall=problem.d_wall, wall_x0=problem.wall_x0,
@@ -616,9 +519,7 @@ def main() -> None:
         t_opt0 = time.perf_counter()
         bp_log: list[dict] = []
         phase_log: list[dict] = []
-
-        info0 = _run_bp(problem, "init")
-        bp_log.append({"tag": "init", **_bp_compact(info0)})
+        bp_log.append({"tag": "init", **_bp_compact(_run_bp(problem, "init"))})
 
         outers_run = 0
         couple = float(w_full[4]) > 0.0 or float(w_full[5]) > 0.0
@@ -631,13 +532,11 @@ def main() -> None:
             problem.set_weights(w_solo)
             for ai in range(n_agents):
                 last = _optimize_active(
-                    problem, agents=[ai], use_cg_cd=opt2_cg_cd,
-                    label=f"o{outer + 1}/solo{ai}",
+                    problem, agents=[ai], use_cg_cd=opt2_cg_cd, label=f"o{outer + 1}/solo{ai}",
                 )
                 phase_log.append({
                     "o": outer + 1, "p": "solo", "a": [ai],
-                    "it": last.get("iterations"), "E": last.get("energy"),
-                    "g": last.get("gradNorm"),
+                    "it": last.get("iterations"), "E": last.get("energy"), "g": last.get("gradNorm"),
                 })
 
             problem.set_agents(None)
@@ -660,8 +559,7 @@ def main() -> None:
                     )
                     phase_log.append({
                         "o": outer + 1, "p": "group", "a": group,
-                        "it": last.get("iterations"), "E": last.get("energy"),
-                        "g": last.get("gradNorm"),
+                        "it": last.get("iterations"), "E": last.get("energy"), "g": last.get("gradNorm"),
                     })
 
             gnorm, e_joint = _joint_grad_norm(problem)
@@ -674,9 +572,7 @@ def main() -> None:
             problem.set_agents(None)
             problem.set_block("joint")
             problem.restore_weights()
-            last = _optimize_active(
-                problem, agents=None, use_cg_cd=False, label="joint_final",
-            )
+            last = _optimize_active(problem, agents=None, use_cg_cd=False, label="joint_final")
             phase_log.append({
                 "p": "joint_final", "it": last.get("iterations"),
                 "E": last.get("energy"), "g": last.get("gradNorm"),
@@ -688,33 +584,23 @@ def main() -> None:
         problem.set_block("joint")
         problem.restore_weights()
         x = problem.mask(problem._x_full)
-
         e_after = problem.value(x)
         trajs_after = problem._traj_from_flat(problem.unmask(x))
-        info_f = _run_bp(problem, "final")
-        bp_log.append({"tag": "final", **_bp_compact(info_f)})
+        bp_log.append({"tag": "final", **_bp_compact(_run_bp(problem, "final"))})
 
         print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
         loss_log.print_profile(problem.profile, problem.backend)
         print(f"E(x_opt)={e_after:.6e}")
 
         viz.plot_trajectory_overlay(
-            problem.trajs,
-            trajs_after,
-            out_path=out_dir / "trajectories_overlay.png",
-            p_stars=problem.p_stars,
-            sdf=problem.sdf,
-            e_before=e_before,
-            e_after=e_after,
+            problem.trajs, trajs_after, out_path=out_dir / "trajectories_overlay.png",
+            p_stars=problem.p_stars, sdf=problem.sdf, e_before=e_before, e_after=e_after,
         )
         if problem.log_steps:
             loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
-
         if viz_ba:
             viz.viz_losses(
-                out_dir,
-                trajs_after,
-                losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+                out_dir, trajs_after, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
                 t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
                 p_stars=problem.p_stars, sdf=problem.sdf,
                 d_wall=problem.d_wall, wall_x0=problem.wall_x0,
@@ -723,25 +609,16 @@ def main() -> None:
                 agents=agents_viz, structure=trajs_after[0], subdir="after",
             )
 
-        cgs_opt = [tr.cg.detach().cpu().tolist() for tr in trajs_after]
-        cds_opt = [tr.cd.detach().cpu().tolist() for tr in trajs_after]
-        (out_dir / "cg_cd_opt.json").write_text(
-            json.dumps({"cg": cgs_opt, "cd": cds_opt}, indent=2) + "\n"
-        )
-        summary = {
-            "E_before": e_before,
-            "E_after": e_after,
-            "opt2_outer_max": opt2_outer,
-            "opt2_outers_run": outers_run,
-            "opt2_grad_tol": grad_tol,
-            "opt2_cg_cd": opt2_cg_cd,
-            "w_full": w_full,
-            "phases": phase_log,
-            "bp": bp_log,
-        }
-        (out_dir / "opt2_summary.json").write_text(
-            json.dumps(summary, indent=2, default=str) + "\n"
-        )
+        (out_dir / "cg_cd_opt.json").write_text(json.dumps({
+            "cg": [tr.cg.detach().cpu().tolist() for tr in trajs_after],
+            "cd": [tr.cd.detach().cpu().tolist() for tr in trajs_after],
+        }, indent=2) + "\n")
+        (out_dir / "opt2_summary.json").write_text(json.dumps({
+            "E_before": e_before, "E_after": e_after,
+            "opt2_outer_max": opt2_outer, "opt2_outers_run": outers_run,
+            "opt2_grad_tol": grad_tol, "opt2_cg_cd": opt2_cg_cd, "w_full": w_full,
+            "phases": phase_log, "bp": bp_log,
+        }, indent=2, default=str) + "\n")
         print(f"wrote {out_dir.resolve()}")
 
 
