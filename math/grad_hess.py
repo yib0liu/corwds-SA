@@ -276,10 +276,14 @@ def energy_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
     """Box + mono soft penalties on temporal control points c_d.
 
-    Box (free c_d[j], j >= 1): softplus(-c)² + softplus(c-1)²
+    Box (free c_d[j], j >= 1):
+      softplus: softplus(-c)² + softplus(c-1)²
+      clog:     clog(c, x0) + clog(1-c, x0)  (IPM barrier on (0,1))
     Mono (all adjacent pairs): softplus(c[j] - c[j+1])²
     """
     cd = cd.reshape(-1)
@@ -287,7 +291,10 @@ def energy_cd_penalty(
     if cd.numel() == 0:
         return e
     if box_weight != 0.0:
-        e = e + box_weight * (_softplus_sq(-cd[1:]) + _softplus_sq(cd[1:] - 1.0)).sum()
+        if box_mode == "clog":
+            e = e + box_weight * (clog(cd[1:], box_x0) + clog(1.0 - cd[1:], box_x0)).sum()
+        else:
+            e = e + box_weight * (_softplus_sq(-cd[1:]) + _softplus_sq(cd[1:] - 1.0)).sum()
     if mono_weight != 0.0:
         e = e + mono_weight * _softplus_sq(cd[:-1] - cd[1:]).sum()
     return e
@@ -298,6 +305,8 @@ def grad_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
     """∂E_cd_penalty / ∂c_d → (n_cd,)."""
     cd = cd.reshape(-1)
@@ -305,7 +314,12 @@ def grad_cd_penalty(
     if cd.numel() == 0:
         return g
     if box_weight != 0.0:
-        g[1:] = g[1:] + box_weight * (_d_softplus_sq(cd[1:] - 1.0) - _d_softplus_sq(-cd[1:]))
+        if box_mode == "clog":
+            _, d_lo, _ = clog_and_derivs(cd[1:], box_x0)
+            _, d_hi, _ = clog_and_derivs(1.0 - cd[1:], box_x0)
+            g[1:] = g[1:] + box_weight * (d_lo - d_hi)
+        else:
+            g[1:] = g[1:] + box_weight * (_d_softplus_sq(cd[1:] - 1.0) - _d_softplus_sq(-cd[1:]))
     if mono_weight != 0.0:
         d1 = _d_softplus_sq(cd[:-1] - cd[1:])
         g[:-1] = g[:-1] + mono_weight * d1
@@ -318,6 +332,8 @@ def hess_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
     """∂²E_cd_penalty / ∂c_d² → (n_cd, n_cd)."""
     cd = cd.reshape(-1)
@@ -326,7 +342,12 @@ def hess_cd_penalty(
     if n == 0:
         return H
     if box_weight != 0.0:
-        diag = box_weight * (_d2_softplus_sq(cd[1:] - 1.0) + _d2_softplus_sq(-cd[1:]))
+        if box_mode == "clog":
+            _, _, d2_lo = clog_and_derivs(cd[1:], box_x0)
+            _, _, d2_hi = clog_and_derivs(1.0 - cd[1:], box_x0)
+            diag = box_weight * (d2_lo + d2_hi)
+        else:
+            diag = box_weight * (_d2_softplus_sq(cd[1:] - 1.0) + _d2_softplus_sq(-cd[1:]))
         idx = torch.arange(1, n, device=cd.device)
         H[idx, idx] = H[idx, idx] + diag
     if mono_weight != 0.0:
@@ -337,7 +358,6 @@ def hess_cd_penalty(
         H[i, i + 1] = H[i, i + 1] - d2
         H[i + 1, i] = H[i + 1, i] - d2
     return H
-
 
 # viz utils
 
@@ -906,8 +926,12 @@ def ana_grad_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
-    g_cd = grad_cd_penalty(traj.cd, box_weight=box_weight, mono_weight=mono_weight)
+    g_cd = grad_cd_penalty(
+        traj.cd, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+    )
     return pack(traj.cg.new_zeros(traj.cg.numel()), g_cd)
 
 
@@ -916,12 +940,16 @@ def ana_hess_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.cd.numel()
     z = traj.cd.new_zeros
     return pack_hess(
         z(n_cg, n_cg),
-        hess_cd_penalty(traj.cd, box_weight=box_weight, mono_weight=mono_weight),
+        hess_cd_penalty(
+            traj.cd, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+        ),
         z(n_cg, n_cd),
         z(n_cd, n_cg),
     )
@@ -950,6 +978,8 @@ def energy_full(
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
+    cd_box_mode: str,
+    cd_box_x0: float,
 ) -> Tensor:
     e = trajs[0].cg.new_zeros(())
     for traj, p_star in zip(trajs, p_stars):
@@ -962,7 +992,7 @@ def energy_full(
         if weights[3] > 0.0:
             e = e + weights[3] * energy_wall(traj.spatial, s, sdf, d_wall, wall_x0)
         if weights[6] > 0.0 or weights[7] > 0.0:
-            e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], mono_weight=weights[7])
+            e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], mono_weight=weights[7], box_x0=cd_box_x0, box_mode=cd_box_mode)
     if weights[4] > 0.0 and len(trajs) >= 2:
         e = e + weights[4] * energy_collision(trajs, t_coll, coll_tau, pair_beta)
     if weights[5] > 0.0:
@@ -995,6 +1025,8 @@ def ana_grad_full(
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
+    cd_box_mode: str,
+    cd_box_x0: float,
 ) -> Tensor:
     ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     g = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
@@ -1010,7 +1042,7 @@ def ana_grad_full(
         if weights[3] > 0.0:
             gk = gk + weights[3] * ana_grad_wall(traj, s, sdf, d_wall, wall_x0)
         if weights[6] > 0.0 or weights[7] > 0.0:
-            gk = gk + ana_grad_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
+            gk = gk + ana_grad_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7], box_x0=cd_box_x0, box_mode=cd_box_mode)
         g[off : off + n] = gk
         off += n
     if weights[4] > 0.0 and len(trajs) >= 2:
@@ -1052,6 +1084,8 @@ def ana_hess_full(
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
+    cd_box_mode: str,
+    cd_box_x0: float,
 ) -> Tensor:
     ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     n_tot = sum(ns)
@@ -1068,7 +1102,7 @@ def ana_hess_full(
         if weights[3] > 0.0:
             Hk = Hk + weights[3] * ana_hess_wall(traj, s, sdf, d_wall, wall_x0)
         if weights[6] > 0.0 or weights[7] > 0.0:
-            Hk = Hk + ana_hess_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7])
+            Hk = Hk + ana_hess_cd_penalty(traj, box_weight=weights[6], mono_weight=weights[7], box_x0=cd_box_x0, box_mode=cd_box_mode)
         H[off : off + n, off : off + n] = Hk
         off += n
     if weights[4] > 0.0 and len(trajs) >= 2:
@@ -1165,6 +1199,8 @@ def auto_energy_full(
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
+    cd_box_mode: str,
+    cd_box_x0: float,
 ) -> Tensor:
     n_cgs = [tr.cg.numel() for tr in trajs]
     n_cds = [tr.cd.numel() for tr in trajs]
@@ -1178,6 +1214,7 @@ def auto_energy_full(
         v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
+        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0,
     )
 
 
@@ -1259,10 +1296,14 @@ def auto_energy_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
     _, cd = unpack(z, n_cg, n_cd)
-    return energy_cd_penalty(cd, box_weight=box_weight, mono_weight=mono_weight)
+    return energy_cd_penalty(
+        cd, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+    )
 
 
 def auto_grad_cd_penalty(
@@ -1270,9 +1311,13 @@ def auto_grad_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
-    e = auto_energy_cd_penalty(z, traj, box_weight=box_weight, mono_weight=mono_weight)
+    e = auto_energy_cd_penalty(
+        z, traj, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+    )
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
 
 
@@ -1281,10 +1326,17 @@ def auto_hess_cd_penalty(
     *,
     box_weight: float,
     mono_weight: float,
+    box_x0: float,
+    box_mode: str,
 ) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
     e_fn = partial(
-        auto_energy_cd_penalty, traj=traj, box_weight=box_weight, mono_weight=mono_weight
+        auto_energy_cd_penalty,
+        traj=traj,
+        box_weight=box_weight,
+        mono_weight=mono_weight,
+        box_x0=box_x0,
+        box_mode=box_mode,
     )
     return torch.autograd.functional.hessian(e_fn, z).detach()
 
@@ -1309,6 +1361,8 @@ def auto_grad_full(
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
+    cd_box_mode: str,
+    cd_box_x0: float,
 ) -> Tensor:
     z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
     e = auto_energy_full(
@@ -1316,6 +1370,7 @@ def auto_grad_full(
         v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
+        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0,
     )
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
 
@@ -1340,6 +1395,8 @@ def auto_hess_full(
     pair_beta: float = 0.0,
     attr_sigma: float = 0.0,
     weights: list[float],
+    cd_box_mode: str,
+    cd_box_x0: float,
 ) -> Tensor:
     z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
     e_fn = partial(
@@ -1347,6 +1404,7 @@ def auto_hess_full(
         d_wall=d_wall, wall_x0=wall_x0, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
+        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0,
     )
     return torch.autograd.functional.hessian(e_fn, z).detach()
 

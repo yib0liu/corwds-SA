@@ -125,7 +125,7 @@ class Problem(polysolve.Problem):
             wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
             cg = init_spatial_cg_from_waypoints(wp, spans_per_segment=spans, k=k)
             if self.reparam == "spline":
-                cd = torch.linspace(0.0, 1.0, n_cd)
+                cd = torch.linspace(0.0, 1.0 - 1e-3, n_cd)  # epsilon larger than cd_box_x0
             else:
                 cd = torch.zeros(0)
             self.cgs.append(cg)
@@ -150,6 +150,8 @@ class Problem(polysolve.Problem):
 
         self.d_wall = CONFIG["d_wall"]
         self.wall_x0 = CONFIG["wall_x0"]
+        self.cd_box_mode = str(CONFIG["cd_box_mode"]).lower()
+        self.cd_box_x0 = float(CONFIG["cd_box_x0"])
         self.sdf = gsdf.load_sdf(CONFIG["map_path"])
         self.world_size = self.sdf.world_size
         self.coll_tau = CONFIG["coll_tau"]
@@ -177,12 +179,21 @@ class Problem(polysolve.Problem):
         t_ana_total = 0.0
         t_cpp_total = 0.0
         tr0 = self.trajs[0]
+        # Synthetic cd near (0,1) bounds + local mono violation for barrier/mono check.
+        cd_chk = tr0.cd.detach().clone()
+        if cd_chk.numel() >= 2:
+            x0b = self.cd_box_x0
+            cd_chk[1] = 0.5 * x0b
+            cd_chk[-1] = 1.0 - 0.5 * x0b
+            if cd_chk.numel() >= 3:
+                cd_chk[2] = max(min(float(cd_chk[1]) - 0.1, 0.2), 0.5 * x0b)
+        tr0_cd = make_trajectory(tr0.cg, cd_chk, tr0.duration, k=tr0.spatial.k, reparam=self.reparam)
         checks = [
             check_velocity(tr0, self.t, v_min=self.v_min, v_max=self.v_max, vel_beta=self.vel_beta),
             check_length(tr0, self.s),
             check_target(tr0, self.p_stars[0]),
             check_wall(tr0, self.s, self.sdf, self.d_wall, self.wall_x0),
-            check_cd_penalty(tr0),
+            check_cd_penalty(tr0_cd, self.cd_box_x0, box_mode=self.cd_box_mode),
         ]
         if len(self.trajs) >= 2:
             tr1 = self.trajs[1]
@@ -242,6 +253,8 @@ class Problem(polysolve.Problem):
             "pair_beta": self.pair_beta,
             "attr_sigma": self.attr_sigma,
             "weights": self.weights,
+            "cd_box_mode": self.cd_box_mode,
+            "cd_box_x0": self.cd_box_x0,
         }
 
     def max_step_size(self, x0, x1):
@@ -390,7 +403,7 @@ def main() -> None:
             x0,
             {
                 "solver": "Newton",
-                "max_iterations": 30,
+                "max_iterations": 300,
                 "allow_out_of_iterations": True,
                 "grad_norm_tol": 1e-6   # ??
             },

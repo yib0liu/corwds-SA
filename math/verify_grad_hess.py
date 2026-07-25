@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import time
 
-import torch
 from torch import Tensor
 
 from utils import max_abs_err, rel_err
-from trajectory import Trajectory, make_trajectory
 
 import grad_hess as gh
 import grad_hess_cpp as ghc
@@ -100,21 +98,14 @@ def check_attraction(traj_a, traj_b, t, sigma, beta):
     )
 
 
-def check_cd_penalty(traj):
-    cd = traj.cd.detach().clone()
-    if cd.numel() >= 2:
-        cd[1] = -0.4
-        cd[-1] = 1.4
-        if cd.numel() >= 3:
-            cd[2] = cd[1] - 0.25
-    traj_v = make_trajectory(traj.cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam)
-    e = gh.energy_cd_penalty(traj_v.cd, box_weight=1.0, mono_weight=1.0).item()
+def check_cd_penalty(traj, box_x0: float, box_mode: str):
+    e = gh.energy_cd_penalty(traj.cd, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode).item()
     return _verify_grad_hess(
-        "cd_penalty (box=1, mono=1)", f"E_cd = {e:.4e}",
-        lambda: gh.auto_grad_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
-        lambda: gh.auto_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
-        lambda: gh.ana_grad_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
-        lambda: gh.ana_hess_cd_penalty(traj_v, box_weight=1.0, mono_weight=1.0),
+        f"cd_penalty (box={box_mode}=1, mono=1)", f"E_cd = {e:.4e}",
+        lambda: gh.auto_grad_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+        lambda: gh.auto_hess_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+        lambda: gh.ana_grad_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+        lambda: gh.ana_hess_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
     )
 
 

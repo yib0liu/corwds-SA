@@ -91,6 +91,8 @@ def _call_full(fn, trajs, p_stars, kw):
         kw["t_coll"].detach().cpu().numpy().astype(np.float64), attrs,
         float(kw.get("coll_tau", 0.0)), float(kw.get("pair_beta", 0.0)), float(kw.get("attr_sigma", 0.0)),
         [float(w) for w in kw["weights"]],
+        str(kw["cd_box_mode"]).lower() == "clog",
+        float(kw["cd_box_x0"]),
         a["sdf_mode"], a["tx"], a["ty"], a["coeffs"], a["kx"], a["ky"],
     )
 

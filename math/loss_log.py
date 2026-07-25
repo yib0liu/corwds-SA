@@ -71,6 +71,8 @@ class LossLogProblem(Protocol):
     sdf: gh.AnalyticSDF
     d_wall: float
     wall_x0: float
+    cd_box_mode: str
+    cd_box_x0: float
     v_min: float
     v_max: float
     vel_beta: float
@@ -286,11 +288,11 @@ def log_step(problem: LossLogProblem, x) -> None:
             e = 0.0
             gf = np.zeros(problem._x_full.size)
             for i, traj in enumerate(trajs):
-                e += float(gh.energy_cd_penalty(traj.cd, box_weight=w[6], mono_weight=w[7]).item())
+                e += float(gh.energy_cd_penalty(traj.cd, box_weight=w[6], mono_weight=w[7], box_x0=problem.cd_box_x0, box_mode=problem.cd_box_mode).item())
                 gp = _term_grad(
                     problem,
-                    lambda tr=traj: gh.auto_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7]),
-                    lambda tr=traj: gh.ana_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7]),
+                    lambda tr=traj: gh.auto_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7], box_x0=problem.cd_box_x0, box_mode=problem.cd_box_mode),
+                    lambda tr=traj: gh.ana_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7], box_x0=problem.cd_box_x0, box_mode=problem.cd_box_mode),
                     None,
                 )
                 o = _agent_off(problem.n_cgs, problem.n_cds, i)

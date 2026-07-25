@@ -26,12 +26,12 @@ _INT_KEYS = frozenset({
 })
 _FLOAT_KEYS = frozenset({
     "traj_duration", "init_traj_start_x_min", "traj_plot_xy_max",
-    "d_wall", "wall_x0", "coll_tau", "pair_beta", "attr_sigma",
+    "d_wall", "wall_x0", "cd_box_x0", "coll_tau", "pair_beta", "attr_sigma",
     "v_min", "v_max", "vel_beta",
 })
 _STR_KEYS = frozenset({
     "reparam", "dtype", "device", "backend", "map_path", "sdf_interp",
-    "agents_init_path",
+    "agents_init_path", "cd_box_mode",
 })
 _BOOL_KEYS = frozenset({"log_steps", "viz_before_after"})
 

@@ -445,14 +445,19 @@ double energy_wall(const std::vector<double>& cg, int k_sp, int n_cp_sp, const G
   return e / static_cast<double>(s_nodes.size());
 }
 
-double energy_cd_penalty(const std::vector<double>& cd, double box_weight, double mono_weight) {
+double energy_cd_penalty(const std::vector<double>& cd, double box_weight, double mono_weight,
+                         double box_x0, bool box_clog) {
   const int n = static_cast<int>(cd.size());
   double e = 0.0;
   if (n == 0) return e;
   if (box_weight != 0.0) {
-    for (int j = 1; j < n; ++j)
-      e += box_weight * (softplus_sq(-cd[static_cast<size_t>(j)]) +
-                         softplus_sq(cd[static_cast<size_t>(j)] - 1.0));
+    for (int j = 1; j < n; ++j) {
+      const double c = cd[static_cast<size_t>(j)];
+      if (box_clog)
+        e += box_weight * (clog_energy(c, box_x0) + clog_energy(1.0 - c, box_x0));
+      else
+        e += box_weight * (softplus_sq(-c) + softplus_sq(c - 1.0));
+    }
   }
   if (mono_weight != 0.0) {
     for (int j = 0; j < n - 1; ++j)
@@ -700,7 +705,7 @@ std::vector<double> hess_wall(const std::vector<double>& cg, int k_sp, int n_cp_
 }
 
 std::vector<double> grad_cd_penalty(const std::vector<double>& cd, int n_cg, double box_weight,
-                                    double mono_weight) {
+                                    double mono_weight, double box_x0, bool box_clog) {
   const int n_cd = static_cast<int>(cd.size());
   const int n = n_cg + n_cd;
   std::vector<double> g(static_cast<size_t>(n), 0.0);
@@ -708,7 +713,16 @@ std::vector<double> grad_cd_penalty(const std::vector<double>& cd, int n_cg, dou
   if (box_weight != 0.0) {
     for (int j = 1; j < n_cd; ++j) {
       const double c = cd[static_cast<size_t>(j)];
-      g[static_cast<size_t>(n_cg + j)] += box_weight * (d_softplus_sq(c - 1.0) - d_softplus_sq(-c));
+      if (box_clog) {
+        double d_lo = 0.0, d2_lo = 0.0, d_hi = 0.0, d2_hi = 0.0;
+        clog_and_derivs(c, box_x0, d_lo, d2_lo);
+        clog_and_derivs(1.0 - c, box_x0, d_hi, d2_hi);
+        (void)d2_lo;
+        (void)d2_hi;
+        g[static_cast<size_t>(n_cg + j)] += box_weight * (d_lo - d_hi);
+      } else {
+        g[static_cast<size_t>(n_cg + j)] += box_weight * (d_softplus_sq(c - 1.0) - d_softplus_sq(-c));
+      }
     }
   }
   if (mono_weight != 0.0) {
@@ -722,7 +736,7 @@ std::vector<double> grad_cd_penalty(const std::vector<double>& cd, int n_cg, dou
 }
 
 std::vector<double> hess_cd_penalty(const std::vector<double>& cd, int n_cg, double box_weight,
-                                    double mono_weight) {
+                                    double mono_weight, double box_x0, bool box_clog) {
   const int n_cd = static_cast<int>(cd.size());
   const int n = n_cg + n_cd;
   std::vector<double> H(static_cast<size_t>(n * n), 0.0);
@@ -730,8 +744,17 @@ std::vector<double> hess_cd_penalty(const std::vector<double>& cd, int n_cg, dou
   if (box_weight != 0.0) {
     for (int j = 1; j < n_cd; ++j) {
       const double c = cd[static_cast<size_t>(j)];
-      H[static_cast<size_t>((n_cg + j) * n + (n_cg + j))] +=
-          box_weight * (d2_softplus_sq(c - 1.0) + d2_softplus_sq(-c));
+      if (box_clog) {
+        double d_lo = 0.0, d2_lo = 0.0, d_hi = 0.0, d2_hi = 0.0;
+        clog_and_derivs(c, box_x0, d_lo, d2_lo);
+        clog_and_derivs(1.0 - c, box_x0, d_hi, d2_hi);
+        (void)d_lo;
+        (void)d_hi;
+        H[static_cast<size_t>((n_cg + j) * n + (n_cg + j))] += box_weight * (d2_lo + d2_hi);
+      } else {
+        H[static_cast<size_t>((n_cg + j) * n + (n_cg + j))] +=
+            box_weight * (d2_softplus_sq(c - 1.0) + d2_softplus_sq(-c));
+      }
     }
   }
   if (mono_weight != 0.0) {
@@ -1051,7 +1074,8 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
                    const GridSDF& sdf, double d_wall, double wall_x0, int wall_n_samples, double v_min,
                    double v_max, double vel_beta, double eps, const std::vector<double>& t_coll,
                    const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
-                   double attr_sigma, const std::vector<double>& weights) {
+                   double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
+                   double cd_box_x0) {
   const int na = static_cast<int>(cgs.size());
   double e = 0.0;
   for (int i = 0; i < na; ++i) {
@@ -1071,7 +1095,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
       e += weights[3] * energy_wall(cgs[static_cast<size_t>(i)], k_sp, n_sp, sdf, d_wall, wall_x0,
                                     wall_n_samples);
     if (weights[6] > 0.0 || weights[7] > 0.0)
-      e += energy_cd_penalty(cds[static_cast<size_t>(i)], weights[6], weights[7]);
+      e += energy_cd_penalty(cds[static_cast<size_t>(i)], weights[6], weights[7], cd_box_x0, cd_box_clog);
   }
   if (weights[4] > 0.0 && na >= 2) {
     for (int i = 0; i < na; ++i)
@@ -1117,7 +1141,8 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               double wall_x0, int wall_n_samples, double v_min, double v_max,
                               double vel_beta, double eps, const std::vector<double>& t_coll,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
-                              double attr_sigma, const std::vector<double>& weights) {
+                              double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
+                              double cd_box_x0) {
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> g(static_cast<size_t>(n_tot), 0.0);
@@ -1145,7 +1170,8 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
       add(grad_wall(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, sdf, d_wall, wall_x0, wall_n_samples),
           weights[3]);
     if (weights[6] > 0.0 || weights[7] > 0.0)
-      add(grad_cd_penalty(cds[static_cast<size_t>(i)], 2 * n_sp, weights[6], weights[7]), 1.0);
+      add(grad_cd_penalty(cds[static_cast<size_t>(i)], 2 * n_sp, weights[6], weights[7], cd_box_x0, cd_box_clog),
+          1.0);
     for (int k = 0; k < n; ++k) g[static_cast<size_t>(off[static_cast<size_t>(i)] + k)] = gk[static_cast<size_t>(k)];
   }
   if (weights[4] > 0.0 && na >= 2) {
@@ -1193,7 +1219,8 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               double wall_x0, int wall_n_samples, double v_min, double v_max,
                               double vel_beta, double eps, const std::vector<double>& t_coll,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
-                              double attr_sigma, const std::vector<double>& weights) {
+                              double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
+                              double cd_box_x0) {
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> H(static_cast<size_t>(n_tot) * static_cast<size_t>(n_tot), 0.0);
@@ -1222,7 +1249,8 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
       add(hess_wall(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, sdf, d_wall, wall_x0, wall_n_samples),
           weights[3]);
     if (weights[6] > 0.0 || weights[7] > 0.0)
-      add(hess_cd_penalty(cds[static_cast<size_t>(i)], 2 * n_sp, weights[6], weights[7]), 1.0);
+      add(hess_cd_penalty(cds[static_cast<size_t>(i)], 2 * n_sp, weights[6], weights[7], cd_box_x0, cd_box_clog),
+          1.0);
     for (int a = 0; a < n; ++a)
       for (int b = 0; b < n; ++b)
         H[static_cast<size_t>(oi + a) * n_tot + (oi + b)] = Hk[static_cast<size_t>(a * n + b)];

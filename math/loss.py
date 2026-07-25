@@ -160,13 +160,17 @@ hess_cd_cg_vel = sp.Symbol(
     r"\Bigr)\,\mathrm{d}t",
 )
 
-# --- c_d box + mono soft penalties (discrete on free temporal CPs; j≥1 skips pinned c_d[0]=0) ---
+# --- c_d box (clog IPM barrier on (0,1)) + mono soft penalties ---
+# Box: free c_d[j], j≥1; softplus soft box or clog IPM barrier (cd_box_mode; x0=cd_box_x0).
+# Mono: softplus on adjacent CP differences (not a hard barrier).
 lam_box, lam_mono = sp.symbols(r"\lambda_{\mathrm{box}} \lambda_{\mathrm{mono}}")
 E_cd_box = sp.Symbol(
     r"E_{\mathrm{box}}=\lambda_{\mathrm{box}}"
     r"\sum_{j\ge 1}\Bigl("
-    r"\mathrm{softplus}(-c_d^{(j)})^{2}"
-    r"+\mathrm{softplus}(c_d^{(j)}-1)^{2}"
+    r"\begin{cases}"
+    r"\mathrm{softplus}(-c)^{2}+\mathrm{softplus}(c-1)^{2} & \mathtt{softplus}\\"
+    r"\mathrm{clog}(c,x_0)+\mathrm{clog}(1-c,x_0) & \mathtt{clog}"
+    r"\end{cases}"
     r"\Bigr)",
 )
 E_cd_mono = sp.Symbol(
@@ -175,7 +179,7 @@ E_cd_mono = sp.Symbol(
 )
 grad_cd_box = sp.Symbol(
     r"\frac{\partial E_{\mathrm{box}}}{\partial c_{d}}"
-    r"\quad\text{(diag.; only free }j\ge 1\text{; chain through softplus}^{2})",
+    r"\quad\text{(diag.; only free }j\ge 1\text{; chain through clog)}",
 )
 grad_cd_mono = sp.Symbol(
     r"\frac{\partial E_{\mathrm{mono}}}{\partial c_{d}}"
@@ -549,7 +553,8 @@ disp(E_cd_mono)
 disp(
     r"\lambda_{\mathrm{box}}=\mathtt{weights}[6],\ "
     r"\lambda_{\mathrm{mono}}=\mathtt{weights}[7];\ "
-    r"c_d^{(0)}\text{ pinned (excluded from box sum)}",
+    r"c_d^{(0)}\text{ pinned (excluded from box sum)};\ "
+    r"\mathtt{cd\_box\_mode}\in\{\mathtt{softplus},\mathtt{clog}\},\ x_0=\mathtt{wall\_x0}",
 )
 disp(grad_cd_box)
 disp(grad_cd_mono)

@@ -11,13 +11,15 @@ viz_n_plot: 120
 viz_decimals: 4
 viz_print_quad_rows: 6
 d_wall: 0.4
-wall_x0: 0.06
+wall_x0: 0.06  # clog barrier width for wall SDF
+cd_box_x0: 1.0e-4  # clog barrier width for c_d∈(0,1) box (only when cd_box_mode=clog)
 wall_n_samples: 300
 len_n_samples: 300  # chord-length polyline samples (world/test2 style)
 map_path: maps/map1.txt
 # Pair-test init: close 0↔1 (coll) + attraction_constraints inside JSON
 agents_init_path: agents/agents_init_11.json
 sdf_interp: bicubic  # bilinear | bicubic (both supported in ana/autograd/cpp)
+cd_box_mode: clog  # softplus | clog  (c_d[j]∈(0,1) box)
 coll_tau: 0.4
 pair_beta: 25.0
 attr_sigma: 0.55
@@ -31,4 +33,4 @@ vel_beta: 10.0  # softplus hinge sharpness
 backend: cpp  # autograd | ana | cpp (grid wall SDF in all backends)
 log_steps: false  # false: skip per-Newton loss logging (faster)
 viz_before_after: false  # before/after viz_losses per-agent plots (max 10 agents)
-weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr, box, mono
+weights: [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr, box, mono

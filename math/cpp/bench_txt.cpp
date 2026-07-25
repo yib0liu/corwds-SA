@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
           e = trajopt::energy_full(st.cgs, st.cds, st.k_sp, st.k_tmp, st.duration, reparam, st.p_stars,
                                    st.t_nodes, st.s_len, sdf, st.d_wall, st.wall_x0, st.wall_n, st.v_min,
                                    st.v_max, st.vel_beta, st.eps, st.t_nodes, attrs, st.coll_tau, st.pair_beta,
-                                   st.attr_sigma, st.weights);
+                                   st.attr_sigma, st.weights, false, 1e-4);
         },
         reps);
     std::cout << "energy  E=" << e << "  " << ms << " ms/call\n";
@@ -153,7 +153,7 @@ int main(int argc, char** argv) {
           g = trajopt::grad_full(st.cgs, st.cds, st.k_sp, st.k_tmp, st.duration, reparam, st.p_stars,
                                  st.t_nodes, st.s_len, sdf, st.d_wall, st.wall_x0, st.wall_n, st.v_min,
                                  st.v_max, st.vel_beta, st.eps, st.t_nodes, attrs, st.coll_tau, st.pair_beta,
-                                 st.attr_sigma, st.weights);
+                                 st.attr_sigma, st.weights, false, 1e-4);
         },
         reps);
     double nrm = 0.0;
@@ -167,7 +167,7 @@ int main(int argc, char** argv) {
           H = trajopt::hess_full(st.cgs, st.cds, st.k_sp, st.k_tmp, st.duration, reparam, st.p_stars,
                                  st.t_nodes, st.s_len, sdf, st.d_wall, st.wall_x0, st.wall_n, st.v_min,
                                  st.v_max, st.vel_beta, st.eps, st.t_nodes, attrs, st.coll_tau, st.pair_beta,
-                                 st.attr_sigma, st.weights);
+                                 st.attr_sigma, st.weights, false, 1e-4);
         },
         reps);
     std::cout << "hess    n=" << static_cast<int>(std::sqrt(static_cast<double>(H.size()))) << "  " << ms

@@ -76,11 +76,12 @@ std::vector<double> hess_attraction(const std::vector<double>& cg_a, const std::
                                     int n_cp_tmp_b, double duration_b, ReparamMode reparam_b,
                                     const std::vector<double>& t_nodes, double sigma, double beta);
 
-double energy_cd_penalty(const std::vector<double>& cd, double box_weight, double mono_weight);
+double energy_cd_penalty(const std::vector<double>& cd, double box_weight, double mono_weight,
+                         double box_x0, bool box_clog);
 std::vector<double> grad_cd_penalty(const std::vector<double>& cd, int n_cg, double box_weight,
-                                    double mono_weight);
+                                    double mono_weight, double box_x0, bool box_clog);
 std::vector<double> hess_cd_penalty(const std::vector<double>& cd, int n_cg, double box_weight,
-                                    double mono_weight);
+                                    double mono_weight, double box_x0, bool box_clog);
 
 struct AttrConstraint {
   std::vector<int> ids;
@@ -94,7 +95,8 @@ double energy_full(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& s_len, const GridSDF& sdf, double d_wall, double wall_x0,
                    int wall_n_samples, double v_min, double v_max, double vel_beta, double eps,
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
-                   double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights);
+                   double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
+                   bool cd_box_clog, double cd_box_x0);
 std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -103,7 +105,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               double v_min, double v_max, double vel_beta, double eps,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
-                              const std::vector<double>& weights);
+                              const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0);
 std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -112,7 +114,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               double v_min, double v_max, double vel_beta, double eps,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
-                              const std::vector<double>& weights);
+                              const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0);
 
 /** Newton CCD step limit (mirrors Problem.max_step_size): binary-search alpha in [0,1] so
  *  linear interpolants of spatial curves stay outside the wall (sdf.distance > dist_tol). */
