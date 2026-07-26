@@ -1,4 +1,4 @@
-# Shared (optimizer.py / optimizer2.py / viz)
+# Shared (optimizer.py / optimizer2.py / optimizer3.py / viz)
 k: 3
 n_spans_spatial: 2
 n_spans_temporal: 2
@@ -39,8 +39,8 @@ viz_before_after: false
 verify_grad_hess: false
 weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
 
-# optimizer2 only
-opt2_outer: 5                 # solo → near-coll∪attr coupled → joint ‖∇E‖ check
+# optimizer2 / optimizer3
+opt2_outer: 5                 # max outer rounds
 opt2_cg_cd: false
 coll_bp_margin: 0.0           # near-coll thresh = coll_tau + margin
-coll_bp_min_run: 5            # consecutive t_coll samples with d < thresh
+coll_bp_min_run: 5            # consecutive t_coll samples with d < threshs
