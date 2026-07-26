@@ -1,5 +1,7 @@
 #include <cmath>
 #include <cstring>
+#include <optional>
+#include <utility>
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
@@ -45,7 +47,19 @@ static std::vector<trajopt::AttrConstraint> unpack_attrs(const std::vector<AttrT
   return out;
 }
 
-// Shared arg list for energy/grad/hess_full — only public Python surface.
+static std::optional<std::vector<std::pair<int, int>>> unpack_coll_pairs(py::object obj) {
+  if (obj.is_none()) return std::nullopt;
+  py::array_t<int> arr = py::array_t<int>::ensure(obj);
+  std::vector<std::pair<int, int>> out;
+  if (!arr || arr.ndim() != 2 || arr.shape(1) != 2) return out;
+  auto v = arr.unchecked<2>();
+  out.reserve(static_cast<size_t>(v.shape(0)));
+  for (py::ssize_t e = 0; e < v.shape(0); ++e)
+    out.emplace_back(v(e, 0), v(e, 1));
+  return out;
+}
+
+// Args shared by energy/grad/hess_full.
 #define FULL_ARGS                                                                                      \
   py::arg("cgs"), py::arg("cds"), py::arg("k_sp"), py::arg("k_tmp"), py::arg("duration"),              \
       py::arg("reparam"), py::arg("p_stars_xy"), py::arg("t_nodes"), py::arg("s_len"), py::arg("vertex"), \
@@ -54,6 +68,7 @@ static std::vector<trajopt::AttrConstraint> unpack_attrs(const std::vector<AttrT
       py::arg("t_coll"), py::arg("attrs"), py::arg("coll_tau"), py::arg("pair_beta"),                   \
       py::arg("attr_sigma"), py::arg("weights"), py::arg("cd_box_clog"),                               \
       py::arg("cd_box_x0"),                                                                            \
+      py::arg("coll_pairs") = py::none(),                                                              \
       py::arg("sdf_mode") = 0,                                                                         \
       py::arg("tx") = py::array_t<double>(), py::arg("ty") = py::array_t<double>(),                     \
       py::arg("coeffs") = py::array_t<double>(), py::arg("kx") = 3, py::arg("ky") = 3
@@ -68,16 +83,18 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
                  double d_wall, double wall_x0, int wall_n, double v_min, double v_max, double vel_beta,
                  double eps, py::array_t<double> t_coll, const std::vector<AttrTup>& attrs, double coll_tau,
                  double pair_beta, double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
-                 double cd_box_x0, int sdf_mode, py::array_t<double> tx, py::array_t<double> ty,
-                 py::array_t<double> coeffs, int kx, int ky, auto&& fn) {
+                 double cd_box_x0, py::object coll_pairs_obj, int sdf_mode,
+                 py::array_t<double> tx, py::array_t<double> ty, py::array_t<double> coeffs, int kx, int ky,
+                 auto&& fn) {
     std::vector<std::vector<double>> cg_v, cd_v;
     for (auto& a : cgs) cg_v.push_back(vec1d(a));
     for (auto& a : cds) cd_v.push_back(vec1d(a));
     auto sdf = make_sdf(vertex, xs, ys, world_size, sdf_mode, tx, ty, coeffs, kx, ky);
+    auto pairs = unpack_coll_pairs(coll_pairs_obj);
     return fn(cg_v, cd_v, k_sp, k_tmp, duration, trajopt::reparam_from_string(reparam.c_str()),
               vec1d(p_stars_xy), vec1d(t_nodes), vec1d(s_len), sdf, d_wall, wall_x0, wall_n, v_min, v_max,
               vel_beta, eps, vec1d(t_coll), unpack_attrs(attrs), coll_tau, pair_beta, attr_sigma, weights,
-              cd_box_clog, cd_box_x0);
+              cd_box_clog, cd_box_x0, pairs);
   };
 
   m.def(
@@ -88,12 +105,13 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
           py::array_t<double> ys, double world_size, double d_wall, double wall_x0, int wall_n, double v_min,
           double v_max, double vel_beta, double eps, py::array_t<double> t_coll,
           const std::vector<AttrTup>& attrs, double coll_tau, double pair_beta, double attr_sigma,
-          const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0, int sdf_mode,
-          py::array_t<double> tx, py::array_t<double> ty, py::array_t<double> coeffs, int kx, int ky) {
+          const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0, py::object coll_pairs,
+          int sdf_mode, py::array_t<double> tx, py::array_t<double> ty,
+          py::array_t<double> coeffs, int kx, int ky) {
         return pack(cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t, s, vertex, xs, ys, world_size, d_wall,
                     wall_x0, wall_n, v_min, v_max, vel_beta, eps, t_coll, attrs, coll_tau, pair_beta,
-                    attr_sigma, weights, cd_box_clog, cd_box_x0, sdf_mode, tx, ty, coeffs, kx, ky,
-                    trajopt::energy_full);
+                    attr_sigma, weights, cd_box_clog, cd_box_x0, coll_pairs, sdf_mode, tx, ty,
+                    coeffs, kx, ky, trajopt::energy_full);
       },
       FULL_ARGS);
 
@@ -105,12 +123,13 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
           py::array_t<double> ys, double world_size, double d_wall, double wall_x0, int wall_n, double v_min,
           double v_max, double vel_beta, double eps, py::array_t<double> t_coll,
           const std::vector<AttrTup>& attrs, double coll_tau, double pair_beta, double attr_sigma,
-          const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0, int sdf_mode,
-          py::array_t<double> tx, py::array_t<double> ty, py::array_t<double> coeffs, int kx, int ky) {
+          const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0, py::object coll_pairs,
+          int sdf_mode, py::array_t<double> tx, py::array_t<double> ty,
+          py::array_t<double> coeffs, int kx, int ky) {
         return to_vec(pack(cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t, s, vertex, xs, ys, world_size,
                            d_wall, wall_x0, wall_n, v_min, v_max, vel_beta, eps, t_coll, attrs, coll_tau,
-                           pair_beta, attr_sigma, weights, cd_box_clog, cd_box_x0, sdf_mode, tx, ty, coeffs,
-                           kx, ky, trajopt::grad_full));
+                           pair_beta, attr_sigma, weights, cd_box_clog, cd_box_x0, coll_pairs,
+                           sdf_mode, tx, ty, coeffs, kx, ky, trajopt::grad_full));
       },
       FULL_ARGS);
 
@@ -122,12 +141,13 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
           py::array_t<double> ys, double world_size, double d_wall, double wall_x0, int wall_n, double v_min,
           double v_max, double vel_beta, double eps, py::array_t<double> t_coll,
           const std::vector<AttrTup>& attrs, double coll_tau, double pair_beta, double attr_sigma,
-          const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0, int sdf_mode,
-          py::array_t<double> tx, py::array_t<double> ty, py::array_t<double> coeffs, int kx, int ky) {
+          const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0, py::object coll_pairs,
+          int sdf_mode, py::array_t<double> tx, py::array_t<double> ty,
+          py::array_t<double> coeffs, int kx, int ky) {
         auto H = pack(cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t, s, vertex, xs, ys, world_size, d_wall,
                       wall_x0, wall_n, v_min, v_max, vel_beta, eps, t_coll, attrs, coll_tau, pair_beta,
-                      attr_sigma, weights, cd_box_clog, cd_box_x0, sdf_mode, tx, ty, coeffs, kx, ky,
-                      trajopt::hess_full);
+                      attr_sigma, weights, cd_box_clog, cd_box_x0, coll_pairs, sdf_mode, tx,
+                      ty, coeffs, kx, ky, trajopt::hess_full);
         const int n = static_cast<int>(std::sqrt(static_cast<double>(H.size())));
         py::array_t<double> a({static_cast<py::ssize_t>(n), static_cast<py::ssize_t>(n)});
         std::memcpy(a.mutable_data(), H.data(), H.size() * sizeof(double));
@@ -153,4 +173,3 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("tx") = py::array_t<double>(), py::arg("ty") = py::array_t<double>(),
       py::arg("coeffs") = py::array_t<double>(), py::arg("kx") = 3, py::arg("ky") = 3);
 }
-#undef FULL_ARGS

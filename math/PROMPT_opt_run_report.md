@@ -21,16 +21,16 @@
    每行：tag / thresh / edges / groups / multi / ms / `multi-groups` 列表  
    重点标出：init → after_solo 是否从小块并成近全图大块
 
-3. **Newton 子问题顺序表**（按时间顺序，每个 `Starting SparseNewton` / `[outer…/solo|group…]` 一块）  
+3. **Newton 子问题顺序表**（按时间顺序，每个 `Starting SparseNewton` / `[outer…/solo|coupled…]` 一块）
    列：#、phase 名、free DOF、iters、time、是否收敛（最终 ‖∇f‖ < grad_norm_tol，默认 1e-6）、最终 ‖∇f‖、α=1 比例、α median、α mean、α min、E_end  
    其中 **α = line search 的 `final_step_size`**（每个 Newton iter 一次）
 
-4. **阶段汇总**：o1_solo / o1_group / o2_solo / o2_group / … / ALL  
+4. **阶段汇总**：o1_solo / o1_coupled / o2_solo / o2_coupled / … / ALL
    iters、time、α=1、α med、α mean、α min、α<0.1 比例
 
 5. **若有 OPT1**：对比表（iters / wall / α 统计 / E_opt）+ wall 比与 iter 比
 
-6. **α 直方图**：OPT2 all / solos only / groups only（+ OPT1 若有）分箱：`<1e-4, 1e-4~1e-3, 1e-3~1e-2, 1e-2~0.1, 0.1~0.5, 0.5~1, =1`
+6. **α 直方图**：OPT2 all / solos only / coupled only（+ OPT1 若有）分箱：`<1e-4, 1e-4~1e-3, 1e-3~1e-2, 1e-2~0.1, 0.1~0.5, 0.5~1, =1`
 
 7. **Profile 原文**（log 末尾 `Profile (backend=…)` 块）
 
@@ -42,8 +42,8 @@
 
 ## 解析线索（log 里怎么找）
 
-- Broadphase: `[coll_bp TAG] mode=… thresh=… edges=… groups=… (multi=…) …` 下一行 `multi-groups (≤…): [[…], …]`
-- 子问题头: `[outerK/solo/agentI] free=… E=…` 或 `[outerK/groupJ[…]] …`
+- Broadphase: `[bp TAG] edges=… coupled=…`
+- 子问题头: `[oK/soloI] …` 或 `[oK/coupled] …`
 - 子问题尾: `Finished: … took Xs (iters=N … ‖∇f‖=…)` 以及 `[outer… ] done iters=N E=…`
 - 步长: `final_step_size=…`（RobustArmijo line search 结束行）
 - 墙钟: `Optimize wall time: …`

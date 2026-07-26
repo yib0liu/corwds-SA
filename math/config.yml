@@ -1,12 +1,10 @@
-# Shared problem / energy (optimizer.py, optimizer2.py, viz, …)
+# Shared (optimizer.py / optimizer2.py / viz)
 k: 3
 n_spans_spatial: 2
 n_spans_temporal: 2
 reparam: "spline"
 traj_duration: 30
-# One MPC-style step: full spline on [0, traj_duration]; collision (energy + opt2 BP)
-# only on [0, coll_horizon]. Attraction keeps its own [t0,t1]. Set = traj_duration for full.
-coll_horizon: 10
+coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
 init_traj_start_x_min: 0.4
 traj_plot_xy_max: 30.0
 viz_n_t: 40
@@ -15,41 +13,34 @@ viz_n_plot: 120
 viz_decimals: 4
 viz_print_quad_rows: 6
 d_wall: 0.4
-wall_x0: 0.06  # clog barrier width for wall SDF
-cd_box_x0: 1.0e-4  # clog barrier width for c_d∈(0,1) box (only when cd_box_mode=clog)
+wall_x0: 0.06
+cd_box_x0: 1.0e-4
 wall_n_samples: 300
-len_n_samples: 300  # chord-length polyline samples (world/test2 style)
+len_n_samples: 300
 map_path: maps/map2.txt
 agents_init_path: agents/agents_init_100_map2.json
-sdf_interp: bicubic  # bilinear | bicubic
-cd_box_mode: clog  # softplus | clog
-coll_tau: 0.4  # collision soft distance scale (with pair_beta in h_coll)
-pair_beta: 25.0  # softplus sharpness for collision & attraction hinges
-attr_sigma: 0.55  # attraction soft length scale (with pair_beta in h_attr)
-# attraction_constraints live in agents_init JSON (not here)
+sdf_interp: bicubic           # bilinear | bicubic
+cd_box_mode: clog             # softplus | clog
+coll_tau: 0.4
+pair_beta: 25.0
+attr_sigma: 0.55
+# attraction_constraints: agents_init JSON
 
 dtype: float64
-device: cpu # cpu | mps | cuda
+device: cpu                   # cpu | mps | cuda
 v_min: -0.1
 v_max: 2.1
 vel_beta: 10.0
-backend: cpp  # autograd | ana | cpp
+backend: cpp                  # autograd | ana | cpp
 max_iterations: 2000
 grad_norm_tol: 1.0e-6
 log_steps: false
 viz_before_after: false
-verify_grad_hess: false  # Problem.__init__ auto/ana/cpp checks (slow for many agents + coll)
-weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel, len, tgt, wall, coll, attr, box, mono
+verify_grad_hess: false
+weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
 
-# ---------------------------------------------------------------------------
-# optimizer2.py only (ignored by optimizer.py)
-# ---------------------------------------------------------------------------
-# Each outer round: solo → broadphase → groups; opt2_outer is a MAX.
-# After each outer: joint ‖∇E‖ (all agents, full weights); stop if < grad_norm_tol.
-opt2_outer: 5                 # max outer rounds (solo → bp → groups)
-# After outers: full-joint polish unless ‖∇E‖ already < grad_norm_tol.
-opt2_cg_cd: false             # if true, each solo/group subproblem does cg then cd
-coll_bp_margin: 0.0           # broadphase thresh = coll_tau + margin
-# Pair edge only if d<thresh for ≥ this many *consecutive* t_coll samples
-# (not min_t). ~5s on [0,10]/n=40 → use ~20. Matches world/grouping min_run idea.
-coll_bp_min_run: 5
+# optimizer2 only
+opt2_outer: 5                 # solo → near-coll∪attr coupled → joint ‖∇E‖ check
+opt2_cg_cd: false
+coll_bp_margin: 0.0           # near-coll thresh = coll_tau + margin
+coll_bp_min_run: 5            # consecutive t_coll samples with d < thresh

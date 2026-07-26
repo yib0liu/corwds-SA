@@ -81,6 +81,13 @@ def _call_full(fn, trajs, p_stars, kw):
     for item in kw.get("attraction_constraints") or []:
         ids, t0, t1 = gh.parse_attraction_item(item)
         attrs.append((list(ids), float(t0), float(t1), int(kw["attr_n_t"])))
+    pairs = kw.get("coll_pairs", None)  # None=all i<j; []=none; else listed
+    if pairs is None:
+        coll_pairs = None
+    elif len(pairs) == 0:
+        coll_pairs = np.zeros((0, 2), dtype=np.int32)
+    else:
+        coll_pairs = np.ascontiguousarray(np.asarray(pairs, dtype=np.int32).reshape(-1, 2))
     return fn(
         [_cg(tr) for tr in trajs], [_cd(tr) for tr in trajs],
         k_sp, k_tmp, float(tr0.duration), tr0.reparam, pxy,
@@ -93,6 +100,7 @@ def _call_full(fn, trajs, p_stars, kw):
         [float(w) for w in kw["weights"]],
         str(kw["cd_box_mode"]).lower() == "clog",
         float(kw["cd_box_x0"]),
+        coll_pairs,
         a["sdf_mode"], a["tx"], a["ty"], a["coeffs"], a["kx"], a["ky"],
     )
 

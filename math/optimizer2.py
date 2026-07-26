@@ -1,4 +1,4 @@
-"""Block-coordinate Newton: solo → bp (min_run) → groups; early-stop on joint ‖∇E‖; optional joint_final."""
+"""Block-coordinate Newton: solo → coupled → early-stop; optional joint_final."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from utils import CONFIG, tee_stdio
 
 
 class Problem(JointProblem):
-    """Mask = base pins ∩ cg/cd block ∩ optional active agents."""
+    """Active-agent / cg-cd mask on top of JointProblem."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -72,19 +72,24 @@ class Problem(JointProblem):
     def _active_ordered(self) -> list[int]:
         return sorted(self._active_agents)
 
-    def _remap_attr_active_only(self, active: list[int]) -> list:
+    def _kw_active(self, active: list[int], trajs_a: list) -> dict:
+        kw = self._energy_kwargs()
         inv = {a: k for k, a in enumerate(active)}
-        out = []
+        attrs = []
         for item in self.attraction_constraints or []:
             ids, t0, t1 = gh.parse_attraction_item(item)
-            if len(ids) < 2 or any(i not in inv for i in ids):
-                continue
-            out.append([[inv[i] for i in ids], [t0, t1]])
-        return out
-
-    def _kw_active(self, active: list[int]) -> dict:
-        kw = self._energy_kwargs()
-        kw["attraction_constraints"] = self._remap_attr_active_only(active)
+            local = [inv[i] for i in ids if i in inv]
+            if len(local) >= 2:
+                attrs.append([local, [t0, t1]])
+        kw["attraction_constraints"] = attrs
+        w = list(self.weights) + [0.0] * 8
+        if float(w[4]) > 0.0 and len(trajs_a) >= 2:
+            thresh = float(self.coll_tau) + float(CONFIG["coll_bp_margin"])
+            kw["coll_pairs"] = _near_coll_edges(
+                trajs_a, self.t_coll, thresh, int(CONFIG["coll_bp_min_run"]),
+            )
+        else:
+            kw["coll_pairs"] = []
         return kw
 
     def _free_from_active_grad(self, g_active: torch.Tensor, active: list[int]) -> np.ndarray:
@@ -121,7 +126,7 @@ class Problem(JointProblem):
         trajs = self._traj_from_flat(self.unmask(x))
         trajs_a = [trajs[i] for i in active]
         p_a = [self.p_stars[i] for i in active]
-        kw = self._kw_active(active)
+        kw = self._kw_active(active, trajs_a)
         if self.backend == "autograd":
             with torch.no_grad():
                 e = float(gh.energy_full(trajs_a, p_a, **kw).item())
@@ -140,7 +145,7 @@ class Problem(JointProblem):
         trajs = self._traj_from_flat(self.unmask(x))
         trajs_a = [trajs[i] for i in active]
         p_a = [self.p_stars[i] for i in active]
-        kw = self._kw_active(active)
+        kw = self._kw_active(active, trajs_a)
         if self.backend == "autograd":
             g = gh.auto_grad_full(trajs_a, p_a, **kw)
         elif self.backend == "ana":
@@ -159,7 +164,7 @@ class Problem(JointProblem):
         trajs = self._traj_from_flat(self.unmask(x))
         trajs_a = [trajs[i] for i in active]
         p_a = [self.p_stars[i] for i in active]
-        kw = self._kw_active(active)
+        kw = self._kw_active(active, trajs_a)
         if self.backend == "autograd":
             H = gh.auto_hess_full(trajs_a, p_a, **kw)
         elif self.backend == "ana":
@@ -198,31 +203,9 @@ def _solo_weights(full: list[float]) -> list[float]:
     return w
 
 
-class _UnionFind:
-    def __init__(self, n: int) -> None:
-        self.p = list(range(n))
-
-    def find(self, i: int) -> int:
-        while self.p[i] != i:
-            self.p[i] = self.p[self.p[i]]
-            i = self.p[i]
-        return i
-
-    def union(self, i: int, j: int) -> None:
-        ri, rj = self.find(i), self.find(j)
-        if ri != rj:
-            self.p[rj] = ri
-
-    def components(self) -> list[list[int]]:
-        buckets: dict[int, list[int]] = {}
-        for i in range(len(self.p)):
-            buckets.setdefault(self.find(i), []).append(i)
-        return [sorted(v) for v in buckets.values()]
-
-
-def _longest_near_run(dist: np.ndarray, *, thresh: float) -> int:
+def _near_run_len(dist: np.ndarray, thresh: float) -> int:
     near = np.asarray(dist, dtype=np.float64).reshape(-1) < float(thresh)
-    if near.size == 0 or not bool(near.any()):
+    if near.size == 0 or not near.any():
         return 0
     padded = np.concatenate(([False], near, [False]))
     d = np.diff(padded.astype(np.int8))
@@ -230,81 +213,36 @@ def _longest_near_run(dist: np.ndarray, *, thresh: float) -> int:
     return int((ends - starts).max()) if starts.size else 0
 
 
-def _pair_is_near(dist: np.ndarray, *, thresh: float, min_run: int) -> tuple[bool, float, int]:
-    dmin = float(dist.min()) if dist.size else float("inf")
-    run = _longest_near_run(dist, thresh=thresh)
-    return run >= int(min_run), dmin, run
-
-
-@torch.no_grad()
-def _broadphase_groups(
-    trajs: list[Trajectory],
-    t_coll: torch.Tensor,
-    *,
-    dist_thresh: float,
-    min_run: int,
-    attraction_constraints: list,
-    attr_t_lo: float,
-    attr_t_hi: float,
-) -> dict:
-    """Coll edge if consecutive d<thresh ≥ min_run; plus attraction overlap edges → UF."""
+def _near_coll_edges(
+    trajs: list[Trajectory], t_coll: torch.Tensor, thresh: float, min_run: int,
+) -> list[tuple[int, int]]:
     n = len(trajs)
-    uf = _UnionFind(n)
-    edges: list[dict] = []
-    t0 = time.perf_counter()
+    if n < 2:
+        return []
     pts = [tr.p(t_coll).detach().cpu().numpy() for tr in trajs]
+    out: list[tuple[int, int]] = []
     for i in range(n):
         for j in range(i + 1, n):
             d = np.linalg.norm(pts[i] - pts[j], axis=-1)
-            near, dmin, run = _pair_is_near(d, thresh=dist_thresh, min_run=min_run)
-            if near:
-                uf.union(i, j)
-                edges.append({"i": i, "j": j, "min_dist": dmin, "near_run": run, "source": "coll_bp"})
-    for item in attraction_constraints:
-        ids, a0, a1 = gh.parse_attraction_item(item)
-        if min(float(a1), attr_t_hi) <= max(float(a0), attr_t_lo) + 1e-12:
-            continue
-        for a in range(len(ids)):
-            for b in range(a + 1, len(ids)):
-                i, j = ids[a], ids[b]
-                if not (0 <= i < n and 0 <= j < n):
-                    continue
-                uf.union(i, j)
-                edges.append({"i": int(i), "j": int(j), "min_dist": None, "source": "attr"})
-    groups = uf.components()
-    multi = [g for g in groups if len(g) >= 2]
-    return {
-        "n_agents": n, "dist_thresh": dist_thresh, "min_run": min_run, "mode": "min_run",
-        "n_edges": len(edges), "n_groups": len(groups), "n_multi_groups": len(multi),
-        "groups": groups, "multi_groups": multi, "edges": edges,
-        "time_s": time.perf_counter() - t0,
-    }
+            if _near_run_len(d, thresh) >= int(min_run):
+                out.append((i, j))
+    return out
 
 
-def _bp_compact(info: dict) -> dict:
-    return {
-        "n_edges": info["n_edges"], "n_multi": info["n_multi_groups"],
-        "multi": info["multi_groups"], "min_run": info["min_run"],
-        "ms": round(float(info["time_s"]) * 1e3, 1),
-    }
-
-
-def _run_bp(problem: Problem, tag: str) -> dict:
+def _coupled_agents(problem: Problem) -> tuple[list[int], int]:
     trajs = problem._traj_from_flat(problem._x_full)
+    n = len(trajs)
     thresh = float(problem.coll_tau) + float(CONFIG["coll_bp_margin"])
     min_run = int(CONFIG["coll_bp_min_run"])
-    attrs = list(problem.attraction_constraints or [])
-    info = _broadphase_groups(
-        trajs, problem.t_coll, dist_thresh=thresh, min_run=min_run,
-        attraction_constraints=attrs,
-        attr_t_lo=0.0, attr_t_hi=float(problem.coll_horizon),
-    )
-    multi = info["multi_groups"]
-    print(
-        f"[bp {tag}] min_run={min_run} edges={info['n_edges']} multi={info['n_multi_groups']} "
-        f"{multi[:8]}{'…' if len(multi) > 8 else ''} {info['time_s']*1e3:.0f}ms"
-    )
-    return info
+    edges = _near_coll_edges(trajs, problem.t_coll, thresh, min_run)
+    s = {i for e in edges for i in e}
+    for item in problem.attraction_constraints or []:
+        ids, _, _ = gh.parse_attraction_item(item)
+        for a in ids:
+            ai = int(a)
+            if 0 <= ai < n:
+                s.add(ai)
+    return sorted(s), len(edges)
 
 
 def _optimize_active(
@@ -400,7 +338,9 @@ def main() -> None:
         t_opt0 = time.perf_counter()
         bp_log: list[dict] = []
         phase_log: list[dict] = []
-        bp_log.append({"tag": "init", **_bp_compact(_run_bp(problem, "init"))})
+        coupled0, n_e0 = _coupled_agents(problem)
+        print(f"[bp init] edges={n_e0} coupled={len(coupled0)}")
+        bp_log.append({"tag": "init", "n_edges": n_e0, "coupled": coupled0})
 
         outers_run = 0
         couple = float(w_full[4]) > 0.0 or float(w_full[5]) > 0.0
@@ -423,25 +363,24 @@ def main() -> None:
             problem.set_agents(None)
             problem.set_block("joint")
             problem.restore_weights()
-            info = _run_bp(problem, f"o{outer + 1}")
-            bp_log.append({"tag": f"o{outer + 1}", **_bp_compact(info)})
+            coupled, n_e = _coupled_agents(problem)
+            print(f"[bp o{outer + 1}] edges={n_e} coupled={len(coupled)}")
+            bp_log.append({"tag": f"o{outer + 1}", "n_edges": n_e, "coupled": coupled})
 
-            problem.restore_weights()
-            multi = info["multi_groups"]
             if not couple:
-                print("groups: skip (w_coll=w_attr=0)")
-            elif not multi:
-                print("groups: none")
+                print("coupled: skip (w_coll=w_attr=0)")
+            elif len(coupled) < 2:
+                print("coupled: none")
             else:
-                for gi, group in enumerate(multi):
-                    last = _optimize_active(
-                        problem, agents=group, use_cg_cd=opt2_cg_cd,
-                        label=f"o{outer + 1}/g{gi}{group}",
-                    )
-                    phase_log.append({
-                        "o": outer + 1, "p": "group", "a": group,
-                        "it": last.get("iterations"), "E": last.get("energy"), "g": last.get("gradNorm"),
-                    })
+                print(f"coupled: n={len(coupled)} agents={coupled}")
+                last = _optimize_active(
+                    problem, agents=coupled, use_cg_cd=opt2_cg_cd,
+                    label=f"o{outer + 1}/coupled",
+                )
+                phase_log.append({
+                    "o": outer + 1, "p": "coupled", "a": coupled,
+                    "it": last.get("iterations"), "E": last.get("energy"), "g": last.get("gradNorm"),
+                })
 
             gnorm, e_joint = _joint_grad_norm(problem)
             print(f"‖∇E‖={gnorm:.6e} E={e_joint:.6e} tol={grad_tol:g}")
@@ -467,7 +406,9 @@ def main() -> None:
         x = problem.mask(problem._x_full)
         e_after = problem.value(x)
         trajs_after = problem._traj_from_flat(problem.unmask(x))
-        bp_log.append({"tag": "final", **_bp_compact(_run_bp(problem, "final"))})
+        coupled_f, n_ef = _coupled_agents(problem)
+        print(f"[bp final] edges={n_ef} coupled={len(coupled_f)}")
+        bp_log.append({"tag": "final", "n_edges": n_ef, "coupled": coupled_f})
 
         print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
         loss_log.print_profile(problem.profile, problem.backend)
