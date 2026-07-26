@@ -122,11 +122,13 @@ class Problem(JointProblem):
         trajs_a = [trajs[i] for i in active]
         p_a = [self.p_stars[i] for i in active]
         kw = self._kw_active(active)
-        if self.backend == "cpp":
-            e = float(ghc.energy_full(trajs_a, p_a, **kw))
-        else:
+        if self.backend == "autograd":
             with torch.no_grad():
                 e = float(gh.energy_full(trajs_a, p_a, **kw).item())
+        elif self.backend == "ana":
+            e = float(gh.energy_full(trajs_a, p_a, **kw).item())
+        elif self.backend == "cpp":
+            e = float(ghc.energy_full(trajs_a, p_a, **kw))
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return e
 
@@ -141,10 +143,10 @@ class Problem(JointProblem):
         kw = self._kw_active(active)
         if self.backend == "autograd":
             g = gh.auto_grad_full(trajs_a, p_a, **kw)
+        elif self.backend == "ana":
+            g = gh.ana_grad_full(trajs_a, p_a, **kw)
         elif self.backend == "cpp":
             g = ghc.ana_grad_full(trajs_a, p_a, **kw)
-        else:
-            g = gh.ana_grad_full(trajs_a, p_a, **kw)
         out = self._free_from_active_grad(g, active)
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
@@ -160,25 +162,13 @@ class Problem(JointProblem):
         kw = self._kw_active(active)
         if self.backend == "autograd":
             H = gh.auto_hess_full(trajs_a, p_a, **kw)
+        elif self.backend == "ana":
+            H = gh.ana_hess_full(trajs_a, p_a, **kw)
         elif self.backend == "cpp":
             H = ghc.ana_hess_full(trajs_a, p_a, **kw)
-        else:
-            H = gh.ana_hess_full(trajs_a, p_a, **kw)
         out = self._free_from_active_hess(H, active)
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
         return out
-
-
-_LINEAR = {"solver": "Eigen::AccelerateLDLT"}
-
-
-def _solver_opts() -> dict:
-    return {
-        "solver": "Newton",
-        "max_iterations": int(CONFIG["max_iterations"]),
-        "allow_out_of_iterations": True,
-        "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
-    }
 
 
 def _newton(problem: Problem, x0: np.ndarray):
@@ -187,7 +177,16 @@ def _newton(problem: Problem, x0: np.ndarray):
             "iterations": 0, "energy": float("nan"), "gradNorm": 0.0, "status": "skipped_empty",
         }
     return polysolve.minimize(
-        problem, x0, _solver_opts(), dict(_LINEAR), log_level=polysolve.LogLevel.trace,
+        problem,
+        x0,
+        {
+            "solver": "Newton",
+            "max_iterations": int(CONFIG["max_iterations"]),
+            "allow_out_of_iterations": True,
+            "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
+        },
+        {"solver": "Eigen::AccelerateLDLT"},
+        log_level=polysolve.LogLevel.trace,
     )
 
 
@@ -351,7 +350,7 @@ def main() -> None:
     grad_tol = float(CONFIG["grad_norm_tol"])
 
     with tee_stdio(out_dir / "run.log") as log_path:
-        print(f"logging → {log_path.resolve()}")
+        print(f"logging stdout/stderr → {log_path.resolve()}")
         if args.weights is not None:
             CONFIG["weights"] = args.weights
 
@@ -360,11 +359,15 @@ def main() -> None:
         w_full = list(problem._weights_full)
         w_solo = _solo_weights(w_full)
         print(
-            f"reparam={problem.reparam} backend={problem.backend} map={problem.map_path} "
-            f"T={problem.duration} coll_h={problem.coll_horizon} "
-            f"t_coll=[{float(problem.t_coll[0]):.3g},{float(problem.t_coll[-1]):.3g}]n={problem.t_coll.numel()} "
-            f"DOF={problem._x_full.size} free_base={int(problem._base_mask.sum())} n={n_agents} "
-            f"opt2 outer≤{opt2_outer} tol={grad_tol:g} cg_cd={opt2_cg_cd} w_full={w_full} w_solo={w_solo}"
+            f"reparam={problem.reparam}, backend={problem.backend}, "
+            f"map={problem.map_path}, world_size={problem.world_size}, "
+            f"traj_duration={problem.duration}, coll_horizon={problem.coll_horizon}, "
+            f"t_coll=[{float(problem.t_coll[0]):.3g},{float(problem.t_coll[-1]):.3g}] "
+            f"n={problem.t_coll.numel()}, "
+            f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, "
+            f"free={int(problem._base_mask.sum())}, n_agents={n_agents}, "
+            f"opt2_outer≤{opt2_outer}, tol={grad_tol:g}, cg_cd={opt2_cg_cd}, "
+            f"w_full={w_full}, w_solo={w_solo}"
         )
 
         problem.set_agents(None)
@@ -374,11 +377,13 @@ def main() -> None:
         e_before = problem.value(x0)
         print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
-        viz_ba = bool(CONFIG["viz_before_after"])
+        viz_ba = bool(CONFIG.get("viz_before_after", False))
         agents_viz = tuple(range(min(10, len(problem.trajs))))
         if viz_ba:
             viz.viz_losses(
-                out_dir, problem.trajs, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+                out_dir,
+                problem.trajs,
+                losses=("vel", "len", "tgt", "wall", "coll", "attr"),
                 t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
                 p_stars=problem.p_stars, sdf=problem.sdf,
                 d_wall=problem.d_wall, wall_x0=problem.wall_x0,
@@ -469,14 +474,22 @@ def main() -> None:
         print(f"E(x_opt)={e_after:.6e}")
 
         viz.plot_trajectory_overlay(
-            problem.trajs, trajs_after, out_path=out_dir / "trajectories_overlay.png",
-            p_stars=problem.p_stars, sdf=problem.sdf, e_before=e_before, e_after=e_after,
+            problem.trajs,
+            trajs_after,
+            out_path=out_dir / "trajectories_overlay.png",
+            p_stars=problem.p_stars,
+            sdf=problem.sdf,
+            e_before=e_before,
+            e_after=e_after,
         )
         if problem.log_steps:
             loss_log.plot_loss_curve_set(out_dir, problem.loss_history, problem.weights)
+
         if viz_ba:
             viz.viz_losses(
-                out_dir, trajs_after, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
+                out_dir,
+                trajs_after,
+                losses=("vel", "len", "tgt", "wall", "coll", "attr"),
                 t=problem.t, s=problem.s, t_coll=problem.t_coll, t_attr=problem.t_attr,
                 p_stars=problem.p_stars, sdf=problem.sdf,
                 d_wall=problem.d_wall, wall_x0=problem.wall_x0,
@@ -485,17 +498,18 @@ def main() -> None:
                 agents=agents_viz, structure=trajs_after[0], subdir="after",
             )
 
-        (out_dir / "cg_cd_opt.json").write_text(json.dumps({
-            "cg": [tr.cg.detach().cpu().tolist() for tr in trajs_after],
-            "cd": [tr.cd.detach().cpu().tolist() for tr in trajs_after],
-        }, indent=2) + "\n")
+        cgs_opt = [tr.cg.detach().cpu().tolist() for tr in trajs_after]
+        cds_opt = [tr.cd.detach().cpu().tolist() for tr in trajs_after]
+        opt_path = out_dir / "cg_cd_opt.json"
+        opt_path.write_text(json.dumps({"cg": cgs_opt, "cd": cds_opt}, indent=2) + "\n")
+        print(f"wrote {opt_path.resolve()}")
+
         (out_dir / "opt2_summary.json").write_text(json.dumps({
             "E_before": e_before, "E_after": e_after,
             "opt2_outer_max": opt2_outer, "opt2_outers_run": outers_run,
             "opt2_grad_tol": grad_tol, "opt2_cg_cd": opt2_cg_cd, "w_full": w_full,
             "phases": phase_log, "bp": bp_log,
         }, indent=2, default=str) + "\n")
-        print(f"wrote {out_dir.resolve()}")
 
 
 if __name__ == "__main__":
