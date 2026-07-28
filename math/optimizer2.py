@@ -1,4 +1,4 @@
-"""Block-coordinate Newton: solo → coupled → early-stop; optional joint_final."""
+"""Block-coordinate Newton: solo → coupled (union DOFs, within-group coll cliques) → early-stop; optional joint_final."""
 
 from __future__ import annotations
 
@@ -25,12 +25,16 @@ from utils import CONFIG, tee_stdio
 class Problem(JointProblem):
     """Active-agent / cg-cd mask on top of JointProblem."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, bp_margin: float, bp_min_run: int) -> None:
         super().__init__()
         self._base_mask = self._mask.copy()
         self._block = "joint"
         self._active_agents: set[int] | None = None
         self._weights_full = [float(w) for w in self.weights]
+        self.bp_margin = float(bp_margin)
+        self.bp_min_run = int(bp_min_run)
+        # Global agent ids. [] = no coll edges; else each list is a clique.
+        self._coll_groups: list[list[int]] = []
 
     def set_weights(self, weights: list[float]) -> None:
         self.weights = [float(w) for w in weights]
@@ -59,6 +63,10 @@ class Problem(JointProblem):
         self._active_agents = None if agents is None else {int(a) for a in agents}
         self._rebuild_mask()
 
+    def set_coll_groups(self, groups: list[list[int]]) -> None:
+        """Freeze collision cliques for the current Newton (global agent indices)."""
+        self._coll_groups = [sorted({int(a) for a in g}) for g in groups]
+
     def sync_full_from_free(self, x_free: np.ndarray) -> np.ndarray:
         self._x_full = self.unmask(x_free)
         return self.mask(self._x_full)
@@ -72,7 +80,8 @@ class Problem(JointProblem):
     def _active_ordered(self) -> list[int]:
         return sorted(self._active_agents)
 
-    def _kw_active(self, active: list[int], trajs_a: list) -> dict:
+    def _kw_active(self, active: list[int]) -> dict:
+        """Energy kwargs for active agents; remaps attraction + coll_groups to local indices."""
         kw = self._energy_kwargs()
         inv = {a: k for k, a in enumerate(active)}
         attrs = []
@@ -82,14 +91,12 @@ class Problem(JointProblem):
             if len(local) >= 2:
                 attrs.append([local, [t0, t1]])
         kw["attraction_constraints"] = attrs
-        w = list(self.weights) + [0.0] * 8
-        if float(w[4]) > 0.0 and len(trajs_a) >= 2:
-            thresh = float(self.coll_tau) + float(CONFIG["coll_bp_margin"])
-            kw["coll_pairs"] = _near_coll_edges(
-                trajs_a, self.t_coll, thresh, int(CONFIG["coll_bp_min_run"]),
-            )
-        else:
-            kw["coll_pairs"] = []
+        local_groups = []
+        for g in self._coll_groups:
+            lg = sorted({inv[i] for i in g if i in inv})
+            if len(lg) >= 2:
+                local_groups.append(lg)
+        kw["coll_groups"] = local_groups
         return kw
 
     def _free_from_active_grad(self, g_active: torch.Tensor, active: list[int]) -> np.ndarray:
@@ -126,7 +133,7 @@ class Problem(JointProblem):
         trajs = self._traj_from_flat(self.unmask(x))
         trajs_a = [trajs[i] for i in active]
         p_a = [self.p_stars[i] for i in active]
-        kw = self._kw_active(active, trajs_a)
+        kw = self._kw_active(active)
         if self.backend == "autograd":
             with torch.no_grad():
                 e = float(gh.energy_full(trajs_a, p_a, **kw).item())
@@ -145,7 +152,7 @@ class Problem(JointProblem):
         trajs = self._traj_from_flat(self.unmask(x))
         trajs_a = [trajs[i] for i in active]
         p_a = [self.p_stars[i] for i in active]
-        kw = self._kw_active(active, trajs_a)
+        kw = self._kw_active(active)
         if self.backend == "autograd":
             g = gh.auto_grad_full(trajs_a, p_a, **kw)
         elif self.backend == "ana":
@@ -164,7 +171,7 @@ class Problem(JointProblem):
         trajs = self._traj_from_flat(self.unmask(x))
         trajs_a = [trajs[i] for i in active]
         p_a = [self.p_stars[i] for i in active]
-        kw = self._kw_active(active, trajs_a)
+        kw = self._kw_active(active)
         if self.backend == "autograd":
             H = gh.auto_hess_full(trajs_a, p_a, **kw)
         elif self.backend == "ana":
@@ -176,7 +183,7 @@ class Problem(JointProblem):
         return out
 
 
-def _newton(problem: Problem, x0: np.ndarray):
+def _newton(problem: Problem, x0: np.ndarray, *, max_iterations: int, grad_norm_tol: float):
     if x0.size == 0:
         return np.asarray(x0, dtype=np.float64).copy(), {
             "iterations": 0, "energy": float("nan"), "gradNorm": 0.0, "status": "skipped_empty",
@@ -186,9 +193,9 @@ def _newton(problem: Problem, x0: np.ndarray):
         x0,
         {
             "solver": "Newton",
-            "max_iterations": int(CONFIG["max_iterations"]),
+            "max_iterations": int(max_iterations),
             "allow_out_of_iterations": True,
-            "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
+            "grad_norm_tol": float(grad_norm_tol),
         },
         {"solver": "Eigen::AccelerateLDLT"},
         log_level=polysolve.LogLevel.trace,
@@ -216,6 +223,7 @@ def _near_run_len(dist: np.ndarray, thresh: float) -> int:
 def _near_coll_edges(
     trajs: list[Trajectory], t_coll: torch.Tensor, thresh: float, min_run: int,
 ) -> list[tuple[int, int]]:
+    """BP edges: who is near whom (grouping only)."""
     n = len(trajs)
     if n < 2:
         return []
@@ -229,39 +237,74 @@ def _near_coll_edges(
     return out
 
 
-def _coupled_agents(problem: Problem) -> tuple[list[int], int]:
+def _uf_groups(n: int, edges: list[tuple[int, int]]) -> list[list[int]]:
+    p = list(range(n))
+
+    def find(i: int) -> int:
+        while p[i] != i:
+            p[i] = p[p[i]]
+            i = p[i]
+        return i
+
+    def union(i: int, j: int) -> None:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            p[rj] = ri
+
+    for i, j in edges:
+        if 0 <= i < n and 0 <= j < n:
+            union(i, j)
+    buckets: dict[int, list[int]] = {}
+    for i in range(n):
+        buckets.setdefault(find(i), []).append(i)
+    return [sorted(v) for v in buckets.values() if len(v) >= 2]
+
+
+def _bp_coll_groups(problem: Problem) -> tuple[list[list[int]], int]:
+    """UF components from BP edges. Each component becomes one collision clique."""
     trajs = problem._traj_from_flat(problem._x_full)
-    n = len(trajs)
-    thresh = float(problem.coll_tau) + float(CONFIG["coll_bp_margin"])
-    min_run = int(CONFIG["coll_bp_min_run"])
-    edges = _near_coll_edges(trajs, problem.t_coll, thresh, min_run)
-    s = {i for e in edges for i in e}
+    thresh = float(problem.coll_tau) + problem.bp_margin
+    edges = _near_coll_edges(trajs, problem.t_coll, thresh, problem.bp_min_run)
+    return _uf_groups(len(trajs), edges), len(edges)
+
+
+def _coupled_agents(problem: Problem, coll_groups: list[list[int]]) -> list[int]:
+    """Union of coll groups + attraction agents (one joint free set)."""
+    n = len(problem.trajs)
+    s = {i for g in coll_groups for i in g}
     for item in problem.attraction_constraints or []:
         ids, _, _ = gh.parse_attraction_item(item)
         for a in ids:
             ai = int(a)
             if 0 <= ai < n:
                 s.add(ai)
-    return sorted(s), len(edges)
+    return sorted(s)
 
 
 def _optimize_active(
     problem: Problem, *, agents: list[int] | None, use_cg_cd: bool, label: str,
+    max_iterations: int, grad_norm_tol: float, coll_groups: list[list[int]],
 ) -> dict:
     problem.set_agents(agents)
+    problem.set_coll_groups(coll_groups)
     last: dict = {}
-    for block in (("cg", "cd") if use_cg_cd else ("joint",)):
-        problem.set_block(block)
-        x = problem.mask(problem._x_full)
-        print(f"  [{label} block={block}] free={x.size} E={float(problem.value(x)):.6e}")
-        x, last = _newton(problem, x)
-        problem.sync_full_from_free(x)
-        print(
-            f"  [{label} block={block}] done it={last.get('iterations')} "
-            f"E={float(problem.value(x)):.6e} ‖∇‖={last.get('gradNorm')}"
-        )
-    if use_cg_cd:
-        problem.set_block("joint")
+    try:
+        for block in (("cg", "cd") if use_cg_cd else ("joint",)):
+            problem.set_block(block)
+            x = problem.mask(problem._x_full)
+            print(f"  [{label} block={block}] free={x.size} E={float(problem.value(x)):.6e}")
+            x, last = _newton(
+                problem, x, max_iterations=max_iterations, grad_norm_tol=grad_norm_tol,
+            )
+            problem.sync_full_from_free(x)
+            print(
+                f"  [{label} block={block}] done it={last.get('iterations')} "
+                f"E={float(problem.value(x)):.6e} ‖∇‖={last.get('gradNorm')}"
+            )
+        if use_cg_cd:
+            problem.set_block("joint")
+    finally:
+        problem.set_coll_groups([])
     return last
 
 
@@ -286,13 +329,18 @@ def main() -> None:
     opt2_outer = int(CONFIG["opt2_outer"])
     opt2_cg_cd = bool(CONFIG["opt2_cg_cd"])
     grad_tol = float(CONFIG["grad_norm_tol"])
+    sub_max_it = int(CONFIG["opt2_sub_iters"])
+    final_max_it = int(CONFIG["max_iterations"])
+    bp_margin = float(CONFIG["bp_margin"])
+    bp_min_run = int(CONFIG["bp_min_run"])
+    viz_ba = bool(CONFIG.get("viz_before_after", False))
 
     with tee_stdio(out_dir / "run.log") as log_path:
         print(f"logging stdout/stderr → {log_path.resolve()}")
         if args.weights is not None:
             CONFIG["weights"] = args.weights
 
-        problem = Problem()
+        problem = Problem(bp_margin=bp_margin, bp_min_run=bp_min_run)
         n_agents = len(problem.trajs)
         w_full = list(problem._weights_full)
         w_solo = _solo_weights(w_full)
@@ -305,6 +353,8 @@ def main() -> None:
             f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, "
             f"free={int(problem._base_mask.sum())}, n_agents={n_agents}, "
             f"opt2_outer≤{opt2_outer}, tol={grad_tol:g}, cg_cd={opt2_cg_cd}, "
+            f"sub_max_it={sub_max_it}, final_max_it={final_max_it}, "
+            f"bp_margin={bp_margin}, bp_min_run={bp_min_run}, "
             f"w_full={w_full}, w_solo={w_solo}"
         )
 
@@ -315,7 +365,6 @@ def main() -> None:
         e_before = problem.value(x0)
         print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
-        viz_ba = bool(CONFIG.get("viz_before_after", False))
         agents_viz = tuple(range(min(10, len(problem.trajs))))
         if viz_ba:
             viz.viz_losses(
@@ -338,9 +387,10 @@ def main() -> None:
         t_opt0 = time.perf_counter()
         bp_log: list[dict] = []
         phase_log: list[dict] = []
-        coupled0, n_e0 = _coupled_agents(problem)
-        print(f"[bp init] edges={n_e0} coupled={len(coupled0)}")
-        bp_log.append({"tag": "init", "n_edges": n_e0, "coupled": coupled0})
+        groups0, n_e0 = _bp_coll_groups(problem)
+        coupled0 = _coupled_agents(problem, groups0)
+        print(f"[bp init] edges={n_e0} groups={len(groups0)} coupled={len(coupled0)}")
+        bp_log.append({"tag": "init", "n_edges": n_e0, "groups": groups0, "coupled": coupled0})
 
         outers_run = 0
         couple = float(w_full[4]) > 0.0 or float(w_full[5]) > 0.0
@@ -354,6 +404,7 @@ def main() -> None:
             for ai in range(n_agents):
                 last = _optimize_active(
                     problem, agents=[ai], use_cg_cd=opt2_cg_cd, label=f"o{outer + 1}/solo{ai}",
+                    max_iterations=sub_max_it, grad_norm_tol=grad_tol, coll_groups=[],
                 )
                 phase_log.append({
                     "o": outer + 1, "p": "solo", "a": [ai],
@@ -363,22 +414,26 @@ def main() -> None:
             problem.set_agents(None)
             problem.set_block("joint")
             problem.restore_weights()
-            coupled, n_e = _coupled_agents(problem)
-            print(f"[bp o{outer + 1}] edges={n_e} coupled={len(coupled)}")
-            bp_log.append({"tag": f"o{outer + 1}", "n_edges": n_e, "coupled": coupled})
+            groups, n_e = _bp_coll_groups(problem)
+            coupled = _coupled_agents(problem, groups)
+            print(f"[bp o{outer + 1}] edges={n_e} groups={len(groups)} coupled={len(coupled)}")
+            for gi, g in enumerate(groups):
+                print(f"  coll_group[{gi}] n={len(g)} agents={g}")
+            bp_log.append({"tag": f"o{outer + 1}", "n_edges": n_e, "groups": groups, "coupled": coupled})
 
             if not couple:
                 print("coupled: skip (w_coll=w_attr=0)")
             elif len(coupled) < 2:
                 print("coupled: none")
             else:
-                print(f"coupled: n={len(coupled)} agents={coupled}")
+                print(f"coupled: n={len(coupled)} agents={coupled} (coll=within-group cliques)")
                 last = _optimize_active(
                     problem, agents=coupled, use_cg_cd=opt2_cg_cd,
-                    label=f"o{outer + 1}/coupled",
+                    label=f"o{outer + 1}/coupled", max_iterations=sub_max_it, grad_norm_tol=grad_tol,
+                    coll_groups=groups,
                 )
                 phase_log.append({
-                    "o": outer + 1, "p": "coupled", "a": coupled,
+                    "o": outer + 1, "p": "coupled", "a": coupled, "groups": groups,
                     "it": last.get("iterations"), "E": last.get("energy"), "g": last.get("gradNorm"),
                 })
 
@@ -392,7 +447,11 @@ def main() -> None:
             problem.set_agents(None)
             problem.set_block("joint")
             problem.restore_weights()
-            last = _optimize_active(problem, agents=None, use_cg_cd=False, label="joint_final")
+            last = _optimize_active(
+                problem, agents=None, use_cg_cd=False, label="joint_final",
+                max_iterations=final_max_it, grad_norm_tol=grad_tol,
+                coll_groups=gh.all_agents_coll_groups(n_agents),
+            )
             phase_log.append({
                 "p": "joint_final", "it": last.get("iterations"),
                 "E": last.get("energy"), "g": last.get("gradNorm"),
@@ -406,9 +465,10 @@ def main() -> None:
         x = problem.mask(problem._x_full)
         e_after = problem.value(x)
         trajs_after = problem._traj_from_flat(problem.unmask(x))
-        coupled_f, n_ef = _coupled_agents(problem)
-        print(f"[bp final] edges={n_ef} coupled={len(coupled_f)}")
-        bp_log.append({"tag": "final", "n_edges": n_ef, "coupled": coupled_f})
+        groups_f, n_ef = _bp_coll_groups(problem)
+        coupled_f = _coupled_agents(problem, groups_f)
+        print(f"[bp final] edges={n_ef} groups={len(groups_f)} coupled={len(coupled_f)}")
+        bp_log.append({"tag": "final", "n_edges": n_ef, "groups": groups_f, "coupled": coupled_f})
 
         print(f"\nOptimize wall time: {time.perf_counter() - t_opt0:.3f}s")
         loss_log.print_profile(problem.profile, problem.backend)
@@ -449,6 +509,7 @@ def main() -> None:
             "E_before": e_before, "E_after": e_after,
             "opt2_outer_max": opt2_outer, "opt2_outers_run": outers_run,
             "opt2_grad_tol": grad_tol, "opt2_cg_cd": opt2_cg_cd, "w_full": w_full,
+            "opt2_sub_iters": sub_max_it, "max_iterations": final_max_it,
             "phases": phase_log, "bp": bp_log,
         }, indent=2, default=str) + "\n")
 

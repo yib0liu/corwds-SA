@@ -262,6 +262,7 @@ class Problem(polysolve.Problem):
             "weights": self.weights,
             "cd_box_mode": self.cd_box_mode,
             "cd_box_x0": self.cd_box_x0,
+            "coll_groups": gh.all_agents_coll_groups(len(self.trajs)),
         }
 
     def max_step_size(self, x0, x1):

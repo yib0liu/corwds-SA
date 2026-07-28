@@ -264,7 +264,8 @@ class SplineTrajProblem(polysolve.Problem):
             energy = energy + self._single_agent_energy(traj, traj.spatial, self.p_stars[k])
         if self.cfg.num_agents >= 2 and (w := self._w("coll")):
             energy = energy + w * gh.energy_collision(
-                trajs, self.t, self.cfg.tau, self.cfg.beta
+                trajs, self.t, self.cfg.tau, self.cfg.beta,
+                coll_groups=gh.all_agents_coll_groups(len(trajs)),
             )
         if self.cfg.num_agents >= 2 and (w := self._w("attr")):
             energy = energy + w * gh.energy_attraction(
@@ -504,7 +505,10 @@ def energy_breakdown(problem: SplineTrajProblem, x: np.ndarray) -> dict[str, flo
             for traj in trajs
         )
     if problem.cfg.num_agents >= 2 and (w := problem._w("coll")):
-        out["coll"] = w * gh.energy_collision(trajs, problem.t, problem.cfg.tau, problem.cfg.beta).item()
+        out["coll"] = w * gh.energy_collision(
+            trajs, problem.t, problem.cfg.tau, problem.cfg.beta,
+            coll_groups=gh.all_agents_coll_groups(len(trajs)),
+        ).item()
     if problem.cfg.num_agents >= 2 and (w := problem._w("attr")):
         out["attr"] = w * gh.energy_attraction(
             trajs, problem.t_attr, problem.cfg.sigma, problem.cfg.beta, agent_indices=[0, 1]

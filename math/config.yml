@@ -32,7 +32,7 @@ v_min: -0.1
 v_max: 2.1
 vel_beta: 10.0
 backend: cpp                  # autograd | ana | cpp
-max_iterations: 2000
+max_iterations: 2000          # joint / joint_final
 grad_norm_tol: 1.0e-6
 log_steps: false
 viz_before_after: false
@@ -40,7 +40,10 @@ verify_grad_hess: false
 weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
 
 # optimizer2 / optimizer3
-opt2_outer: 5                 # max outer rounds
+opt2_outer: 5
+opt2_sub_iters: 100           # solo / coupled / coll / attr
 opt2_cg_cd: false
-coll_bp_margin: 0.0           # near-coll thresh = coll_tau + margin
-coll_bp_min_run: 5            # consecutive t_coll samples with d < threshs
+bp_margin: 0.0                # near thresh = coll_tau + margin
+bp_min_run: 5                 # consecutive near samples on t_coll
+# opt2: solo → one coupled (near-coll∪attr)
+# opt3: solo → each BP-coll UF group (w_attr=0) → each attr constraint group (w_coll=0)

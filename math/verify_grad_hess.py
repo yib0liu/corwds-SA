@@ -77,7 +77,7 @@ def check_wall(traj, s, sdf, d_wall, x0):
 
 
 def check_collision(traj_a, traj_b, t, tau, beta):
-    e = gh.energy_collision([traj_a, traj_b], t, tau, beta).item()
+    e = gh.energy_collision([traj_a, traj_b], t, tau, beta, coll_groups=[[0, 1]]).item()
     return _verify_grad_hess(
         "collision", f"E_coll = {e:.4e}",
         lambda: gh.auto_grad_collision(traj_a, traj_b, t, tau, beta),

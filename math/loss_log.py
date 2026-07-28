@@ -220,7 +220,8 @@ def log_step(problem: LossLogProblem, x) -> None:
             h["grad_norm_cd_wall"].append(cdn)
         if w[4] > 0.0 and len(trajs) >= 2:
             h["total_coll"].append(w[4] * float(gh.energy_collision(
-                trajs, problem.t_coll, problem.coll_tau, problem.pair_beta
+                trajs, problem.t_coll, problem.coll_tau, problem.pair_beta,
+                coll_groups=gh.all_agents_coll_groups(len(trajs)),
             ).item()))
             gf = np.zeros(problem._x_full.size)
 
@@ -233,7 +234,10 @@ def log_step(problem: LossLogProblem, x) -> None:
                     make_trajectory(cg, cd, tr.duration, k=tr.spatial.k, reparam=tr.reparam)
                     for tr, cg, cd in zip(trajs, cgs, cds)
                 ]
-                e = gh.energy_collision(trajs_z, problem.t_coll, problem.coll_tau, problem.pair_beta)
+                e = gh.energy_collision(
+                    trajs_z, problem.t_coll, problem.coll_tau, problem.pair_beta,
+                    coll_groups=gh.all_agents_coll_groups(len(trajs_z)),
+                )
                 return torch.autograd.grad(e, z)[0].detach()
 
             def _ana_coll_g():

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <optional>
 
 #include "bspline.h"
 #include "grid_sdf.h"
@@ -1068,6 +1067,21 @@ static void embed_pair_H(std::vector<double>& H, int n_tot, const std::vector<do
           w * pair[static_cast<size_t>(a * n + b)];
 }
 
+template <class Fn>
+static void for_each_coll_clique_edge(int na, const std::vector<std::vector<int>>& coll_groups, Fn&& fn) {
+  for (const auto& g : coll_groups) {
+    std::vector<int> ids;
+    ids.reserve(g.size());
+    for (int a : g) {
+      if (a >= 0 && a < na) ids.push_back(a);
+    }
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    for (size_t ii = 0; ii < ids.size(); ++ii)
+      for (size_t jj = ii + 1; jj < ids.size(); ++jj) fn(ids[ii], ids[jj]);
+  }
+}
+
 double energy_full(const std::vector<std::vector<double>>& cgs,
                    const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                    ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -1076,8 +1090,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
                    double v_max, double vel_beta, double eps, const std::vector<double>& t_coll,
                    const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                    double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
-                   double cd_box_x0,
-                   const std::optional<std::vector<std::pair<int, int>>>& coll_pairs) {
+                   double cd_box_x0, const std::vector<std::vector<int>>& coll_groups) {
   const int na = static_cast<int>(cgs.size());
   double e = 0.0;
   for (int i = 0; i < na; ++i) {
@@ -1100,9 +1113,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
       e += energy_cd_penalty(cds[static_cast<size_t>(i)], weights[6], weights[7], cd_box_x0, cd_box_clog);
   }
   if (weights[4] > 0.0 && na >= 2) {
-    auto add_coll = [&](int i, int j) {
-      if (i > j) std::swap(i, j);
-      if (i < 0 || j >= na || i == j) return;
+    for_each_coll_clique_edge(na, coll_groups, [&](int i, int j) {
       const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
       const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
       const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
@@ -1112,13 +1123,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
                                          cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                          n_sp_j, k_tmp, n_tmp_j, duration, reparam, t_coll, coll_tau,
                                          pair_beta);
-    };
-    if (!coll_pairs.has_value()) {
-      for (int i = 0; i < na; ++i)
-        for (int j = i + 1; j < na; ++j) add_coll(i, j);
-    } else {
-      for (const auto& pr : *coll_pairs) add_coll(pr.first, pr.second);
-    }
+    });
   }
   if (weights[5] > 0.0) {
     for (const auto& ac : attrs) {
@@ -1152,7 +1157,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0,
-                              const std::optional<std::vector<std::pair<int, int>>>& coll_pairs) {
+                              const std::vector<std::vector<int>>& coll_groups) {
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> g(static_cast<size_t>(n_tot), 0.0);
@@ -1185,9 +1190,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
     for (int k = 0; k < n; ++k) g[static_cast<size_t>(off[static_cast<size_t>(i)] + k)] = gk[static_cast<size_t>(k)];
   }
   if (weights[4] > 0.0 && na >= 2) {
-    auto add_coll = [&](int i, int j) {
-      if (i > j) std::swap(i, j);
-      if (i < 0 || j >= na || i == j) return;
+    for_each_coll_clique_edge(na, coll_groups, [&](int i, int j) {
       const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
       const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
       const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
@@ -1197,13 +1200,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                                  cds[static_cast<size_t>(j)], k_sp, n_sp_j, k_tmp, n_tmp_j, duration,
                                  reparam, t_coll, coll_tau, pair_beta);
       embed_pair_g(g, pair, off, i, j, weights[4]);
-    };
-    if (!coll_pairs.has_value()) {
-      for (int i = 0; i < na; ++i)
-        for (int j = i + 1; j < na; ++j) add_coll(i, j);
-    } else {
-      for (const auto& pr : *coll_pairs) add_coll(pr.first, pr.second);
-    }
+    });
   }
   if (weights[5] > 0.0) {
     for (const auto& ac : attrs) {
@@ -1238,7 +1235,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0,
-                              const std::optional<std::vector<std::pair<int, int>>>& coll_pairs) {
+                              const std::vector<std::vector<int>>& coll_groups) {
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> H(static_cast<size_t>(n_tot) * static_cast<size_t>(n_tot), 0.0);
@@ -1274,9 +1271,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
         H[static_cast<size_t>(oi + a) * n_tot + (oi + b)] = Hk[static_cast<size_t>(a * n + b)];
   }
   if (weights[4] > 0.0 && na >= 2) {
-    auto add_coll = [&](int i, int j) {
-      if (i > j) std::swap(i, j);
-      if (i < 0 || j >= na || i == j) return;
+    for_each_coll_clique_edge(na, coll_groups, [&](int i, int j) {
       const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
       const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
       const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
@@ -1286,13 +1281,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                                  cds[static_cast<size_t>(j)], k_sp, n_sp_j, k_tmp, n_tmp_j, duration,
                                  reparam, t_coll, coll_tau, pair_beta);
       embed_pair_H(H, n_tot, pair, off, i, j, weights[4]);
-    };
-    if (!coll_pairs.has_value()) {
-      for (int i = 0; i < na; ++i)
-        for (int j = i + 1; j < na; ++j) add_coll(i, j);
-    } else {
-      for (const auto& pr : *coll_pairs) add_coll(pr.first, pr.second);
-    }
+    });
   }
   if (weights[5] > 0.0) {
     for (const auto& ac : attrs) {

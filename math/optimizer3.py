@@ -21,8 +21,8 @@ from utils import CONFIG, tee_stdio
 
 from optimizer2 import (
     Problem,
+    _bp_coll_groups,
     _joint_grad_norm,
-    _near_coll_edges,
     _optimize_active,
     _solo_weights,
 )
@@ -42,37 +42,6 @@ def _attr_only_weights(full: list[float]) -> list[float]:
         w.append(0.0)
     w[4] = 0.0
     return w
-
-
-def _uf_multi(n: int, edges: list[tuple[int, int]]) -> list[list[int]]:
-    p = list(range(n))
-
-    def find(i: int) -> int:
-        while p[i] != i:
-            p[i] = p[p[i]]
-            i = p[i]
-        return i
-
-    def union(i: int, j: int) -> None:
-        ri, rj = find(i), find(j)
-        if ri != rj:
-            p[rj] = ri
-
-    for i, j in edges:
-        if 0 <= i < n and 0 <= j < n:
-            union(i, j)
-    buckets: dict[int, list[int]] = {}
-    for i in range(n):
-        buckets.setdefault(find(i), []).append(i)
-    return [sorted(v) for v in buckets.values() if len(v) >= 2]
-
-
-def _coll_groups(problem: Problem) -> tuple[list[list[int]], int]:
-    trajs = problem._traj_from_flat(problem._x_full)
-    thresh = float(problem.coll_tau) + float(CONFIG["coll_bp_margin"])
-    min_run = int(CONFIG["coll_bp_min_run"])
-    edges = _near_coll_edges(trajs, problem.t_coll, thresh, min_run)
-    return _uf_multi(len(trajs), edges), len(edges)
 
 
 def _attr_groups(problem: Problem) -> list[list[int]]:
@@ -97,13 +66,18 @@ def main() -> None:
     opt_outer = int(CONFIG["opt2_outer"])
     opt_cg_cd = bool(CONFIG["opt2_cg_cd"])
     grad_tol = float(CONFIG["grad_norm_tol"])
+    sub_max_it = int(CONFIG["opt2_sub_iters"])
+    final_max_it = int(CONFIG["max_iterations"])
+    bp_margin = float(CONFIG["bp_margin"])
+    bp_min_run = int(CONFIG["bp_min_run"])
+    viz_ba = bool(CONFIG.get("viz_before_after", False))
 
     with tee_stdio(out_dir / "run.log") as log_path:
         print(f"logging stdout/stderr → {log_path.resolve()}")
         if args.weights is not None:
             CONFIG["weights"] = args.weights
 
-        problem = Problem()
+        problem = Problem(bp_margin=bp_margin, bp_min_run=bp_min_run)
         n_agents = len(problem.trajs)
         w_full = list(problem._weights_full)
         w_solo = _solo_weights(w_full)
@@ -118,6 +92,8 @@ def main() -> None:
             f"log_steps={problem.log_steps}, DOF(full)={problem._x_full.size}, "
             f"free={int(problem._base_mask.sum())}, n_agents={n_agents}, "
             f"opt3_outer≤{opt_outer}, tol={grad_tol:g}, cg_cd={opt_cg_cd}, "
+            f"sub_max_it={sub_max_it}, final_max_it={final_max_it}, "
+            f"bp_margin={bp_margin}, bp_min_run={bp_min_run}, "
             f"w_full={w_full}, w_solo={w_solo}"
         )
 
@@ -128,7 +104,6 @@ def main() -> None:
         e_before = problem.value(x0)
         print(f"free DOF={x0.size}, E(x0)={e_before:.6e}")
 
-        viz_ba = bool(CONFIG.get("viz_before_after", False))
         agents_viz = tuple(range(min(10, len(problem.trajs))))
         if viz_ba:
             viz.viz_losses(
@@ -151,7 +126,7 @@ def main() -> None:
         t_opt0 = time.perf_counter()
         bp_log: list[dict] = []
         phase_log: list[dict] = []
-        coll_g0, n_e0 = _coll_groups(problem)
+        coll_g0, n_e0 = _bp_coll_groups(problem)
         attr_g0 = _attr_groups(problem)
         print(f"[bp init] edges={n_e0} coll_groups={len(coll_g0)} attr_groups={len(attr_g0)}")
         bp_log.append({
@@ -171,6 +146,7 @@ def main() -> None:
             for ai in range(n_agents):
                 last = _optimize_active(
                     problem, agents=[ai], use_cg_cd=opt_cg_cd, label=f"o{outer + 1}/solo{ai}",
+                    max_iterations=sub_max_it, grad_norm_tol=grad_tol, coll_groups=[],
                 )
                 phase_log.append({
                     "o": outer + 1, "p": "solo", "a": [ai],
@@ -180,7 +156,7 @@ def main() -> None:
             problem.set_agents(None)
             problem.set_block("joint")
             problem.restore_weights()
-            coll_groups, n_e = _coll_groups(problem)
+            coll_groups, n_e = _bp_coll_groups(problem)
             attr_groups = _attr_groups(problem)
             print(
                 f"[bp o{outer + 1}] edges={n_e} coll_groups={len(coll_groups)} "
@@ -200,6 +176,8 @@ def main() -> None:
                         last = _optimize_active(
                             problem, agents=group, use_cg_cd=opt_cg_cd,
                             label=f"o{outer + 1}/coll{gi}{group}",
+                            max_iterations=sub_max_it, grad_norm_tol=grad_tol,
+                            coll_groups=[group],
                         )
                         phase_log.append({
                             "o": outer + 1, "p": "coll", "a": group,
@@ -217,6 +195,7 @@ def main() -> None:
                         last = _optimize_active(
                             problem, agents=group, use_cg_cd=opt_cg_cd,
                             label=f"o{outer + 1}/attr{gi}{group}",
+                            max_iterations=sub_max_it, grad_norm_tol=grad_tol, coll_groups=[],
                         )
                         phase_log.append({
                             "o": outer + 1, "p": "attr", "a": group,
@@ -235,7 +214,11 @@ def main() -> None:
             problem.set_agents(None)
             problem.set_block("joint")
             problem.restore_weights()
-            last = _optimize_active(problem, agents=None, use_cg_cd=False, label="joint_final")
+            last = _optimize_active(
+                problem, agents=None, use_cg_cd=False, label="joint_final",
+                max_iterations=final_max_it, grad_norm_tol=grad_tol,
+                coll_groups=gh.all_agents_coll_groups(n_agents),
+            )
             phase_log.append({
                 "p": "joint_final", "it": last.get("iterations"),
                 "E": last.get("energy"), "g": last.get("gradNorm"),
@@ -249,7 +232,7 @@ def main() -> None:
         x = problem.mask(problem._x_full)
         e_after = problem.value(x)
         trajs_after = problem._traj_from_flat(problem.unmask(x))
-        coll_gf, n_ef = _coll_groups(problem)
+        coll_gf, n_ef = _bp_coll_groups(problem)
         attr_gf = _attr_groups(problem)
         print(f"[bp final] edges={n_ef} coll_groups={len(coll_gf)} attr_groups={len(attr_gf)}")
         bp_log.append({
@@ -295,6 +278,7 @@ def main() -> None:
             "E_before": e_before, "E_after": e_after,
             "opt3_outer_max": opt_outer, "opt3_outers_run": outers_run,
             "opt3_grad_tol": grad_tol, "opt2_cg_cd": opt_cg_cd, "w_full": w_full,
+            "opt2_sub_iters": sub_max_it, "max_iterations": final_max_it,
             "phases": phase_log, "bp": bp_log,
         }, indent=2, default=str) + "\n")
 

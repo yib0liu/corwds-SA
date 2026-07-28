@@ -243,13 +243,35 @@ def energy_wall(
     return clog(d - d_wall, x0).mean()
 
 
-def energy_collision(trajs: list[Trajectory], t: Tensor, tau: float, beta: float) -> Tensor:
+def all_agents_coll_groups(n: int) -> list[list[int]]:
+    """One clique over local agents 0..n-1 (all i<j among them)."""
+    n = int(n)
+    if n < 2:
+        return []
+    return [list(range(n))]
+
+
+def _coll_clique_edges(n: int, coll_groups: list[list[int]]):
+    """Yield (i,j) with i<j inside each clique in coll_groups. [] → no edges."""
+    for g in coll_groups:
+        ids = sorted({int(a) for a in g if 0 <= int(a) < n})
+        for ii in range(len(ids)):
+            for jj in range(ii + 1, len(ids)):
+                yield ids[ii], ids[jj]
+
+
+def energy_collision(
+    trajs: list[Trajectory],
+    t: Tensor,
+    tau: float,
+    beta: float,
+    coll_groups: list[list[int]],
+) -> Tensor:
     w = quad_weights(t)
     e = t.new_zeros(())
-    for i in range(len(trajs)):
-        for j in range(i + 1, len(trajs)):
-            d2 = (trajs[i].p(t) - trajs[j].p(t)).square().sum(dim=-1)
-            e = e + (w * h_coll(d2, tau, beta)).sum()
+    for i, j in _coll_clique_edges(len(trajs), coll_groups):
+        d2 = (trajs[i].p(t) - trajs[j].p(t)).square().sum(dim=-1)
+        e = e + (w * h_coll(d2, tau, beta)).sum()
     return e
 
 
@@ -980,6 +1002,7 @@ def energy_full(
     weights: list[float],
     cd_box_mode: str,
     cd_box_x0: float,
+    coll_groups: list[list[int]],
 ) -> Tensor:
     e = trajs[0].cg.new_zeros(())
     for traj, p_star in zip(trajs, p_stars):
@@ -994,7 +1017,7 @@ def energy_full(
         if weights[6] > 0.0 or weights[7] > 0.0:
             e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], mono_weight=weights[7], box_x0=cd_box_x0, box_mode=cd_box_mode)
     if weights[4] > 0.0 and len(trajs) >= 2:
-        e = e + weights[4] * energy_collision(trajs, t_coll, coll_tau, pair_beta)
+        e = e + weights[4] * energy_collision(trajs, t_coll, coll_tau, pair_beta, coll_groups=coll_groups)
     if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = parse_attraction_item(item)
@@ -1027,6 +1050,7 @@ def ana_grad_full(
     weights: list[float],
     cd_box_mode: str,
     cd_box_x0: float,
+    coll_groups: list[list[int]],
 ) -> Tensor:
     ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     g = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
@@ -1046,10 +1070,9 @@ def ana_grad_full(
         g[off : off + n] = gk
         off += n
     if weights[4] > 0.0 and len(trajs) >= 2:
-        for i in range(len(trajs)):
-            for j in range(i + 1, len(trajs)):
-                pair = ana_grad_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
-                embed_pair_grad(g, pair, ns, i, j, weights[4])
+        for i, j in _coll_clique_edges(len(trajs), coll_groups):
+            pair = ana_grad_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
+            embed_pair_grad(g, pair, ns, i, j, weights[4])
     if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = parse_attraction_item(item)
@@ -1086,6 +1109,7 @@ def ana_hess_full(
     weights: list[float],
     cd_box_mode: str,
     cd_box_x0: float,
+    coll_groups: list[list[int]],
 ) -> Tensor:
     ns = [tr.cg.numel() + tr.cd.numel() for tr in trajs]
     n_tot = sum(ns)
@@ -1106,10 +1130,9 @@ def ana_hess_full(
         H[off : off + n, off : off + n] = Hk
         off += n
     if weights[4] > 0.0 and len(trajs) >= 2:
-        for i in range(len(trajs)):
-            for j in range(i + 1, len(trajs)):
-                pair = ana_hess_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
-                embed_pair_hess(H, pair, ns, i, j, weights[4])
+        for i, j in _coll_clique_edges(len(trajs), coll_groups):
+            pair = ana_hess_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
+            embed_pair_hess(H, pair, ns, i, j, weights[4])
     if weights[5] > 0.0:
         for item in attraction_constraints:
             ids, t0, t1 = parse_attraction_item(item)
@@ -1164,7 +1187,7 @@ def auto_energy_collision(z: Tensor, traj_a: Trajectory, traj_b: Trajectory, t: 
         make_trajectory(cgs[0], cds[0], traj_a.duration, k=traj_a.spatial.k, reparam=traj_a.reparam),
         make_trajectory(cgs[1], cds[1], traj_b.duration, k=traj_b.spatial.k, reparam=traj_b.reparam),
     ]
-    return energy_collision(trajs, t, tau, beta)
+    return energy_collision(trajs, t, tau, beta, coll_groups=[[0, 1]])
 
 
 def auto_energy_attraction(z: Tensor, traj_a: Trajectory, traj_b: Trajectory, t: Tensor, sigma: float, beta: float) -> Tensor:
@@ -1201,6 +1224,7 @@ def auto_energy_full(
     weights: list[float],
     cd_box_mode: str,
     cd_box_x0: float,
+    coll_groups: list[list[int]],
 ) -> Tensor:
     n_cgs = [tr.cg.numel() for tr in trajs]
     n_cds = [tr.cd.numel() for tr in trajs]
@@ -1214,7 +1238,7 @@ def auto_energy_full(
         v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
-        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0,
+        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0, coll_groups=coll_groups,
     )
 
 
@@ -1363,6 +1387,7 @@ def auto_grad_full(
     weights: list[float],
     cd_box_mode: str,
     cd_box_x0: float,
+    coll_groups: list[list[int]],
 ) -> Tensor:
     z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
     e = auto_energy_full(
@@ -1370,7 +1395,7 @@ def auto_grad_full(
         v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
-        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0,
+        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0, coll_groups=coll_groups,
     )
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
 
@@ -1397,6 +1422,7 @@ def auto_hess_full(
     weights: list[float],
     cd_box_mode: str,
     cd_box_x0: float,
+    coll_groups: list[list[int]],
 ) -> Tensor:
     z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
     e_fn = partial(
@@ -1404,7 +1430,7 @@ def auto_hess_full(
         d_wall=d_wall, wall_x0=wall_x0, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
-        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0,
+        cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0, coll_groups=coll_groups,
     )
     return torch.autograd.functional.hessian(e_fn, z).detach()
 

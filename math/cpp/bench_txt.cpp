@@ -9,7 +9,6 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -127,6 +126,10 @@ int main(int argc, char** argv) {
             << " mode=" << mode << "\n";
 
   // Timer wraps only trajopt::{energy,grad,hess}_full — no file I/O, no SDF rebuild, no copies of inputs.
+  std::vector<std::vector<int>> coll_all(1);
+  coll_all[0].resize(st.cgs.size());
+  for (size_t i = 0; i < st.cgs.size(); ++i) coll_all[0][i] = static_cast<int>(i);
+
   auto time_ms = [](auto&& fn, int n) {
     fn();  // warmup
     const auto t0 = std::chrono::steady_clock::now();
@@ -142,7 +145,7 @@ int main(int argc, char** argv) {
           e = trajopt::energy_full(st.cgs, st.cds, st.k_sp, st.k_tmp, st.duration, reparam, st.p_stars,
                                    st.t_nodes, st.s_len, sdf, st.d_wall, st.wall_x0, st.wall_n, st.v_min,
                                    st.v_max, st.vel_beta, st.eps, st.t_nodes, attrs, st.coll_tau, st.pair_beta,
-                                   st.attr_sigma, st.weights, false, 1e-4, std::nullopt);
+                                   st.attr_sigma, st.weights, false, 1e-4, coll_all);
         },
         reps);
     std::cout << "energy  E=" << e << "  " << ms << " ms/call\n";
@@ -154,7 +157,7 @@ int main(int argc, char** argv) {
           g = trajopt::grad_full(st.cgs, st.cds, st.k_sp, st.k_tmp, st.duration, reparam, st.p_stars,
                                  st.t_nodes, st.s_len, sdf, st.d_wall, st.wall_x0, st.wall_n, st.v_min,
                                  st.v_max, st.vel_beta, st.eps, st.t_nodes, attrs, st.coll_tau, st.pair_beta,
-                                 st.attr_sigma, st.weights, false, 1e-4, std::nullopt);
+                                 st.attr_sigma, st.weights, false, 1e-4, coll_all);
         },
         reps);
     double nrm = 0.0;
@@ -168,7 +171,7 @@ int main(int argc, char** argv) {
           H = trajopt::hess_full(st.cgs, st.cds, st.k_sp, st.k_tmp, st.duration, reparam, st.p_stars,
                                  st.t_nodes, st.s_len, sdf, st.d_wall, st.wall_x0, st.wall_n, st.v_min,
                                  st.v_max, st.vel_beta, st.eps, st.t_nodes, attrs, st.coll_tau, st.pair_beta,
-                                 st.attr_sigma, st.weights, false, 1e-4, std::nullopt);
+                                 st.attr_sigma, st.weights, false, 1e-4, coll_all);
         },
         reps);
     std::cout << "hess    n=" << static_cast<int>(std::sqrt(static_cast<double>(H.size()))) << "  " << ms

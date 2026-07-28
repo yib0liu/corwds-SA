@@ -1,6 +1,4 @@
 #pragma once
-#include <optional>
-#include <utility>
 #include <vector>
 
 #include "grid_sdf.h"
@@ -91,7 +89,7 @@ struct AttrConstraint {
   int n_t = 40;
 };
 
-/** nullopt=all i<j; empty=none; else listed pairs. */
+/** Collision: each group is a clique (all i<j inside). Empty → no collision edges. */
 double energy_full(const std::vector<std::vector<double>>& cgs, const std::vector<std::vector<double>>& cds,
                    int k_sp, int k_tmp, double duration, ReparamMode reparam,
                    const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
@@ -99,8 +97,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs, const std::vecto
                    int wall_n_samples, double v_min, double v_max, double vel_beta, double eps,
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
-                   bool cd_box_clog, double cd_box_x0,
-                   const std::optional<std::vector<std::pair<int, int>>>& coll_pairs);
+                   bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups);
 std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -110,7 +107,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
-                              const std::optional<std::vector<std::pair<int, int>>>& coll_pairs);
+                              const std::vector<std::vector<int>>& coll_groups);
 std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -120,7 +117,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
-                              const std::optional<std::vector<std::pair<int, int>>>& coll_pairs);
+                              const std::vector<std::vector<int>>& coll_groups);
 
 /** Newton CCD step limit (same idea as Problem.max_step_size). */
 double max_step_size_wall(const std::vector<std::vector<double>>& cgs0,
