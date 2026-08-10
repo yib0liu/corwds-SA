@@ -273,47 +273,6 @@ def _coll_clique_edges(n: int, coll_groups: list[list[int]]):
                 yield ids[ii], ids[jj]
 
 
-def coll_step_hits(
-    trajs0: list[Trajectory],
-    trajs_a: list[Trajectory],
-    t: Tensor,
-    coll_groups: list[list[int]],
-    *,
-    dist_tol: float = 1e-5,
-    num_checks: int = 5,
-) -> bool:
-    """True if the straight path trajs0→trajs_a drives any active coll pair to d≤dist_tol.
-
-    Pairs from coll_groups (same cliques as energy). Already-penetrating (pair,t) at
-    trajs0 only counts as a hit if distance gets worse along the path.
-    """
-    n = len(trajs0)
-    edges = list(_coll_clique_edges(n, coll_groups))
-    if not edges:
-        return False
-    tol = float(dist_tol)
-    with torch.no_grad():
-        for i, j in edges:
-            p0i = trajs0[i].p(t)
-            p0j = trajs0[j].p(t)
-            pai = trajs_a[i].p(t)
-            paj = trajs_a[j].p(t)
-            d0 = (p0i - p0j).norm(dim=-1)
-            for c in range(1, int(num_checks) + 1):
-                w = c / float(num_checks)  # w=1 → start, w→0 → trajs_a
-                pi = w * p0i + (1.0 - w) * pai
-                pj = w * p0j + (1.0 - w) * paj
-                d = (pi - pj).norm(dim=-1)
-                bad = d <= tol
-                if not bool(bad.any()):
-                    continue
-                newly = bad & (d0 > tol)
-                worse = bad & (d < d0)
-                if bool((newly | worse).any()):
-                    return True
-    return False
-
-
 def max_step_size_coll(
     trajs0: list[Trajectory],
     make_trajs_at_alpha,
@@ -324,19 +283,51 @@ def max_step_size_coll(
     dist_tol: float = 1e-5,
     num_checks: int = 5,
     num_iters: int = 20,
+    free_agents=None,
 ) -> float:
-    """Largest α∈(0,alpha0] with no new/worse coll penetration (halving search)."""
-    if not coll_groups or not list(_coll_clique_edges(len(trajs0), coll_groups)):
+    """Largest α∈(0,alpha0] with no new/worse coll penetration (halving search).
+
+    Pairs come from the coll_groups cliques. `free_agents` drops frozen–frozen pairs:
+    both endpoints are identical at α and at the start, so d == d0 and neither the
+    "newly penetrating" nor the "got worse" test can fire. Frozen p(t) is also constant
+    across the search, so each halving only re-evaluates the moving agents.
+    """
+    edges = list(_coll_clique_edges(len(trajs0), coll_groups))
+    if free_agents is not None:
+        fs = {int(a) for a in free_agents}
+        edges = [(i, j) for (i, j) in edges if i in fs or j in fs]
+    if not edges:
         return float(alpha0)
+    ids = sorted({a for e in edges for a in e})
+    loc = {a: k for k, a in enumerate(ids)}
+    moving = ids if free_agents is None else [a for a in ids if a in fs]
+    tol = float(dist_tol)
     alpha = float(alpha0)
-    for _ in range(int(num_iters)):
-        trajs_a = make_trajs_at_alpha(alpha)
-        if coll_step_hits(
-            trajs0, trajs_a, t, coll_groups, dist_tol=dist_tol, num_checks=num_checks,
-        ):
+    with torch.no_grad():
+        P0 = torch.stack([trajs0[a].p(t) for a in ids])  # frozen rows stay valid for all α
+        I = torch.as_tensor([loc[i] for i, _ in edges], device=P0.device)
+        J = torch.as_tensor([loc[j] for _, j in edges], device=P0.device)
+        mrow = torch.as_tensor([loc[a] for a in moving], device=P0.device) if moving else None
+        P0I, P0J = P0[I], P0[J]
+        d0 = (P0I - P0J).norm(dim=-1)
+        for _ in range(int(num_iters)):
+            PA = P0.clone()
+            if mrow is not None:
+                trajs_a = make_trajs_at_alpha(alpha)
+                PA[mrow] = torch.stack([trajs_a[a].p(t) for a in moving])
+            PAI, PAJ = PA[I], PA[J]
+            hit = False
+            for c in range(1, int(num_checks) + 1):
+                w = c / float(num_checks)  # w=1 → start, w→0 → trajs_a
+                d = ((w * P0I + (1.0 - w) * PAI) - (w * P0J + (1.0 - w) * PAJ)).norm(dim=-1)
+                bad = d <= tol
+                # newly penetrating (d0 > tol) or already inside but getting worse (d < d0)
+                if bool(bad.any()) and bool((bad & ((d0 > tol) | (d < d0))).any()):
+                    hit = True
+                    break
+            if not hit:
+                return alpha
             alpha *= 0.5
-        else:
-            return alpha
     return max(alpha, 1e-10)
 
 

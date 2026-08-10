@@ -1,7 +1,7 @@
 # Shared (optimizer.py / optimizer2.py / optimizer3.py / viz)
 k: 3
-n_spans_spatial: 1            # spans per A* waypoint segment (DOF); NOT read from agents JSON
-n_spans_temporal: 1
+n_spans_spatial: 2            # spatial: spans per A* waypoint segment; NOT read from agents JSON
+n_spans_temporal: 1           # temporal: spans on [0, T]
 reparam: "spline"
 traj_duration: 30
 coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
@@ -37,7 +37,7 @@ max_iterations: 2000          # joint / joint_final
 grad_norm_tol: 1.0e-6
 log_steps: false
 viz_before_after: false
-verify_grad_hess: true
+verify_grad_hess: false
 weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
 
 # optimizer2 / optimizer3

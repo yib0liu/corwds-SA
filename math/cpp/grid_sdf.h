@@ -42,13 +42,6 @@ struct GridSDF {
                               const std::vector<double>& coeffs_in, int kx_in, int ky_in,
                               double world_size_in);
 
-  /** Deprecated alias → from_bilinear. */
-  static GridSDF from_arrays(const std::vector<double>& vertex_flat, int n_rows, int n_cols,
-                             const std::vector<double>& xs_in, const std::vector<double>& ys_in,
-                             double world_size_in) {
-    return from_bilinear(vertex_flat, n_rows, n_cols, xs_in, ys_in, world_size_in);
-  }
-
   void eval(const Vec2& gamma, double& dist, Vec2& g, double& hxx, double& hxy, double& hyy) const;
   double distance(const Vec2& gamma) const;
   Vec2 grad(const Vec2& gamma) const;

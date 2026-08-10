@@ -93,17 +93,7 @@ def _sdf_handle(sdf):
 
 _EMPTY = np.zeros(0, dtype=np.float64)
 _EMPTY_2D = np.zeros((1, 1), dtype=np.float64)
-_S_LEN_CACHE: dict[int, np.ndarray] = {}
-
-
-def _s_len() -> np.ndarray:
-    """Cached linspace(0,1,len_n_samples) — identical on every call."""
-    n = int(CONFIG.get("len_n_samples", 300))
-    out = _S_LEN_CACHE.get(n)
-    if out is None:
-        out = np.linspace(0.0, 1.0, n, dtype=np.float64)
-        _S_LEN_CACHE[n] = out
-    return out
+_S_LEN = np.linspace(0.0, 1.0, int(CONFIG.get("len_n_samples", 300)), dtype=np.float64)
 
 
 def _common_args(trajs, p_stars, kw):
@@ -121,7 +111,7 @@ def _common_args(trajs, p_stars, kw):
         k_sp=k_sp, k_tmp=k_tmp, duration=float(tr0.duration), reparam=tr0.reparam,
         p_stars_xy=pxy,
         t_nodes=np.asarray(kw["t"].detach().cpu(), dtype=np.float64),
-        s_len=_s_len(),
+        s_len=_S_LEN,
         wall_n_samples=int(CONFIG.get("wall_n_samples", 300)),
         d_wall=float(kw["d_wall"]), wall_x0=float(kw["wall_x0"]),
         v_min=float(kw["v_min"]), v_max=float(kw["v_max"]), vel_beta=float(kw["vel_beta"]),
@@ -212,18 +202,14 @@ def max_step_size_wall(trajs0, trajs1, sdf, *, dist_tol: float = 1e-5, num_check
                        num_iters: int = 20) -> float:
     """CCD step limit along spatial cg interpolant (same logic as optimizer.max_step_size)."""
     _require()
-    k_sp = int(trajs0[0].spatial.k)
     return float(
         _cpp.max_step_size_wall(
             [_cg(tr) for tr in trajs0],
             [_cg(tr) for tr in trajs1],
-            k_sp,
+            int(trajs0[0].spatial.k),
             _EMPTY_2D, _EMPTY, _EMPTY, 0.0, int(CONFIG.get("wall_n_samples", 300)),
             float(dist_tol), int(num_checks), int(num_iters),
             0, _EMPTY, _EMPTY, _EMPTY, 3, 3,
             _sdf_handle(sdf),
         )
     )
-
-
-energy_full_multi = energy_full  # back-compat

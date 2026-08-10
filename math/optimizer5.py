@@ -246,26 +246,38 @@ class Problem(polysolve.Problem):
         return kw
 
     def max_step_size(self, x0, x1):
+        """CCD step limit, restricted to agents that actually move.
+
+        Frozen agents are skipped entirely: their curves are identical at x0 and x1, so
+        a frozen agent sitting at distance <= dist_tol (to a wall, or to a partner)
+        would otherwise veto every step size and force the halving search to 2^-20.
+        Collision CCD additionally only runs when w_coll > 0 (solo → wall only).
+        """
         t0 = time.perf_counter()
         p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
         p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
-        trajs0 = self._traj_from_flat(self.unmask(p0))
-        trajs1 = self._traj_from_flat(self.unmask(p1))
+        free_a = self._free_agents()
         num_checks, num_iters = 5, 20
         dist_tol = 1e-5
+        alpha = 1.0
+        if not free_a:
+            loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
+            return alpha
+        trajs0 = self._traj_from_flat(self.unmask(p0))
         if self.backend == "cpp":
-            assert ghc.available()
+            trajs1 = self._traj_from_flat(self.unmask(p1))
             alpha = ghc.max_step_size_wall(
-                trajs0, trajs1, self.sdf, dist_tol=dist_tol, num_checks=num_checks, num_iters=num_iters
+                [trajs0[i] for i in free_a], [trajs1[i] for i in free_a], self.sdf,
+                dist_tol=dist_tol, num_checks=num_checks, num_iters=num_iters,
             )
         else:
-            alpha = 1.0
             with torch.no_grad():
                 for _ in range(num_iters):
                     mid = alpha * p1 + (1.0 - alpha) * p0
                     trajs_m = self._traj_from_flat(self.unmask(mid))
                     hit = False
-                    for tr0, trm in zip(trajs0, trajs_m):
+                    for ai in free_a:
+                        tr0, trm = trajs0[ai], trajs_m[ai]
                         s = gh._wall_nodes(tr0.spatial)
                         s0 = tr0.spatial.gamma(s)
                         pts = trm.spatial.gamma(s)
@@ -285,17 +297,30 @@ class Problem(polysolve.Problem):
                     alpha = max(float(alpha), 1e-10)
 
         # coll CCD only when w_coll>0 (solo uses w_coll=0 → wall-only).
-        # All-to-all graph (one full clique); no near/BP pre-teams.
+        # All-to-all clique, but only pairs touching a free agent are checked.
         w_coll = float((list(self.weights) + [0.0] * 8)[4])
         n_ag = len(self.n_cgs)
         if w_coll > 0.0 and n_ag >= 2:
+            offs = self._offs
+
             def _trajs_at(a: float):
+                # Rebuild only the moving agents; frozen ones are bit-identical to trajs0.
                 mid = float(a) * p1 + (1.0 - float(a)) * p0
-                return self._traj_from_flat(self.unmask(mid))
+                flat = self.unmask(mid)
+                out = list(trajs0)
+                for ai in free_a:
+                    cg, cd = unpack(
+                        torch.as_tensor(flat[offs[ai] : offs[ai + 1]], dtype=self.cgs[ai].dtype),
+                        self.n_cgs[ai],
+                        self.n_cds[ai],
+                    )
+                    out[ai] = make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam)
+                return out
 
             alpha = gh.max_step_size_coll(
                 trajs0, _trajs_at, self.t_coll, [list(range(n_ag))],
                 alpha0=float(alpha), dist_tol=dist_tol, num_checks=num_checks, num_iters=num_iters,
+                free_agents=free_a,
             )
 
         loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
@@ -382,20 +407,6 @@ class Problem(polysolve.Problem):
         out = scipy.sparse.csc_matrix(H[np.ix_(m, m)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
         return out
-
-
-def _free_mask(n_cgs, n_cds, reparam: str, free: list[int]) -> np.ndarray:
-    """Pin mask, then zero DOFs of agents not in `free`."""
-    base = _pin_mask(n_cgs, n_cds, reparam)
-    want = set(free)
-    m = np.zeros_like(base)
-    off = 0
-    for ai, (n_cg, n_cd) in enumerate(zip(n_cgs, n_cds)):
-        span = n_cg + n_cd
-        if ai in want:
-            m[off : off + span] = base[off : off + span]
-        off += span
-    return m
 
 
 def _parse_weights(s: str) -> list[float]:
@@ -523,21 +534,25 @@ def main() -> None:
 
         problem.weights = w_full
         problem.set_agents(cgs_all, cds_all, p_stars, attraction_constraints=attr_all)
-        problem.coll_groups = _alltoall_coll(n_agents)
+        problem.coll_groups = _alltoall_coll(n_agents)  # for API/CCD; free_* ignores this
         e_solo = float(problem.value(problem.mask(problem._x_full)))
         print(f"after solo: E={e_solo:.6e}  (full weights, all-to-all coll)")
 
         print("\n--- round 2: joint (all losses; block solve, outsiders frozen) ---")
         problem.log_steps = False
-        problem.coll_groups = _alltoall_coll(n_agents)  # for API/CCD; free_* ignores this
         blocks = _spatial_blocks(problem)
         print(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
         newton_opts["max_iterations"] = final_max_it
         joint_sweeps = int(CONFIG.get("joint_sweeps", 1))
+        pin, offs = problem._mask.copy(), problem._offs
         joint_log = []
         for sweep in range(joint_sweeps):
             for bi, g in enumerate(blocks):
-                problem._mask = _free_mask(problem.n_cgs, problem.n_cds, problem.reparam, g)
+                # free only this block's DOFs (still pinned per agent); outsiders frozen
+                m = np.zeros_like(pin)
+                for ai in g:
+                    m[offs[ai] : offs[ai + 1]] = pin[offs[ai] : offs[ai + 1]]
+                problem._mask = m
                 x_g = problem.mask(problem._x_full)
                 print(f"  [s{sweep}/blk{bi}] agents={g} free={x_g.size} E={float(problem.value(x_g)):.6e}")
                 x_g, last = polysolve.minimize(
@@ -550,7 +565,7 @@ def main() -> None:
                 })
                 print(f"  [s{sweep}/blk{bi}] done it={last.get('iterations')} ‖∇‖={last.get('gradNorm')}")
         problem.log_steps = log_steps_saved
-        problem._mask = _pin_mask(problem.n_cgs, problem.n_cds, problem.reparam)
+        problem._mask = pin
 
         # Global diagnostics over all DOFs (no extra solve).
         x_opt = problem.mask(problem._x_full)
