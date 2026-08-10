@@ -143,6 +143,7 @@ class Problem(polysolve.Problem):
         self._offs = self._agent_offsets()
         self._pxy = ghc.p_stars_xy(self.p_stars)
         self._meta = dict(k_sp=k, k_tmp=k, duration=self.duration, reparam=self.reparam)
+        self._remap_key, self._remap = None, None
 
         self.loss_history = loss_log.new_history()
         self.profile = loss_log.new_profile()
@@ -193,6 +194,7 @@ class Problem(polysolve.Problem):
         self._mask = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
         self._offs = self._agent_offsets()
         self._pxy = ghc.p_stars_xy(self.p_stars)
+        self._remap_key, self._remap = None, None
         if attraction_constraints is not None:
             self.attraction_constraints = attraction_constraints
 
@@ -428,16 +430,27 @@ class Problem(polysolve.Problem):
     def hessian(self, x):
         """One assemble per call over the currently free agents.
 
-        cpp goes through hess_free for every case (solo, freeze block, all-free):
+        cpp goes through hess_free_coo for every case (solo, freeze block, all-free):
         outsiders keep contributing collision/attraction while their DOFs stay frozen.
+        The sparse path never materialises n_free² — the measured density is ~0.5%, and
+        csc_matrix(dense) would have to scan every one of those n_free² entries.
         """
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
         free_a = self._free_agents()
         if self.backend == "cpp" and free_a:
             cgs, cds = self._split_flat(self.unmask(x))
-            H = ghc.hess_free_flat(cgs, cds, self._pxy, free_a, **self._meta, **kw)
-            m = self._pack_mask(free_a)
+            rows, cols, vals, n_free = ghc.hess_free_coo_flat(
+                cgs, cds, self._pxy, free_a, **self._meta, **kw
+            )
+            remap, n = self._pack_remap(free_a)
+            assert remap.size == n_free, f"remap {remap.size} != n_free {n_free}"
+            r, c = remap[rows], remap[cols]
+            keep = (r >= 0) & (c >= 0)
+            out = scipy.sparse.coo_matrix(
+                (vals[keep], (r[keep], c[keep])), shape=(n, n)
+            ).tocsc()
+            out.eliminate_zeros()
         else:
             trajs = self._traj_from_flat(self.unmask(x))
             if self.backend == "autograd":
@@ -448,7 +461,7 @@ class Problem(polysolve.Problem):
                 H = ghc.ana_hess_full(trajs, self.p_stars, **kw)
             H = np.asarray(H.detach().cpu().numpy(), dtype=np.float64)
             m = self._mask
-        out = scipy.sparse.csc_matrix(H[np.ix_(m, m)])
+            out = scipy.sparse.csc_matrix(H[np.ix_(m, m)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
         return out
 

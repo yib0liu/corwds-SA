@@ -34,6 +34,8 @@ python checks/<script>.py
 | `diag_coll_nt.py` | real max \|ṗ\| on the solution, and the Lipschitz bound on how coarse `t_coll` may be | real max speed **1.5237** (config `v_max=2.1` is a soft box and is not reached); blind band = v·Δt; at `n_t=40` the band is 0.391 vs τ=0.4, so almost nothing is guaranteed |
 | `diag_coll_nt_sweep.py` | sweeps `n_t` and reports (a) how many of the 51 pairs are *detected* (some node has d<τ) and (b) the ratio penalty@n_t / penalty@8000 | **detection is 51/51 already at n_t=40** — the loss is not blind. The failure is magnitude: even at `n_t=2000` the penalty is only 18.6% of the truth, because the clog spike is nearly a delta in t. Refining the quadrature cannot fix this; the barrier argument has to change |
 
+| `test_hess_coo.py` | equivalence: `hess_free_coo` (triplets) vs `hess_free` (dense) + `np.ix_` + `csc_matrix`, plus density and timing | identical `indptr`/`indices` for free ∈ {1,3,13,20,50,100}; max relative value diff **6.3e-30** (duplicate summation order). Density at all-free **0.44%**; hessian **554.6 ms → 316.1 ms (1.75×)**, peak alloc **166.7 MB → 2.5 MB**. Also shows `|H|max = 3.1e+26` at init — the clog conditioning problem |
+
 ## Generated inputs
 
 `opt5_new_bp.json` — `optimizer5` writes `blocks` in `solo_once_summary.json`, but
