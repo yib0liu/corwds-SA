@@ -31,6 +31,7 @@ from utils import CONFIG, load_agents_init, n_spans2n_cp
 from waypoint_spline_init import init_spatial_cg_from_waypoints
 from trajectory import make_trajectory
 import grid_sdf as gsdf
+import grad_hess as gh
 import grad_hess_cpp as ghc
 
 
@@ -93,8 +94,8 @@ def load_trajs(cgcd: Path | None):
             ag = payload["agents"][min(i, len(payload["agents"]) - 1)]
             p_stars.append(torch.as_tensor(ag.get("p_star", ag["end"]), dtype=torch.float64))
         return trajs, p_stars
-    spans = int(payload["spans_per_segment"])
-    n_cd = n_spans2n_cp(int(payload.get("n_spans_temporal", 2)), k)
+    spans = int(payload["spans_per_segment"]) if "spans_per_segment" in payload else int(CONFIG["n_spans_spatial"])
+    n_cd = n_spans2n_cp(int(CONFIG["n_spans_temporal"]), k)
     trajs, p_stars = [], []
     for ag in payload["agents"]:
         wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
@@ -106,7 +107,7 @@ def load_trajs(cgcd: Path | None):
     return trajs, p_stars
 
 
-def make_kw(sdf, weights):
+def make_kw(sdf, weights, n_agents: int):
     t = torch.linspace(0, float(CONFIG["traj_duration"]), int(CONFIG["viz_n_t"]), dtype=torch.float64)
     return dict(
         t=t, s=t, sdf=sdf,
@@ -115,6 +116,9 @@ def make_kw(sdf, weights):
         t_coll=t, attraction_constraints=[], attr_n_t=int(CONFIG["viz_n_t"]),
         coll_tau=float(CONFIG["coll_tau"]), pair_beta=float(CONFIG["pair_beta"]),
         attr_sigma=float(CONFIG["attr_sigma"]), weights=weights, eps=1e-12,
+        coll_groups=gh.all_agents_coll_groups(n_agents),
+        cd_box_mode=str(CONFIG.get("cd_box_mode", "clog")),
+        cd_box_x0=float(CONFIG.get("cd_box_x0", 1e-4)),
     )
 
 
@@ -143,7 +147,7 @@ def main():
     trajs, p_stars = load_trajs(ns.cgcd)
     sdf = gsdf.load_sdf(str(map_path))
     weights = [float(w) for w in CONFIG["weights"]]
-    kw = make_kw(sdf, weights)
+    kw = make_kw(sdf, weights, len(trajs))
 
     ns.state.parent.mkdir(parents=True, exist_ok=True)
     dump_state(ns.state, trajs, p_stars, sdf, weights)

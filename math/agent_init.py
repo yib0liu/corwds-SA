@@ -1,9 +1,9 @@
 """Sample random start/goal, A* waypoints (wall-free), build c_g, dump JSON + plot.
 
 Examples:
+  python agent_init.py -n 100 --name agents_init_100_map2_sep1 --map maps/map2.txt
   python agent_init.py -n 3 --out_dir logs/map --map maps/map1.txt --seed 0
-  python agent_init.py --viz logs/map/agents_init_pair_test.json
-  python agent_init.py --viz logs/map/agents_init_pair_test.json --out logs/map/pair_test.png
+  python agent_init.py --viz agents/agents_init_100_map2.json
 """
 
 from __future__ import annotations
@@ -55,16 +55,20 @@ def generate_agents(
     seed: int | None,
     min_sep: float,
     min_path_len: float,
+    min_start_sep: float = 1.0,
 ) -> dict:
     occ = map_plan.load_occupancy(map_path)
     rng = np.random.default_rng(seed)
     k = int(CONFIG["k"])
     agents = []
+    starts: list[np.ndarray] = []
     for i in range(n):
         wps = None
         start = end = None
-        for _try in range(200):
+        for _try in range(500):
             start, end = map_plan.sample_start_end(occ, rng, min_sep=min_sep)
+            if any(float(np.linalg.norm(start - s)) < min_start_sep for s in starts):
+                continue
             try:
                 cand = map_plan.plan_path(occ, start, end, wp_seg=wp_seg)
             except RuntimeError:
@@ -74,9 +78,10 @@ def generate_agents(
                 break
         if wps is None:
             raise RuntimeError(
-                f"agent {i}: failed to sample path with length ≥ {min_path_len} "
-                f"(min_sep={min_sep}); try lowering --min_path_len"
+                f"agent {i}: failed to sample path (min_sep={min_sep}, "
+                f"min_start_sep={min_start_sep}, min_path_len={min_path_len})"
             )
+        starts.append(np.asarray(start, dtype=np.float64))
         wp_t = torch.as_tensor(wps, dtype=torch.float64)
         cg = init_spatial_cg_from_waypoints(wp_t, spans_per_segment=spans_per_segment, k=k)
         agents.append(
@@ -101,20 +106,22 @@ def generate_agents(
     return {
         "map_path": map_rel,
         "spans_per_segment": int(spans_per_segment),
+        "n_spans_spatial": int(spans_per_segment),
         "k": k,
         "n_spans_temporal": int(CONFIG["n_spans_temporal"]),
         "min_sep": float(min_sep),
+        "min_start_sep": float(min_start_sep),
         "min_path_len": float(min_path_len),
         "agents": agents,
     }
 
 
 def trajs_from_payload(payload: dict):
-    k = int(payload.get("k", CONFIG["k"]))
-    spans = int(payload["spans_per_segment"])
+    k = int(CONFIG["k"])
+    spans = int(CONFIG["n_spans_spatial"])
     duration = float(CONFIG["traj_duration"])
     reparam = str(CONFIG["reparam"])
-    n_cd = n_spans2n_cp(int(payload.get("n_spans_temporal", CONFIG["n_spans_temporal"])), k)
+    n_cd = n_spans2n_cp(int(CONFIG["n_spans_temporal"]), k)
     trajs, waypoints, p_stars = [], [], []
     for ag in payload["agents"]:
         wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
@@ -143,11 +150,34 @@ def main() -> None:
         help="output png path for --viz (default: same stem as JSON with .png)",
     )
     ap.add_argument("-n", "--num_agents", type=int, default=None, help="number of agents (generate mode)")
-    ap.add_argument("--out_dir", type=str, default=None, help="write agents_init.json / .png here")
+    ap.add_argument(
+        "--name",
+        type=str,
+        default=None,
+        help="output stem under agents/ (writes agents/<name>.json and .png); "
+        "default agents_init if only --out_dir is set",
+    )
+    ap.add_argument(
+        "--out_dir",
+        type=str,
+        default=None,
+        help="output directory (default: agents/ when --name is set)",
+    )
     ap.add_argument("--map", type=str, default="maps/map1.txt", help="occupancy map txt (e.g. maps/map1.txt)")
-    ap.add_argument("--spans_per_segment", type=int, default=4)
+    ap.add_argument(
+        "--spans_per_segment",
+        type=int,
+        default=None,
+        help="spans per A* segment (default: config n_spans_spatial)",
+    )
     ap.add_argument("--wp_seg", type=float, default=5.0, help="max A* polyline segment length")
     ap.add_argument("--min_sep", type=float, default=12.0, help="min Euclidean start–goal distance")
+    ap.add_argument(
+        "--min_start_sep",
+        type=float,
+        default=1.0,
+        help="min Euclidean distance between agents' start points (for clog IPM)",
+    )
     ap.add_argument(
         "--min_path_len",
         type=float,
@@ -165,26 +195,33 @@ def main() -> None:
         plot_agents_payload(payload, out_plot)
         return
 
-    if args.num_agents is None or args.out_dir is None:
-        raise SystemExit("generate mode needs -n and --out_dir (or use --viz <json>)")
+    if args.num_agents is None:
+        raise SystemExit("generate mode needs -n (and --name and/or --out_dir)")
     if args.num_agents < 1:
         raise SystemExit("-n must be >= 1")
+    if args.name is None and args.out_dir is None:
+        raise SystemExit("generate mode needs --name and/or --out_dir")
 
     map_path = _resolve_path(args.map)
-    out_dir = _resolve_path(args.out_dir)
+    stem = args.name or "agents_init"
+    if stem.endswith(".json"):
+        stem = stem[:-5]
+    out_dir = _resolve_path(args.out_dir) if args.out_dir else (_MATH_DIR / "agents")
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_json = out_dir / "agents_init.json"
-    out_plot = out_dir / "agents_init.png"
+    out_json = out_dir / f"{stem}.json"
+    out_plot = out_dir / f"{stem}.png"
 
-    print(f"map={map_path}  out_dir={out_dir}")
+    print(f"map={map_path}  out={out_json}")
+    spans = int(args.spans_per_segment) if args.spans_per_segment is not None else int(CONFIG["n_spans_spatial"])
     payload = generate_agents(
         args.num_agents,
         map_path=map_path,
-        spans_per_segment=args.spans_per_segment,
+        spans_per_segment=spans,
         wp_seg=args.wp_seg,
         seed=args.seed,
         min_sep=args.min_sep,
         min_path_len=args.min_path_len,
+        min_start_sep=args.min_start_sep,
     )
     out_json.write_text(json.dumps(payload, indent=2) + "\n")
     print(f"wrote {out_json}")

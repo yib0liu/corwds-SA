@@ -9,13 +9,13 @@
 ## 输入
 
 - 主 log（必填）: `<PATH>/run.log`
-- 同目录 `config.yml`（若有则读 coll_tau / coll_bp_margin / opt2_outer / weights）
+- 同目录 `config.yml`（若有则读 coll_tau / bp_margin / opt2_outer / weights）
 - 同目录 `opt2_summary.json`（若有可交叉核对 E / iters）
 - 可选对照联合优化: `<PATH_OPT1>/run.log`（有则做 opt1 vs opt2 对比表）
 
 ## 报告必须包含
 
-1. **元信息**：wall time、E(x0)、E(x_opt)、backend、n_agents、free DOF、schedule 一行、`coll_bp_margin` → thresh=`coll_tau+margin`
+1. **元信息**：wall time、E(x0)、E(x_opt)、backend、n_agents、free DOF、schedule 一行、`bp_margin` → thresh=`coll_tau+margin`
 
 2. **Broadphase 表**（从 log 里所有 `[coll_bp …]` 解析）  
    每行：tag / thresh / edges / groups / multi / ms / `multi-groups` 列表  

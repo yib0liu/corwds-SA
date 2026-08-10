@@ -33,6 +33,13 @@ def d2norm_tgt(_delta: Tensor) -> Tensor:
 
 
 def h_coll(d2: Tensor, tau: float, beta: float) -> Tensor:
+    """Collision density on d²=‖p_i−p_j‖².
+
+    softplus: softplus(β(τ²−d²))/β  (soft shell; force → 0 as d → 0)
+    clog:     clog(d², τ²)           (0 for d>τ; bowl on (0,τ]; →∞ as d→0+)
+    """
+    if str(CONFIG.get("coll_mode", "softplus")).lower() == "clog":
+        return clog(d2, float(tau) ** 2)
     return torch.nn.functional.softplus(beta * (tau**2 - d2)) / beta
 
 
@@ -58,13 +65,19 @@ def _d2_softplus_sq(z: Tensor) -> Tensor:
 
 
 def dh_coll_dd2(d2: Tensor, tau: float, beta: float) -> Tensor:
-    """∂h_coll/∂d² = −σ(β(τ² − d²))  (loss.py)."""
+    """∂h_coll/∂d²."""
+    if str(CONFIG.get("coll_mode", "softplus")).lower() == "clog":
+        _, d1, _ = clog_and_derivs(d2, float(tau) ** 2)
+        return d1
     z = beta * (tau**2 - d2)
     return -_softplus_sigmoid(z)
 
 
 def d2h_coll_dd2(d2: Tensor, tau: float, beta: float) -> Tensor:
-    """∂²h_coll/∂(d²)² = β σ(β(τ² − d²))(1 − σ(β(τ² − d²)))."""
+    """∂²h_coll/∂(d²)²."""
+    if str(CONFIG.get("coll_mode", "softplus")).lower() == "clog":
+        _, _, d2 = clog_and_derivs(d2, float(tau) ** 2)
+        return d2
     z = beta * (tau**2 - d2)
     s = _softplus_sigmoid(z)
     return beta * s * (1.0 - s)
@@ -258,6 +271,73 @@ def _coll_clique_edges(n: int, coll_groups: list[list[int]]):
         for ii in range(len(ids)):
             for jj in range(ii + 1, len(ids)):
                 yield ids[ii], ids[jj]
+
+
+def coll_step_hits(
+    trajs0: list[Trajectory],
+    trajs_a: list[Trajectory],
+    t: Tensor,
+    coll_groups: list[list[int]],
+    *,
+    dist_tol: float = 1e-5,
+    num_checks: int = 5,
+) -> bool:
+    """True if the straight path trajs0→trajs_a drives any active coll pair to d≤dist_tol.
+
+    Pairs from coll_groups (same cliques as energy). Already-penetrating (pair,t) at
+    trajs0 only counts as a hit if distance gets worse along the path.
+    """
+    n = len(trajs0)
+    edges = list(_coll_clique_edges(n, coll_groups))
+    if not edges:
+        return False
+    tol = float(dist_tol)
+    with torch.no_grad():
+        for i, j in edges:
+            p0i = trajs0[i].p(t)
+            p0j = trajs0[j].p(t)
+            pai = trajs_a[i].p(t)
+            paj = trajs_a[j].p(t)
+            d0 = (p0i - p0j).norm(dim=-1)
+            for c in range(1, int(num_checks) + 1):
+                w = c / float(num_checks)  # w=1 → start, w→0 → trajs_a
+                pi = w * p0i + (1.0 - w) * pai
+                pj = w * p0j + (1.0 - w) * paj
+                d = (pi - pj).norm(dim=-1)
+                bad = d <= tol
+                if not bool(bad.any()):
+                    continue
+                newly = bad & (d0 > tol)
+                worse = bad & (d < d0)
+                if bool((newly | worse).any()):
+                    return True
+    return False
+
+
+def max_step_size_coll(
+    trajs0: list[Trajectory],
+    make_trajs_at_alpha,
+    t: Tensor,
+    coll_groups: list[list[int]],
+    *,
+    alpha0: float = 1.0,
+    dist_tol: float = 1e-5,
+    num_checks: int = 5,
+    num_iters: int = 20,
+) -> float:
+    """Largest α∈(0,alpha0] with no new/worse coll penetration (halving search)."""
+    if not coll_groups or not list(_coll_clique_edges(len(trajs0), coll_groups)):
+        return float(alpha0)
+    alpha = float(alpha0)
+    for _ in range(int(num_iters)):
+        trajs_a = make_trajs_at_alpha(alpha)
+        if coll_step_hits(
+            trajs0, trajs_a, t, coll_groups, dist_tol=dist_tol, num_checks=num_checks,
+        ):
+            alpha *= 0.5
+        else:
+            return alpha
+    return max(alpha, 1e-10)
 
 
 def energy_collision(

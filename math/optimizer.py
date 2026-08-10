@@ -117,11 +117,21 @@ class Problem(polysolve.Problem):
         #     make_trajectory(cg2, cd2, self.duration, k=k, reparam=self.reparam),
         # ]
 
-        # Load random A* agents from gen_agents_init.py JSON
-        init_path = CONFIG.get("agents_init_path", "logs/map/agents_init.json")
+        # Load agents from CONFIG["agents_init_path"]; spans always from CONFIG
+        init_path = CONFIG["agents_init_path"]
         payload = load_agents_init(init_path)
-        spans = int(payload.get("spans_per_segment", 4))
-        n_cd = n_spans2n_cp(int(payload.get("n_spans_temporal", CONFIG["n_spans_temporal"])), k)
+        spans = int(CONFIG["n_spans_spatial"])
+        n_cd = n_spans2n_cp(int(CONFIG["n_spans_temporal"]), k)
+        if "spans_per_segment" in payload and int(payload["spans_per_segment"]) != spans:
+            print(
+                f"note: agents JSON spans_per_segment={payload['spans_per_segment']} "
+                f"ignored; using config n_spans_spatial={spans}"
+            )
+        if "n_spans_temporal" in payload and int(payload["n_spans_temporal"]) != int(CONFIG["n_spans_temporal"]):
+            print(
+                f"note: agents JSON n_spans_temporal={payload['n_spans_temporal']} "
+                f"ignored; using config n_spans_temporal={CONFIG['n_spans_temporal']}"
+            )
         self.cgs, self.cds, self.p_stars = [], [], []
         for ag in payload["agents"]:
             wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
@@ -141,7 +151,11 @@ class Problem(polysolve.Problem):
         ]
         if not self.trajs:
             raise ValueError(f"no agents in {init_path}")
-        print(f"loaded {len(self.trajs)} agents from {init_path}")
+        print(
+            f"loaded {len(self.trajs)} agents from {init_path}  "
+            f"(n_spans_spatial={spans}, n_spans_temporal={CONFIG['n_spans_temporal']}, "
+            f"DOF/agent≈{self.n_cgs[0]+self.n_cds[0]})"
+        )
 
         n_t = int(CONFIG["viz_n_t"])
         self.t = torch.linspace(0.0, self.duration, n_t)  # velocity / viz: full curve

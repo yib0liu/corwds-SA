@@ -299,8 +299,8 @@ hess_cd_cd_wall = sp.Integer(0)
 hess_cg_cd_wall = sp.Integer(0)
 hess_cd_cg_wall = sp.Integer(0)
 
-# --- mutual collision: Σ_{k<l} softplus(β(τ² − d²_{kl}))/β  at p^{(k)}(t)=γ^{c_g_k}(x^{c_d_k}(t)) ---
-# test2:  thres = d_mutual + 2*agent_r;  softplus(β*(thres² − d²))/β;  d² = ||p_i − p_j||²
+# --- mutual collision ---
+# softplus: softplus(β(τ²−d²))/β ; clog: clog(d², τ²)  (coll_mode)
 t_coll = t
 beta_col = sp.Symbol(r"\beta")
 r_a = sp.Symbol(r"r_a")
@@ -308,11 +308,15 @@ d_mut = sp.Symbol(r"d_{\mathrm{mutual}}")
 tau = d_mut + 2 * r_a
 
 d2_kl = sp.Function(r"d^2_{kl}")(t_coll)
-# h(d²) = softplus(β(τ² − d²))/β
 _d2_var = sp.Symbol(r"d^2")
-h_coll = sp.log(1 + sp.exp(beta_col * (tau**2 - _d2_var))) / beta_col
-dh_dd2 = sp.diff(h_coll, _d2_var)
-d2h_dd2 = sp.diff(dh_dd2, _d2_var)
+h_coll = sp.Symbol(
+    r"h_{\mathrm{coll}}=\begin{cases}"
+    r"\mathrm{softplus}(\beta(\tau^2-d^2))/\beta & \mathtt{softplus}\\"
+    r"\mathrm{clog}(d^2,\tau^2) & \mathtt{clog}"
+    r"\end{cases}"
+)
+dh_dd2 = sp.Symbol(r"\partial h_{\mathrm{coll}}/\partial d^2")
+d2h_dd2 = sp.Symbol(r"\partial^2 h_{\mathrm{coll}}/\partial (d^2)^2")
 
 integrand_coll = sp.Function(r"h_{\mathrm{coll}}")(d2_kl)
 E_coll = sp.Symbol(

@@ -1,7 +1,7 @@
 # Shared (optimizer.py / optimizer2.py / optimizer3.py / viz)
 k: 3
-n_spans_spatial: 2
-n_spans_temporal: 2
+n_spans_spatial: 1            # spans per A* waypoint segment (DOF); NOT read from agents JSON
+n_spans_temporal: 1
 reparam: "spline"
 traj_duration: 30
 coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
@@ -18,11 +18,12 @@ cd_box_x0: 1.0e-4
 wall_n_samples: 300
 len_n_samples: 300
 map_path: maps/map2.txt
-agents_init_path: agents/agents_init_100_map2.json
+agents_init_path: agents/a100_map2_sep1_clog.json
 sdf_interp: bicubic           # bilinear | bicubic
 cd_box_mode: clog             # softplus | clog
+coll_mode: clog               # softplus | clog  (clog(d^2, tau^2) barrier)
 coll_tau: 0.4
-pair_beta: 25.0
+pair_beta: 25.0               # used only when coll_mode=softplus (and for attraction)
 attr_sigma: 0.55
 # attraction_constraints: agents_init JSON
 
@@ -43,7 +44,9 @@ weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,
 opt2_outer: 5
 opt2_sub_iters: 100           # solo / coupled / coll / attr
 opt2_cg_cd: false
-bp_margin: 0.0                # near thresh = coll_tau + margin
-bp_min_run: 5                 # consecutive near samples on t_coll
+bp_margin: 0.1                # optimizer4 UF: near thresh = coll_tau + margin
+bp_min_run: 1                 # optimizer4 UF: consecutive near samples on t_coll
+freeze_cell: 6.0              # optimizer5 spatial grid cell (mean p on t_coll)
+freeze_max_block: 10           # optimizer5: split a cell if more than this many agents
 # opt2: solo → one coupled (near-coll∪attr)
 # opt3: solo → each BP-coll UF group (w_attr=0) → each attr constraint group (w_coll=0)

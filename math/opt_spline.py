@@ -669,8 +669,8 @@ def main() -> None:
     parser.add_argument(
         "--spans-per-segment",
         type=int,
-        default=4,
-        help="Waypoint init: spans per A* segment",
+        default=CONFIG["n_spans_spatial"],
+        help="Waypoint init: spans per A* segment (= config n_spans_spatial)",
     )
     parser.add_argument(
         "--init-x-min",

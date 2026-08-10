@@ -9,6 +9,9 @@
 
 namespace trajopt {
 
+// Set for the duration of energy_full / grad_full / hess_full (coll_mode=clog).
+static thread_local bool g_coll_clog = false;
+
 ReparamMode reparam_from_string(const char* s) {
   if (!s || s[0] == '\0') return ReparamSpline;
   if (s[0] == 'l' && s[1] == 'i') return ReparamLinear;
@@ -219,9 +222,23 @@ void Jv_Jd_dd2(const Vec2& gs, const std::vector<double>& dx, const Vec2& dd2, s
   for (size_t c = 0; c < dx.size(); ++c) out[c] = dx[c] * s;
 }
 
-double dh_coll(double d2, double tau, double beta) { return -sigmoid(beta * (tau * tau - d2)); }
+double dh_coll(double d2, double tau, double beta) {
+  if (g_coll_clog) {
+    double d1 = 0.0, d2c = 0.0;
+    clog_and_derivs(d2, tau * tau, d1, d2c);
+    (void)d2c;
+    return d1;
+  }
+  return -sigmoid(beta * (tau * tau - d2));
+}
 
 double d2h_coll(double d2, double tau, double beta) {
+  if (g_coll_clog) {
+    double d1 = 0.0, d2c = 0.0;
+    clog_and_derivs(d2, tau * tau, d1, d2c);
+    (void)d1;
+    return d2c;
+  }
   const double s = sigmoid(beta * (tau * tau - d2));
   return beta * s * (1.0 - s);
 }
@@ -237,6 +254,13 @@ double softplus(double z) {
   if (z > 20.0) return z;
   if (z < -20.0) return std::exp(z);
   return std::log1p(std::exp(z));
+}
+
+double clog_energy(double x, double x0) {
+  if (x > x0) return 0.0;
+  if (x <= 0.0) return 1e9;
+  const double lr = std::log(x / x0);
+  return -(x - x0) * (x - x0) / x * lr;
 }
 
 double softplus_sq(double z) {
@@ -263,18 +287,12 @@ void vel_box_d1_d2(double speed, double v_min, double v_max, double vel_beta, do
 }
 
 double h_coll_energy(double d2, double tau, double beta) {
+  if (g_coll_clog) return clog_energy(d2, tau * tau);
   return softplus(beta * (tau * tau - d2)) / beta;
 }
 
 double h_attr_energy(double d2, double sigma, double beta) {
   return softplus(beta * (d2 - sigma * sigma)) / beta;
-}
-
-double clog_energy(double x, double x0) {
-  if (x > x0) return 0.0;
-  if (x <= 0.0) return 1e9;
-  const double lr = std::log(x / x0);
-  return -(x - x0) * (x - x0) / x * lr;
 }
 
 void pack_flat(const std::vector<double>& g_cg, const std::vector<double>& g_cd, std::vector<double>& g) {
@@ -371,8 +389,10 @@ void accumulate_cross_coll_attr(const TrajState& sk, const TrajState& sl, double
                                 std::vector<double>& H_cd_cg, std::vector<double>& H_cd_cd) {
   const Vec2 diff = sk.p - sl.p;
   const double d2 = diff.sqnorm();
+  if (is_coll && g_coll_clog && d2 > p1 * p1) return;
   const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
   const double h2 = is_coll ? d2h_coll(d2, p1, p2) : d2h_attr(d2, p1, p2);
+  if (h1 == 0.0 && h2 == 0.0) return;
   const Vec2 dd2_k = diff * 2.0;
   const Vec2 dd2_l2 = (sl.p - sk.p) * 2.0;
   std::vector<double> gc_k, gc_l, dc_k, dc_l;
@@ -536,39 +556,39 @@ std::vector<double> hess_velocity(const std::vector<double>& cg, const std::vect
     outer_add_rect(h_cg_cd, nc, nd, g_cg_vec, d_xdot2, 1.0);
     hess_d_dcd_gscg_dn(gscg, gss_cg, nc, dn, gss, dx, h_cg_cd, xdot2);
 
-    double speed;
-    std::vector<double> gc, dc;
-    velocity_node(ctx, cg, cd, ti, eps, speed, gc, dc);
+      double speed;
+      std::vector<double> gc, dc;
+      velocity_node(ctx, cg, cd, ti, eps, speed, gc, dc);
     double e_s = 0.0, e_ss = 0.0;
     vel_box_d1_d2(speed, v_min, v_max, vel_beta, e_s, e_ss);
     const double alpha = e_s / (2.0 * speed);
 
     outer_add(Hcc, nc, gc, gc, wi * e_ss);
-    for (int i = 0; i < nc; ++i)
-      for (int j = 0; j < nc; ++j) {
-        const size_t idx = static_cast<size_t>(i * nc + j);
-        Hcc[idx] += wi * alpha * (h_cg_cg[idx] - 2.0 * gc[static_cast<size_t>(i)] * gc[static_cast<size_t>(j)]);
-      }
+      for (int i = 0; i < nc; ++i)
+        for (int j = 0; j < nc; ++j) {
+          const size_t idx = static_cast<size_t>(i * nc + j);
+          Hcc[idx] += wi * alpha * (h_cg_cg[idx] - 2.0 * gc[static_cast<size_t>(i)] * gc[static_cast<size_t>(j)]);
+        }
     outer_add(Hdd, nd, dc, dc, wi * e_ss);
-    for (int i = 0; i < nd; ++i)
-      for (int j = 0; j < nd; ++j) {
-        const size_t idx = static_cast<size_t>(i * nd + j);
-        Hdd[idx] += wi * alpha * (h_cd_cd[idx] - 2.0 * dc[static_cast<size_t>(i)] * dc[static_cast<size_t>(j)]);
-      }
-    for (int i = 0; i < nc; ++i)
-      for (int j = 0; j < nd; ++j) {
-        const size_t idx = static_cast<size_t>(i * nd + j);
+      for (int i = 0; i < nd; ++i)
+        for (int j = 0; j < nd; ++j) {
+          const size_t idx = static_cast<size_t>(i * nd + j);
+          Hdd[idx] += wi * alpha * (h_cd_cd[idx] - 2.0 * dc[static_cast<size_t>(i)] * dc[static_cast<size_t>(j)]);
+        }
+      for (int i = 0; i < nc; ++i)
+        for (int j = 0; j < nd; ++j) {
+          const size_t idx = static_cast<size_t>(i * nd + j);
         Hcd[idx] += wi * (e_ss * gc[static_cast<size_t>(i)] * dc[static_cast<size_t>(j)] +
                           alpha * (h_cg_cd[idx] - 2.0 * gc[static_cast<size_t>(i)] * dc[static_cast<size_t>(j)]));
-      }
-  }
+        }
+    }
   std::vector<double> H;
   pack_hess(nc, nd, Hcc, Hdd, Hcd, H);
   return H;
 }
 
 std::vector<double> grad_length(const std::vector<double>& cg, int k_sp, int n_cp_sp, int n_cd_pad,
-                                const std::vector<double>& s_nodes) {
+    const std::vector<double>& s_nodes) {
   const auto U = open_uniform_knots(n_cp_sp, k_sp);
   const int nc = 2 * n_cp_sp, n = nc + n_cd_pad;
   const int n_s = static_cast<int>(s_nodes.size());
@@ -593,7 +613,7 @@ std::vector<double> grad_length(const std::vector<double>& cg, int k_sp, int n_c
 }
 
 std::vector<double> hess_length(const std::vector<double>& cg, int k_sp, int n_cp_sp, int n_cd_pad,
-                                const std::vector<double>& s_nodes) {
+    const std::vector<double>& s_nodes) {
   const auto U = open_uniform_knots(n_cp_sp, k_sp);
   const int nc = 2 * n_cp_sp, n = nc + n_cd_pad;
   const int n_s = static_cast<int>(s_nodes.size());
@@ -606,7 +626,7 @@ std::vector<double> hess_length(const std::vector<double>& cg, int k_sp, int n_c
     std::vector<double> Jd(static_cast<size_t>(2 * nc));
     for (size_t k = 0; k < Jd.size(); ++k)
       Jd[k] = Js[static_cast<size_t>(m + 1)][k] - Js[static_cast<size_t>(m)][k];
-    for (int i = 0; i < nc; ++i)
+  for (int i = 0; i < nc; ++i)
       for (int j = 0; j < nc; ++j) {
         const double a = Jd[static_cast<size_t>(i)] * Jd[static_cast<size_t>(j)] +
                          Jd[static_cast<size_t>(nc + i)] * Jd[static_cast<size_t>(nc + j)];
@@ -773,7 +793,10 @@ void add_pair_grad(const TrajState& sk, const Vec2& pl, double wi, bool is_coll,
                    int nc, int nd, std::vector<double>& g_cg, std::vector<double>& g_cd) {
   const Vec2 diff = sk.p - pl;
   const double d2 = diff.sqnorm();
+  // clog support is exactly 0 for d²>τ² — skip all J work
+  if (is_coll && g_coll_clog && d2 > p1 * p1) return;
   const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
+  if (h1 == 0.0) return;
   const Vec2 dd2 = diff * 2.0;
   std::vector<double> gc, dc;
   Jv(sk.Jg, nc, dd2, gc);
@@ -787,8 +810,10 @@ void add_pair_hess(const TrajState& sk, const Vec2& pl, double wi, bool is_coll,
                    std::vector<double>& H_cg_cd, std::vector<double>& H_cd_cg) {
   const Vec2 diff = sk.p - pl;
   const double d2 = diff.sqnorm();
+  if (is_coll && g_coll_clog && d2 > p1 * p1) return;
   const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
   const double h2 = is_coll ? d2h_coll(d2, p1, p2) : d2h_attr(d2, p1, p2);
+  if (h1 == 0.0 && h2 == 0.0) return;
   const Vec2 dd2 = diff * 2.0;
   std::vector<double> gc, dc;
   Jv(sk.Jg, nc, dd2, gc);
@@ -820,7 +845,7 @@ static std::vector<double> grad_pair_onesided(const std::vector<double>& cg_k, c
                                               int k_sp, int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
                                               ReparamMode reparam, const std::vector<double>& t_nodes,
                                               const std::vector<double>& p_l_flat, bool is_coll, double p1,
-                                              double beta) {
+    double beta) {
   const Ctx ctx = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
   const auto w = quad_weights(t_nodes);
   const int nc = 2 * n_cp_sp, nd = n_cp_tmp;
@@ -1082,6 +1107,14 @@ static void for_each_coll_clique_edge(int na, const std::vector<std::vector<int>
   }
 }
 
+/** All-to-all pairs that touch at least one free agent (no coll_groups / pre-teams). */
+template <class Fn>
+static void for_each_free_alltoall_edge(int na, const std::vector<int>& free_off, Fn&& fn) {
+  for (int i = 0; i < na; ++i)
+    for (int j = i + 1; j < na; ++j)
+      if (free_off[static_cast<size_t>(i)] >= 0 || free_off[static_cast<size_t>(j)] >= 0) fn(i, j);
+}
+
 double energy_full(const std::vector<std::vector<double>>& cgs,
                    const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                    ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -1090,7 +1123,8 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
                    double v_max, double vel_beta, double eps, const std::vector<double>& t_coll,
                    const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                    double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
-                   double cd_box_x0, const std::vector<std::vector<int>>& coll_groups) {
+                   double cd_box_x0, const std::vector<std::vector<int>>& coll_groups, bool coll_clog) {
+  g_coll_clog = coll_clog;
   const int na = static_cast<int>(cgs.size());
   double e = 0.0;
   for (int i = 0; i < na; ++i) {
@@ -1157,7 +1191,8 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups) {
+                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog) {
+  g_coll_clog = coll_clog;
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> g(static_cast<size_t>(n_tot), 0.0);
@@ -1235,7 +1270,8 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups) {
+                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog) {
+  g_coll_clog = coll_clog;
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> H(static_cast<size_t>(n_tot) * static_cast<size_t>(n_tot), 0.0);
@@ -1300,6 +1336,451 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                                       n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
                                       pair_beta);
           embed_pair_H(H, n_tot, pair, off, i, j, weights[5]);
+        }
+    }
+  }
+  return H;
+}
+
+static std::vector<int> free_agent_offsets(const std::vector<std::vector<double>>& cgs,
+                                           const std::vector<std::vector<double>>& cds,
+                                           const std::vector<int>& free_agents, int na,
+                                           std::vector<int>& free_off, int& n_free) {
+  free_off.assign(static_cast<size_t>(na), -1);
+  std::vector<int> ids = free_agents;
+  std::sort(ids.begin(), ids.end());
+  ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+  n_free = 0;
+  for (int a : ids) {
+    if (a < 0 || a >= na) continue;
+    free_off[static_cast<size_t>(a)] = n_free;
+    n_free += agent_n_dof(cgs[static_cast<size_t>(a)], cds[static_cast<size_t>(a)]);
+  }
+  return ids;
+}
+
+static void embed_pair_g_free(std::vector<double>& g, const std::vector<double>& pair,
+                              const std::vector<int>& off, const std::vector<int>& free_off, int i, int j,
+                              double w) {
+  const int ni = off[static_cast<size_t>(i) + 1] - off[static_cast<size_t>(i)];
+  const int nj = off[static_cast<size_t>(j) + 1] - off[static_cast<size_t>(j)];
+  const int fi = free_off[static_cast<size_t>(i)];
+  const int fj = free_off[static_cast<size_t>(j)];
+  if (fi >= 0)
+    for (int k = 0; k < ni; ++k) g[static_cast<size_t>(fi + k)] += w * pair[static_cast<size_t>(k)];
+  if (fj >= 0)
+    for (int k = 0; k < nj; ++k) g[static_cast<size_t>(fj + k)] += w * pair[static_cast<size_t>(ni + k)];
+}
+
+static void embed_pair_H_free(std::vector<double>& H, int n_free, const std::vector<double>& pair,
+                              const std::vector<int>& off, const std::vector<int>& free_off, int i, int j,
+                              double w) {
+  const int ni = off[static_cast<size_t>(i) + 1] - off[static_cast<size_t>(i)];
+  const int nj = off[static_cast<size_t>(j) + 1] - off[static_cast<size_t>(j)];
+  const int n = ni + nj;
+  const int fi = free_off[static_cast<size_t>(i)];
+  const int fj = free_off[static_cast<size_t>(j)];
+  if (fi < 0 && fj < 0) return;
+  auto add_block = [&](int row0, int col0, int nrows, int ncols, int pr0, int pc0) {
+    for (int a = 0; a < nrows; ++a)
+      for (int b = 0; b < ncols; ++b)
+        H[static_cast<size_t>(row0 + a) * static_cast<size_t>(n_free) + static_cast<size_t>(col0 + b)] +=
+            w * pair[static_cast<size_t>(pr0 + a) * static_cast<size_t>(n) + static_cast<size_t>(pc0 + b)];
+  };
+  if (fi >= 0 && fj >= 0) {
+    add_block(fi, fi, ni, ni, 0, 0);
+    add_block(fi, fj, ni, nj, 0, ni);
+    add_block(fj, fi, nj, ni, ni, 0);
+    add_block(fj, fj, nj, nj, ni, ni);
+  } else if (fi >= 0) {
+    add_block(fi, fi, ni, ni, 0, 0);
+  } else {
+    add_block(fj, fj, nj, nj, ni, ni);
+  }
+}
+
+static void precompute_agent_positions(const std::vector<std::vector<double>>& cgs,
+                                       const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp,
+                                       double duration, ReparamMode reparam,
+                                       const std::vector<double>& t_nodes,
+                                       std::vector<std::vector<double>>& pts) {
+  const int na = static_cast<int>(cgs.size());
+  pts.assign(static_cast<size_t>(na), {});
+  for (int a = 0; a < na; ++a) {
+    const int n_sp = static_cast<int>(cgs[static_cast<size_t>(a)].size() / 2);
+    const int n_tmp = static_cast<int>(cds[static_cast<size_t>(a)].size());
+    const Ctx ctx = make_ctx(k_sp, n_sp, k_tmp, n_tmp, duration, reparam);
+    pts[static_cast<size_t>(a)].resize(t_nodes.size() * 2);
+    for (size_t i = 0; i < t_nodes.size(); ++i) {
+      const TempState ts =
+          eval_temp(reparam, t_nodes[i], duration, cds[static_cast<size_t>(a)], k_tmp, n_tmp, ctx.Utmp);
+      const Vec2 p = gamma_at(ts.xi, cgs[static_cast<size_t>(a)], k_sp, n_sp, ctx.Usp, 0);
+      pts[static_cast<size_t>(a)][2 * i] = p.x;
+      pts[static_cast<size_t>(a)][2 * i + 1] = p.y;
+    }
+  }
+}
+
+static bool clog_pair_active(const std::vector<double>& pa, const std::vector<double>& pb, double tau2) {
+  const size_t nt = pa.size() / 2;
+  for (size_t i = 0; i < nt; ++i) {
+    const double dx = pa[2 * i] - pb[2 * i];
+    const double dy = pa[2 * i + 1] - pb[2 * i + 1];
+    if (dx * dx + dy * dy < tau2) return true;
+  }
+  return false;
+}
+
+static void add_local_H(std::vector<double>& H, int n_free, int fi, int ni, const std::vector<double>& Hk,
+                        double w) {
+  for (int a = 0; a < ni; ++a)
+    for (int b = 0; b < ni; ++b)
+      H[static_cast<size_t>(fi + a) * static_cast<size_t>(n_free) + static_cast<size_t>(fi + b)] +=
+          w * Hk[static_cast<size_t>(a * ni + b)];
+}
+
+double energy_free(const std::vector<std::vector<double>>& cgs, const std::vector<std::vector<double>>& cds,
+                   int k_sp, int k_tmp, double duration, ReparamMode reparam,
+                   const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
+                   const std::vector<double>& s_len, const GridSDF& sdf, double d_wall, double wall_x0,
+                   int wall_n_samples, double v_min, double v_max, double vel_beta, double eps,
+                   const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
+                   double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
+                   bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
+                   const std::vector<int>& free_agents, bool coll_clog) {
+  g_coll_clog = coll_clog;
+  const int na = static_cast<int>(cgs.size());
+  std::vector<int> free_off;
+  int n_free = 0;
+  const auto ids = free_agent_offsets(cgs, cds, free_agents, na, free_off, n_free);
+  (void)n_free;
+  double e = 0.0;
+  for (int i : ids) {
+    const int n_sp = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+    const int n_tmp = static_cast<int>(cds[static_cast<size_t>(i)].size());
+    if (weights[0] > 0.0)
+      e += weights[0] * energy_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp,
+                                        k_tmp, n_tmp, duration, t_nodes, reparam, v_min, v_max, vel_beta, eps);
+    if (weights[1] > 0.0)
+      e += weights[1] * energy_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, s_len);
+    if (weights[2] > 0.0)
+      e += weights[2] * energy_target(cgs[static_cast<size_t>(i)], k_sp, n_sp,
+                                      p_stars_xy[static_cast<size_t>(2 * i)],
+                                      p_stars_xy[static_cast<size_t>(2 * i + 1)]);
+    if (weights[3] > 0.0)
+      e += weights[3] * energy_wall(cgs[static_cast<size_t>(i)], k_sp, n_sp, sdf, d_wall, wall_x0,
+                                    wall_n_samples);
+    if (weights[6] > 0.0 || weights[7] > 0.0)
+      e += energy_cd_penalty(cds[static_cast<size_t>(i)], weights[6], weights[7], cd_box_x0, cd_box_clog);
+  }
+  if (weights[4] > 0.0 && na >= 2) {
+    (void)coll_groups;  // free_* ignores pre-teams; all-to-all touching free
+    std::vector<std::vector<double>> pts;
+    precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
+    const double tau2 = coll_tau * coll_tau;
+    const auto wq = quad_weights(t_coll);
+    const double w4 = weights[4];
+    for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
+      if (g_coll_clog && !clog_pair_active(pts[static_cast<size_t>(i)], pts[static_cast<size_t>(j)], tau2))
+        return;
+      const auto& pa = pts[static_cast<size_t>(i)];
+      const auto& pb = pts[static_cast<size_t>(j)];
+      for (size_t t = 0; t < t_coll.size(); ++t) {
+        const double dx = pa[2 * t] - pb[2 * t];
+        const double dy = pa[2 * t + 1] - pb[2 * t + 1];
+        e += w4 * wq[t] * h_coll_energy(dx * dx + dy * dy, coll_tau, pair_beta);
+      }
+    });
+  }
+  if (weights[5] > 0.0) {
+    for (const auto& ac : attrs) {
+      if (ac.ids.size() < 2) continue;
+      bool touch = false;
+      for (int a : ac.ids)
+        if (a >= 0 && a < na && free_off[static_cast<size_t>(a)] >= 0) {
+          touch = true;
+          break;
+        }
+      if (!touch) continue;
+      const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+      for (size_t ii = 0; ii < ac.ids.size(); ++ii)
+        for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
+          const int i = ac.ids[ii], j = ac.ids[jj];
+          if (i < 0 || j < 0 || i >= na || j >= na) continue;
+          if (free_off[static_cast<size_t>(i)] < 0 && free_off[static_cast<size_t>(j)] < 0) continue;
+          const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+          const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
+          const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
+          const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
+          e += weights[5] * energy_attraction(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
+                                              n_sp_i, k_tmp, n_tmp_i, duration, reparam,
+                                              cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
+                                              n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
+                                              pair_beta);
+        }
+    }
+  }
+  return e;
+}
+
+std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
+                              const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp,
+                              double duration, ReparamMode reparam,
+                              const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
+                              const std::vector<double>& s_len, const GridSDF& sdf, double d_wall,
+                              double wall_x0, int wall_n_samples, double v_min, double v_max,
+                              double vel_beta, double eps, const std::vector<double>& t_coll,
+                              const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
+                              double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
+                              double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
+                              const std::vector<int>& free_agents, bool coll_clog) {
+  g_coll_clog = coll_clog;
+  const int na = static_cast<int>(cgs.size());
+  const auto off = agent_offsets(cgs, cds);
+  std::vector<int> free_off;
+  int n_free = 0;
+  const auto ids = free_agent_offsets(cgs, cds, free_agents, na, free_off, n_free);
+  std::vector<double> g(static_cast<size_t>(n_free), 0.0);
+  for (int i : ids) {
+    const int n_sp = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+    const int n_tmp = static_cast<int>(cds[static_cast<size_t>(i)].size());
+    const int n = agent_n_dof(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)]);
+    const int oi = free_off[static_cast<size_t>(i)];
+    std::vector<double> gk(static_cast<size_t>(n), 0.0);
+    auto add = [&](const std::vector<double>& v, double w) {
+      const int m = std::min(n, static_cast<int>(v.size()));
+      for (int k = 0; k < m; ++k) gk[static_cast<size_t>(k)] += w * v[static_cast<size_t>(k)];
+    };
+    if (weights[0] > 0.0)
+      add(grad_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp, k_tmp, n_tmp,
+                        duration, t_nodes, reparam, v_min, v_max, vel_beta, eps),
+          weights[0]);
+    if (weights[1] > 0.0)
+      add(grad_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, s_len), weights[1]);
+    if (weights[2] > 0.0)
+      add(grad_target(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, p_stars_xy[static_cast<size_t>(2 * i)],
+                      p_stars_xy[static_cast<size_t>(2 * i + 1)]),
+          weights[2]);
+    if (weights[3] > 0.0)
+      add(grad_wall(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, sdf, d_wall, wall_x0, wall_n_samples),
+          weights[3]);
+    if (weights[6] > 0.0 || weights[7] > 0.0)
+      add(grad_cd_penalty(cds[static_cast<size_t>(i)], 2 * n_sp, weights[6], weights[7], cd_box_x0, cd_box_clog),
+          1.0);
+    for (int k = 0; k < n; ++k) g[static_cast<size_t>(oi + k)] = gk[static_cast<size_t>(k)];
+  }
+  if (weights[4] > 0.0 && na >= 2) {
+    (void)coll_groups;
+    std::vector<std::vector<double>> pts;
+    precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
+    const double tau2 = coll_tau * coll_tau;
+    const double w4 = weights[4];
+    for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
+      const int fi = free_off[static_cast<size_t>(i)];
+      const int fj = free_off[static_cast<size_t>(j)];
+      if (g_coll_clog && !clog_pair_active(pts[static_cast<size_t>(i)], pts[static_cast<size_t>(j)], tau2))
+        return;
+      const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+      const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
+      const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
+      const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
+      if (fi >= 0 && fj >= 0) {
+        auto pair = grad_collision(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp_i,
+                                   k_tmp, n_tmp_i, duration, reparam, cgs[static_cast<size_t>(j)],
+                                   cds[static_cast<size_t>(j)], k_sp, n_sp_j, k_tmp, n_tmp_j, duration,
+                                   reparam, t_coll, coll_tau, pair_beta);
+        embed_pair_g_free(g, pair, off, free_off, i, j, w4);
+      } else if (fi >= 0) {
+        auto gi = grad_pair_onesided(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp_i,
+                                     k_tmp, n_tmp_i, duration, reparam, t_coll, pts[static_cast<size_t>(j)],
+                                     true, coll_tau, pair_beta);
+        for (size_t k = 0; k < gi.size(); ++k) g[static_cast<size_t>(fi) + k] += w4 * gi[k];
+      } else {
+        auto gj = grad_pair_onesided(cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp, n_sp_j,
+                                     k_tmp, n_tmp_j, duration, reparam, t_coll, pts[static_cast<size_t>(i)],
+                                     true, coll_tau, pair_beta);
+        for (size_t k = 0; k < gj.size(); ++k) g[static_cast<size_t>(fj) + k] += w4 * gj[k];
+      }
+    });
+  }
+  if (weights[5] > 0.0) {
+    for (const auto& ac : attrs) {
+      if (ac.ids.size() < 2) continue;
+      const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+      for (size_t ii = 0; ii < ac.ids.size(); ++ii)
+        for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
+          const int i = ac.ids[ii], j = ac.ids[jj];
+          if (i < 0 || j < 0 || i >= na || j >= na) continue;
+          const int fi = free_off[static_cast<size_t>(i)];
+          const int fj = free_off[static_cast<size_t>(j)];
+          if (fi < 0 && fj < 0) continue;
+          const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+          const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
+          const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
+          const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
+          if (fi >= 0 && fj >= 0) {
+            auto pair = grad_attraction(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
+                                        n_sp_i, k_tmp, n_tmp_i, duration, reparam,
+                                        cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
+                                        n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
+                                        pair_beta);
+            embed_pair_g_free(g, pair, off, free_off, i, j, weights[5]);
+          } else {
+            // free vs frozen attr partner
+            std::vector<std::vector<double>> pts_a;
+            precompute_agent_positions(
+                {cgs[static_cast<size_t>(i)], cgs[static_cast<size_t>(j)]},
+                {cds[static_cast<size_t>(i)], cds[static_cast<size_t>(j)]}, k_sp, k_tmp, duration, reparam,
+                ta, pts_a);
+            if (fi >= 0) {
+              auto gi = grad_pair_onesided(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
+                                           n_sp_i, k_tmp, n_tmp_i, duration, reparam, ta, pts_a[1], false,
+                                           attr_sigma, pair_beta);
+              for (size_t k = 0; k < gi.size(); ++k) g[static_cast<size_t>(fi) + k] += weights[5] * gi[k];
+            } else {
+              auto gj = grad_pair_onesided(cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
+                                           n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, pts_a[0], false,
+                                           attr_sigma, pair_beta);
+              for (size_t k = 0; k < gj.size(); ++k) g[static_cast<size_t>(fj) + k] += weights[5] * gj[k];
+            }
+          }
+        }
+    }
+  }
+  return g;
+}
+
+std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
+                              const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp,
+                              double duration, ReparamMode reparam,
+                              const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
+                              const std::vector<double>& s_len, const GridSDF& sdf, double d_wall,
+                              double wall_x0, int wall_n_samples, double v_min, double v_max,
+                              double vel_beta, double eps, const std::vector<double>& t_coll,
+                              const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
+                              double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
+                              double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
+                              const std::vector<int>& free_agents, bool coll_clog) {
+  g_coll_clog = coll_clog;
+  const int na = static_cast<int>(cgs.size());
+  const auto off = agent_offsets(cgs, cds);
+  std::vector<int> free_off;
+  int n_free = 0;
+  const auto ids = free_agent_offsets(cgs, cds, free_agents, na, free_off, n_free);
+  std::vector<double> H(static_cast<size_t>(n_free) * static_cast<size_t>(n_free), 0.0);
+  for (int i : ids) {
+    const int n_sp = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+    const int n_tmp = static_cast<int>(cds[static_cast<size_t>(i)].size());
+    const int n = agent_n_dof(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)]);
+    const int oi = free_off[static_cast<size_t>(i)];
+    std::vector<double> Hk(static_cast<size_t>(n * n), 0.0);
+    auto add = [&](const std::vector<double>& M, double w) {
+      const int m = std::min(n * n, static_cast<int>(M.size()));
+      for (int a = 0; a < m; ++a) Hk[static_cast<size_t>(a)] += w * M[static_cast<size_t>(a)];
+    };
+    if (weights[0] > 0.0)
+      add(hess_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp, k_tmp, n_tmp,
+                        duration, t_nodes, reparam, v_min, v_max, vel_beta, eps),
+          weights[0]);
+    if (weights[1] > 0.0)
+      add(hess_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, s_len), weights[1]);
+    if (weights[2] > 0.0)
+      add(hess_target(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, p_stars_xy[static_cast<size_t>(2 * i)],
+                      p_stars_xy[static_cast<size_t>(2 * i + 1)]),
+          weights[2]);
+    if (weights[3] > 0.0)
+      add(hess_wall(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, sdf, d_wall, wall_x0, wall_n_samples),
+          weights[3]);
+    if (weights[6] > 0.0 || weights[7] > 0.0)
+      add(hess_cd_penalty(cds[static_cast<size_t>(i)], 2 * n_sp, weights[6], weights[7], cd_box_x0, cd_box_clog),
+          1.0);
+    for (int a = 0; a < n; ++a)
+      for (int b = 0; b < n; ++b)
+        H[static_cast<size_t>(oi + a) * static_cast<size_t>(n_free) + static_cast<size_t>(oi + b)] =
+            Hk[static_cast<size_t>(a * n + b)];
+  }
+  if (weights[4] > 0.0 && na >= 2) {
+    (void)coll_groups;
+    std::vector<std::vector<double>> pts;
+    precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
+    const double tau2 = coll_tau * coll_tau;
+    const double w4 = weights[4];
+    for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
+      const int fi = free_off[static_cast<size_t>(i)];
+      const int fj = free_off[static_cast<size_t>(j)];
+      if (g_coll_clog && !clog_pair_active(pts[static_cast<size_t>(i)], pts[static_cast<size_t>(j)], tau2))
+        return;
+      const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+      const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
+      const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
+      const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
+      if (fi >= 0 && fj >= 0) {
+        auto pair = hess_collision(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp_i,
+                                   k_tmp, n_tmp_i, duration, reparam, cgs[static_cast<size_t>(j)],
+                                   cds[static_cast<size_t>(j)], k_sp, n_sp_j, k_tmp, n_tmp_j, duration,
+                                   reparam, t_coll, coll_tau, pair_beta);
+        embed_pair_H_free(H, n_free, pair, off, free_off, i, j, w4);
+      } else if (fi >= 0) {
+        std::vector<double> Hii;
+        hess_pair_onesided(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp_i, k_tmp,
+                           n_tmp_i, duration, reparam, t_coll, pts[static_cast<size_t>(j)], true, coll_tau,
+                           pair_beta, Hii);
+        const int ni = off[static_cast<size_t>(i) + 1] - off[static_cast<size_t>(i)];
+        add_local_H(H, n_free, fi, ni, Hii, w4);
+      } else {
+        std::vector<double> Hjj;
+        hess_pair_onesided(cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp, n_sp_j, k_tmp,
+                           n_tmp_j, duration, reparam, t_coll, pts[static_cast<size_t>(i)], true, coll_tau,
+                           pair_beta, Hjj);
+        const int nj = off[static_cast<size_t>(j) + 1] - off[static_cast<size_t>(j)];
+        add_local_H(H, n_free, fj, nj, Hjj, w4);
+      }
+    });
+  }
+  if (weights[5] > 0.0) {
+    for (const auto& ac : attrs) {
+      if (ac.ids.size() < 2) continue;
+      const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+      for (size_t ii = 0; ii < ac.ids.size(); ++ii)
+        for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
+          const int i = ac.ids[ii], j = ac.ids[jj];
+          if (i < 0 || j < 0 || i >= na || j >= na) continue;
+          const int fi = free_off[static_cast<size_t>(i)];
+          const int fj = free_off[static_cast<size_t>(j)];
+          if (fi < 0 && fj < 0) continue;
+          const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
+          const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
+          const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
+          const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
+          if (fi >= 0 && fj >= 0) {
+            auto pair = hess_attraction(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
+                                        n_sp_i, k_tmp, n_tmp_i, duration, reparam,
+                                        cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
+                                        n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
+                                        pair_beta);
+            embed_pair_H_free(H, n_free, pair, off, free_off, i, j, weights[5]);
+          } else {
+            std::vector<std::vector<double>> pts_a;
+            precompute_agent_positions(
+                {cgs[static_cast<size_t>(i)], cgs[static_cast<size_t>(j)]},
+                {cds[static_cast<size_t>(i)], cds[static_cast<size_t>(j)]}, k_sp, k_tmp, duration, reparam,
+                ta, pts_a);
+            if (fi >= 0) {
+              std::vector<double> Hii;
+              hess_pair_onesided(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp_i,
+                                 k_tmp, n_tmp_i, duration, reparam, ta, pts_a[1], false, attr_sigma,
+                                 pair_beta, Hii);
+              const int ni = off[static_cast<size_t>(i) + 1] - off[static_cast<size_t>(i)];
+              add_local_H(H, n_free, fi, ni, Hii, weights[5]);
+            } else {
+              std::vector<double> Hjj;
+              hess_pair_onesided(cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp, n_sp_j,
+                                 k_tmp, n_tmp_j, duration, reparam, ta, pts_a[0], false, attr_sigma,
+                                 pair_beta, Hjj);
+              const int nj = off[static_cast<size_t>(j) + 1] - off[static_cast<size_t>(j)];
+              add_local_H(H, n_free, fj, nj, Hjj, weights[5]);
+            }
+          }
         }
     }
   }
