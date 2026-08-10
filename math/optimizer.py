@@ -121,23 +121,26 @@ class Problem(polysolve.Problem):
         init_path = CONFIG["agents_init_path"]
         payload = load_agents_init(init_path)
         spans = int(CONFIG["n_spans_spatial"])
-        n_cd = n_spans2n_cp(int(CONFIG["n_spans_temporal"]), k)
+        spans_t = int(CONFIG["n_spans_temporal"])
         if "spans_per_segment" in payload and int(payload["spans_per_segment"]) != spans:
             print(
                 f"note: agents JSON spans_per_segment={payload['spans_per_segment']} "
                 f"ignored; using config n_spans_spatial={spans}"
             )
-        if "n_spans_temporal" in payload and int(payload["n_spans_temporal"]) != int(CONFIG["n_spans_temporal"]):
+        if "n_spans_temporal" in payload and int(payload["n_spans_temporal"]) != spans_t:
             print(
                 f"note: agents JSON n_spans_temporal={payload['n_spans_temporal']} "
-                f"ignored; using config n_spans_temporal={CONFIG['n_spans_temporal']}"
+                f"ignored; using config n_spans_temporal={spans_t}"
             )
         self.cgs, self.cds, self.p_stars = [], [], []
         for ag in payload["agents"]:
             wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
+            # Both counts are spans PER A* waypoint segment (same convention).
+            n_seg = max(int(wp.shape[0]) - 1, 1)
             cg = init_spatial_cg_from_waypoints(wp, spans_per_segment=spans, k=k)
             if self.reparam == "spline":
-                cd = torch.linspace(0.0, 1.0 - 1e-3, n_cd)  # epsilon larger than cd_box_x0
+                # epsilon larger than cd_box_x0
+                cd = torch.linspace(0.0, 1.0 - 1e-3, n_spans2n_cp(n_seg * spans_t, k))
             else:
                 cd = torch.zeros(0)
             self.cgs.append(cg)

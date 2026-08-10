@@ -1,0 +1,17 @@
+# changelog
+
+One file per change, numbered in apply order: `NNNN-short-slug.md`.
+
+Each entry records: what changed (file by file), why, how it was verified, measured
+effect, and the git commit message used. Numbers in these files are measured on this
+machine with `agents/a100_map2_sep1_clog.json` (100 agents) unless stated otherwise.
+
+| # | date | change | measured effect |
+|--:|------|--------|-----------------|
+| [0001](0001-cpp-ccd.md) | 2026-08-10 | collision CCD moved from Python/torch into C++, merged with the wall CCD into one halving search | `max_step_size` 83% → 16% of wall; joint CCD 1.256 s → 5–90 ms per call |
+| [0002](0002-flat-glue.md) | 2026-08-10 | `value/gradient/hessian` cpp path takes flat numpy arrays instead of rebuilding 100 `Trajectory` objects | 6.4 ms saved per call, ×59924 calls/run → round-2 blocks 1.25–1.45× faster |
+| [0003](0003-coll-nt-and-block-iters.md) | 2026-08-10 | `coll_n_t` decoupled from `viz_n_t`; round-2 block Newton cap moved off `max_iterations` | pending re-run |
+
+Open, deliberately not fixed yet: [OPEN-ITEMS.md](OPEN-ITEMS.md).
+
+Verification and diagnostic scripts live in [`../checks/`](../checks/README.md).

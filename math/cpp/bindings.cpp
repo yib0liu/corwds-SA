@@ -256,6 +256,34 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       FULL_ARGS, py::arg("free_agents"));
 
   m.def(
+      "hess_free_coo",
+      [=](const std::vector<py::array_t<double>>& cgs, const std::vector<py::array_t<double>>& cds, int k_sp,
+          int k_tmp, double duration, const std::string& reparam, py::array_t<double> pxy,
+          py::array_t<double> t, py::array_t<double> s, py::array_t<double> vertex, py::array_t<double> xs,
+          py::array_t<double> ys, double world_size, double d_wall, double wall_x0, int wall_n, double v_min,
+          double v_max, double vel_beta, double eps, py::array_t<double> t_coll,
+          const std::vector<AttrTup>& attrs, double coll_tau, double pair_beta, double attr_sigma,
+          const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
+          const std::vector<std::vector<int>>& coll_groups, bool coll_clog, int sdf_mode,
+          py::array_t<double> tx, py::array_t<double> ty, py::array_t<double> coeffs, int kx, int ky,
+          py::object sdf_obj, const std::vector<int>& free_agents) {
+        auto T = pack_free(cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t, s, vertex, xs, ys, world_size,
+                           d_wall, wall_x0, wall_n, v_min, v_max, vel_beta, eps, t_coll, attrs, coll_tau,
+                           pair_beta, attr_sigma, weights, cd_box_clog, cd_box_x0, coll_groups, free_agents,
+                           coll_clog, sdf_mode, tx, ty, coeffs, kx, ky, sdf_obj, trajopt::hess_free_coo);
+        const auto nnz = static_cast<py::ssize_t>(T.vals.size());
+        py::array_t<int> rows(nnz), cols(nnz);
+        py::array_t<double> vals(nnz);
+        if (nnz > 0) {
+          std::memcpy(rows.mutable_data(), T.rows.data(), T.rows.size() * sizeof(int));
+          std::memcpy(cols.mutable_data(), T.cols.data(), T.cols.size() * sizeof(int));
+          std::memcpy(vals.mutable_data(), T.vals.data(), T.vals.size() * sizeof(double));
+        }
+        return py::make_tuple(rows, cols, vals, T.n);
+      },
+      FULL_ARGS, py::arg("free_agents"));
+
+  m.def(
       "max_step_size_wall",
       [](const std::vector<py::array_t<double>>& cgs0, const std::vector<py::array_t<double>>& cgs1, int k_sp,
          py::array_t<double> vertex, py::array_t<double> xs, py::array_t<double> ys, double world_size,
@@ -275,4 +303,27 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("tx") = py::array_t<double>(), py::arg("ty") = py::array_t<double>(),
       py::arg("coeffs") = py::array_t<double>(), py::arg("kx") = 3, py::arg("ky") = 3,
       py::arg("sdf_obj") = py::none());
+
+  m.def(
+      "max_step_size_ccd",
+      [](const std::vector<py::array_t<double>>& cgs0, const std::vector<py::array_t<double>>& cds0,
+         const std::vector<py::array_t<double>>& cgs1, const std::vector<py::array_t<double>>& cds1,
+         int k_sp, int k_tmp, double duration, const std::string& reparam, py::array_t<double> t_coll,
+         const std::vector<int>& free_agents, bool do_coll, int wall_n, double dist_tol, int num_checks,
+         int num_iters, py::object sdf_obj) {
+        std::vector<std::vector<double>> g0, d0v, g1, d1v;
+        for (auto& a : cgs0) g0.push_back(vec1d(a));
+        for (auto& a : cds0) d0v.push_back(vec1d(a));
+        for (auto& a : cgs1) g1.push_back(vec1d(a));
+        for (auto& a : cds1) d1v.push_back(vec1d(a));
+        const trajopt::GridSDF* sdf = sdf_obj.cast<trajopt::GridSDF*>();
+        return trajopt::max_step_size_ccd(g0, d0v, g1, d1v, k_sp, k_tmp, duration,
+                                          trajopt::reparam_from_string(reparam.c_str()), *sdf, wall_n,
+                                          vec1d(t_coll), free_agents, do_coll, dist_tol, num_checks,
+                                          num_iters);
+      },
+      py::arg("cgs0"), py::arg("cds0"), py::arg("cgs1"), py::arg("cds1"), py::arg("k_sp"),
+      py::arg("k_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_coll"),
+      py::arg("free_agents"), py::arg("do_coll"), py::arg("wall_n_samples"), py::arg("dist_tol") = 1e-5,
+      py::arg("num_checks") = 5, py::arg("num_iters") = 20, py::arg("sdf_obj") = py::none());
 }

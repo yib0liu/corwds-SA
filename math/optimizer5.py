@@ -70,23 +70,26 @@ class Problem(polysolve.Problem):
         init_path = CONFIG["agents_init_path"]
         payload = load_agents_init(init_path)
         spans = int(CONFIG["n_spans_spatial"])
-        n_cd = n_spans2n_cp(int(CONFIG["n_spans_temporal"]), k)
+        spans_t = int(CONFIG["n_spans_temporal"])
         if "spans_per_segment" in payload and int(payload["spans_per_segment"]) != spans:
             print(
                 f"note: agents JSON spans_per_segment={payload['spans_per_segment']} "
                 f"ignored; using config n_spans_spatial={spans}"
             )
-        if "n_spans_temporal" in payload and int(payload["n_spans_temporal"]) != int(CONFIG["n_spans_temporal"]):
+        if "n_spans_temporal" in payload and int(payload["n_spans_temporal"]) != spans_t:
             print(
                 f"note: agents JSON n_spans_temporal={payload['n_spans_temporal']} "
-                f"ignored; using config n_spans_temporal={CONFIG['n_spans_temporal']}"
+                f"ignored; using config n_spans_temporal={spans_t}"
             )
         self.cgs, self.cds, self.p_stars = [], [], []
         for ag in payload["agents"]:
             wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
+            # Both counts are spans PER A* waypoint segment, so spatial and temporal
+            # resolution scale together with the path.
+            n_seg = max(int(wp.shape[0]) - 1, 1)
             cg = init_spatial_cg_from_waypoints(wp, spans_per_segment=spans, k=k)
             if self.reparam == "spline":
-                cd = torch.linspace(0.0, 1.0 - 1e-3, n_cd)
+                cd = torch.linspace(0.0, 1.0 - 1e-3, n_spans2n_cp(n_seg * spans_t, k))
             else:
                 cd = torch.zeros(0)
             self.cgs.append(cg)
@@ -102,14 +105,19 @@ class Problem(polysolve.Problem):
             raise ValueError(f"no agents in {init_path}")
         print(
             f"loaded {len(self.trajs)} agents from {init_path}  "
-            f"(n_spans_spatial={spans}, n_spans_temporal={CONFIG['n_spans_temporal']}, "
-            f"DOF/agent≈{self.n_cgs[0]+self.n_cds[0]})"
+            f"(n_spans_spatial={spans}, n_spans_temporal={spans_t}, both per waypoint segment; "
+            f"n_cg {min(self.n_cgs)}..{max(self.n_cgs)}, n_cd {min(self.n_cds)}..{max(self.n_cds)}, "
+            f"DOF/agent {min(a + b for a, b in zip(self.n_cgs, self.n_cds))}.."
+            f"{max(a + b for a, b in zip(self.n_cgs, self.n_cds))})"
         )
 
         n_t = int(CONFIG["viz_n_t"])
         self.t = torch.linspace(0.0, self.duration, n_t)
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
-        self.t_coll = torch.linspace(0.0, self.coll_horizon, n_t)
+        # Collision gets its own resolution: dt must satisfy v_max*dt < coll_tau or a
+        # crossing can hide between two nodes (see checks/diag_coll_nt.py).
+        coll_n_t = int(CONFIG.get("coll_n_t", n_t))
+        self.t_coll = torch.linspace(0.0, self.coll_horizon, coll_n_t)
         self.t_attr = self.t
         self.attraction_constraints = payload.get("attraction_constraints", [])
         self.attr_n_t = n_t
@@ -133,6 +141,8 @@ class Problem(polysolve.Problem):
         self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
         self._mask = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
         self._offs = self._agent_offsets()
+        self._pxy = ghc.p_stars_xy(self.p_stars)
+        self._meta = dict(k_sp=k, k_tmp=k, duration=self.duration, reparam=self.reparam)
 
         self.loss_history = loss_log.new_history()
         self.profile = loss_log.new_profile()
@@ -182,6 +192,7 @@ class Problem(polysolve.Problem):
         self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
         self._mask = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
         self._offs = self._agent_offsets()
+        self._pxy = ghc.p_stars_xy(self.p_stars)
         if attraction_constraints is not None:
             self.attraction_constraints = attraction_constraints
 
@@ -245,6 +256,17 @@ class Problem(polysolve.Problem):
         kw["coll_groups"] = self.coll_groups
         return kw
 
+    def _split_flat(self, flat):
+        """Flat DOF vector → (list of cg arrays, list of cd arrays); no Trajectory objects."""
+        flat = np.asarray(flat, dtype=np.float64).reshape(-1)
+        offs = self._offs
+        cgs, cds = [], []
+        for i in range(len(self.n_cgs)):
+            b = offs[i]
+            cgs.append(flat[b : b + self.n_cgs[i]])
+            cds.append(flat[b + self.n_cgs[i] : offs[i + 1]])
+        return cgs, cds
+
     def max_step_size(self, x0, x1):
         """CCD step limit, restricted to agents that actually move.
 
@@ -263,43 +285,49 @@ class Problem(polysolve.Problem):
         if not free_a:
             loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
             return alpha
-        trajs0 = self._traj_from_flat(self.unmask(p0))
+        w_coll = float((list(self.weights) + [0.0] * 8)[4])
+        n_ag = len(self.n_cgs)
         if self.backend == "cpp":
-            trajs1 = self._traj_from_flat(self.unmask(p1))
-            alpha = ghc.max_step_size_wall(
-                [trajs0[i] for i in free_a], [trajs1[i] for i in free_a], self.sdf,
+            # Single C++ call: wall + collision halving search, no Python trajectory rebuilds.
+            cgs0, cds0 = self._split_flat(self.unmask(p0))
+            cgs1, cds1 = self._split_flat(self.unmask(p1))
+            alpha = ghc.max_step_size_ccd(
+                cgs0, cds0, cgs1, cds1, self.sdf,
+                k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
+                t_coll=self.t_coll, free_agents=free_a, do_coll=(w_coll > 0.0 and n_ag >= 2),
                 dist_tol=dist_tol, num_checks=num_checks, num_iters=num_iters,
             )
-        else:
-            with torch.no_grad():
-                for _ in range(num_iters):
-                    mid = alpha * p1 + (1.0 - alpha) * p0
-                    trajs_m = self._traj_from_flat(self.unmask(mid))
-                    hit = False
-                    for ai in free_a:
-                        tr0, trm = trajs0[ai], trajs_m[ai]
-                        s = gh._wall_nodes(tr0.spatial)
-                        s0 = tr0.spatial.gamma(s)
-                        pts = trm.spatial.gamma(s)
-                        for t in range(1, num_checks + 1):
-                            w = t / num_checks
-                            xt = w * s0 + (1.0 - w) * pts
-                            if torch.any(self.sdf.distance(xt) <= dist_tol):
-                                hit = True
-                                break
-                        if hit:
+            loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
+            return float(alpha)
+
+        trajs0 = self._traj_from_flat(self.unmask(p0))
+        with torch.no_grad():
+            for _ in range(num_iters):
+                mid = alpha * p1 + (1.0 - alpha) * p0
+                trajs_m = self._traj_from_flat(self.unmask(mid))
+                hit = False
+                for ai in free_a:
+                    tr0, trm = trajs0[ai], trajs_m[ai]
+                    s = gh._wall_nodes(tr0.spatial)
+                    s0 = tr0.spatial.gamma(s)
+                    pts = trm.spatial.gamma(s)
+                    for t in range(1, num_checks + 1):
+                        w = t / num_checks
+                        xt = w * s0 + (1.0 - w) * pts
+                        if torch.any(self.sdf.distance(xt) <= dist_tol):
+                            hit = True
                             break
                     if hit:
-                        alpha /= 2
-                    else:
                         break
+                if hit:
+                    alpha /= 2
                 else:
-                    alpha = max(float(alpha), 1e-10)
+                    break
+            else:
+                alpha = max(float(alpha), 1e-10)
 
         # coll CCD only when w_coll>0 (solo uses w_coll=0 → wall-only).
         # All-to-all clique, but only pairs touching a free agent are checked.
-        w_coll = float((list(self.weights) + [0.0] * 8)[4])
-        n_ag = len(self.n_cgs)
         if w_coll > 0.0 and n_ag >= 2:
             offs = self._offs
 
@@ -340,35 +368,53 @@ class Problem(polysolve.Problem):
         parts = [self._mask[offs[ai] : offs[ai + 1]] for ai in free_agents]
         return np.concatenate(parts) if parts else np.zeros(0, dtype=bool)
 
+    def _pack_remap(self, free_agents: list[int]):
+        """(remap, n) for the packed free layout: pinned DOF -> -1, kept DOF -> 0..n-1.
+
+        Replaces H[np.ix_(m, m)] on the sparse path: a COO row/col is kept iff both
+        remapped indices are >= 0. Cached because free_agents only changes per block.
+        """
+        key = tuple(free_agents)
+        if self._remap_key != key:
+            m = self._pack_mask(free_agents)
+            remap = np.full(m.size, -1, dtype=np.int64)
+            n = int(m.sum())
+            remap[m] = np.arange(n, dtype=np.int64)
+            self._remap_key, self._remap = key, (remap, n)
+        return self._remap
+
     def value(self, x) -> float:
         # cpp: one energy_free assemble over free agents (frozen ones stay coll/attr
         # partners); equals energy_full up to a frozen-only constant.
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
-        trajs = self._traj_from_flat(self.unmask(x))
         free_a = self._free_agents()
         if self.backend == "cpp" and free_a:
-            out = ghc.energy_free(trajs, self.p_stars, free_a, **kw)
-        elif self.backend == "autograd":
-            with torch.no_grad():
-                out = gh.energy_full(trajs, self.p_stars, **kw).item()
-        elif self.backend == "ana":
-            out = gh.energy_full(trajs, self.p_stars, **kw).item()
+            cgs, cds = self._split_flat(self.unmask(x))
+            out = ghc.energy_free_flat(cgs, cds, self._pxy, free_a, **self._meta, **kw)
         else:
-            out = ghc.energy_full(trajs, self.p_stars, **kw)
+            trajs = self._traj_from_flat(self.unmask(x))
+            if self.backend == "autograd":
+                with torch.no_grad():
+                    out = gh.energy_full(trajs, self.p_stars, **kw).item()
+            elif self.backend == "ana":
+                out = gh.energy_full(trajs, self.p_stars, **kw).item()
+            else:
+                out = ghc.energy_full(trajs, self.p_stars, **kw)
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
 
     def gradient(self, x) -> np.ndarray:
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
-        trajs = self._traj_from_flat(self.unmask(x))
         free_a = self._free_agents()
         if self.backend == "cpp" and free_a:
             # One grad_free assemble: unary on free only; coll/attr vs frozen partners kept.
-            g = ghc.ana_grad_free(trajs, self.p_stars, free_a, **kw)
-            out = g.detach().cpu().numpy()[self._pack_mask(free_a)]
+            cgs, cds = self._split_flat(self.unmask(x))
+            g = ghc.grad_free_flat(cgs, cds, self._pxy, free_a, **self._meta, **kw)
+            out = g[self._pack_mask(free_a)]
         else:
+            trajs = self._traj_from_flat(self.unmask(x))
             if self.backend == "autograd":
                 g = gh.auto_grad_full(trajs, self.p_stars, **kw)
             elif self.backend == "ana":
@@ -387,15 +433,13 @@ class Problem(polysolve.Problem):
         """
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
-        trajs = self._traj_from_flat(self.unmask(x))
         free_a = self._free_agents()
         if self.backend == "cpp" and free_a:
-            H = np.asarray(
-                ghc.ana_hess_free(trajs, self.p_stars, free_a, **kw).detach().cpu().numpy(),
-                dtype=np.float64,
-            )
+            cgs, cds = self._split_flat(self.unmask(x))
+            H = ghc.hess_free_flat(cgs, cds, self._pxy, free_a, **self._meta, **kw)
             m = self._pack_mask(free_a)
         else:
+            trajs = self._traj_from_flat(self.unmask(x))
             if self.backend == "autograd":
                 H = gh.auto_hess_full(trajs, self.p_stars, **kw)
             elif self.backend == "ana":
@@ -464,7 +508,6 @@ def main() -> None:
         cds_all = [cd.clone() for cd in problem.cds]
         p_stars = list(problem.p_stars)
         sub_max_it = int(CONFIG["opt2_sub_iters"])
-        final_max_it = int(CONFIG["max_iterations"])
         freeze_cell = float(CONFIG["freeze_cell"])
         freeze_max_block = int(CONFIG["freeze_max_block"])
         print(
@@ -542,7 +585,11 @@ def main() -> None:
         problem.log_steps = False
         blocks = _spatial_blocks(problem)
         print(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
-        newton_opts["max_iterations"] = final_max_it
+        # Inexact BCD: solving each block to moderate accuracy does not change the
+        # convergence order, it just needs more sweeps. A large cap only burns time on
+        # congested blocks that would not converge anyway (opt5_ccd blk3: 2000 it /
+        # 1280 s, ended at ‖∇‖=518).
+        newton_opts["max_iterations"] = int(CONFIG.get("joint_sub_iters", sub_max_it))
         joint_sweeps = int(CONFIG.get("joint_sweeps", 1))
         pin, offs = problem._mask.copy(), problem._offs
         joint_log = []
