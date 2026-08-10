@@ -1,0 +1,66 @@
+# Shared (optimizer.py / optimizer2.py / optimizer3.py / viz)
+k: 3
+n_spans_spatial: 2            # spatial: spans per A* waypoint segment; NOT read from agents JSON
+n_spans_temporal: 1           # temporal: spans per A* waypoint segment (same convention as n_spans_spatial)
+reparam: "spline"
+traj_duration: 30
+coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
+init_traj_start_x_min: 0.4
+traj_plot_xy_max: 30.0
+viz_n_t: 40
+viz_n_s: 30
+viz_n_plot: 120
+viz_decimals: 4
+viz_print_quad_rows: 6
+d_wall: 0.4
+wall_x0: 0.06
+cd_box_x0: 1.0e-4
+wall_n_samples: 300
+len_n_samples: 300
+map_path: maps/map2.txt
+agents_init_path: agents/a100_map2_sep1_clog.json
+sdf_interp: bicubic           # bilinear | bicubic
+cd_box_mode: clog             # softplus | clog
+coll_mode: clog               # softplus | clog  (clog(d - 2*coll_tau, coll_x0) barrier)
+coll_tau: 0.3                 # agent body half-width, same meaning as d_wall. clog mode
+                              # subtracts it twice (both agents), so contact is at d=0.8,
+                              # mirroring wall's clog(d_sdf - d_wall, wall_x0).
+coll_x0: 0.06                 # clog barrier width for collision; same value as wall_x0.
+                              # active band d in (0.80, 0.86]; d <= 0.80 is the 1e9 dead
+                              # branch (no gradient), exactly as wall below d_wall.
+coll_n_t: 120                 # collision-only time samples on [0, coll_horizon].
+                              # Needs v_max*dt < coll_tau or a crossing hides between two
+                              # nodes: measured max|p'|=1.524 -> n_t>=78; v_max=2.1 -> >=106.
+                              # Was sharing viz_n_t=40 (dt=0.256, blind band 0.391 vs tau=0.4).
+pair_beta: 25.0               # used only when coll_mode=softplus (and for attraction)
+attr_sigma: 0.55
+# attraction_constraints: agents_init JSON
+
+dtype: float64
+device: cpu                   # cpu | mps | cuda
+v_min: -0.1
+v_max: 2.1
+vel_beta: 10.0
+backend: cpp                  # autograd | ana | cpp
+max_iterations: 2000          # joint / joint_final
+grad_norm_tol: 1.0e-6
+log_steps: false
+viz_before_after: false
+verify_grad_hess: false
+weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
+
+# optimizer2 / optimizer3
+opt2_outer: 5
+opt2_sub_iters: 100           # solo / coupled / coll / attr
+opt2_cg_cd: false
+bp_margin: 0.1                # optimizer4 UF: near thresh = coll_tau + margin
+bp_min_run: 1                 # optimizer4 UF: consecutive near samples on t_coll
+freeze_cell: 12.0              # optimizer5 spatial grid cell (mean p on t_coll)
+freeze_max_block: 40           # optimizer5: split a cell if more than this many agents
+joint_sweeps: 1               # optimizer5: passes of the block solve in round 2
+joint_sub_iters: 200          # optimizer5: Newton cap per round-2 block (inexact BCD).
+                              # NOT the number of joint rounds - that is joint_sweeps.
+                              # Was reusing max_iterations=2000; blk3 burned 2000 it /
+                              # 1280 s of a 1527 s run and still ended at ‖∇‖=518.
+# opt2: solo → one coupled (near-coll∪attr)
+# opt3: solo → each BP-coll UF group (w_attr=0) → each attr constraint group (w_coll=0)
