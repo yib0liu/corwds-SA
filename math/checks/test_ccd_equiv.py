@@ -16,7 +16,7 @@ import grad_hess as gh
 import grad_hess_cpp as ghc
 import optimizer5 as o5
 from trajectory import make_trajectory
-from utils import unpack
+from utils import CONFIG, unpack
 
 
 def old_max_step_size(pb, x0, x1, free_a):
@@ -58,11 +58,10 @@ def old_max_step_size(pb, x0, x1, free_a):
 
 
 def main():
-    pb = o5.Problem()
-    n = len(pb.n_cgs)
-    pin = pb._mask.copy()
-    offs = pb._offs
-    print(f"agents={n} dof={pb._x_full.size}")
+    cgs0, cds0, p_stars, attrs = o5.load_init_agents()
+    w0 = list(CONFIG["weights"])
+    n = len(cgs0)
+    print(f"agents={n} dof={sum(cg.numel() + cd.numel() for cg, cd in zip(cgs0, cds0))}")
 
     rng = np.random.default_rng(0)
     cases = []
@@ -74,13 +73,9 @@ def main():
     bad = 0
     t_old = t_new = 0.0
     for free_a, w_coll, scale in cases:
-        m = np.zeros_like(pin)
-        for ai in free_a:
-            m[offs[ai]:offs[ai + 1]] = pin[offs[ai]:offs[ai + 1]]
-        pb._mask = m
-        w = list(pb.weights)
+        w = list(w0)
         w[4] = w_coll
-        pb.weights = w
+        pb = o5.Problem(cgs0, cds0, p_stars, attrs, w, free_agents=free_a)
 
         x0 = pb.mask(pb._x_full)
         x1 = x0 + scale * rng.standard_normal(x0.size)

@@ -46,6 +46,18 @@ def plot_agents_payload(payload: dict, out_plot: Path, *, map_path: Path | None 
     print(f"wrote {out_plot}  ({len(trajs)} agents)")
 
 
+def _init_traj(wps, *, spans_per_segment: int, k: int):
+    """The exact trajectory optimizer5 starts from: cg on the A* polyline, cd = linspace."""
+    wp_t = torch.as_tensor(wps, dtype=torch.float64)
+    cg = init_spatial_cg_from_waypoints(wp_t, spans_per_segment=spans_per_segment, k=k)
+    n_seg = max(len(wps) - 1, 1)
+    reparam = str(CONFIG["reparam"])
+    n_cd = n_spans2n_cp(n_seg * int(CONFIG["n_spans_temporal"]), k)
+    cd = torch.linspace(0.0, 1.0 - 1e-3, n_cd) if reparam == "spline" else torch.zeros(0)
+    traj = make_trajectory(cg, cd, float(CONFIG["traj_duration"]), k=k, reparam=reparam)
+    return cg, traj
+
+
 def generate_agents(
     n: int,
     *,
@@ -56,34 +68,65 @@ def generate_agents(
     min_sep: float,
     min_path_len: float,
     min_start_sep: float = 1.0,
+    pair_margin: float = 0.02,
+    max_tries: int = 4000,
 ) -> dict:
+    """Sample n agents that are pairwise conflict-free in SPACE-TIME, by rejection.
+
+    A candidate is planned with A* (static obstacles only), then evaluated as the trajectory
+    the optimizer will actually start from (cg on the polyline, cd = linspace). If its minimum
+    distance to any already accepted agent over the collision time grid is below
+    `2*coll_tau + pair_margin` — the collision barrier's contact distance plus a margin — the
+    candidate is thrown away and a new one is sampled. So the written JSON is feasible for the
+    strict clog barrier by construction, instead of needing to be repaired afterwards.
+    """
     occ = map_plan.load_occupancy(map_path)
     rng = np.random.default_rng(seed)
     k = int(CONFIG["k"])
+    duration = float(CONFIG["traj_duration"])
+    horizon = min(float(CONFIG.get("coll_horizon", duration)), duration)
+    t_coll = torch.linspace(0.0, horizon, int(CONFIG.get("coll_n_t", CONFIG["viz_n_t"])))
+    need = 2.0 * float(CONFIG["coll_tau"]) + float(pair_margin)
     agents = []
     starts: list[np.ndarray] = []
+    accepted: list[torch.Tensor] = []          # p(t_coll) of every accepted agent
+    n_rej_start = n_rej_plan = n_rej_len = n_rej_coll = 0
     for i in range(n):
-        wps = None
+        wps = cg = None
         start = end = None
-        for _try in range(500):
+        gap = float("inf")
+        for _try in range(max_tries):
             start, end = map_plan.sample_start_end(occ, rng, min_sep=min_sep)
             if any(float(np.linalg.norm(start - s)) < min_start_sep for s in starts):
+                n_rej_start += 1
                 continue
             try:
                 cand = map_plan.plan_path(occ, start, end, wp_seg=wp_seg)
             except RuntimeError:
+                n_rej_plan += 1
                 continue
-            if map_plan.polyline_length(cand) >= min_path_len:
-                wps = cand
-                break
+            if map_plan.polyline_length(cand) < min_path_len:
+                n_rej_len += 1
+                continue
+            cg_c, traj = _init_traj(cand, spans_per_segment=spans_per_segment, k=k)
+            with torch.no_grad():
+                p = traj.p(t_coll)
+                gap = min(
+                    (float((p - q).norm(dim=-1).min()) for q in accepted), default=float("inf")
+                )
+            if gap < need:                     # collides in space-time -> resample
+                n_rej_coll += 1
+                continue
+            wps, cg = cand, cg_c
+            accepted.append(p)
+            break
         if wps is None:
             raise RuntimeError(
-                f"agent {i}: failed to sample path (min_sep={min_sep}, "
-                f"min_start_sep={min_start_sep}, min_path_len={min_path_len})"
+                f"agent {i}: no conflict-free path in {max_tries} tries "
+                f"(min_sep={min_sep}, min_start_sep={min_start_sep}, "
+                f"min_path_len={min_path_len}, pair sep >= {need})"
             )
         starts.append(np.asarray(start, dtype=np.float64))
-        wp_t = torch.as_tensor(wps, dtype=torch.float64)
-        cg = init_spatial_cg_from_waypoints(wp_t, spans_per_segment=spans_per_segment, k=k)
         agents.append(
             {
                 "start": start.tolist(),
@@ -96,8 +139,13 @@ def generate_agents(
         )
         print(
             f"  agent {i}: start={start.tolist()} end={end.tolist()} "
-            f"path_len={agents[-1]['path_length']:.2f} n_wp={len(wps)}"
+            f"path_len={agents[-1]['path_length']:.2f} n_wp={len(wps)} "
+            f"min_pair_d={gap:.3f}"
         )
+    print(
+        f"  rejections: start_sep={n_rej_start} plan={n_rej_plan} "
+        f"path_len={n_rej_len} space-time collision={n_rej_coll}  (need d>{need:.2f})"
+    )
 
     try:
         map_rel = str(map_path.relative_to(_MATH_DIR))
@@ -112,6 +160,7 @@ def generate_agents(
         "min_sep": float(min_sep),
         "min_start_sep": float(min_start_sep),
         "min_path_len": float(min_path_len),
+        "min_pair_sep": float(need),
         "agents": agents,
     }
 
@@ -184,6 +233,13 @@ def main() -> None:
         default=18.0,
         help="min A* polyline length (rejects short corridors)",
     )
+    ap.add_argument(
+        "--pair_margin",
+        type=float,
+        default=0.02,
+        help="extra clearance above the barrier contact distance 2*coll_tau when rejecting "
+             "space-time conflicts between agents (generate mode)",
+    )
     ap.add_argument("--seed", type=int, default=2026)
     args = ap.parse_args()
 
@@ -222,6 +278,7 @@ def main() -> None:
         min_sep=args.min_sep,
         min_path_len=args.min_path_len,
         min_start_sep=args.min_start_sep,
+        pair_margin=args.pair_margin,
     )
     out_json.write_text(json.dumps(payload, indent=2) + "\n")
     print(f"wrote {out_json}")

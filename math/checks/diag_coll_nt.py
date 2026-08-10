@@ -1,7 +1,14 @@
-"""Sampling requirement for the collision term: measure real speeds, derive min n_t.
+"""How many collision time samples does the barrier need? Measured on a finished run.
 
-  python checks/diag_coll_nt.py [--log_dir logs/opt5_new]
+d(t) is Lipschitz with constant 2*v_max, so a violation between two nodes is at most
+v*dt deeper than the nearest node: a node sees d <= d_min + v*dt. The strict barrier only
+has to DETECT (one node inside contact is already 1e9), so n_t is set by
+  blind band = v*dt < contact - d_min_to_detect.
+
+  python checks/diag_coll_nt.py [--run logs/opt5_feas3]
 """
+
+from __future__ import annotations
 
 import argparse
 import json
@@ -14,65 +21,57 @@ import torch
 MATH = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(MATH))
 
-from trajectory import make_trajectory
-from utils import CONFIG
+from trajectory import make_trajectory  # noqa: E402
+from utils import CONFIG, pair_min_dists  # noqa: E402
 
 
-def main():
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--log_dir", type=str, default="logs/opt5_new")
+    ap.add_argument("--run", type=str, default="logs/opt5_feas3")
     args = ap.parse_args()
-    cc = json.loads((MATH / args.log_dir / "cg_cd_opt.json").read_text())
-    tau = float(CONFIG["coll_tau"])
-    T = float(CONFIG["traj_duration"])
-    ch = float(CONFIG["coll_horizon"])
-    k = int(CONFIG["k"])
-    rep = CONFIG["reparam"]
+    cc = json.loads((MATH / args.run / "cg_cd_opt.json").read_text())
+    dur = float(CONFIG["traj_duration"])
+    horizon = min(float(CONFIG.get("coll_horizon", dur)), dur)
+    contact = 2.0 * float(CONFIG["coll_tau"])
     trajs = [
         make_trajectory(torch.tensor(cg, dtype=torch.float64),
-                        torch.tensor(cd, dtype=torch.float64), T, k=k, reparam=rep)
+                        torch.tensor(cd, dtype=torch.float64), dur,
+                        k=int(CONFIG["k"]), reparam=str(CONFIG["reparam"]))
         for cg, cd in zip(cc["cg"], cc["cd"])
     ]
-    t = torch.linspace(0.0, ch, 4000)
-    P = torch.stack([tr.p(t) for tr in trajs]).detach()          # (n, nt, 2)
-    V = (P[:, 1:] - P[:, :-1]).norm(dim=-1) / float(t[1] - t[0])  # (n, nt-1)
-    v_cfg = float(CONFIG["v_max"])
-    v_real = float(V.max())
-    v_p999 = float(torch.quantile(V.reshape(-1), 0.999))
-    print(f"v_max (config, soft box) = {v_cfg}")
-    print(f"|p'| actual: max={v_real:.4f}  p99.9={v_p999:.4f}  mean={float(V.mean()):.4f}")
-    print(f"  -> the velocity box is a SOFT penalty, so the real bound is {v_real:.4f}, "
-          f"{v_real / v_cfg:.2f}x the config value\n")
+    t = torch.linspace(0.0, horizon, 4000)
+    with torch.no_grad():
+        P = torch.stack([tr.p(t) for tr in trajs])
+        V = (P[:, 1:] - P[:, :-1]).norm(dim=-1) / float(t[1] - t[0])
+        dm = pair_min_dists(P)
+    v_cfg, v_real = float(CONFIG["v_max"]), float(V.max())
+    n_now = int(CONFIG["coll_n_t"])
 
-    print("Detection guarantee: d(t) is Lipschitz with constant 2*v_rel_max = 2*v.")
-    print("A violation at t* is at most dt/2 away from a node, so")
-    print("  d(node) <= d_min + v * dt   ->   guaranteed detected iff d_min < tau - v*dt")
-    print("  'blind band' = v*dt : violations shallower than this can hide between nodes.\n")
-    print(f"{'n_t':>6} {'dt (s)':>9} {'blind band':>11} {'guaranteed detects d_min <':>27}  verdict")
-    for n in (40, 54, 80, 106, 150, 200, 260, 400, 800):
-        dt = ch / (n - 1)
-        for lab, v in (("cfg", v_cfg), ("real", v_real)):
-            if lab != "real":
-                continue
-            blind = v * dt
-            det = tau - blind
-            verdict = ("NOTHING guaranteed (even full overlap hides)" if det <= 0 else
-                       f"only deeper than {tau - det:.3f} from tau" if det < 0.5 * tau else
-                       "OK")
-            print(f"{n:>6} {dt:>9.4f} {blind:>11.4f} {max(det, 0.0):>27.4f}  {verdict}")
-
+    print(f"{args.run}: agents={len(trajs)} contact={contact} coll_n_t={n_now}")
+    print(f"|p'|: max={v_real:.4f} mean={float(V.mean()):.4f}  vs config v_max={v_cfg} "
+          f"({v_real / v_cfg:.2f}x — the velocity box is a soft penalty)")
+    print(f"true min pair d on a 4000-sample grid = {float(dm.min()):.4f}")
+    print(f"\n{'n_t':>6} {'dt (s)':>9} {'blind v*dt':>11} {'detects d_min <':>17}  verdict")
+    for n in (40, 80, 120, 200, 400, 800):
+        dt = horizon / (n - 1)
+        det = contact - v_real * dt
+        verdict = ("nothing guaranteed" if det <= 0 else
+                   f"only deeper than {contact - det:.3f}" if det < 0.5 * contact else "OK")
+        print(f"{n:>6} {dt:>9.4f} {v_real * dt:>11.4f} {max(det, 0.0):>17.4f}  "
+              f"{verdict}{'   <-- current' if n == n_now else ''}")
     print()
-    for target, name in ((tau, "any violation of tau (d_min<tau, unreachable)"),
-                (0.5 * tau, "d_min < tau/2 = 0.200 (half penetration)"),
-                         (0.25 * tau, "d_min < tau/4 = 0.100"),
-                         (0.02, "d_min < 0.020 (near-contact only)")):
-        need_blind = tau - target
-        if need_blind <= 0:
+    for frac, name in ((1.0, "any violation (d_min < contact)"), (0.5, "d_min < contact/2"),
+                       (0.25, "d_min < contact/4")):
+        need = contact * (1.0 - frac) if frac < 1.0 else 0.0
+        if contact - need <= 0:
             print(f"  detect {name}: impossible with finite sampling")
             continue
-        dt = need_blind / v_real
-        n = int(np.ceil(ch / dt)) + 1
-        print(f"  to detect {name:<45s} -> dt<={dt:.4f}s -> n_t >= {n}")
+        dt = (contact - contact * frac) / v_real if frac < 1.0 else None
+        if dt is None:
+            print(f"  detect {name:<34s} -> impossible (needs dt -> 0)")
+            continue
+        print(f"  detect {name:<34s} -> dt<={dt:.4f}s -> n_t >= "
+              f"{int(np.ceil(horizon / dt)) + 1}")
 
 
 if __name__ == "__main__":

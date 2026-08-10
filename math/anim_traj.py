@@ -1,7 +1,8 @@
 """Animate optimized trajectories from cg_cd_opt.json.
 
 Coloring matches bp_groups.png: same BP group → saturated color; ungrouped → light gray.
-Red rings mark agents currently in collision (same-time d < coll_tau).
+Red rings mark agents currently in collision (same-time d < 2*coll_tau, the barrier's
+contact distance: one body half-width each).
 
   python anim_traj.py --cg_cd logs/sp/cg_cd_opt.json --out logs/sp/traj_anim.gif
 """
@@ -64,13 +65,13 @@ def bp_colors(n: int, groups: list[list[int]]) -> tuple[list, np.ndarray]:
     return colors, gid
 
 
-def colliding_mask(pts: np.ndarray, coll_tau: float) -> np.ndarray:
+def colliding_mask(pts: np.ndarray, contact: float) -> np.ndarray:
     n, F, _ = pts.shape
     hit = np.zeros((n, F), dtype=bool)
     for i in range(n):
         for j in range(i + 1, n):
             d = np.linalg.norm(pts[i] - pts[j], axis=-1)
-            coll = d < coll_tau
+            coll = d < contact
             hit[i] |= coll
             hit[j] |= coll
     return hit
@@ -96,12 +97,12 @@ def main() -> None:
     colors, gid = bp_colors(n, groups)
 
     t_end = float(args.t_end) if args.t_end is not None else float(CONFIG["coll_horizon"])
-    coll_tau = float(CONFIG["coll_tau"])
+    contact = 2.0 * float(CONFIG["coll_tau"])
     xy_max = float(CONFIG["traj_plot_xy_max"])
     t = torch.linspace(0.0, t_end, args.n_frames, dtype=torch.float64)
     pts = torch.stack([tr.p(t) for tr in trajs], dim=0).detach().cpu().numpy()
-    hit = colliding_mask(pts, coll_tau)
-    ring_r = 0.5 * coll_tau
+    hit = colliding_mask(pts, contact)
+    ring_r = 0.5 * contact   # drawn body radius = coll_tau
 
     sdf = gsdf.load_sdf(CONFIG["map_path"])
     fig, ax = plt.subplots(figsize=(8.5, 8.5))
@@ -159,7 +160,7 @@ def main() -> None:
             n_hit += int(on)
         title.set_text(
             f"t = {float(t[fi]):.2f} / {t_end:.0f}   agents={n}   "
-            f"colliding={n_hit}  (d < {coll_tau:g})"
+            f"colliding={n_hit}  (d < {contact:g})"
         )
         return (scat, title, *trails, *rings)
 

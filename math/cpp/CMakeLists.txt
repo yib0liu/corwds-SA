@@ -27,10 +27,3 @@ pybind11_add_module(trajopt_grad_hess
 
 target_include_directories(trajopt_grad_hess PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(trajopt_grad_hess PRIVATE -O3 -ffast-math)
-
-add_executable(bench_txt
-  bench_txt.cpp
-  ${TRAJOPT_CORE_SOURCES}
-)
-target_include_directories(bench_txt PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_options(bench_txt PRIVATE -O3 -ffast-math)

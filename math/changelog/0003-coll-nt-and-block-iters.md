@@ -58,7 +58,7 @@ Two conclusions, one of which contradicts the first diagnosis written into
 
 So `coll_n_t: 120` is the right sampling floor to make a *veto* reliable, but it is not by
 itself a fix for the51 collisions. That requires the barrier to become singular at contact
-instead of at `d = 0` — tracked as **O2** in `OPEN-ITEMS.md`. With that change one node
+instead of at `d = 0` — tracked as **OPEN-2** in `OPEN-ITEMS.md`. With that change one node
 inside the forbidden set is already `1e9`, which no quadrature can average away, and `n_t`
 only has to satisfy the Lipschitz bound above.
 
@@ -106,7 +106,7 @@ the convergence order, it only needs more sweeps. `200 × joint_sweeps=3` is the
 recovers the cross-block coupling that a single sweep discards.
 
 blk3 hitting the cap remains a warning sign in its own right (congested cell, and plausibly
-the barrier problem in O2 bouncing it off the dead zone). Re-check after O2.
+the barrier problem in OPEN-2 bouncing it off the dead zone). Re-check after OPEN-2.
 
 ## Verification
 
@@ -132,7 +132,7 @@ Note this alone does not fix the 51 colliding pairs in logs/opt5_new. Detection 
 never the issue - all 51 already have a node with d<tau at n_t=40. The issue is
 that clog(d^2, tau^2) is singular at d=0, so its peak is a near-delta in t and the
 quadrature underestimates it by up to 6 orders of magnitude; even n_t=2000 recovers
-only 18.6%. The barrier has to become singular at contact instead. Tracked as O2 in
+only 18.6%. The barrier has to become singular at contact instead. Tracked as OPEN-2 in
 changelog/OPEN-ITEMS.md.
 
 Also move the round-2 block Newton cap off CONFIG["max_iterations"] (2000) onto a

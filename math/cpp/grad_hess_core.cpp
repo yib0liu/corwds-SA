@@ -11,6 +11,15 @@ namespace trajopt {
 
 // Set for the duration of energy_full / grad_full / hess_full (coll_mode=clog).
 static thread_local bool g_coll_clog = false;
+// clog barrier width for the collision term, mirroring wall_x0. Set from the same
+// entry points as g_coll_clog; the pair helpers read it instead of taking one more arg.
+static thread_local double g_coll_x0 = 0.06;
+
+/** Support boundary of the collision barrier in d² units: d > 2*tau + x0 -> no term. */
+static inline double coll_sup2(double tau) {
+  const double s = 2.0 * tau + g_coll_x0;
+  return s * s;
+}
 
 ReparamMode reparam_from_string(const char* s) {
   if (!s || s[0] == '\0') return ReparamSpline;
@@ -222,22 +231,34 @@ void Jv_Jd_dd2(const Vec2& gs, const std::vector<double>& dx, const Vec2& dd2, s
   for (size_t c = 0; c < dx.size(); ++c) out[c] = dx[c] * s;
 }
 
+/**
+ * Collision barrier gap: both agents contribute a body half-width, so contact is at
+ * d = 2*tau (the wall term subtracts one, d_sdf - d_wall). Barrier width is g_coll_x0.
+ */
+static inline double coll_gap(double d, double tau) { return d - 2.0 * tau; }
+
 double dh_coll(double d2, double tau, double beta) {
+  // The pair layers differentiate in q = d², so chain through d = sqrt(q):
+  //   dh/dq = f'(u) / (2d),   u = d - 2*tau
   if (g_coll_clog) {
-    double d1 = 0.0, d2c = 0.0;
-    clog_and_derivs(d2, tau * tau, d1, d2c);
-    (void)d2c;
-    return d1;
+    const double d = std::sqrt(d2);
+    if (d <= 0.0) return 0.0;  // exact coincidence: dead branch, no gradient (as for wall)
+    double f1 = 0.0, f2 = 0.0;
+    clog_and_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
+    (void)f2;
+    return f1 / (2.0 * d);
   }
   return -sigmoid(beta * (tau * tau - d2));
 }
 
 double d2h_coll(double d2, double tau, double beta) {
+  //   d²h/dq² = f''(u) / (4d²) - f'(u) / (4d³)
   if (g_coll_clog) {
-    double d1 = 0.0, d2c = 0.0;
-    clog_and_derivs(d2, tau * tau, d1, d2c);
-    (void)d1;
-    return d2c;
+    const double d = std::sqrt(d2);
+    if (d <= 0.0) return 0.0;
+    double f1 = 0.0, f2 = 0.0;
+    clog_and_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
+    return f2 / (4.0 * d2) - f1 / (4.0 * d2 * d);
   }
   const double s = sigmoid(beta * (tau * tau - d2));
   return beta * s * (1.0 - s);
@@ -287,7 +308,7 @@ void vel_box_d1_d2(double speed, double v_min, double v_max, double vel_beta, do
 }
 
 double h_coll_energy(double d2, double tau, double beta) {
-  if (g_coll_clog) return clog_energy(d2, tau * tau);
+  if (g_coll_clog) return clog_energy(coll_gap(std::sqrt(d2), tau), g_coll_x0);
   return softplus(beta * (tau * tau - d2)) / beta;
 }
 
@@ -389,7 +410,7 @@ void accumulate_cross_coll_attr(const TrajState& sk, const TrajState& sl, double
                                 std::vector<double>& H_cd_cg, std::vector<double>& H_cd_cd) {
   const Vec2 diff = sk.p - sl.p;
   const double d2 = diff.sqnorm();
-  if (is_coll && g_coll_clog && d2 > p1 * p1) return;
+  if (is_coll && g_coll_clog && d2 > coll_sup2(p1)) return;
   const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
   const double h2 = is_coll ? d2h_coll(d2, p1, p2) : d2h_attr(d2, p1, p2);
   if (h1 == 0.0 && h2 == 0.0) return;
@@ -793,8 +814,8 @@ void add_pair_grad(const TrajState& sk, const Vec2& pl, double wi, bool is_coll,
                    int nc, int nd, std::vector<double>& g_cg, std::vector<double>& g_cd) {
   const Vec2 diff = sk.p - pl;
   const double d2 = diff.sqnorm();
-  // clog support is exactly 0 for d²>τ² — skip all J work
-  if (is_coll && g_coll_clog && d2 > p1 * p1) return;
+  // clog support is exactly 0 beyond 2*tau+x0 — skip all J work
+  if (is_coll && g_coll_clog && d2 > coll_sup2(p1)) return;
   const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
   if (h1 == 0.0) return;
   const Vec2 dd2 = diff * 2.0;
@@ -810,7 +831,7 @@ void add_pair_hess(const TrajState& sk, const Vec2& pl, double wi, bool is_coll,
                    std::vector<double>& H_cg_cd, std::vector<double>& H_cd_cg) {
   const Vec2 diff = sk.p - pl;
   const double d2 = diff.sqnorm();
-  if (is_coll && g_coll_clog && d2 > p1 * p1) return;
+  if (is_coll && g_coll_clog && d2 > coll_sup2(p1)) return;
   const double h1 = is_coll ? dh_coll(d2, p1, p2) : dh_attr(d2, p1, p2);
   const double h2 = is_coll ? d2h_coll(d2, p1, p2) : d2h_attr(d2, p1, p2);
   if (h1 == 0.0 && h2 == 0.0) return;
@@ -1123,8 +1144,9 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
                    double v_max, double vel_beta, double eps, const std::vector<double>& t_coll,
                    const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                    double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
-                   double cd_box_x0, const std::vector<std::vector<int>>& coll_groups, bool coll_clog) {
+                   double cd_box_x0, const std::vector<std::vector<int>>& coll_groups, bool coll_clog, double coll_x0) {
   g_coll_clog = coll_clog;
+  g_coll_x0 = coll_x0;
   const int na = static_cast<int>(cgs.size());
   double e = 0.0;
   for (int i = 0; i < na; ++i) {
@@ -1191,8 +1213,9 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog) {
+                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog, double coll_x0) {
   g_coll_clog = coll_clog;
+  g_coll_x0 = coll_x0;
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> g(static_cast<size_t>(n_tot), 0.0);
@@ -1270,8 +1293,9 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog) {
+                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog, double coll_x0) {
   g_coll_clog = coll_clog;
+  g_coll_x0 = coll_x0;
   const auto off = agent_offsets(cgs, cds);
   const int n_tot = off.back();
   std::vector<double> H(static_cast<size_t>(n_tot) * static_cast<size_t>(n_tot), 0.0);
@@ -1449,8 +1473,9 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                   const std::vector<int>& free_agents, bool coll_clog) {
+                   const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
   g_coll_clog = coll_clog;
+  g_coll_x0 = coll_x0;
   const int na = static_cast<int>(cgs.size());
   std::vector<int> free_off;
   int n_free = 0;
@@ -1479,7 +1504,7 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
     (void)coll_groups;  // free_* ignores pre-teams; all-to-all touching free
     std::vector<std::vector<double>> pts;
     precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
-    const double tau2 = coll_tau * coll_tau;
+    const double tau2 = coll_sup2(coll_tau);
     const auto wq = quad_weights(t_coll);
     const double w4 = weights[4];
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
@@ -1535,8 +1560,9 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog) {
+                              const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
   g_coll_clog = coll_clog;
+  g_coll_x0 = coll_x0;
   const int na = static_cast<int>(cgs.size());
   const auto off = agent_offsets(cgs, cds);
   std::vector<int> free_off;
@@ -1575,7 +1601,7 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
     (void)coll_groups;
     std::vector<std::vector<double>> pts;
     precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
-    const double tau2 = coll_tau * coll_tau;
+    const double tau2 = coll_sup2(coll_tau);
     const double w4 = weights[4];
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
       const int fi = free_off[static_cast<size_t>(i)];
@@ -1662,8 +1688,9 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           double coll_tau, double pair_beta, double attr_sigma,
                           const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                           const std::vector<std::vector<int>>& coll_groups,
-                          const std::vector<int>& free_agents, bool coll_clog) {
+                          const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
   g_coll_clog = coll_clog;
+  g_coll_x0 = coll_x0;
   const int na = static_cast<int>(cgs.size());
   const auto off = agent_offsets(cgs, cds);
   std::vector<int> free_off;
@@ -1708,7 +1735,7 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
     (void)coll_groups;
     std::vector<std::vector<double>> pts;
     precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
-    const double tau2 = coll_tau * coll_tau;
+    const double tau2 = coll_sup2(coll_tau);
     const double w4 = weights[4];
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
       const int fi = free_off[static_cast<size_t>(i)];
@@ -1802,11 +1829,11 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog) {
+                              const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
   const CooTriplets T = hess_free_coo(cgs, cds, k_sp, k_tmp, duration, reparam, p_stars_xy, t_nodes, s_len,
                                       sdf, d_wall, wall_x0, wall_n_samples, v_min, v_max, vel_beta, eps,
                                       t_coll, attrs, coll_tau, pair_beta, attr_sigma, weights, cd_box_clog,
-                                      cd_box_x0, coll_groups, free_agents, coll_clog);
+                                      cd_box_x0, coll_groups, free_agents, coll_clog, coll_x0);
   std::vector<double> H(static_cast<size_t>(T.n) * static_cast<size_t>(T.n), 0.0);
   for (size_t e = 0; e < T.vals.size(); ++e)
     H[static_cast<size_t>(T.rows[e]) * static_cast<size_t>(T.n) + static_cast<size_t>(T.cols[e])] +=

@@ -32,14 +32,25 @@ def d2norm_tgt(_delta: Tensor) -> Tensor:
     return 2.0 * torch.eye(2, dtype=_delta.dtype, device=_delta.device)
 
 
+def _coll_x0() -> float:
+    """clog barrier width for collision; defaults to the wall's so both behave the same."""
+    return float(CONFIG.get("coll_x0", CONFIG["wall_x0"]))
+
+
+def _is_coll_clog() -> bool:
+    return str(CONFIG.get("coll_mode", "softplus")).lower() == "clog"
+
+
 def h_coll(d2: Tensor, tau: float, beta: float) -> Tensor:
     """Collision density on d²=‖p_i−p_j‖².
 
     softplus: softplus(β(τ²−d²))/β  (soft shell; force → 0 as d → 0)
-    clog:     clog(d², τ²)           (0 for d>τ; bowl on (0,τ]; →∞ as d→0+)
+    clog:     clog(d−2τ, coll_x0)   (mirrors wall's clog(d_sdf−d_wall, wall_x0), but both
+              agents contribute a body half-width τ, so contact is at d=2τ: 0 for
+              d>2τ+x0, bowl on (2τ, 2τ+x0], 1e9 dead branch for d<=2τ)
     """
-    if str(CONFIG.get("coll_mode", "softplus")).lower() == "clog":
-        return clog(d2, float(tau) ** 2)
+    if _is_coll_clog():
+        return clog(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
     return torch.nn.functional.softplus(beta * (tau**2 - d2)) / beta
 
 
@@ -64,20 +75,36 @@ def _d2_softplus_sq(z: Tensor) -> Tensor:
     return 2.0 * s.square() + 2.0 * sp * s * (1.0 - s)
 
 
+def _clog_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
+    """(∂h/∂q, ∂²h/∂q²) for q=d² when h = clog(d−2τ, x0); d = sqrt(q), u = d−2τ.
+
+    dh/dq   = f'(u) / (2d)
+    d²h/dq² = f''(u) / (4d²) − f'(u) / (4d³)
+    """
+    d = d2.clamp_min(0.0).sqrt()
+    _, f1, f2 = clog_and_derivs(d - 2.0 * float(tau), _coll_x0())
+    safe_d = torch.where(d > 0, d, torch.ones_like(d))
+    h1 = torch.where(d > 0, f1 / (2.0 * safe_d), torch.zeros_like(d))
+    h2 = torch.where(
+        d > 0,
+        f2 / (4.0 * safe_d**2) - f1 / (4.0 * safe_d**3),
+        torch.zeros_like(d),
+    )
+    return h1, h2
+
+
 def dh_coll_dd2(d2: Tensor, tau: float, beta: float) -> Tensor:
     """∂h_coll/∂d²."""
-    if str(CONFIG.get("coll_mode", "softplus")).lower() == "clog":
-        _, d1, _ = clog_and_derivs(d2, float(tau) ** 2)
-        return d1
+    if _is_coll_clog():
+        return _clog_coll_chain(d2, tau)[0]
     z = beta * (tau**2 - d2)
     return -_softplus_sigmoid(z)
 
 
 def d2h_coll_dd2(d2: Tensor, tau: float, beta: float) -> Tensor:
     """∂²h_coll/∂(d²)²."""
-    if str(CONFIG.get("coll_mode", "softplus")).lower() == "clog":
-        _, _, d2 = clog_and_derivs(d2, float(tau) ** 2)
-        return d2
+    if _is_coll_clog():
+        return _clog_coll_chain(d2, tau)[1]
     z = beta * (tau**2 - d2)
     s = _softplus_sigmoid(z)
     return beta * s * (1.0 - s)

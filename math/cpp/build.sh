@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build trajopt_grad_hess (pybind) + bench_txt (pure C++ core timer).
+# Build trajopt_grad_hess (pybind extension).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 MATH_ROOT="$(cd "$ROOT/.." && pwd)"
@@ -16,10 +16,3 @@ fi
 cd "$ROOT"
 "$PYTHON" setup.py build_ext --inplace
 echo "Built: $ROOT/trajopt_grad_hess*.so"
-
-c++ -std=c++17 -O3 -ffast-math \
-  -I"$ROOT" \
-  "$ROOT/bench_txt.cpp" "$ROOT/bspline.cpp" "$ROOT/grid_sdf.cpp" "$ROOT/grad_hess_core.cpp" \
-  -o "$ROOT/bench_txt"
-echo "Built: $ROOT/bench_txt"
-echo "Compare: cd .. && python bench_bind_vs_native.py --cgcd logs/test_11_log/cg_cd_opt.json --reps 40"

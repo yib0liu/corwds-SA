@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import grad_hess_cpp as ghc
 import optimizer5 as o5
+from utils import CONFIG
 
 
 def bench(label, fn, reps):
@@ -26,18 +27,13 @@ def bench(label, fn, reps):
 
 
 def main():
-    pb = o5.Problem()
-    n = len(pb.n_cgs)
-    pin = pb._mask.copy()
-    offs = pb._offs
-    pb.coll_groups = [list(range(n))]
+    cgs0, cds0, p_stars, attrs = o5.load_init_agents()
+    weights = list(CONFIG["weights"])
+    n = len(cgs0)
 
     for nfree in (13, 20, 100):
         free_a = list(range(nfree))
-        m = np.zeros_like(pin)
-        for ai in free_a:
-            m[offs[ai] : offs[ai + 1]] = pin[offs[ai] : offs[ai + 1]]
-        pb._mask = m
+        pb = o5.Problem(cgs0, cds0, p_stars, attrs, weights, free_agents=free_a)
         x = pb.mask(pb._x_full)
         reps = 20 if nfree < 100 else 5
 
@@ -47,7 +43,7 @@ def main():
         t_traj = bench("_traj_from_flat (100 Trajectory)", lambda: pb._traj_from_flat(flat), reps)
         trajs = pb._traj_from_flat(flat)
         kw = pb._energy_kwargs()
-        t_args = bench("_common_args (torch->numpy)", lambda: ghc._common_args(trajs, pb.p_stars, kw), reps)
+        t_args = bench("cg/cd extract (torch->numpy)", lambda: ([ghc._cg(t) for t in trajs], [ghc._cd(t) for t in trajs]), reps)
         t_e = bench("energy_free  (total)", lambda: ghc.energy_free(trajs, pb.p_stars, free_a, **kw), reps)
         t_g = bench("grad_free    (total)", lambda: ghc.ana_grad_free(trajs, pb.p_stars, free_a, **kw), reps)
         t_h = bench("hess_free    (total)", lambda: ghc.ana_hess_free(trajs, pb.p_stars, free_a, **kw), reps)

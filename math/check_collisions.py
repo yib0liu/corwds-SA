@@ -1,6 +1,7 @@
 """Pairwise geometric collisions on optimized trajectories within a time window.
 
-Collision = same-time distance < coll_tau (config).
+Collision = same-time distance < 2*coll_tau, the collision barrier's contact distance
+(each agent contributes a body half-width coll_tau, exactly as the wall uses d_wall).
 Default window: t ∈ [0, coll_horizon] (collision energy horizon).
 
   python check_collisions.py --cg_cd logs/sp/cg_cd_opt.json --out logs/sp/collisions.json
@@ -119,7 +120,7 @@ def evaluate_collisions(
     and report collision depth (= min agent distance over the window).
     """
     coll_horizon = float(CONFIG["coll_horizon"])
-    coll_tau = float(CONFIG["coll_tau"])
+    contact = 2.0 * float(CONFIG["coll_tau"])
     t0 = 0.0 if t0 is None else float(t0)
     t1 = coll_horizon if t1 is None else float(t1)
     if not (0.0 <= t0 < t1):
@@ -136,7 +137,7 @@ def evaluate_collisions(
     for i in range(n):
         for j in range(i + 1, n):
             d = np.linalg.norm(pts[i] - pts[j], axis=-1)
-            hit = d < coll_tau
+            hit = d < contact
             dmin = float(d.min())
             kmin = int(d.argmin())
             if not hit.any():
@@ -171,7 +172,7 @@ def evaluate_collisions(
         "t0": t0,
         "t1": t1,
         "coll_horizon": coll_horizon,
-        "coll_tau": coll_tau,
+        "contact": contact,
         "n_t": n_t,
         "n_pairs_total": n_pair_total,
         "n_pairs_colliding": len(pairs),
@@ -211,7 +212,7 @@ def main() -> None:
     args.out.write_text(json.dumps(out, indent=2) + "\n")
 
     print(
-        f"t∈[{out['t0']:g},{out['t1']:g}]  coll_tau={out['coll_tau']:g}  n_t={out['n_t']}  "
+        f"t∈[{out['t0']:g},{out['t1']:g}]  contact={out['contact']:g}  n_t={out['n_t']}  "
         f"agents={out['n_agents']}  pairs_total={out['n_pairs_total']}"
     )
     print(f"colliding pairs: {out['n_pairs_colliding']}  collision runs: {out['n_runs_total']}")

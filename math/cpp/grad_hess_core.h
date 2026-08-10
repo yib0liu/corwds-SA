@@ -98,7 +98,8 @@ double energy_full(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                   bool coll_clog = false);
+                   bool coll_clog = false,
+                   double coll_x0 = 0.06);
 std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -108,7 +109,8 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog = false);
+                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog = false,
+                   double coll_x0 = 0.06);
 std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -118,7 +120,8 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog = false);
+                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog = false,
+                   double coll_x0 = 0.06);
 
 /**
  * Free-block energy / gradient / Hessian (freeze subproblems).
@@ -138,7 +141,8 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                   const std::vector<int>& free_agents, bool coll_clog = false);
+                   const std::vector<int>& free_agents, bool coll_clog = false,
+                   double coll_x0 = 0.06);
 std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -149,7 +153,8 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog = false);
+                              const std::vector<int>& free_agents, bool coll_clog = false,
+                   double coll_x0 = 0.06);
 std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -160,7 +165,8 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog = false);
+                              const std::vector<int>& free_agents, bool coll_clog = false,
+                   double coll_x0 = 0.06);
 
 /**
  * COO triplets, duplicates allowed: the consumer sums them (scipy's coo->csc does).
@@ -201,7 +207,8 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           double coll_tau, double pair_beta, double attr_sigma,
                           const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                           const std::vector<std::vector<int>>& coll_groups,
-                          const std::vector<int>& free_agents, bool coll_clog = false);
+                          const std::vector<int>& free_agents, bool coll_clog = false,
+                   double coll_x0 = 0.06);
 
 /** Newton CCD step limit (same idea as Problem.max_step_size). */
 double max_step_size_wall(const std::vector<std::vector<double>>& cgs0,

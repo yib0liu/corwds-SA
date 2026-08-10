@@ -196,6 +196,33 @@ def pack_batch(cgs: list[torch.Tensor], cds: list[torch.Tensor]) -> torch.Tensor
     return torch.cat([pack(cg, cd) for cg, cd in zip(cgs, cds)])
 
 
+def pair_min_dists(P: torch.Tensor) -> torch.Tensor:
+    """P (n_agents, n_t, 2) -> the n(n-1)/2 values min_t |p_i(t) - p_j(t)|, i<j."""
+    n = P.shape[0]
+    D = (P.unsqueeze(0) - P.unsqueeze(1)).norm(dim=-1).min(dim=-1).values
+    iu = torch.triu_indices(n, n, offset=1)
+    return D[iu[0], iu[1]]
+
+
+def unpack_batch_np(flat, n_cgs, n_cds) -> tuple[list, list]:
+    """numpy sibling of unpack_batch: zero-copy 1-D views, no (n,2) reshape.
+
+    The C++ entry points want flat float64 arrays per agent, so reshaping to (n,2) and back
+    through torch would only add copies. Same layout, same offsets, same name family.
+    """
+    import numpy as np
+
+    flat = np.asarray(flat, dtype=np.float64).reshape(-1)
+    cgs, cds, off = [], [], 0
+    for n_cg, n_cd in zip(n_cgs, n_cds):
+        cgs.append(flat[off : off + n_cg])
+        cds.append(flat[off + n_cg : off + n_cg + n_cd])
+        off += n_cg + n_cd
+    if off != flat.size:
+        raise ValueError(f"flat length {flat.size} != sum of agent blocks {off}")
+    return cgs, cds
+
+
 def unpack_batch(
     flat: torch.Tensor,
     n_cgs: list[int],

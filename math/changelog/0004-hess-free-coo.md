@@ -115,7 +115,7 @@ the BCD block split is worth anything.
 
 - `|H|max = 3.11e+26` at the initial configuration. The collision Hessian is enormous
   because `clog(d², τ²)` is singular at `d = 0` and the init has pairs at `d ≈ 0` in
-  space-time. This is a conditioning problem that the barrier fix (OPEN-ITEMS O2) should
+  space-time. This is a conditioning problem that the barrier fix (OPEN-ITEMS OPEN-2) should
   remove: with `clog(d − d_min, x0)` the singularity sits at `d = d_min` and the feasible
   region never approaches it.
 - Triplets 103122 vs nnz 79859 → **23 % of the emitted entries are duplicates**. Fine
