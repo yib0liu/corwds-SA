@@ -30,6 +30,10 @@ static py::array_t<int> to_ivec(const std::vector<int>& v) {
   return a;
 }
 
+static const trajopt::PosCache* as_pos_cache(const py::object& o) {
+  return o.is_none() ? nullptr : o.cast<const trajopt::PosCache*>();
+}
+
 static py::array_t<double> to_square(const std::vector<double>& v) {
   const auto n = static_cast<py::ssize_t>(std::llround(std::sqrt(static_cast<double>(v.size()))));
   py::array_t<double> a({n, n});
@@ -90,6 +94,22 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
 
   // Persistent SDF: build once in Python, pass as `sdf_obj` on every call.
   py::class_<trajopt::GridSDF>(m, "GridSDF");
+
+  // Persistent p(t_coll) of every agent: build once per Problem, pass as `pos_cache` to the
+  // *_free entry points, which then only re-evaluate the free agents' curves.
+  py::class_<trajopt::PosCache>(m, "PosCache");
+  m.def(
+      "make_pos_cache",
+      [](const std::vector<py::array_t<double>>& cgs, const std::vector<py::array_t<double>>& cds,
+         int k_sp, int k_tmp, double duration, const std::string& reparam, py::array_t<double> t_nodes) {
+        std::vector<std::vector<double>> cg_v, cd_v;
+        for (auto& a : cgs) cg_v.push_back(vec1d(a));
+        for (auto& a : cds) cd_v.push_back(vec1d(a));
+        return trajopt::make_pos_cache(cg_v, cd_v, k_sp, k_tmp, duration,
+                                       trajopt::reparam_from_string(reparam.c_str()), vec1d(t_nodes));
+      },
+      py::arg("cgs"), py::arg("cds"), py::arg("k_sp"), py::arg("k_tmp"), py::arg("duration"),
+      py::arg("reparam"), py::arg("t_nodes"));
   m.def(
       "make_grid_sdf",
       [](py::array_t<double> vertex, py::array_t<double> xs, py::array_t<double> ys, double world_size,
@@ -123,29 +143,29 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
 
   m.def(
       "energy_free",
-      [=](ENTRY_PARAMS, const std::vector<int>& fa) {
-        return pack(ENTRY_FORWARD, trajopt::energy_free, fa);
+      [=](ENTRY_PARAMS, const std::vector<int>& fa, py::object pos_cache) {
+        return pack(ENTRY_FORWARD, trajopt::energy_free, fa, as_pos_cache(pos_cache));
       },
-      ENTRY_ARGS, py::arg("free_agents"));
+      ENTRY_ARGS, py::arg("free_agents"), py::arg("pos_cache") = py::none());
   m.def(
       "grad_free",
-      [=](ENTRY_PARAMS, const std::vector<int>& fa) {
-        return to_vec(pack(ENTRY_FORWARD, trajopt::grad_free, fa));
+      [=](ENTRY_PARAMS, const std::vector<int>& fa, py::object pos_cache) {
+        return to_vec(pack(ENTRY_FORWARD, trajopt::grad_free, fa, as_pos_cache(pos_cache)));
       },
-      ENTRY_ARGS, py::arg("free_agents"));
+      ENTRY_ARGS, py::arg("free_agents"), py::arg("pos_cache") = py::none());
   m.def(
       "hess_free",
-      [=](ENTRY_PARAMS, const std::vector<int>& fa) {
-        return to_square(pack(ENTRY_FORWARD, trajopt::hess_free, fa));
+      [=](ENTRY_PARAMS, const std::vector<int>& fa, py::object pos_cache) {
+        return to_square(pack(ENTRY_FORWARD, trajopt::hess_free, fa, as_pos_cache(pos_cache)));
       },
-      ENTRY_ARGS, py::arg("free_agents"));
+      ENTRY_ARGS, py::arg("free_agents"), py::arg("pos_cache") = py::none());
   m.def(
       "hess_free_coo",
-      [=](ENTRY_PARAMS, const std::vector<int>& fa) {
-        auto T = pack(ENTRY_FORWARD, trajopt::hess_free_coo, fa);
+      [=](ENTRY_PARAMS, const std::vector<int>& fa, py::object pos_cache) {
+        auto T = pack(ENTRY_FORWARD, trajopt::hess_free_coo, fa, as_pos_cache(pos_cache));
         return py::make_tuple(to_ivec(T.rows), to_ivec(T.cols), to_vec(T.vals), T.n);
       },
-      ENTRY_ARGS, py::arg("free_agents"));
+      ENTRY_ARGS, py::arg("free_agents"), py::arg("pos_cache") = py::none());
 
   m.def(
       "max_step_size_wall",

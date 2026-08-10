@@ -1,9 +1,10 @@
 """Are the C++ free-block entry points correct, and what did the two rewrites buy?
 
-Two equivalences, over several free-agent counts:
+Three equivalences, over several free-agent counts:
   flat  : energy/grad/hess_free_flat (flat arrays) vs *_free (Trajectory objects) -> bitwise
   coo   : hess_free_coo (triplets) assembled vs csc_matrix(dense[ix_]) -> same pattern
-Timing for both, plus the dense n_free^2 that the COO path never allocates.
+  cache : with pos_cache (frozen p(t_coll) reused) vs without -> bitwise, and the speedup
+Timing for all, plus the dense n_free^2 that the COO path never allocates.
 
   python checks/test_free_entrypoints.py
 """
@@ -42,7 +43,8 @@ def main() -> None:
     bad = 0
 
     print(f"{'free':>5} {'n_free':>7} {'n':>6} {'trip':>8} {'nnz':>8} {'dens':>7} {'dense':>8} | "
-          f"{'flat E/G/H (traj -> flat)':^34} | {'t_dense':>9} {'t_coo':>8} {'x':>5} | check")
+          f"{'flat E/G/H (traj -> flat)':^34} | {'t_dense':>9} {'t_coo':>8} {'x':>5} | "
+          f"{'grad: no cache -> cache':^30} | check")
     for nfree in (1, 3, 13, 20, 50, 100):
         free_a = sorted(rng.choice(n, min(nfree, n), replace=False).tolist())
         pb = o5.Problem(cgs0, cds0, p_stars, attrs, weights, free_agents=free_a)
@@ -51,6 +53,16 @@ def main() -> None:
         trajs = pb._traj_from_flat(flat)
         cgs, cds = unpack_batch_np(flat, pb.n_cgs, pb.n_cds)
         args = (cgs, cds, pb._pxy, free_a)
+        cache = pb._pos_cache
+
+        # ---- pos_cache must not change a single bit, only the time ----
+        e_c = ghc.energy_free_flat(*args, pos_cache=cache, **pb._meta, **kw)
+        g_c = ghc.grad_free_flat(*args, pos_cache=cache, **pb._meta, **kw)
+        h_c = ghc.hess_free_coo_flat(*args, pos_cache=cache, **pb._meta, **kw)
+        h_n = ghc.hess_free_coo_flat(*args, **pb._meta, **kw)
+        cache_ok = (e_c == ghc.energy_free_flat(*args, **pb._meta, **kw)
+                    and np.array_equal(g_c, ghc.grad_free_flat(*args, **pb._meta, **kw))
+                    and all(np.array_equal(a, b) for a, b in zip(h_c, h_n)))
 
         # ---- flat glue vs Trajectory glue: must be bitwise identical ----
         de = abs(ghc.energy_free(trajs, pb.p_stars, free_a, **kw)
@@ -75,6 +87,10 @@ def main() -> None:
             A.eliminate_zeros()
             return A, n_free, len(vals)
 
+        t_c = timer(10 if nfree < 50 else 3)
+        t_nocache = t_c(lambda: ghc.grad_free_flat(*args, **pb._meta, **kw))
+        t_cache = t_c(lambda: ghc.grad_free_flat(*args, pos_cache=cache, **pb._meta, **kw))
+
         ref, n_free = dense_path()
         got, n_free2, ntrip = coo_path()
         t_of = timer(10 if nfree < 50 else 3)
@@ -88,13 +104,15 @@ def main() -> None:
         same_pat = (got.nnz == ref.nnz and np.array_equal(got.indices, ref.indices)
                     and np.array_equal(got.indptr, ref.indptr))
         ok = (de == 0.0 and dg == 0.0 and dh == 0.0 and rel < 1e-12 and same_pat
-              and n_free == n_free2 and got.shape == ref.shape)
+              and n_free == n_free2 and got.shape == ref.shape and cache_ok)
         bad += 0 if ok else 1
         nn = got.shape[0]
         print(f"{len(free_a):>5} {n_free:>7} {nn:>6} {ntrip:>8} {got.nnz:>8} "
               f"{got.nnz / max(nn * nn, 1):>6.2%} {n_free** 2 * 8 / 1e6:>7.1f}MB | "
               f"|Δ| E={de:g} G={dg:g} H={dh:g}, {t_traj * 1e3:7.1f}->{t_dense * 1e3:6.1f}ms | "
               f"{t_dense * 1e3:>8.2f}ms {t_coo * 1e3:>7.2f}ms {t_dense / max(t_coo, 1e-9):>4.2f} | "
+              f"cache {t_nocache * 1e3:6.2f}->{t_cache * 1e3:6.2f}ms "
+              f"{t_nocache / max(t_cache, 1e-9):4.2f}x {'=' if cache_ok else'DIFF'} | "
               f"rel={rel:.0e} |H|max={scale:.1e} {'OK' if ok else 'FAIL'}")
 
     print(f"\n{'ALL OK' if bad == 0 else f'{bad} MISMATCH'}")

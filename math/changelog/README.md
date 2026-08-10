@@ -4,7 +4,8 @@ One file per change, numbered in apply order: `NNNN-short-slug.md`.
 
 Each entry records: what changed (file by file), why, how it was verified, measured
 effect, and the git commit message used. Numbers in these files are measured on this
-machine with `agents/a100_map2_sep1_clog.json` (100 agents) unless stated otherwise.
+machine with 100 agents: `agents/a100_map2_sep1_clog.json` up to 0005, `agents/a100_map2_feas.json`
+from 0006 on, unless stated otherwise.
 
 | # | date | change | measured effect |
 |--:|------|--------|-----------------|
@@ -13,6 +14,8 @@ machine with `agents/a100_map2_sep1_clog.json` (100 agents) unless stated otherw
 | [0003](0003-coll-nt-and-block-iters.md) | 2026-08-10 | `coll_n_t` decoupled from `viz_n_t`; round-2 block Newton cap moved off `max_iterations` | pending re-run |
 | [0004](0004-hess-free-coo.md) | 2026-08-10 | `hess_free` emits COO triplets; `np.ix_` replaced by an index remap | hessian 1.75× at all-free, 166.7 MB → 2.5 MB per call |
 | [0005](0005-coll-barrier-and-cleanup.md) | 2026-08-10 | collision uses `clog(d - 2*coll_tau, coll_x0)` like the wall (contact at d=0.8); dead raw-SDF path and duplicated binding boilerplate deleted | contact is now actually forbidden; init has 108/4950 infeasible pairs at the current coll_tau=0.3 (OPEN-3); `bindings.cpp` 330 → 185 lines |
+| [0006](0006-feasible-init-solo-coll-stateless-problem.md) | 2026-08-10 | initial guess made space-time feasible by rejection sampling in `agent_init`; round 1 keeps `w_coll` and gets every agent with `free_agents=[ai]`; `Problem` built per solve, never mutated; collision reporting fixed to `2*coll_tau` | `E(x0)` 1.97e+11 → 5.536524e+02, 0/4950 infeasible pairs; all 8 blocks converge (`it` ≤ 73 of 1000) instead of hitting the cap; final result 0/4950 collisions in 447.2 s |
+| [0007](0007-frozen-agent-position-cache.md) | 2026-08-10 | `PosCache`: the `*_free` collision assembles re-evaluate only the free agents' curves, frozen rows come from a per-Problem cache | wall time 447.2 s → 147.9 s (3.02×), round 1 5.38×, bit-identical results |
 
 Open, deliberately not fixed yet: [OPEN-ITEMS.md](OPEN-ITEMS.md).
 

@@ -72,79 +72,48 @@ infeasible-initial-state problem it was meant to paper over is tracked as OPEN-3
 
 ## OPEN-3 — the initial configuration is not space-time feasible
 
-**Status:** open. Logged 2026-08-10. This is the blocking item for collision correctness,
-and also for any timing measurement: every round-2 block currently hits its iteration cap
-with `‖∇‖` in 1e4..1e6, which is this item, not the block structure.
+**Status: CLOSED by [0006](0006-feasible-init-solo-coll-stateless-problem.md), 2026-08-10.**
 
-With contact at `d = 2*coll_tau` the barrier is a strict interior-point constraint, so
-feasibility is an *invariant*: it holds throughout only if it holds at the start and no step
-ever breaks it. The start does not have it.
+Resolution: fixed at the source. `agent_init` now rejects a sampled agent whose initial
+trajectory comes within `2*coll_tau + pair_margin` of an already accepted one, so the written
+JSON is feasible for the strict barrier by construction: 0/4950 dead pairs, `min_t d = 0.6346`,
+`E(x0) = 5.536524e+02` instead of 1.973109e+11. Round 1 keeps `w_coll` and is handed every
+agent (`free_agents=[ai]`) so it preserves the invariant instead of breaking it. Neither
+workaround listed here was used — no Phase-1 solve, no τ continuation, no barrier softening.
+Two claims made in the old text were wrong and are corrected in 0006: shared `cd` is not the
+mechanism, and solo was not shown to destroy feasibility at the time it was asserted.
 
-**Measured** — `python checks/diag_init.py --solo`, current config (`coll_tau = 0.3` →
-contact 0.6, `coll_x0 = 0.06`), pairwise `min_t d` on the `t_coll` grid. The two rows are the
-two points `optimizer5.py` prints E: `print(f"free DOF=..., E(x0)=...")` and
-`print(f"after solo: E=...")`.
+---
 
-| | pairs | `min_t d` min | `d ≤ 0.6` → 1e9 dead branch | band `(0.60, 0.66]` | E |
-|---|---:|---:|---:|---:|---:|
-| before solo (`E(x0)`) | 4950 | **0.0000** (5.8e-07) | **108** | 10 | 1.973109e+11 |
-| after solo (`after solo: E=`) | 4950 | **0.0051** | **79** | 8 | 1.131933e+11 |
+## OPEN-4 — the CCD (`max_step_size`) still re-evaluates frozen agents
 
-Both E values reproduce `logs/opt5_barrier/run.log` exactly, which is what pins each row to
-its phase. Same table at contact 0.8 (the previous `coll_tau = 0.4`): 144 → 114 pairs.
+**Status:** open. Logged 2026-08-10.
 
-For contrast the start *is* feasible in space: `d(t = 0)` minimum is 1.0000 (`min_start_sep`)
-and `min(d_sdf − d_wall)` is +0.9531. Only space-time feasibility is violated. Nothing in the
-generator coordinates timing: each agent's waypoints come from an independent A\* that only
-avoids static obstacles, `min_start_sep` only constrains `t = 0`, and every agent gets the
-same normalised progress `cd = linspace(0, 1−1e-3, n_cd)`, i.e. `x(t) ≈ t/T`. Two paths that
-cross therefore have no mechanism preventing both agents from being at the crossing at the
-same time. (Not "necessarily" the same time — path lengths differ — but nothing forbids it,
-and 108/4950 = 2.2% of pairs do it.)
+0007 cached the collision-grid positions for `energy/grad/hess_free`, but the halving search
+has its own position evaluation and gained nothing: 26.7 s of a 147.9 s run (18%), 8.3 ms per
+call, unchanged. The same argument applies — a frozen agent is bit-identical at `x0` and `x1`.
+Ceiling if it went to zero: 147.9 → 121.2 s, i.e. **1.22×**; realistic 1.11–1.17×, because only
+the curve evaluation is cacheable, not the per-pair halving test. The profile is not split by
+round, so how much of the 26.7 s is round 1 is unknown — that is the width of the estimate.
 
-**Correction to an earlier claim.** Round 1 does disable collision —
+---
 
-```python
-w_solo = (list(w_full) + [0.0] * 8)[:8]
-w_solo[4] = w_solo[5] = 0.0   # optimizer5.py, round 1 setup
-```
+## OPEN-5 — round 2 has no global stopping criterion
 
-— and the CCD follows suit (`do_coll=(w_coll > 0.0 and n_ag >= 2)`), so solo *may* walk
-agents through each other. It was previously asserted here that solo is what destroys
-feasibility. Measurement says otherwise: solo **reduces** the count, 108 → 79, and lifts the
-worst pair 0.0000 → 0.0051, as a side effect of pulling every agent onto its own smoother,
-shorter path. Solo is therefore not the cause; the initialisation is. Keeping `w_coll` on in
-solo remains worth doing (it makes the invariant hold *by construction* rather than by luck),
-but it is an improvement, not the fix, and it cannot repair 79 already-overlapping pairs.
+**Status:** open. Logged 2026-08-10.
 
-**Failure mode:** `clog` returns a constant 1e9 with `f' = f'' = 0`, so a dead pair
-contributes no gradient at all. The block converges to `‖∇‖ < tol` and reports success while
-leaving the pair overlapped — silent failure. `(29,56)` in `logs/opt5_new` has this shape.
+`logs/opt5_feas3`: every block converges to `‖∇f‖` 1e-7..1e-12, yet the global gradient is
+`‖∇E‖ = 4.279900e-01`. That is the expected residual of one BCD sweep (`joint_sweeps: 1`), not
+a solver failure, but nothing measures or acts on it: the run stops after a fixed number of
+sweeps. Needs a global `‖∇E‖` check between sweeps and a tolerance to sweep against.
 
-**To do, in order:**
+---
 
-1. **Round 1 keeps `w_coll`.** Delete `w_solo[4] = 0.0`. `energy_free` already treats frozen
-   agents as collision partners, so a solo solve can avoid them as static obstacles. Cost:
-   solo pays 99 pair terms per agent (baseline: solo is 33.8 s total for 100 agents). Risk: a
-   frozen neighbour can block the only corridor, so the solve stops at a barrier-dominated
-   point — normal block-coordinate-descent behaviour, resolved by later sweeps. **Not yet
-   measured.** Note this cannot start from the 79 dead pairs above; it needs step 2 first, or
-   it starts inside the dead branch and has no gradient to act on.
-2. **Phase-1 feasibility solve.** The actual fix, because step 1 can only *preserve*
-   feasibility and the start does not have it. Use the existing `coll_mode: softplus`
-   (finite and differentiable everywhere, including `d = 0`) with a raised weight until
-   `min_pair d > 2*coll_tau + margin`, then switch to `clog` for phase 2. This is the textbook
-   Phase I / Phase II interior-point split and needs no new math. If softplus turns out not to
-   push hard enough, replace it with `Σ relu(2*coll_tau + margin − d)²`, which is exactly zero
-   when feasible and therefore has a clean termination test (~15 lines of C++).
-3. **Guard before every strict-barrier solve.** Check `min d` over pairs touching a free
-   agent on the `t_coll` grid; if infeasible, run step 2 on that block and log it. An
-   infeasible entry must never pass silently.
-4. **Fix the source (medium term).** Space-time A\* with a reservation table, or prioritised
-   planning, so the waypoints themselves are conflict-free; failing that, stagger `cd` per
-   agent by priority. Only worth doing now that `n_spans_temporal` gives 6–15 free temporal
-   DOF per agent instead of 2. This turns step 2 into a rarely-triggered fallback.
+## OPEN-6 — two loose ends in the converged result
 
-**Explicitly rejected:** τ continuation (raising the contact distance gradually) and any C¹
-softening of `clog`'s `x ≤ 0` branch. Both are workarounds for an infeasible start; fixing
-the start is simpler and is what the wall term already demonstrates works.
+**Status:** open. Logged 2026-08-10.
+
+`logs/opt5_feas3`: `[solo71]` hit its 100-iteration cap at `‖∇f‖ = 1.57e-02` (99/100 reached
+1e-6), and the wall margin at the optimum is `min(sdf − d_wall) = +0.0183`, i.e. some agent
+sits inside the wall barrier's active band (0.40, 0.46] — feasible, but only just, from
++1.2851 at the start. Neither is a violation; both are worth watching if the weights change.

@@ -199,6 +199,13 @@ class Problem(polysolve.Problem):
             "attraction_constraints": self.attraction_constraints,
             "coll_groups": _alltoall_coll(na),
         }
+        # p(t_coll) of every agent at the base point. Frozen agents never move during this
+        # solve, so the C++ side only re-evaluates the free rows: a solo call evaluates 1
+        # B-spline instead of n_agents. Valid because unmask() only ever writes free DOFs.
+        self._pos_cache = ghc.make_pos_cache(
+            *unpack_batch_np(self._x_full, self.n_cgs, self.n_cds),
+            t_coll=self.t_coll, **self._meta,
+        )
         # Outputs: passed in so they accumulate across the per-block Problems.
         self.profile = loss_log.new_profile() if profile is None else profile
         self.loss_history = loss_log.new_history() if loss_history is None else loss_history
@@ -327,7 +334,8 @@ class Problem(polysolve.Problem):
         free_a = self.free_agents
         if self.backend == "cpp" and free_a:
             cgs, cds = unpack_batch_np(self.unmask(x), self.n_cgs, self.n_cds)
-            out = ghc.energy_free_flat(cgs, cds, self._pxy, free_a, **self._meta, **kw)
+            out = ghc.energy_free_flat(cgs, cds, self._pxy, free_a, pos_cache=self._pos_cache,
+                                       **self._meta, **kw)
         else:
             trajs = self._traj_from_flat(self.unmask(x))
             if self.backend == "autograd":
@@ -347,7 +355,8 @@ class Problem(polysolve.Problem):
         if self.backend == "cpp" and free_a:
             # One grad_free assemble: unary on free only; coll/attr vs frozen partners kept.
             cgs, cds = unpack_batch_np(self.unmask(x), self.n_cgs, self.n_cds)
-            g = ghc.grad_free_flat(cgs, cds, self._pxy, free_a, **self._meta, **kw)
+            g = ghc.grad_free_flat(cgs, cds, self._pxy, free_a, pos_cache=self._pos_cache,
+                                   **self._meta, **kw)
             out = g[self._pack_mask]
         else:
             trajs = self._traj_from_flat(self.unmask(x))
@@ -375,7 +384,7 @@ class Problem(polysolve.Problem):
         if self.backend == "cpp" and free_a:
             cgs, cds = unpack_batch_np(self.unmask(x), self.n_cgs, self.n_cds)
             rows, cols, vals, n_free = ghc.hess_free_coo_flat(
-                cgs, cds, self._pxy, free_a, **self._meta, **kw
+                cgs, cds, self._pxy, free_a, pos_cache=self._pos_cache, **self._meta, **kw
             )
             remap, n = self._remap, self._n_free
             assert remap.size == n_free, f"remap {remap.size} != n_free {n_free}"

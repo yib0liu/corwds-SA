@@ -89,6 +89,23 @@ struct AttrConstraint {
   int n_t = 40;
 };
 
+/**
+ * Sampled p(t) of every agent on the collision grid, built once per Problem.
+ *
+ * Only the free agents move during a solve, so the *_free entry points re-evaluate just
+ * those rows and read the frozen ones from here. A one-agent solo therefore evaluates 1
+ * B-spline instead of n_agents on every energy / gradient / Hessian call. Passing nullptr
+ * (or a cache with a different shape) falls back to evaluating everything.
+ */
+struct PosCache {
+  std::vector<std::vector<double>> pts;   // per agent: t_nodes.size()*2, xy interleaved
+  size_t n_t = 0;
+};
+
+PosCache make_pos_cache(const std::vector<std::vector<double>>& cgs,
+                        const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp,
+                        double duration, ReparamMode reparam, const std::vector<double>& t_nodes);
+
 /** Collision: each group is a clique (all i<j inside). Empty → no collision edges. */
 double energy_full(const std::vector<std::vector<double>>& cgs, const std::vector<std::vector<double>>& cds,
                    int k_sp, int k_tmp, double duration, ReparamMode reparam,
@@ -141,7 +158,8 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                   const std::vector<int>& free_agents, bool coll_clog = false,
+                   const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
+                   bool coll_clog = false,
                    double coll_x0 = 0.06);
 std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
@@ -153,7 +171,8 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog = false,
+                              const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
+                   bool coll_clog = false,
                    double coll_x0 = 0.06);
 std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
@@ -165,7 +184,8 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog = false,
+                              const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
+                   bool coll_clog = false,
                    double coll_x0 = 0.06);
 
 /**
@@ -207,7 +227,8 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           double coll_tau, double pair_beta, double attr_sigma,
                           const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                           const std::vector<std::vector<int>>& coll_groups,
-                          const std::vector<int>& free_agents, bool coll_clog = false,
+                          const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
+                   bool coll_clog = false,
                    double coll_x0 = 0.06);
 
 /** Newton CCD step limit (same idea as Problem.max_step_size). */

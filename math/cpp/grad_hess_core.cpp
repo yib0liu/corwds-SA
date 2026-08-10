@@ -1425,6 +1425,21 @@ static void embed_pair_H_free(CooTriplets& T, const std::vector<double>& pair,
   }
 }
 
+static void agent_positions_into(const std::vector<double>& cg, const std::vector<double>& cd,
+                                 int k_sp, int k_tmp, double duration, ReparamMode reparam,
+                                 const std::vector<double>& t_nodes, std::vector<double>& out) {
+  const int n_sp = static_cast<int>(cg.size() / 2);
+  const int n_tmp = static_cast<int>(cd.size());
+  const Ctx ctx = make_ctx(k_sp, n_sp, k_tmp, n_tmp, duration, reparam);
+  out.resize(t_nodes.size() * 2);
+  for (size_t i = 0; i < t_nodes.size(); ++i) {
+    const TempState ts = eval_temp(reparam, t_nodes[i], duration, cd, k_tmp, n_tmp, ctx.Utmp);
+    const Vec2 p = gamma_at(ts.xi, cg, k_sp, n_sp, ctx.Usp, 0);
+    out[2 * i] = p.x;
+    out[2 * i + 1] = p.y;
+  }
+}
+
 static void precompute_agent_positions(const std::vector<std::vector<double>>& cgs,
                                        const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp,
                                        double duration, ReparamMode reparam,
@@ -1432,19 +1447,40 @@ static void precompute_agent_positions(const std::vector<std::vector<double>>& c
                                        std::vector<std::vector<double>>& pts) {
   const int na = static_cast<int>(cgs.size());
   pts.assign(static_cast<size_t>(na), {});
-  for (int a = 0; a < na; ++a) {
-    const int n_sp = static_cast<int>(cgs[static_cast<size_t>(a)].size() / 2);
-    const int n_tmp = static_cast<int>(cds[static_cast<size_t>(a)].size());
-    const Ctx ctx = make_ctx(k_sp, n_sp, k_tmp, n_tmp, duration, reparam);
-    pts[static_cast<size_t>(a)].resize(t_nodes.size() * 2);
-    for (size_t i = 0; i < t_nodes.size(); ++i) {
-      const TempState ts =
-          eval_temp(reparam, t_nodes[i], duration, cds[static_cast<size_t>(a)], k_tmp, n_tmp, ctx.Utmp);
-      const Vec2 p = gamma_at(ts.xi, cgs[static_cast<size_t>(a)], k_sp, n_sp, ctx.Usp, 0);
-      pts[static_cast<size_t>(a)][2 * i] = p.x;
-      pts[static_cast<size_t>(a)][2 * i + 1] = p.y;
-    }
+  for (int a = 0; a < na; ++a)
+    agent_positions_into(cgs[static_cast<size_t>(a)], cds[static_cast<size_t>(a)], k_sp, k_tmp, duration,
+                         reparam, t_nodes, pts[static_cast<size_t>(a)]);
+}
+
+/**
+ * Positions for the collision term: frozen rows come from `cache`, free rows are evaluated.
+ * free_off[a] >= 0 marks a free agent (the same test the pair loops use). Falls back to a
+ * full evaluation when there is no cache or its shape does not match.
+ */
+static void coll_positions(const std::vector<std::vector<double>>& cgs,
+                           const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp,
+                           double duration, ReparamMode reparam, const std::vector<double>& t_coll,
+                           const std::vector<int>& free_off, const PosCache* cache,
+                           std::vector<std::vector<double>>& pts) {
+  const int na = static_cast<int>(cgs.size());
+  if (cache == nullptr || cache->pts.size() != static_cast<size_t>(na) || cache->n_t != t_coll.size()) {
+    precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
+    return;
   }
+  pts = cache->pts;
+  for (int a = 0; a < na; ++a)
+    if (free_off[static_cast<size_t>(a)] >= 0)
+      agent_positions_into(cgs[static_cast<size_t>(a)], cds[static_cast<size_t>(a)], k_sp, k_tmp, duration,
+                           reparam, t_coll, pts[static_cast<size_t>(a)]);
+}
+
+PosCache make_pos_cache(const std::vector<std::vector<double>>& cgs,
+                        const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp,
+                        double duration, ReparamMode reparam, const std::vector<double>& t_nodes) {
+  PosCache c;
+  c.n_t = t_nodes.size();
+  precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_nodes, c.pts);
+  return c;
 }
 
 static bool clog_pair_active(const std::vector<double>& pa, const std::vector<double>& pb, double tau2) {
@@ -1473,7 +1509,8 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                   const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
+                   const std::vector<int>& free_agents, const PosCache* pos_cache, bool coll_clog,
+                   double coll_x0) {
   g_coll_clog = coll_clog;
   g_coll_x0 = coll_x0;
   const int na = static_cast<int>(cgs.size());
@@ -1503,7 +1540,7 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
   if (weights[4] > 0.0 && na >= 2) {
     (void)coll_groups;  // free_* ignores pre-teams; all-to-all touching free
     std::vector<std::vector<double>> pts;
-    precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
+    coll_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, free_off, pos_cache, pts);
     const double tau2 = coll_sup2(coll_tau);
     const auto wq = quad_weights(t_coll);
     const double w4 = weights[4];
@@ -1560,7 +1597,8 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
+                              const std::vector<int>& free_agents, const PosCache* pos_cache, bool coll_clog,
+                   double coll_x0) {
   g_coll_clog = coll_clog;
   g_coll_x0 = coll_x0;
   const int na = static_cast<int>(cgs.size());
@@ -1600,7 +1638,7 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
   if (weights[4] > 0.0 && na >= 2) {
     (void)coll_groups;
     std::vector<std::vector<double>> pts;
-    precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
+    coll_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, free_off, pos_cache, pts);
     const double tau2 = coll_sup2(coll_tau);
     const double w4 = weights[4];
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
@@ -1688,7 +1726,8 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           double coll_tau, double pair_beta, double attr_sigma,
                           const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                           const std::vector<std::vector<int>>& coll_groups,
-                          const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
+                          const std::vector<int>& free_agents, const PosCache* pos_cache, bool coll_clog,
+                   double coll_x0) {
   g_coll_clog = coll_clog;
   g_coll_x0 = coll_x0;
   const int na = static_cast<int>(cgs.size());
@@ -1734,7 +1773,7 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
   if (weights[4] > 0.0 && na >= 2) {
     (void)coll_groups;
     std::vector<std::vector<double>> pts;
-    precompute_agent_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, pts);
+    coll_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, free_off, pos_cache, pts);
     const double tau2 = coll_sup2(coll_tau);
     const double w4 = weights[4];
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
@@ -1829,11 +1868,12 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                               double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                              const std::vector<int>& free_agents, bool coll_clog, double coll_x0) {
+                              const std::vector<int>& free_agents, const PosCache* pos_cache, bool coll_clog,
+                   double coll_x0) {
   const CooTriplets T = hess_free_coo(cgs, cds, k_sp, k_tmp, duration, reparam, p_stars_xy, t_nodes, s_len,
                                       sdf, d_wall, wall_x0, wall_n_samples, v_min, v_max, vel_beta, eps,
                                       t_coll, attrs, coll_tau, pair_beta, attr_sigma, weights, cd_box_clog,
-                                      cd_box_x0, coll_groups, free_agents, coll_clog, coll_x0);
+                                      cd_box_x0, coll_groups, free_agents, pos_cache, coll_clog, coll_x0);
   std::vector<double> H(static_cast<size_t>(T.n) * static_cast<size_t>(T.n), 0.0);
   for (size_t e = 0; e < T.vals.size(); ++e)
     H[static_cast<size_t>(T.rows[e]) * static_cast<size_t>(T.n) + static_cast<size_t>(T.cols[e])] +=

@@ -99,7 +99,8 @@ _S_LEN = np.linspace(0.0, 1.0, int(CONFIG.get("len_n_samples", 300)), dtype=np.f
 _WALL_N = int(CONFIG.get("wall_n_samples", 300))
 
 
-def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=None):
+def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=None,
+          pos_cache=None):
     """Positional call into a pybind entry point; the arg order is fixed by ENTRY_ARGS."""
     _require()
     attrs = [
@@ -120,8 +121,17 @@ def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=Non
         _sdf_handle(kw["sdf"]),
     ]
     if free_agents is not None:
-        args.append([int(i) for i in free_agents])
+        args += [[int(i) for i in free_agents], pos_cache]
     return fn(*args)
+
+
+def make_pos_cache(cgs, cds, *, k_sp, k_tmp, duration, reparam, t_coll):
+    """Frozen-agent p(t_coll) for one Problem; the *_free calls only redo the free rows."""
+    _require()
+    return _cpp.make_pos_cache(
+        list(cgs), list(cds), int(k_sp), int(k_tmp), float(duration), str(reparam),
+        np.asarray(t_coll, dtype=np.float64),
+    )
 
 
 def p_stars_xy(p_stars) -> np.ndarray:
@@ -176,27 +186,34 @@ def ana_hess_free(trajs, p_stars, free_agents, **kw) -> torch.Tensor:
 # Flat-array entry points: same C++ calls, but no Trajectory objects are built or parsed.
 # `pxy` comes from p_stars_xy(); k_sp / k_tmp / duration / reparam are static per problem.
 
-def energy_free_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam, **kw) -> float:
-    return float(_call(_cpp.energy_free, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents))
+def energy_free_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam,
+                     pos_cache=None, **kw) -> float:
+    return float(_call(_cpp.energy_free, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw,
+                       free_agents, pos_cache))
 
 
-def grad_free_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam, **kw) -> np.ndarray:
-    return _call(_cpp.grad_free, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents)
+def grad_free_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam,
+                   pos_cache=None, **kw) -> np.ndarray:
+    return _call(_cpp.grad_free, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw,
+                 free_agents, pos_cache)
 
 
-def hess_free_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam, **kw) -> np.ndarray:
-    """Dense n_free×n_free; kept as the reference for checks/test_hess_coo.py."""
-    return _call(_cpp.hess_free, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents)
+def hess_free_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam,
+                   pos_cache=None, **kw) -> np.ndarray:
+    """Dense n_free×n_free; kept as the reference for checks/test_free_entrypoints.py."""
+    return _call(_cpp.hess_free, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw,
+                 free_agents, pos_cache)
 
 
-def hess_free_coo_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam, **kw):
+def hess_free_coo_flat(cgs, cds, pxy, free_agents, *, k_sp, k_tmp, duration, reparam,
+                       pos_cache=None, **kw):
     """Hessian over free agents as COO triplets -> (rows, cols, vals, n_free).
 
     Duplicates are kept (the local blocks overlap); scipy sums them in coo->csc. Exact
     zeros are already dropped in C++, so nothing O(n_free²) is ever materialised.
     """
     rows, cols, vals, n = _call(
-        _cpp.hess_free_coo, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents
+        _cpp.hess_free_coo, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents, pos_cache
     )
     return rows, cols, vals, int(n)
 
