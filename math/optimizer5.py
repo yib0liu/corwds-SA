@@ -1,7 +1,10 @@
-"""solo×1 → freeze blocks (spatial solve partitions) → joint.
+"""Two rounds: solo (geometry only) → joint (all losses, block solve).
 
-No collision pre-teams (no BP/UF/near groups). Collision is all-to-all;
-blocks only choose which DOFs are free while outsiders act as frozen obstacles.
+Round 1 optimizes each agent alone with w_coll=w_attr=0.
+Round 2 uses the full weight set and solves one spatial block at a time: only the
+block's DOFs are free, while every other agent still contributes collision /
+attraction as a frozen obstacle. No collision pre-teams (no BP/UF/near groups);
+collision is all-to-all with the clog support test pruning inactive pairs.
 
   python optimizer5.py --out_dir logs/a100opt5
 """
@@ -129,6 +132,7 @@ class Problem(polysolve.Problem):
 
         self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
         self._mask = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
+        self._offs = self._agent_offsets()
 
         self.loss_history = loss_log.new_history()
         self.profile = loss_log.new_profile()
@@ -177,8 +181,16 @@ class Problem(polysolve.Problem):
         ]
         self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
         self._mask = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
+        self._offs = self._agent_offsets()
         if attraction_constraints is not None:
             self.attraction_constraints = attraction_constraints
+
+    def _agent_offsets(self) -> list[int]:
+        """Prefix offsets into the flat DOF vector (cached; avoids O(n²) re-summing)."""
+        offs = [0]
+        for n_cg, n_cd in zip(self.n_cgs, self.n_cds):
+            offs.append(offs[-1] + n_cg + n_cd)
+        return offs
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
         if self.log_steps:
@@ -194,12 +206,11 @@ class Problem(polysolve.Problem):
 
     def _traj_from_flat(self, flat) -> list[Trajectory]:
         flat = np.asarray(flat, dtype=np.float64).reshape(-1)
+        offs = self._offs
         trajs = []
         for i in range(len(self.n_cgs)):
-            off0 = sum(self.n_cgs[:i] + self.n_cds[:i])
-            off1 = sum(self.n_cgs[: i + 1] + self.n_cds[: i + 1])
             cg, cd = unpack(
-                torch.as_tensor(flat[off0:off1], dtype=self.cgs[i].dtype),
+                torch.as_tensor(flat[offs[i] : offs[i + 1]], dtype=self.cgs[i].dtype),
                 self.n_cgs[i],
                 self.n_cds[i],
             )
@@ -207,26 +218,32 @@ class Problem(polysolve.Problem):
         return trajs
 
     def _energy_kwargs(self) -> dict:
-        return {
-            "t": self.t,
-            "s": self.s,
-            "sdf": self.sdf,
-            "d_wall": self.d_wall,
-            "wall_x0": self.wall_x0,
-            "v_min": self.v_min,
-            "v_max": self.v_max,
-            "vel_beta": self.vel_beta,
-            "t_coll": self.t_coll,
-            "attraction_constraints": self.attraction_constraints,
-            "attr_n_t": self.attr_n_t,
-            "coll_tau": self.coll_tau,
-            "pair_beta": self.pair_beta,
-            "attr_sigma": self.attr_sigma,
-            "weights": self.weights,
-            "cd_box_mode": self.cd_box_mode,
-            "cd_box_x0": self.cd_box_x0,
-            "coll_groups": list(self.coll_groups),
-        }
+        # Static part built once; only the per-phase mutable fields are refreshed.
+        base = getattr(self, "_kw_static", None)
+        if base is None:
+            base = {
+                "t": self.t,
+                "s": self.s,
+                "sdf": self.sdf,
+                "d_wall": self.d_wall,
+                "wall_x0": self.wall_x0,
+                "v_min": self.v_min,
+                "v_max": self.v_max,
+                "vel_beta": self.vel_beta,
+                "t_coll": self.t_coll,
+                "attr_n_t": self.attr_n_t,
+                "coll_tau": self.coll_tau,
+                "pair_beta": self.pair_beta,
+                "attr_sigma": self.attr_sigma,
+                "cd_box_mode": self.cd_box_mode,
+                "cd_box_x0": self.cd_box_x0,
+            }
+            self._kw_static = base
+        kw = dict(base)
+        kw["weights"] = self.weights
+        kw["attraction_constraints"] = self.attraction_constraints
+        kw["coll_groups"] = self.coll_groups
+        return kw
 
     def max_step_size(self, x0, x1):
         t0 = time.perf_counter()
@@ -286,37 +303,33 @@ class Problem(polysolve.Problem):
 
     def _free_agents(self) -> list[int]:
         """Agent indices with any free DOF under current `_mask`."""
-        out = []
-        off = 0
-        for ai, (n_cg, n_cd) in enumerate(zip(self.n_cgs, self.n_cds)):
-            span = n_cg + n_cd
-            if bool(self._mask[off : off + span].any()):
-                out.append(ai)
-            off += span
-        return out
+        offs = self._offs
+        return [
+            ai for ai in range(len(self.n_cgs))
+            if bool(self._mask[offs[ai] : offs[ai + 1]].any())
+        ]
 
     def _pack_mask(self, free_agents: list[int]) -> np.ndarray:
         """Pin∩freeze mask into packed free-agent DOF layout (ascending agent order)."""
-        offs = [0]
-        for n_cg, n_cd in zip(self.n_cgs, self.n_cds):
-            offs.append(offs[-1] + n_cg + n_cd)
+        offs = self._offs
         parts = [self._mask[offs[ai] : offs[ai + 1]] for ai in free_agents]
         return np.concatenate(parts) if parts else np.zeros(0, dtype=bool)
 
     def value(self, x) -> float:
-        # Freeze: energy_free (= full up to frozen constants). Else full energy.
+        # cpp: one energy_free assemble over free agents (frozen ones stay coll/attr
+        # partners); equals energy_full up to a frozen-only constant.
         t0 = time.perf_counter()
         kw = self._energy_kwargs()
         trajs = self._traj_from_flat(self.unmask(x))
         free_a = self._free_agents()
-        if self.backend == "cpp" and 0 < len(free_a) < len(trajs):
+        if self.backend == "cpp" and free_a:
             out = ghc.energy_free(trajs, self.p_stars, free_a, **kw)
         elif self.backend == "autograd":
             with torch.no_grad():
                 out = gh.energy_full(trajs, self.p_stars, **kw).item()
         elif self.backend == "ana":
             out = gh.energy_full(trajs, self.p_stars, **kw).item()
-        elif self.backend == "cpp":
+        else:
             out = ghc.energy_full(trajs, self.p_stars, **kw)
         loss_log.profile_tick(self.profile, "value", time.perf_counter() - t0)
         return out
@@ -326,8 +339,8 @@ class Problem(polysolve.Problem):
         kw = self._energy_kwargs()
         trajs = self._traj_from_flat(self.unmask(x))
         free_a = self._free_agents()
-        if self.backend == "cpp" and len(free_a) < len(trajs):
-            # Free-block grad: unary on free only; coll/attr vs frozen partners kept.
+        if self.backend == "cpp" and free_a:
+            # One grad_free assemble: unary on free only; coll/attr vs frozen partners kept.
             g = ghc.ana_grad_free(trajs, self.p_stars, free_a, **kw)
             out = g.detach().cpu().numpy()[self._pack_mask(free_a)]
         else:
@@ -335,137 +348,38 @@ class Problem(polysolve.Problem):
                 g = gh.auto_grad_full(trajs, self.p_stars, **kw)
             elif self.backend == "ana":
                 g = gh.ana_grad_full(trajs, self.p_stars, **kw)
-            elif self.backend == "cpp":
+            else:
                 g = ghc.ana_grad_full(trajs, self.p_stars, **kw)
             out = g.detach().cpu().numpy()[self._mask]
         loss_log.profile_tick(self.profile, "gradient", time.perf_counter() - t0)
         return out
 
     def hessian(self, x):
+        """One assemble per call over the currently free agents.
+
+        cpp goes through hess_free for every case (solo, freeze block, all-free):
+        outsiders keep contributing collision/attraction while their DOFs stay frozen.
+        """
         t0 = time.perf_counter()
+        kw = self._energy_kwargs()
         trajs = self._traj_from_flat(self.unmask(x))
         free_a = self._free_agents()
-        # Freeze / partial free: one cpp hess_free over free agents only.
-        if self.backend == "cpp" and 0 < len(free_a) < len(trajs):
-            kw = self._energy_kwargs()
+        if self.backend == "cpp" and free_a:
             H = np.asarray(
                 ghc.ana_hess_free(trajs, self.p_stars, free_a, **kw).detach().cpu().numpy(),
                 dtype=np.float64,
             )
             m = self._pack_mask(free_a)
-            out = scipy.sparse.csc_matrix(H[np.ix_(m, m)])
-            loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
-            return out
-
-        if len(trajs) == 1:
-            kw = self._energy_kwargs()
+        else:
             if self.backend == "autograd":
                 H = gh.auto_hess_full(trajs, self.p_stars, **kw)
             elif self.backend == "ana":
                 H = gh.ana_hess_full(trajs, self.p_stars, **kw)
-            elif self.backend == "cpp":
+            else:
                 H = ghc.ana_hess_full(trajs, self.p_stars, **kw)
             H = np.asarray(H.detach().cpu().numpy(), dtype=np.float64)
-            out = scipy.sparse.csc_matrix(H[np.ix_(self._mask, self._mask)])
-            loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
-            return out
-
-        n = len(trajs)
-        offs = [0]
-        for n_cg, n_cd in zip(self.n_cgs, self.n_cds):
-            offs.append(offs[-1] + n_cg + n_cd)
-        free_of = np.full(offs[-1], -1, dtype=np.int64)
-        free_of[self._mask] = np.arange(int(self._mask.sum()), dtype=np.int64)
-        n_free = int(self._mask.sum())
-        free_set = set(free_a)
-
-        rows, cols, data = [], [], []
-        w_full = list(self.weights) + [0.0] * 8
-        w_unary = [0.0] * 8
-        for i in (0, 1, 2, 3, 6, 7):
-            w_unary[i] = w_full[i]
-        w_coll = [0.0] * 8
-        w_coll[4] = w_full[4]
-        w_attr = [0.0] * 8
-        w_attr[5] = w_full[5]
-        w4 = float(w_full[4])
-        w5 = float(w_full[5])
-
-        def block(agents, w, coll_local, attr_local):
-            kw = self._energy_kwargs()
-            kw["weights"] = w
-            kw["coll_groups"] = coll_local
-            kw["attraction_constraints"] = attr_local
-            ta = [trajs[i] for i in agents]
-            pa = [self.p_stars[i] for i in agents]
-            if self.backend == "autograd":
-                H = gh.auto_hess_full(ta, pa, **kw)
-            elif self.backend == "ana":
-                H = gh.ana_hess_full(ta, pa, **kw)
-            elif self.backend == "cpp":
-                H = ghc.ana_hess_full(ta, pa, **kw)
-            return np.asarray(H.detach().cpu().numpy(), dtype=np.float64)
-
-        def scatter(H, agents):
-            local = [gi for ai in agents for gi in range(offs[ai], offs[ai + 1])]
-            loc_f, glob_f = [], []
-            for li, gi in enumerate(local):
-                fi = int(free_of[gi])
-                if fi >= 0:
-                    loc_f.append(li)
-                    glob_f.append(fi)
-            if not loc_f:
-                return
-            loc_i = np.asarray(loc_f, dtype=np.int64)
-            glob_i = np.asarray(glob_f, dtype=np.int64)
-            Hf = H[np.ix_(loc_i, loc_i)]
-            I, J = np.meshgrid(glob_i, glob_i, indexing="ij")
-            rows.append(I.ravel())
-            cols.append(J.ravel())
-            data.append(Hf.ravel())
-
-        for ai in sorted(free_set):
-            scatter(block([ai], w_unary, [], []), [ai])
-
-        if w4 != 0.0 and self.coll_groups:
-            used: set[int] = set()
-            groups_g: list[list[int]] = []
-            for g in self.coll_groups:
-                agents = sorted({int(a) for a in g if 0 <= int(a) < n})
-                if len(agents) < 2 or not any(a in free_set for a in agents):
-                    continue
-                groups_g.append(agents)
-                used.update(agents)
-            if used:
-                agents = sorted(used)
-                inv = {a: k for k, a in enumerate(agents)}
-                coll_local = [[inv[a] for a in grp] for grp in groups_g]
-                scatter(block(agents, w_coll, coll_local, []), agents)
-
-        if w5 != 0.0 and self.attraction_constraints:
-            used_a: set[int] = set()
-            attr_local_g: list = []
-            for item in self.attraction_constraints:
-                ids, ta, tb = gh.parse_attraction_item(item)
-                agents = sorted({int(a) for a in ids if 0 <= int(a) < n})
-                if len(agents) < 2 or not any(a in free_set for a in agents):
-                    continue
-                used_a.update(agents)
-                attr_local_g.append((agents, ta, tb))
-            if used_a:
-                agents = sorted(used_a)
-                inv = {a: k for k, a in enumerate(agents)}
-                attr_local = [[[inv[a] for a in grp], [ta, tb]] for grp, ta, tb in attr_local_g]
-                scatter(block(agents, w_attr, [], attr_local), agents)
-
-        if not data:
-            out = scipy.sparse.csc_matrix((n_free, n_free), dtype=np.float64)
-        else:
-            out = scipy.sparse.csc_matrix(
-                (np.concatenate(data), (np.concatenate(rows), np.concatenate(cols))),
-                shape=(n_free, n_free),
-                dtype=np.float64,
-            )
+            m = self._mask
+        out = scipy.sparse.csc_matrix(H[np.ix_(m, m)])
         loss_log.profile_tick(self.profile, "hessian", time.perf_counter() - t0)
         return out
 
@@ -584,9 +498,9 @@ def main() -> None:
             "allow_out_of_iterations": True,
             "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
         }
-        linear = {"solver": "Eigen::AccelerateLDLT"}
+        linear = {"solver": "Eigen::PardisoLDLT"}
 
-        print("\n--- solo once ---")
+        print("\n--- round 1: solo (geometry only; coll/attr off) ---")
         problem.weights = w_solo
         problem.coll_groups = []
         log_steps_saved = problem.log_steps
@@ -609,54 +523,40 @@ def main() -> None:
 
         problem.weights = w_full
         problem.set_agents(cgs_all, cds_all, p_stars, attraction_constraints=attr_all)
+        problem.coll_groups = _alltoall_coll(n_agents)
+        e_solo = float(problem.value(problem.mask(problem._x_full)))
+        print(f"after solo: E={e_solo:.6e}  (full weights, all-to-all coll)")
 
-        print("\n--- freeze blocks (spatial solve partitions; coll=all-to-all) ---")
+        print("\n--- round 2: joint (all losses; block solve, outsiders frozen) ---")
         problem.log_steps = False
         problem.coll_groups = _alltoall_coll(n_agents)  # for API/CCD; free_* ignores this
         blocks = _spatial_blocks(problem)
         print(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
-        freeze_log = []
-        for bi, g in enumerate(blocks):
-            problem._mask = _free_mask(problem.n_cgs, problem.n_cds, problem.reparam, g)
-            x_g = problem.mask(problem._x_full)
-            print(f"  [freeze{bi}] agents={g} free={x_g.size} E={float(problem.value(x_g)):.6e}")
-            x_g, last = polysolve.minimize(
-                problem, x_g, newton_opts, linear, log_level=polysolve.LogLevel.trace,
-            )
-            problem._x_full = problem.unmask(x_g)
-            freeze_log.append({
-                "agents": g, "free": int(x_g.size),
-                "it": last.get("iterations"), "gnorm": last.get("gradNorm"), "E": last.get("energy"),
-            })
-            print(f"  [freeze{bi}] done it={last.get('iterations')} ‖∇‖={last.get('gradNorm')}")
+        newton_opts["max_iterations"] = final_max_it
+        joint_sweeps = int(CONFIG.get("joint_sweeps", 1))
+        joint_log = []
+        for sweep in range(joint_sweeps):
+            for bi, g in enumerate(blocks):
+                problem._mask = _free_mask(problem.n_cgs, problem.n_cds, problem.reparam, g)
+                x_g = problem.mask(problem._x_full)
+                print(f"  [s{sweep}/blk{bi}] agents={g} free={x_g.size} E={float(problem.value(x_g)):.6e}")
+                x_g, last = polysolve.minimize(
+                    problem, x_g, newton_opts, linear, log_level=polysolve.LogLevel.trace,
+                )
+                problem._x_full = problem.unmask(x_g)
+                joint_log.append({
+                    "sweep": sweep, "block": bi, "agents": g, "free": int(x_g.size),
+                    "it": last.get("iterations"), "gnorm": last.get("gradNorm"), "E": last.get("energy"),
+                })
+                print(f"  [s{sweep}/blk{bi}] done it={last.get('iterations')} ‖∇‖={last.get('gradNorm')}")
         problem.log_steps = log_steps_saved
         problem._mask = _pin_mask(problem.n_cgs, problem.n_cds, problem.reparam)
 
-        trajs_mid = problem._traj_from_flat(problem._x_full)
-        cgs_all = [tr.cg.detach().clone() for tr in trajs_mid]
-        cds_all = [tr.cd.detach().clone() for tr in trajs_mid]
-        problem.set_agents(cgs_all, cds_all, p_stars, attraction_constraints=attr_all)
-        problem.coll_groups = _alltoall_coll(n_agents)
-        print(f"[joint coll] all-to-all n_agents={n_agents} (no pre-teams)")
-
-        x = problem.mask(problem._x_full)
-        gnorm = float(np.linalg.norm(problem.gradient(x)))
-        e_mid = float(problem.value(x))
-        print(f"after freeze: ‖∇E‖={gnorm:.6e} E={e_mid:.6e}")
-        H0 = problem.hessian(x)
-        print(f"joint Hess: shape={H0.shape} nnz={H0.nnz}")
-
-        newton_opts["max_iterations"] = final_max_it
-        if gnorm >= float(CONFIG["grad_norm_tol"]):
-            print("\n--- joint ---")
-            x_opt, result = polysolve.minimize(
-                problem, x, newton_opts, linear, log_level=polysolve.LogLevel.trace,
-            )
-            print(result)
-            problem._x_full = problem.unmask(x_opt)
-        else:
-            x_opt, result = x, {}
-            print("joint: skip (already below tol)")
+        # Global diagnostics over all DOFs (no extra solve).
+        x_opt = problem.mask(problem._x_full)
+        gnorm = float(np.linalg.norm(problem.gradient(x_opt)))
+        H0 = problem.hessian(x_opt)
+        print(f"\nafter joint: ‖∇E‖={gnorm:.6e}  Hess shape={H0.shape} nnz={H0.nnz}")
 
         wall_s = time.perf_counter() - t_opt0
         print(f"\nOptimize wall time: {wall_s:.3f}s")
@@ -692,12 +592,10 @@ def main() -> None:
         }, indent=2) + "\n")
 
         (out_dir / "solo_once_summary.json").write_text(json.dumps({
-            "E_before": e_before, "E_after_freeze": e_mid, "gnorm_after_freeze": gnorm,
-            "E_after": e_after, "hess_nnz": int(H0.nnz),
-            "joint_iters": int(result.get("iterations", 0)),
-            "joint_gnorm": float(result.get("gradNorm", gnorm)),
-            "wall_s": wall_s, "freeze_blocks": blocks, "near_pairs": len(pairs),
-            "freeze_log": freeze_log,
+            "E_before": e_before, "E_after_solo": e_solo,
+            "E_after": e_after, "gnorm_after_joint": gnorm, "hess_nnz": int(H0.nnz),
+            "wall_s": wall_s, "joint_sweeps": joint_sweeps, "blocks": blocks,
+            "joint_log": joint_log,
         }, indent=2) + "\n")
 
 

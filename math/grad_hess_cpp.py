@@ -70,33 +70,87 @@ def _sdf_args(sdf) -> dict:
     raise NotImplementedError(f"unsupported SDF for C++: {type(sdf)!r}")
 
 
-def _call_full(fn, trajs, p_stars, kw):
-    a = _sdf_args(kw["sdf"])
+def _sdf_handle(sdf):
+    """Persistent C++ GridSDF for `sdf`, built once and cached on the object.
+
+    Avoids re-copying the whole SDF grid / spline coeffs on every energy/grad/hess
+    call. Falls back to per-call rebuild if the object rejects attributes.
+    """
+    h = getattr(sdf, "_cpp_sdf_handle", None)
+    if h is not None:
+        return h
+    a = _sdf_args(sdf)
+    h = _cpp.make_grid_sdf(
+        a["vertex"], a["xs"], a["ys"], a["world_size"], a["sdf_mode"],
+        a["tx"], a["ty"], a["coeffs"], a["kx"], a["ky"],
+    )
+    try:
+        sdf._cpp_sdf_handle = h
+    except AttributeError:
+        pass
+    return h
+
+
+_EMPTY = np.zeros(0, dtype=np.float64)
+_EMPTY_2D = np.zeros((1, 1), dtype=np.float64)
+_S_LEN_CACHE: dict[int, np.ndarray] = {}
+
+
+def _s_len() -> np.ndarray:
+    """Cached linspace(0,1,len_n_samples) — identical on every call."""
+    n = int(CONFIG.get("len_n_samples", 300))
+    out = _S_LEN_CACHE.get(n)
+    if out is None:
+        out = np.linspace(0.0, 1.0, n, dtype=np.float64)
+        _S_LEN_CACHE[n] = out
+    return out
+
+
+def _common_args(trajs, p_stars, kw):
+    """Shared scalar/array args for *_full and *_free (no SDF payload copies)."""
     tr0 = trajs[0]
     k_sp = int(tr0.spatial.k)
     k_tmp = int(tr0.temporal.k) if tr0.reparam == "spline" else k_sp
     pxy = np.concatenate([np.asarray(p.detach().cpu(), dtype=np.float64).reshape(-1)[:2] for p in p_stars])
-    s_len = np.linspace(0.0, 1.0, int(CONFIG.get("len_n_samples", 300)), dtype=np.float64)
     attrs = []
     for item in kw.get("attraction_constraints") or []:
         ids, t0, t1 = gh.parse_attraction_item(item)
         attrs.append((list(ids), float(t0), float(t1), int(kw["attr_n_t"])))
-    coll_groups = kw["coll_groups"]
+    return dict(
+        cgs=[_cg(tr) for tr in trajs], cds=[_cd(tr) for tr in trajs],
+        k_sp=k_sp, k_tmp=k_tmp, duration=float(tr0.duration), reparam=tr0.reparam,
+        p_stars_xy=pxy,
+        t_nodes=np.asarray(kw["t"].detach().cpu(), dtype=np.float64),
+        s_len=_s_len(),
+        wall_n_samples=int(CONFIG.get("wall_n_samples", 300)),
+        d_wall=float(kw["d_wall"]), wall_x0=float(kw["wall_x0"]),
+        v_min=float(kw["v_min"]), v_max=float(kw["v_max"]), vel_beta=float(kw["vel_beta"]),
+        eps=float(kw.get("eps", 1e-12)),
+        t_coll=np.asarray(kw["t_coll"].detach().cpu(), dtype=np.float64),
+        attrs=attrs,
+        coll_tau=float(kw.get("coll_tau", 0.0)), pair_beta=float(kw.get("pair_beta", 0.0)),
+        attr_sigma=float(kw.get("attr_sigma", 0.0)),
+        weights=[float(w) for w in kw["weights"]],
+        cd_box_clog=str(kw["cd_box_mode"]).lower() == "clog",
+        cd_box_x0=float(kw["cd_box_x0"]),
+        coll_groups=kw["coll_groups"],
+        coll_clog=str(CONFIG.get("coll_mode", "softplus")).lower() == "clog",
+        sdf_obj=_sdf_handle(kw["sdf"]),
+    )
+
+
+def _call_full(fn, trajs, p_stars, kw):
+    a = _common_args(trajs, p_stars, kw)
     return fn(
-        [_cg(tr) for tr in trajs], [_cd(tr) for tr in trajs],
-        k_sp, k_tmp, float(tr0.duration), tr0.reparam, pxy,
-        kw["t"].detach().cpu().numpy().astype(np.float64), s_len,
-        a["vertex"], a["xs"], a["ys"], a["world_size"],
-        float(kw["d_wall"]), float(kw["wall_x0"]), a["wall_n_samples"],
-        float(kw["v_min"]), float(kw["v_max"]), float(kw["vel_beta"]), float(kw.get("eps", 1e-12)),
-        kw["t_coll"].detach().cpu().numpy().astype(np.float64), attrs,
-        float(kw.get("coll_tau", 0.0)), float(kw.get("pair_beta", 0.0)), float(kw.get("attr_sigma", 0.0)),
-        [float(w) for w in kw["weights"]],
-        str(kw["cd_box_mode"]).lower() == "clog",
-        float(kw["cd_box_x0"]),
-        coll_groups,
-        str(CONFIG.get("coll_mode", "softplus")).lower() == "clog",
-        a["sdf_mode"], a["tx"], a["ty"], a["coeffs"], a["kx"], a["ky"],
+        a["cgs"], a["cds"], a["k_sp"], a["k_tmp"], a["duration"], a["reparam"], a["p_stars_xy"],
+        a["t_nodes"], a["s_len"],
+        _EMPTY_2D, _EMPTY, _EMPTY, 0.0,
+        a["d_wall"], a["wall_x0"], a["wall_n_samples"],
+        a["v_min"], a["v_max"], a["vel_beta"], a["eps"],
+        a["t_coll"], a["attrs"], a["coll_tau"], a["pair_beta"], a["attr_sigma"],
+        a["weights"], a["cd_box_clog"], a["cd_box_x0"], a["coll_groups"], a["coll_clog"],
+        0, _EMPTY, _EMPTY, _EMPTY, 3, 3,
+        a["sdf_obj"],
     )
 
 
@@ -119,32 +173,18 @@ def ana_hess_full(trajs, p_stars, **kw) -> torch.Tensor:
 
 def _call_free(fn, trajs, p_stars, free_agents, kw):
     """Like _call_full but for grad_free / hess_free (extra free_agents kw)."""
-    a = _sdf_args(kw["sdf"])
-    tr0 = trajs[0]
-    k_sp = int(tr0.spatial.k)
-    k_tmp = int(tr0.temporal.k) if tr0.reparam == "spline" else k_sp
-    pxy = np.concatenate([np.asarray(p.detach().cpu(), dtype=np.float64).reshape(-1)[:2] for p in p_stars])
-    s_len = np.linspace(0.0, 1.0, int(CONFIG.get("len_n_samples", 300)), dtype=np.float64)
-    attrs = []
-    for item in kw.get("attraction_constraints") or []:
-        ids, t0, t1 = gh.parse_attraction_item(item)
-        attrs.append((list(ids), float(t0), float(t1), int(kw["attr_n_t"])))
+    a = _common_args(trajs, p_stars, kw)
     return fn(
-        [_cg(tr) for tr in trajs], [_cd(tr) for tr in trajs],
-        k_sp, k_tmp, float(tr0.duration), tr0.reparam, pxy,
-        kw["t"].detach().cpu().numpy().astype(np.float64), s_len,
-        a["vertex"], a["xs"], a["ys"], a["world_size"],
-        float(kw["d_wall"]), float(kw["wall_x0"]), a["wall_n_samples"],
-        float(kw["v_min"]), float(kw["v_max"]), float(kw["vel_beta"]), float(kw.get("eps", 1e-12)),
-        kw["t_coll"].detach().cpu().numpy().astype(np.float64), attrs,
-        float(kw.get("coll_tau", 0.0)), float(kw.get("pair_beta", 0.0)), float(kw.get("attr_sigma", 0.0)),
-        [float(w) for w in kw["weights"]],
-        str(kw["cd_box_mode"]).lower() == "clog",
-        float(kw["cd_box_x0"]),
-        kw["coll_groups"],
-        str(CONFIG.get("coll_mode", "softplus")).lower() == "clog",
-        a["sdf_mode"], a["tx"], a["ty"], a["coeffs"], a["kx"], a["ky"],
-        [int(a) for a in free_agents],
+        a["cgs"], a["cds"], a["k_sp"], a["k_tmp"], a["duration"], a["reparam"], a["p_stars_xy"],
+        a["t_nodes"], a["s_len"],
+        _EMPTY_2D, _EMPTY, _EMPTY, 0.0,
+        a["d_wall"], a["wall_x0"], a["wall_n_samples"],
+        a["v_min"], a["v_max"], a["vel_beta"], a["eps"],
+        a["t_coll"], a["attrs"], a["coll_tau"], a["pair_beta"], a["attr_sigma"],
+        a["weights"], a["cd_box_clog"], a["cd_box_x0"], a["coll_groups"], a["coll_clog"],
+        0, _EMPTY, _EMPTY, _EMPTY, 3, 3,
+        a["sdf_obj"],
+        [int(i) for i in free_agents],
     )
 
 
@@ -172,16 +212,16 @@ def max_step_size_wall(trajs0, trajs1, sdf, *, dist_tol: float = 1e-5, num_check
                        num_iters: int = 20) -> float:
     """CCD step limit along spatial cg interpolant (same logic as optimizer.max_step_size)."""
     _require()
-    a = _sdf_args(sdf)
     k_sp = int(trajs0[0].spatial.k)
     return float(
         _cpp.max_step_size_wall(
             [_cg(tr) for tr in trajs0],
             [_cg(tr) for tr in trajs1],
             k_sp,
-            a["vertex"], a["xs"], a["ys"], a["world_size"], a["wall_n_samples"],
+            _EMPTY_2D, _EMPTY, _EMPTY, 0.0, int(CONFIG.get("wall_n_samples", 300)),
             float(dist_tol), int(num_checks), int(num_iters),
-            a["sdf_mode"], a["tx"], a["ty"], a["coeffs"], a["kx"], a["ky"],
+            0, _EMPTY, _EMPTY, _EMPTY, 3, 3,
+            _sdf_handle(sdf),
         )
     )
 

@@ -37,7 +37,7 @@ max_iterations: 2000          # joint / joint_final
 grad_norm_tol: 1.0e-6
 log_steps: false
 viz_before_after: false
-verify_grad_hess: false
+verify_grad_hess: true
 weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
 
 # optimizer2 / optimizer3
@@ -48,5 +48,6 @@ bp_margin: 0.1                # optimizer4 UF: near thresh = coll_tau + margin
 bp_min_run: 1                 # optimizer4 UF: consecutive near samples on t_coll
 freeze_cell: 6.0              # optimizer5 spatial grid cell (mean p on t_coll)
 freeze_max_block: 10           # optimizer5: split a cell if more than this many agents
+joint_sweeps: 1               # optimizer5: passes of the block solve in round 2
 # opt2: solo → one coupled (near-coll∪attr)
 # opt3: solo → each BP-coll UF group (w_attr=0) → each attr constraint group (w_coll=0)
