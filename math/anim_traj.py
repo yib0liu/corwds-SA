@@ -87,7 +87,9 @@ def main() -> None:
     ap.add_argument("--trail", type=int, default=70, help="trail length in frames (0=off)")
     ap.add_argument(
         "--t_end", type=float, default=None,
-        help="animate t∈[0,t_end]; default = coll_horizon from config",
+        help="collision-window end (s); red rings show only for t ≤ t_end. "
+             "default = coll_horizon from config. The animation itself always spans the "
+             "full traj_duration so the whole geometry stays drawn.",
     )
     args = ap.parse_args()
 
@@ -96,10 +98,13 @@ def main() -> None:
     groups = [list(map(int, g)) for g in json.loads(args.summary.read_text())["bp_groups"]]
     colors, gid = bp_colors(n, groups)
 
-    t_end = float(args.t_end) if args.t_end is not None else float(CONFIG["coll_horizon"])
+    t_coll_end = float(args.t_end) if args.t_end is not None else float(CONFIG["coll_horizon"])
+    t_anim_end = float(CONFIG["traj_duration"])  # full geometry drawn as faint background
     contact = 2.0 * float(CONFIG["coll_tau"])
     xy_max = float(CONFIG["traj_plot_xy_max"])
-    t = torch.linspace(0.0, t_end, args.n_frames, dtype=torch.float64)
+    # Animate only the collision window [0, t_coll_end]; the full 30s trajectory is the
+    # static faint background drawn below (t_path spans t_anim_end).
+    t = torch.linspace(0.0, t_coll_end, args.n_frames, dtype=torch.float64)
     pts = torch.stack([tr.p(t) for tr in trajs], dim=0).detach().cpu().numpy()
     hit = colliding_mask(pts, contact)
     ring_r = 0.5 * contact   # drawn body radius = coll_tau
@@ -110,7 +115,7 @@ def main() -> None:
     ax.contour(gx, gy, gz, levels=[0.0], colors="k", linewidths=0.9, alpha=0.55)
     ax.contourf(gx, gy, gz, levels=20, cmap="RdBu", alpha=0.18)
 
-    t_path = torch.linspace(0.0, t_end, int(CONFIG["viz_n_plot"]), dtype=torch.float64)
+    t_path = torch.linspace(0.0, t_anim_end, int(CONFIG["viz_n_plot"]), dtype=torch.float64)
     for i, tr in enumerate(trajs):
         xy = tr.p(t_path).detach().cpu().numpy()
         if gid[i] >= 0:
@@ -153,14 +158,15 @@ def main() -> None:
             for i, line in enumerate(trails):
                 line.set_data(pts[i, i0 : fi + 1, 0], pts[i, i0 : fi + 1, 1])
         n_hit = 0
+        in_window = float(t[fi]) <= t_coll_end
         for i, ring in enumerate(rings):
             ring.center = (float(pts[i, fi, 0]), float(pts[i, fi, 1]))
-            on = bool(hit[i, fi])
+            on = bool(hit[i, fi]) and in_window
             ring.set_alpha(0.95 if on else 0.0)
             n_hit += int(on)
         title.set_text(
-            f"t = {float(t[fi]):.2f} / {t_end:.0f}   agents={n}   "
-            f"colliding={n_hit}  (d < {contact:g})"
+            f"t = {float(t[fi]):.2f} / {t_coll_end:.0f}s   agents={n}   "
+            f"colliding={n_hit}  (d < {contact:g}; full traj={t_anim_end:.0f}s shown)"
         )
         return (scat, title, *trails, *rings)
 
@@ -174,7 +180,8 @@ def main() -> None:
     plt.close(fig)
     print(
         f"saved {args.out.resolve()}  "
-        f"(BP groups={len(groups)}, trail={args.trail}, red ring r={ring_r:g})"
+        f"(BP groups={len(groups)}, anim window={t_coll_end:.0f}s, "
+        f"full traj={t_anim_end:.0f}s as bg, trail={args.trail}, red ring r={ring_r:g})"
     )
 
 
