@@ -44,17 +44,6 @@ from verify_grad_hess import (
 )
 from waypoint_spline_init import init_spatial_cg_from_waypoints
 
-
-def _alltoall_coll(n: int) -> list[list[int]]:
-    """Complete collision graph as one clique.
-
-    Only the torch backends read this (guarded by weights[4] > 0); the cpp free_* path
-    ignores it and pairs every free agent with everyone. It is a function of the agent
-    count, not a phase setting, so it is built once per Problem and never assigned again.
-    """
-    return [list(range(n))] if n >= 2 else []
-
-
 def _pin_mask(n_cgs, n_cds, reparam: str) -> np.ndarray:
     """Same pin mask as optimizer.py: freeze c_g[0] and c_d[0]."""
     mask = np.ones(sum(a + b for a, b in zip(n_cgs, n_cds)), dtype=bool)
@@ -197,7 +186,7 @@ class Problem(polysolve.Problem):
             "cd_box_mode": self.cd_box_mode, "cd_box_x0": self.cd_box_x0,
             "weights": self.weights,
             "attraction_constraints": self.attraction_constraints,
-            "coll_groups": _alltoall_coll(na),
+            "coll_groups": [list(range(na))] if na >= 2 else [],
         }
         # p(t_coll) of every agent at the base point. Frozen agents never move during this
         # solve, so the C++ side only re-evaluates the free rows: a solo call evaluates 1
@@ -501,7 +490,8 @@ def main() -> None:
         # strict clog barrier needs. Attraction stays off (it is a joint term).
         w_solo = (list(w_full) + [0.0] * 8)[:8]
         w_solo[5] = 0.0
-        sub_max_it = int(CONFIG["opt2_sub_iters"])
+        stage = [bool(s) for s in CONFIG["stage"]]        # [solo, joint, full] enable flags
+        max_iter = [int(x) for x in CONFIG["max_iter"]]    # per-stage Newton iteration cap
         freeze_cell = float(CONFIG["freeze_cell"])
         freeze_max_block = int(CONFIG["freeze_max_block"])
         log_steps = bool(CONFIG.get("log_steps", True))
@@ -524,7 +514,8 @@ def main() -> None:
 
         x_full = problem._x_full.copy()   # the one mutable object in the pipeline
         e_before = problem.value(problem.mask(x_full))
-        print(f"free DOF={int(problem._mask.sum())}, E(x0)={e_before:.6e}")
+        g_before = float(np.linalg.norm(problem.gradient(problem.mask(x_full))))
+        print(f"free DOF={int(problem._mask.sum())}, E(x0)={e_before:.6e} ‖∇E‖={g_before:.6e}")
 
         viz_ba = bool(CONFIG.get("viz_before_after", False))
         agents_viz = tuple(range(min(10, n_agents)))
@@ -550,7 +541,7 @@ def main() -> None:
         t_opt0 = time.perf_counter()
         newton_opts = {
             "solver": "Newton",
-            "max_iterations": sub_max_it,
+            "max_iterations": max_iter[0],
             "allow_out_of_iterations": True,
             "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
         }
@@ -558,67 +549,127 @@ def main() -> None:
 
         print("\n--- round 1: solo (one agent free, everybody else a frozen obstacle) ---")
         n_cgs, n_cds = problem.n_cgs, problem.n_cds
-        for ai in range(n_agents):
-            print(f"  [solo{ai}] ...")
-            # All agents present, onlyai free: energy_free keeps the frozen ones as collision
-            # partners, so the solve treats them as static obstacles and cannot walk through
-            # them. A one-agent Problem would have no partners at all and would break the
-            # feasibility the strict clog barrier needs (measured: E 5.54e+02 -> 7.83e+10).
-            cgs_now, cds_now = unpack_batch(
-                torch.as_tensor(x_full, dtype=torch.float64), n_cgs, n_cds
-            )
-            solo = Problem(cgs_now, cds_now, p_stars, [], w_solo, free_agents=[ai],
-                           profile=profile, loss_history=history)
-            solo.log_steps = False
-            x, last = polysolve.minimize(
-                solo, solo.mask(x_full), newton_opts, linear,
-                log_level=polysolve.LogLevel.trace,
-            )
-            x_full = solo.unmask(x)
-            print(f"  [solo{ai}] done it={last.get('iterations')} ‖∇‖={last.get('gradNorm')}")
+        if stage[0]:
+            newton_opts["max_iterations"] = max_iter[0]
+            for ai in range(n_agents):
+                print(f"  [solo{ai}] ...")
+                # All agents present, onlyai free: energy_free keeps the frozen ones as collision
+                # partners, so the solve treats them as static obstacles and cannot walk through
+                # them. A one-agent Problem would have no partners at all and would break the
+                # feasibility the strict clog barrier needs (measured: E 5.54e+02 -> 7.83e+10).
+                cgs_now, cds_now = unpack_batch(
+                    torch.as_tensor(x_full, dtype=torch.float64), n_cgs, n_cds
+                )
+                solo = Problem(cgs_now, cds_now, p_stars, [], w_solo, free_agents=[ai],
+                               profile=profile, loss_history=history)
+                solo.log_steps = False
+                x, last = polysolve.minimize(
+                    solo, solo.mask(x_full), newton_opts, linear,
+                    log_level=polysolve.LogLevel.trace,
+                )
+                x_full = solo.unmask(x)
+                print(f"  [solo{ai}] done it={last.get('iterations')} ‖∇‖={last.get('gradNorm')}")
+        else:
+            print("  skipped (stage[0]=false); x_full stays at x0")
 
         cgs_now, cds_now = unpack_batch(
             torch.as_tensor(x_full, dtype=torch.float64), n_cgs, n_cds
         )
         problem = Problem(cgs_now, cds_now, p_stars, attr_all, w_full,
                           profile=profile, loss_history=history)
-        e_solo = float(problem.value(problem.mask(x_full)))
-        print(f"after solo: E={e_solo:.6e}  (full weights, all-to-all coll)")
+        # ‖∇E‖ over ALL DOFs, not per block: after one solo sweep only the last agent is
+        # stationary, since everybody optimised against the curves of whoever moved before
+        # them. This is the number round 2 has to improve on; E alone cannot say whether it
+        # earns its time (measured once: round 2 bought only 0.5% of E).
+        x_solo = problem.mask(x_full)
+        e_solo = float(problem.value(x_solo))
+        g_solo = float(np.linalg.norm(problem.gradient(x_solo)))
+        print(f"after solo: E={e_solo:.6e}  ‖∇E‖={g_solo:.6e}  (full weights, all-to-all coll)")
 
         print("\n--- round 2: joint (all losses; block solve, outsiders frozen) ---")
-        blocks = _spatial_blocks(problem)
-        print(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
-        # Inexact BCD: solving each block to moderate accuracy does not change the
-        # convergence order, it just needs more sweeps. A large cap only burns time on
-        # congested blocks that would not converge anyway (opt5_ccd blk3: 2000 it /
-        # 1280 s, ended at ‖∇‖=518).
-        newton_opts["max_iterations"] = int(CONFIG["joint_sub_iters"])
         joint_sweeps = int(CONFIG.get("joint_sweeps", 1))
-        joint_log = []
-        for sweep in range(joint_sweeps):
-            for bi, g in enumerate(blocks):
-                # Its own Problem: same agents, only this block's DOFs free, base point is
-                # the current x_full. Nothing from the previous block is carried over.
-                cgs_now, cds_now = unpack_batch(
-                    torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
+        blocks: list[list[int]] = []
+        joint_log: list[dict] = []
+        e_after_joint = e_solo
+        g_after_joint = g_solo
+        if stage[1]:
+            newton_opts["max_iterations"] = max_iter[1]
+            blocks = _spatial_blocks(problem)
+            print(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
+            for sweep in range(joint_sweeps):
+                for bi, g in enumerate(blocks):
+                    # Its own Problem: same agents, only this block's DOFs free, base point is
+                    # the current x_full. Nothing from the previous block is carried over.
+                    cgs_now, cds_now = unpack_batch(
+                        torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
+                    )
+                    blk = Problem(cgs_now, cds_now, p_stars, attr_all, w_full, free_agents=g,
+                                  profile=profile, loss_history=history)
+                    blk.log_steps = False
+                    x_g = blk.mask(x_full)
+                    print(f"  [s{sweep}/blk{bi}] agents={g} free={x_g.size} "
+                          f"E={float(blk.value(x_g)):.6e}")
+                    t0 = time.perf_counter()
+                    x_g, last = polysolve.minimize(
+                        blk, x_g, newton_opts, linear, log_level=polysolve.LogLevel.trace,
+                    )
+                    t_block = time.perf_counter() - t0
+                    x_full = blk.unmask(x_g)
+                    joint_log.append({
+                        "sweep": sweep, "block": bi, "agents": g, "free": int(x_g.size),
+                        "it": last.get("iterations"), "gnorm": last.get("gradNorm"),
+                        "E": last.get("energy"), "t_s": round(t_block, 3),
+                    })
+                    print(f"  [s{sweep}/blk{bi}] done it={last.get('iterations')} "
+                          f"‖∇‖={last.get('gradNorm')}  t={t_block:.3f}s")
+
+            t_joint = sum(e["t_s"] for e in joint_log)
+            print(f"  round 2 total solve time = {t_joint:.3f}s over "
+                  f"{len(joint_log)} block-solves")
+
+            # Diagnostics right after round 2 (before the full unblocked solve).
+            cgs_now, cds_now = unpack_batch(
+                torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
+            )
+            prob_j = Problem(cgs_now, cds_now, p_stars, attr_all, w_full,
+                             profile=profile, loss_history=history)
+            x_j = prob_j.mask(x_full)
+            e_after_joint = float(prob_j.value(x_j))
+            g_after_joint = float(np.linalg.norm(prob_j.gradient(x_j)))
+            print(f"after joint: E={e_after_joint:.6e}  ‖∇E‖={g_after_joint:.6e}  "
+                  f"(full weights, all-to-all coll)")
+        else:
+            print("  skipped (stage[1]=false)")
+
+        # ----------------------------------------------------------------------
+        # Round 3: full unblocked Newton — every agent free at once (no blocking).
+        # One global solve (free_agents=None) absorbs the coupling-term residuals
+        # (vel/coll) that the inexact BCD sweeps of round 2 leave behind. From the
+        # near-optimal round-2 start it drives ‖∇E‖ to machine precision in one shot.
+        # ----------------------------------------------------------------------
+        if stage[2]:
+            newton_opts["max_iterations"] = max_iter[2]
+            cgs_now, cds_now = unpack_batch(
+                torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
+            )
+            full_prob = Problem(cgs_now, cds_now, p_stars, attr_all, w_full,
+                                free_agents=None, profile=profile, loss_history=history)
+            full_prob.log_steps = False
+            x_full_init = full_prob.mask(x_full)
+            e_full0 = float(full_prob.value(x_full_init))
+            g_full0 = float(np.linalg.norm(full_prob.gradient(x_full_init)))
+            print(f"\n--- round 3: full unblocked Newton (all {len(problem.n_cgs)} agents free) ---")
+            print(f"  before: E={e_full0:.6e}  ‖∇E‖={g_full0:.6e}  free={int(x_full_init.size)}")
+            try:
+                x_full_sol, last = polysolve.minimize(
+                    full_prob, x_full_init, newton_opts, linear,
+                    log_level=polysolve.LogLevel.trace,
                 )
-                blk = Problem(cgs_now, cds_now, p_stars, attr_all, w_full, free_agents=g,
-                              profile=profile, loss_history=history)
-                blk.log_steps = False
-                x_g = blk.mask(x_full)
-                print(f"  [s{sweep}/blk{bi}] agents={g} free={x_g.size} "
-                      f"E={float(blk.value(x_g)):.6e}")
-                x_g, last = polysolve.minimize(
-                    blk, x_g, newton_opts, linear, log_level=polysolve.LogLevel.trace,
-                )
-                x_full = blk.unmask(x_g)
-                joint_log.append({
-                    "sweep": sweep, "block": bi, "agents": g, "free": int(x_g.size),
-                    "it": last.get("iterations"), "gnorm": last.get("gradNorm"),
-                    "E": last.get("energy"),
-                })
-                print(f"  [s{sweep}/blk{bi}] done it={last.get('iterations')} "
-                      f"‖∇‖={last.get('gradNorm')}")
+                x_full = full_prob.unmask(x_full_sol)
+                print(f"  [full] done it={last.get('iterations')} "
+                      f"‖∇‖={last.get('gradNorm')}  E={float(last.get('energy')):.6e}")
+            except Exception as ex:
+                print(f"  [full] FAILED: {ex!r}; keeping round-2 result")
 
         # Global diagnostics over all DOFs (no extra solve).
         cgs_now, cds_now = unpack_batch(
@@ -626,10 +677,11 @@ def main() -> None:
         )
         problem = Problem(cgs_now, cds_now, p_stars, attr_all, w_full,
                           profile=profile, loss_history=history)
+
         x_opt = problem.mask(x_full)
         gnorm = float(np.linalg.norm(problem.gradient(x_opt)))
         H0 = problem.hessian(x_opt)
-        print(f"\nafter joint: ‖∇E‖={gnorm:.6e}  Hess shape={H0.shape} nnz={H0.nnz}")
+        print(f"\nfinal (all DOFs): ‖∇E‖={gnorm:.6e}  Hess shape={H0.shape} nnz={H0.nnz}")
 
         wall_s = time.perf_counter() - t_opt0
         print(f"\nOptimize wall time: {wall_s:.3f}s")
@@ -660,8 +712,10 @@ def main() -> None:
 
         (out_dir / "solo_once_summary.json").write_text(json.dumps({
             "E_before": e_before, "E_after_solo": e_solo,
-            "E_after": e_after, "gnorm_after_joint": gnorm, "hess_nnz": int(H0.nnz),
-            "wall_s": wall_s, "joint_sweeps": joint_sweeps, "blocks": blocks,
+            "E_after_joint": e_after_joint, "gnorm_after_joint": g_after_joint,
+            "E_after": e_after, "gnorm_after_full": gnorm, "hess_nnz": int(H0.nnz),
+            "did_full": stage[2], "wall_s": wall_s,
+            "joint_sweeps": joint_sweeps, "blocks": blocks,
             "joint_log": joint_log,
         }, indent=2) + "\n")
 

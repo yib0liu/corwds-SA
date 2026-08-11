@@ -17,6 +17,24 @@ Reproduces `logs/opt5_cache` to the digit; this run is the confirmation, not a n
 | solos | 2980 Newton iterations, mean 29.8, **99/100** at `‖∇f‖ < 1e-6` |
 | global | `‖∇E‖` = 4.279900e-01, Hessian 4010², `nnz` = 72022 |
 
+## Per-block breakdown (round 2 block solve)
+
+8 spatial blocks, disjoint partition of all 100 agents (free DOF per block sum to
+4010 = the full global DOF). `free DOF` = number of free variables solved in each
+block's `Problem` (= B-spline control points of the block's agents).
+
+| block | #agents | free DOF | iters `it` | final `‖∇f‖` |
+|---|---:|---:|---:|---|
+| 0 | 21 | 813 | 73 | 5.36e-09 |
+| 1 | 5 | 170 | 16 | 3.03e-09 |
+| 2 | 27 | 1051 | 60 | 3.72e-07 |
+| 3 | 20 | 905 | 42 | 1.78e-08 |
+| 4 | 19 | 767 | 37 | 3.79e-10 |
+| 5 | 4 | 147 | 4 | 5.01e-08 |
+| 6 | 3 | 124 | 7 | 4.15e-08 |
+| 7 | 1 | 33 | 1 | 2.05e-12 |
+| **total** | **100** | **4010** | **240** | — |
+
 Feasibility is preserved end to end: 0 dead pairs at the start (`min_t d` 0.6346) and 0 at the
 optimum (0.6430). 67 pairs sit in the active barrier band, i.e. the barrier is doing work
 rather than being inactive.

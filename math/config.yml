@@ -43,9 +43,8 @@ v_min: -0.1
 v_max: 2.1
 vel_beta: 10.0
 backend: cpp                  # autograd | ana | cpp
-max_iterations: 2000          # legacy optimizer/2/3/4 only (joint / joint_final).
-                              # optimizer5 never reads it: round 1 uses opt2_sub_iters,
-                              # round 2 uses joint_sub_iters.
+# max_iterations: 2000          # legacy optimizer/2/3/4 only (joint_final / UF final).
+                              # optimizer5 never reads it: it uses max_iter per stage instead.
 grad_norm_tol: 1.0e-6
 log_steps: false
 viz_before_after: false
@@ -53,17 +52,15 @@ verify_grad_hess: false
 weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
 
 # optimizer2 / optimizer3
-opt2_outer: 5
-opt2_sub_iters: 100           # solo / coupled / coll / attr
-opt2_cg_cd: false
-bp_margin: 0.1                # optimizer4 UF: near thresh = coll_tau + margin
-bp_min_run: 1                 # optimizer4 UF: consecutive near samples on t_coll
+# opt2_outer: 5
+# opt2_sub_iters: 100           # solo / coupled / coll / attr
+# opt2_cg_cd: false
+# bp_margin: 0.1                # optimizer4 UF: near thresh = coll_tau + margin
+# bp_min_run: 1                 # optimizer4 UF: consecutive near samples on t_coll
 freeze_cell: 12.0              # optimizer5 spatial grid cell (mean p on t_coll)
 freeze_max_block: 40           # optimizer5: split a cell if more than this many agents
-joint_sweeps: 1               # optimizer5: passes of the block solve in round 2
-joint_sub_iters: 1000          # optimizer5: Newton cap per round-2 block (inexact BCD).
-                              # NOT the number of joint rounds - that is joint_sweeps.
-                              # Was reusing max_iterations=2000; blk3 burned 2000 it /
-                              # 1280 s of a 1527 s run and still ended at ‖∇‖=518.
+stage: [true, true, true]       # optimizer5: enable solo / joint / full stages
+max_iter: [100, 1000, 1000]     # optimizer5: per-stage Problem max_iterations (solo, joint, full)
+joint_sweeps: 1                 # optimizer5: passes of the block solve in round 2
 # opt2: solo → one coupled (near-coll∪attr)
 # opt3: solo → each BP-coll UF group (w_attr=0) → each attr constraint group (w_coll=0)
