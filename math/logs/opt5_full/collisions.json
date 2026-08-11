@@ -1,0 +1,13 @@
+{
+  "cg_cd": "logs/opt5_full/cg_cd_opt.json",
+  "n_agents": 100,
+  "t0": 0.0,
+  "t1": 10.0,
+  "coll_horizon": 10.0,
+  "contact": 0.6,
+  "n_t": 400,
+  "n_pairs_total": 4950,
+  "n_pairs_colliding": 0,
+  "n_runs_total": 0,
+  "pairs": []
+}
