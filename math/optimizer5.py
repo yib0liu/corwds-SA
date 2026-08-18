@@ -1,11 +1,10 @@
 """Three rounds, each toggled by stage_* in config.yml.
 
-  1 solo   one agent free at a time, w_attr=0. w_coll is KEPT: the frozen agents stay
-           collision partners, so a solo solve cannot walk through anybody.
+  1 solo   one agent free at a time, w_attr=0; w_coll KEPT so frozen agents still block.
   2 block  full weights, one spatial block free at a time, outsiders frozen.
-  3 full   every agent free at once; absorbs the residual round 2's block sweeps leave.
+  3 full   every agent free at once; absorbs the residual the block sweeps leave.
 
-Collision is all-to-all (no BP/UF pre-teams); the clog support test prunes inactive pairs.
+Collision is all-to-all; the clog support test prunes inactive pairs.
 
   python optimizer5.py --out_dir logs/a100opt5
 """
@@ -66,8 +65,8 @@ def load_sdf(map_path: str):
 def load_init_agents():
     """(cgs, cds, p_stars, attraction_constraints) from the agents JSON.
 
-    The guess must already clear the collision barrier (d > 2*coll_tau): agent_init.py
-    rejects conflicting samples and checks/diag_init.py verifies, so nothing is repaired here.
+    The guess must already clear the barrier (d > 2*coll_tau): agent_init.py rejects
+    conflicts, checks/diag_init.py verifies. Nothing is repaired here.
     """
     k = int(CONFIG["k"])
     reparam = CONFIG["reparam"]
@@ -104,8 +103,7 @@ class Problem(polysolve.Problem):
     """One solve = one Problem: fixed agents, fixed free set, fixed base point.
 
     Nothing is mutated after construction; the driver owns the only mutable thing, the flat
-    DOF vector. cgs/cds are the readable form of the base point, _x_full the same numbers
-    flattened for the C++ entry points (_traj_from_flat undoes it). free_agents=None = all free.
+    DOF vector. free_agents=None = all free.
     """
 
     def __init__(self, cgs, cds, p_stars, attraction_constraints, weights,
@@ -158,9 +156,8 @@ class Problem(polysolve.Problem):
         self._offs = offs
         self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
 
-        # Three DOF layouts, all fixed here. full: every agent, every DOF (_x_full, C++ input).
-        # packed: the free agents' DOFs concatenated (what the C++ *_free calls return).
-        # solver: packed minus the pinned start DOFs (what polysolve sees, via mask/unmask).
+        # DOF layouts: full = every agent (_x_full, C++ input); packed = free agents' DOFs
+        # concatenated (C++ *_free output); solver = packed minus pinned starts (polysolve).
         na = len(self.cgs)
         self.free_agents = list(range(na)) if free_agents is None else sorted(free_agents)
         pin = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
@@ -186,8 +183,8 @@ class Problem(polysolve.Problem):
             "attraction_constraints": self.attraction_constraints,
             "coll_groups": [list(range(na))] if na >= 2 else [],
         }
-        # p(t_coll) at the base point. Frozen agents never move here, so C++ re-evaluates only
-        # the free rows (a solo call = 1 B-spline, not n_agents). Safe: unmask writes free DOFs only.
+        # p(t_coll) at the base point: frozen rows stay valid, so C++ re-evaluates only the
+        # free curves. Safe because unmask() writes free DOFs only.
         self._pos_cache = ghc.make_pos_cache(
             *unpack_batch_np(self._x_full, self.n_cgs, self.n_cds),
             t_coll=self.t_coll, **self._meta,
@@ -226,11 +223,10 @@ class Problem(polysolve.Problem):
         return self._kw
 
     def max_step_size(self, x0, x1):
-        """CCD step limit, restricted to agents that actually move.
+        """CCD step limit over the moving agents only.
 
-        Frozen agents are skipped: their curves are identical at x0 and x1, so one sitting
-        at distance <= dist_tol (from a wall or a partner) would veto every step size and
-        drive the halving search to 2^-20. Collision CCD runs only when w_coll > 0.
+        A frozen agent is identical at x0/x1; one sitting within dist_tol of a wall or a
+        partner would veto every alpha and drive the halving search to 2^-20.
         """
         t0 = time.perf_counter()
         p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
@@ -311,8 +307,8 @@ class Problem(polysolve.Problem):
         return float(alpha)
 
     def value(self, x) -> float:
-        # cpp: one energy_free assemble over the free agents (frozen ones stay coll/attr
-        # partners); equals energy_full up to a frozen-only constant.
+        # cpp: one energy_free assemble; frozen agents stay coll/attr partners, so this
+        # equals energy_full up to a frozen-only constant.
         t0 = time.perf_counter()
         kw = self._kw
         free_a = self.free_agents
@@ -355,11 +351,9 @@ class Problem(polysolve.Problem):
         return out
 
     def hessian(self, x):
-        """One assemble per call over the currently free agents.
+        """One assemble per call over the free agents; outsiders still contribute coll/attr.
 
-        cpp uses hess_free_coo in every case (solo, block, all-free): outsiders keep
-        contributing collision/attraction while their DOFs stay frozen. The sparse path never
-        materialises n_free² — density is ~0.5%, and csc_matrix(dense) would scan all of it.
+        The COO path never materialises n_free² (measured density ~0.5%).
         """
         t0 = time.perf_counter()
         kw = self._kw
@@ -399,10 +393,8 @@ def verify_terms(problem: Problem) -> None:
         return
     trajs = problem._traj_from_flat(problem._x_full)
     tr0 = trajs[0]
-    # The cd penalty is a barrier on cd in [0,1] plus a monotonicity term, and the initial
-    # cd = linspace sits in the flat region of both — autograd vs analytic would compare zeros.
-    # Push one control point into the box barrier's active band (width cd_box_x0) at each end,
-    # and make cd[2] go backwards so the monotonicity term is active too.
+    # cd = linspace sits in the flat region of both cd penalties, where every derivative is 0
+    # and autograd vs analytic would only compare zeros. Push cd into the active bands.
     cd_chk = tr0.cd.detach().clone()
     if cd_chk.numel() >= 2:
         x0b = problem.cd_box_x0
@@ -476,10 +468,8 @@ def main() -> None:
         cgs_all, cds_all, p_stars, attr_all = load_init_agents()
         n_agents = len(cgs_all)
         w_full = list(CONFIG["weights"])
-        # Round 1 keeps w_coll: the guess is space-time feasible and energy_free treats the
-        # frozen agents as collision partners, so solo avoids them as static obstacles. With
-        # w_coll=0 solo walked agents through each other and E went 5.54e+02 -> 7.83e+10,
-        # destroying the feasibility the strict clog barrier needs. Attraction is joint-only.
+        # Round 1 keeps w_coll: frozen agents stay collision partners, so solo cannot walk
+        # through them (with w_coll=0, E went 5.54e+02 -> 7.83e+10). Attraction is joint-only.
         w_solo = (list(w_full) + [0.0] * 8)[:8]
         w_solo[5] = 0.0
         freeze_cell = float(CONFIG["freeze_cell"])
