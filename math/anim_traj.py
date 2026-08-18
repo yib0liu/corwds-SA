@@ -87,8 +87,8 @@ def main() -> None:
     ap.add_argument("--fps", type=int, default=20)
     ap.add_argument("--trail", type=int, default=70, help="trail length in frames (0=off)")
     ap.add_argument("--attr_json", type=Path, default=None,
-                    help="agents json with attraction_constraints; blue circles enclose each "
-                         "group, drawn only while t is inside that group's [t0, t1]")
+                    help="agents json with attraction_constraints; blue circle per group, "
+                         "shown only inside its [t0, t1]")
     ap.add_argument(
         "--t_end", type=float, default=None,
         help="collision-window end (s); red rings show only for t ≤ t_end. "
@@ -100,7 +100,7 @@ def main() -> None:
     trajs = load_trajs(args.cg_cd)
     n = len(trajs)
     summary = json.loads(args.summary.read_text())
-    # optimizer5 writes "blocks"; older runs wrote "bp_groups".
+    # optimizer5 writes "blocks"; older runs "bp_groups".
     raw = summary.get("bp_groups", summary.get("blocks", []))
     groups = [list(map(int, g)) for g in raw]
     attr = []

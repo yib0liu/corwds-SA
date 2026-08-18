@@ -517,10 +517,9 @@ def plot_waypoint_init(
 
 def _plot_attraction(ax, trajs: list[Trajectory], attraction_constraints, *,
                      coll_tau: float, n_marks: int = 4) -> bool:
-    """Blue circles around each attraction group, drawn only inside its own [t0, t1].
+    """Blue circles per attraction group, only inside its own [t0, t1].
 
-    One circle per sampled time (alpha ramps t0 -> t1, so the closing-in is visible); the
-    radius encloses every member plus coll_tau, i.e. their bodies, not just their centres.
+    One circle per sampled time (alpha ramps t0 -> t1); radius encloses all members + coll_tau.
     """
     plt = require_plt()
     from matplotlib.patches import Circle
@@ -534,7 +533,7 @@ def _plot_attraction(ax, trajs: list[Trajectory], attraction_constraints, *,
         dt = trajs[ids[0]].cg.dtype
         ts = torch.linspace(float(t0), float(t1), int(n_marks), dtype=dt)
         t_dense = torch.linspace(float(t0), float(t1), 60, dtype=dt)
-        for i in ids:                      # in-window part of the path, on top of the thin line
+        for i in ids:                      # in-window path, over the thin line
             seg = trajs[i].p(t_dense).detach().cpu().numpy()
             ax.plot(seg[:, 0], seg[:, 1], "-", color="tab:blue", lw=1.7, alpha=0.75, zorder=8)
         for m, tm in enumerate(ts):
