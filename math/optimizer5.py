@@ -430,24 +430,56 @@ def _parse_weights(s: str) -> list[float]:
 
 
 def _spatial_blocks(problem: Problem) -> list[list[int]]:
-    """Grid on mean p(t_coll); split cells larger than freeze_max_block. Covers all agents."""
+    """Grid on mean p(t_coll), then pull every attraction group into a single block.
+
+    A split group pulls its members towards a frozen outsider while that outsider's barrier
+    pushes back, which wrecks the block Newton: blk0 of the 100-agent case went from it=73
+    to >545 that way. A group moves whole to the cell most of its members already sit in, so
+    the minority relocates; the max_block split packs whole groups and never cuts one.
+    """
     trajs = problem._traj_from_flat(problem._x_full)
     n = len(trajs)
     cell = float(CONFIG["freeze_cell"])
     max_block = int(CONFIG["freeze_max_block"])
     xy = np.stack([tr.p(problem.t_coll).mean(dim=0).detach().cpu().numpy() for tr in trajs])
-    buckets: dict[tuple[int, int], list[int]] = {}
+    key_of = [(int(np.floor(xy[i, 0] / cell)), int(np.floor(xy[i, 1] / cell))) for i in range(n)]
+
+    # Disjoint groups are an input guarantee, checked here: a shared agent cannot be handed
+    # to two blocks, and blocks must stay a partition.
+    groups = [gh.parse_attraction_item(item)[0] for item in problem.attraction_constraints]
+    seen: set[int] = set()
+    for ids in groups:
+        dup = seen & set(ids)
+        assert not dup, f"agent(s) {sorted(dup)} are in more than one attraction group"
+        seen.update(ids)
+
+    # Host cell of a group = where most of its members already sit (ties: lowest cell key).
+    cells: dict[tuple[int, int], list[list[int]]] = {}
+    for ids in groups:
+        counts: dict[tuple[int, int], int] = {}
+        for i in ids:
+            counts[key_of[i]] = counts.get(key_of[i], 0) + 1
+        host = min(counts, key=lambda k: (-counts[k], k))
+        cells.setdefault(host, []).append(sorted(ids))
     for i in range(n):
-        key = (int(np.floor(xy[i, 0] / cell)), int(np.floor(xy[i, 1] / cell)))
-        buckets.setdefault(key, []).append(i)
+        if i not in seen:
+            cells.setdefault(key_of[i], []).append([i])
+
     blocks: list[list[int]] = []
-    for ids in buckets.values():
-        ids = sorted(ids)
-        if max_block <= 0 or len(ids) <= max_block:
-            blocks.append(ids)
-        else:
-            for s in range(0, len(ids), max_block):
-                blocks.append(ids[s : s + max_block])
+    for key in sorted(cells):
+        cur: list[int] = []
+        for grp in sorted(cells[key]):
+            if max_block > 0 and cur and len(cur) + len(grp) > max_block:
+                blocks.append(cur)
+                cur = []
+            cur.extend(grp)       # a group larger than max_block still stays whole
+        if cur:
+            blocks.append(cur)
+
+    flat = [i for b in blocks for i in b]
+    assert sorted(flat) == list(range(n)), "blocks must partition the agents"
+    for ids in groups:
+        assert any(set(ids) <= set(b) for b in blocks), f"attraction group {ids} split"
     return blocks
 
 
