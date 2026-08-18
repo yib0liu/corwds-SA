@@ -20,9 +20,10 @@ from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter
 from matplotlib.colors import to_rgb
 from matplotlib.patches import Circle
 
+import grad_hess as gh
 import grid_sdf as gsdf
 from trajectory import make_trajectory
-from utils import CONFIG
+from utils import CONFIG, load_agents_init
 from viz import _wall_mesh
 
 
@@ -85,6 +86,9 @@ def main() -> None:
     ap.add_argument("--n_frames", type=int, default=120)
     ap.add_argument("--fps", type=int, default=20)
     ap.add_argument("--trail", type=int, default=70, help="trail length in frames (0=off)")
+    ap.add_argument("--attr_json", type=Path, default=None,
+                    help="agents json with attraction_constraints; blue circles enclose each "
+                         "group, drawn only while t is inside that group's [t0, t1]")
     ap.add_argument(
         "--t_end", type=float, default=None,
         help="collision-window end (s); red rings show only for t ≤ t_end. "
@@ -95,7 +99,15 @@ def main() -> None:
 
     trajs = load_trajs(args.cg_cd)
     n = len(trajs)
-    groups = [list(map(int, g)) for g in json.loads(args.summary.read_text())["bp_groups"]]
+    summary = json.loads(args.summary.read_text())
+    # optimizer5 writes "blocks"; older runs wrote "bp_groups".
+    raw = summary.get("bp_groups", summary.get("blocks", []))
+    groups = [list(map(int, g)) for g in raw]
+    attr = []
+    if args.attr_json is not None:
+        for item in load_agents_init(args.attr_json).get("attraction_constraints", []) or []:
+            ids, t0, t1 = gh.parse_attraction_item(item)
+            attr.append(([i for i in ids if 0 <= i < n], float(t0), float(t1)))
     colors, gid = bp_colors(n, groups)
 
     t_coll_end = float(args.t_end) if args.t_end is not None else float(CONFIG["coll_horizon"])
@@ -143,6 +155,12 @@ def main() -> None:
     ]
     for ring in rings:
         ax.add_patch(ring)
+    attr_rings = [
+        Circle((0.0, 0.0), 0.1, fill=False, ec="tab:blue", lw=1.8, alpha=0.0, zorder=7)
+        for _ in attr
+    ]
+    for c in attr_rings:
+        ax.add_patch(c)
     title = ax.set_title("")
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
@@ -164,11 +182,23 @@ def main() -> None:
             on = bool(hit[i, fi]) and in_window
             ring.set_alpha(0.95 if on else 0.0)
             n_hit += int(on)
+        n_attr_on = 0
+        for c, (ids, t0, t1) in zip(attr_rings, attr):
+            if t0 <= float(t[fi]) <= t1 and len(ids) >= 2:
+                P = pts[ids, fi, :]
+                ctr = P.mean(axis=0)
+                c.center = (float(ctr[0]), float(ctr[1]))
+                c.set_radius(float(np.linalg.norm(P - ctr, axis=-1).max()) + 0.5 * contact)
+                c.set_alpha(0.9)
+                n_attr_on += 1
+            else:
+                c.set_alpha(0.0)
         title.set_text(
             f"t = {float(t[fi]):.2f} / {t_coll_end:.0f}s   agents={n}   "
-            f"colliding={n_hit}  (d < {contact:g}; full traj={t_anim_end:.0f}s shown)"
+            f"colliding={n_hit}   attr active={n_attr_on}/{len(attr)}  "
+            f"(red d < {contact:g}; full traj={t_anim_end:.0f}s shown)"
         )
-        return (scat, title, *trails, *rings)
+        return (scat, title, *trails, *rings, *attr_rings)
 
     anim = FuncAnimation(fig, update, frames=args.n_frames, interval=1000 / args.fps, blit=False)
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -180,7 +210,7 @@ def main() -> None:
     plt.close(fig)
     print(
         f"saved {args.out.resolve()}  "
-        f"(BP groups={len(groups)}, anim window={t_coll_end:.0f}s, "
+        f"(groups={len(groups)}, attraction={len(attr)}, anim window={t_coll_end:.0f}s, "
         f"full traj={t_anim_end:.0f}s as bg, trail={args.trail}, red ring r={ring_r:g})"
     )
 
