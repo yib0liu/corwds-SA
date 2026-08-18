@@ -515,6 +515,47 @@ def plot_waypoint_init(
     print(f"  saved {out_path.resolve()}")
 
 
+def _plot_attraction(ax, trajs: list[Trajectory], attraction_constraints, *,
+                     coll_tau: float, n_marks: int = 4) -> bool:
+    """Blue circles around each attraction group, drawn only inside its own [t0, t1].
+
+    One circle per sampled time (alpha ramps t0 -> t1, so the closing-in is visible); the
+    radius encloses every member plus coll_tau, i.e. their bodies, not just their centres.
+    """
+    plt = require_plt()
+    from matplotlib.patches import Circle
+
+    drawn = False
+    for gi, item in enumerate(attraction_constraints or []):
+        ids, t0, t1 = gh.parse_attraction_item(item)
+        ids = [i for i in ids if 0 <= i < len(trajs)]
+        if len(ids) < 2:
+            continue
+        dt = trajs[ids[0]].cg.dtype
+        ts = torch.linspace(float(t0), float(t1), int(n_marks), dtype=dt)
+        t_dense = torch.linspace(float(t0), float(t1), 60, dtype=dt)
+        for i in ids:                      # in-window part of the path, on top of the thin line
+            seg = trajs[i].p(t_dense).detach().cpu().numpy()
+            ax.plot(seg[:, 0], seg[:, 1], "-", color="tab:blue", lw=1.7, alpha=0.75, zorder=8)
+        for m, tm in enumerate(ts):
+            P = torch.stack([trajs[i].p(tm.reshape(1)).reshape(-1) for i in ids])
+            c = P.mean(dim=0)
+            r = float((P - c).norm(dim=-1).max()) + float(coll_tau)
+            c = c.detach().cpu().numpy()
+            a = 0.35 + 0.55 * (m / max(len(ts) - 1, 1))
+            ax.add_patch(Circle(
+                (c[0], c[1]), r, fill=False, edgecolor="tab:blue", lw=1.5, alpha=a,
+                ls="-" if m == len(ts) - 1 else (0, (3, 2)), zorder=9,
+            ))
+            if m == len(ts) - 1:
+                ax.annotate(
+                    f"{ids} [{t0:g},{t1:g}]", (c[0], c[1] + r), color="tab:blue",
+                    fontsize=6.5, ha="center", va="bottom", zorder=10,
+                )
+        drawn = True
+    return drawn
+
+
 def plot_trajectory_overlay(
     trajs_before: list[Trajectory],
     trajs_after: list[Trajectory],
@@ -526,6 +567,8 @@ def plot_trajectory_overlay(
     n_time_marks: int = 20,
     e_before: float | None = None,
     e_after: float | None = None,
+    attraction_constraints=None,
+    coll_tau: float | None = None,
 ) -> None:
     """Before (dashed) vs after: solid γ on walked [0,x(T)], faint γ on remainder."""
     plt = require_plt()
@@ -578,6 +621,9 @@ def plot_trajectory_overlay(
             p = p_stars[k].detach().cpu().numpy()
             ax.scatter([p[0]], [p[1]], s=55, c=c, marker="*", zorder=6)
 
+    tau = CONFIG["coll_tau"] if coll_tau is None else coll_tau
+    has_attr = _plot_attraction(ax, trajs_after, attraction_constraints, coll_tau=float(tau))
+
     ax.set_xlim(0.0, xy_max)
     ax.set_ylim(0.0, xy_max)
     ax.set_aspect("equal", adjustable="box")
@@ -592,6 +638,8 @@ def plot_trajectory_overlay(
         rf"dots = $p(t)${e_txt}"
     )
     handles = [Line2D([0], [0], color=colors[k], lw=2.0, label=str(k)) for k in range(n_agents)]
+    if has_attr:
+        handles.append(Line2D([0], [0], color="tab:blue", lw=1.6, label="attr"))
     fig.legend(
         handles=handles,
         title="id",
