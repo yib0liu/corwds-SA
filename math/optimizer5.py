@@ -1,10 +1,11 @@
-"""Two rounds: solo (geometry only) → joint (all losses, block solve).
+"""Three rounds, each toggled by stage_* in config.yml.
 
-Round 1 optimizes each agent alone with w_coll=w_attr=0.
-Round 2 uses the full weight set and solves one spatial block at a time: only the
-block's DOFs are free, while every other agent still contributes collision /
-attraction as a frozen obstacle. No collision pre-teams (no BP/UF/near groups);
-collision is all-to-all with the clog support test pruning inactive pairs.
+  1 solo   one agent free at a time, w_attr=0. w_coll is KEPT: the frozen agents stay
+           collision partners, so a solo solve cannot walk through anybody.
+  2 block  full weights, one spatial block free at a time, outsiders frozen.
+  3 full   every agent free at once; absorbs the residual round 2's block sweeps leave.
+
+Collision is all-to-all (no BP/UF pre-teams); the clog support test prunes inactive pairs.
 
   python optimizer5.py --out_dir logs/a100opt5
 """
@@ -45,7 +46,7 @@ from verify_grad_hess import (
 from waypoint_spline_init import init_spatial_cg_from_waypoints
 
 def _pin_mask(n_cgs, n_cds, reparam: str) -> np.ndarray:
-    """Same pin mask as optimizer.py: freeze c_g[0] and c_d[0]."""
+    """Freeze every agent's c_g[0] (and c_d[0] when spline): the pinned start."""
     mask = np.ones(sum(a + b for a, b in zip(n_cgs, n_cds)), dtype=bool)
     off = 0
     for n_cg, n_cd in zip(n_cgs, n_cds):
@@ -65,15 +66,14 @@ def load_sdf(map_path: str):
 def load_init_agents():
     """(cgs, cds, p_stars, attraction_constraints) from the agents JSON.
 
-    The guess is expected to be space-time feasible for the collision barrier already:
-    agent_init.py rejects any sampled agent whose trajectory comes within 2*coll_tau of an
-    accepted one, so nothing has to be repaired here. checks/diag_init.py verifies it.
+    The guess must already clear the collision barrier (d > 2*coll_tau): agent_init.py
+    rejects conflicting samples and checks/diag_init.py verifies, so nothing is repaired here.
     """
     k = int(CONFIG["k"])
     reparam = CONFIG["reparam"]
     init_path = CONFIG["agents_init_path"]
     payload = load_agents_init(init_path)
-    # Both counts are spans PER A* waypoint segment: config is the only source.
+    # Spans are PER A* waypoint segment; config is the only source.
     spans = int(CONFIG["n_spans_spatial"])
     spans_t = int(CONFIG["n_spans_temporal"])
     cgs, cds, p_stars = [], [], []
@@ -103,11 +103,9 @@ def load_init_agents():
 class Problem(polysolve.Problem):
     """One solve = one Problem: fixed agents, fixed free set, fixed base point.
 
-    Nothing is mutated after construction. Round 1 builds one Problem per agent, round 2 one
-    per block, and the driver owns the only mutable thing in the pipeline: the flat DOF
-    vector. cgs/cds are the readable form of the base point; _x_full is the same numbers
-    flattened for the C++ entry points and for polysolve's masked vector — with n_cgs/n_cds
-    the two are equivalent (that is what _traj_from_flat undoes). free_agents=None = all free.
+    Nothing is mutated after construction; the driver owns the only mutable thing, the flat
+    DOF vector. cgs/cds are the readable form of the base point, _x_full the same numbers
+    flattened for the C++ entry points (_traj_from_flat undoes it). free_agents=None = all free.
     """
 
     def __init__(self, cgs, cds, p_stars, attraction_constraints, weights,
@@ -139,8 +137,8 @@ class Problem(polysolve.Problem):
         n_t = int(CONFIG["viz_n_t"])
         self.t = torch.linspace(0.0, self.duration, n_t)
         self.s = torch.linspace(0.0, 1.0, CONFIG["viz_n_s"])
-        # Collision gets its own resolution: dt must satisfy v_max*dt < coll_tau or a
-        # crossing can hide between two nodes (see checks/diag_coll_nt.py).
+        # Collision needs its own resolution: v_max*dt < coll_tau or a crossing hides
+        # between two nodes (see checks/diag_coll_nt.py).
         self.t_coll = torch.linspace(0.0, self.coll_horizon, int(CONFIG.get("coll_n_t", n_t)))
         self.t_attr = self.t
         self.attr_n_t = n_t
@@ -161,8 +159,8 @@ class Problem(polysolve.Problem):
         self._x_full = pack_batch(self.cgs, self.cds).detach().cpu().numpy()
 
         # Three DOF layouts, all fixed here. full: every agent, every DOF (_x_full, C++ input).
-        # packed: the free agents' DOFs, concatenated — what the C++ *_free entry points return.
-        # solver: packed minus the pinned start DOFs — what polysolve sees (mask/unmask).
+        # packed: the free agents' DOFs concatenated (what the C++ *_free calls return).
+        # solver: packed minus the pinned start DOFs (what polysolve sees, via mask/unmask).
         na = len(self.cgs)
         self.free_agents = list(range(na)) if free_agents is None else sorted(free_agents)
         pin = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
@@ -188,14 +186,13 @@ class Problem(polysolve.Problem):
             "attraction_constraints": self.attraction_constraints,
             "coll_groups": [list(range(na))] if na >= 2 else [],
         }
-        # p(t_coll) of every agent at the base point. Frozen agents never move during this
-        # solve, so the C++ side only re-evaluates the free rows: a solo call evaluates 1
-        # B-spline instead of n_agents. Valid because unmask() only ever writes free DOFs.
+        # p(t_coll) at the base point. Frozen agents never move here, so C++ re-evaluates only
+        # the free rows (a solo call = 1 B-spline, not n_agents). Safe: unmask writes free DOFs only.
         self._pos_cache = ghc.make_pos_cache(
             *unpack_batch_np(self._x_full, self.n_cgs, self.n_cds),
             t_coll=self.t_coll, **self._meta,
         )
-        # Outputs: passed in so they accumulate across the per-block Problems.
+        # Passed in so they accumulate across the per-block Problems.
         self.profile = loss_log.new_profile() if profile is None else profile
         self.loss_history = loss_log.new_history() if loss_history is None else loss_history
 
@@ -225,16 +222,15 @@ class Problem(polysolve.Problem):
         return trajs
 
     def _energy_kwargs(self) -> dict:
-        """The energy arguments, fixed at construction (kept as a method for callers)."""
+        """The energy arguments, fixed at construction."""
         return self._kw
 
     def max_step_size(self, x0, x1):
         """CCD step limit, restricted to agents that actually move.
 
-        Frozen agents are skipped entirely: their curves are identical at x0 and x1, so
-        a frozen agent sitting at distance <= dist_tol (to a wall, or to a partner)
-        would otherwise veto every step size and force the halving search to 2^-20.
-        Collision CCD additionally only runs when w_coll > 0 (solo → wall only).
+        Frozen agents are skipped: their curves are identical at x0 and x1, so one sitting
+        at distance <= dist_tol (from a wall or a partner) would veto every step size and
+        drive the halving search to 2^-20. Collision CCD runs only when w_coll > 0.
         """
         t0 = time.perf_counter()
         p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
@@ -249,7 +245,7 @@ class Problem(polysolve.Problem):
         w_coll = float((list(self.weights) + [0.0] * 8)[4])
         n_ag = len(self.n_cgs)
         if self.backend == "cpp":
-            # Single C++ call: wall + collision halving search, no Python trajectory rebuilds.
+            # Single C++ call: wall + collision halving search, no Python rebuilds.
             cgs0, cds0 = unpack_batch_np(self.unmask(p0), self.n_cgs, self.n_cds)
             cgs1, cds1 = unpack_batch_np(self.unmask(p1), self.n_cgs, self.n_cds)
             alpha = ghc.max_step_size_ccd(
@@ -287,13 +283,12 @@ class Problem(polysolve.Problem):
             else:
                 alpha = max(float(alpha), 1e-10)
 
-        # coll CCD only when w_coll>0 (solo uses w_coll=0 → wall-only).
         # All-to-all clique, but only pairs touching a free agent are checked.
         if w_coll > 0.0 and n_ag >= 2:
             offs = self._offs
 
             def _trajs_at(a: float):
-                # Rebuild only the moving agents; frozen ones are bit-identical to trajs0.
+                # Rebuild only the movers; frozen ones are bit-identical to trajs0.
                 mid = float(a) * p1 + (1.0 - float(a)) * p0
                 flat = self.unmask(mid)
                 out = list(trajs0)
@@ -316,7 +311,7 @@ class Problem(polysolve.Problem):
         return float(alpha)
 
     def value(self, x) -> float:
-        # cpp: one energy_free assemble over free agents (frozen ones stay coll/attr
+        # cpp: one energy_free assemble over the free agents (frozen ones stay coll/attr
         # partners); equals energy_full up to a frozen-only constant.
         t0 = time.perf_counter()
         kw = self._kw
@@ -342,7 +337,7 @@ class Problem(polysolve.Problem):
         kw = self._kw
         free_a = self.free_agents
         if self.backend == "cpp" and free_a:
-            # One grad_free assemble: unary on free only; coll/attr vs frozen partners kept.
+            # One grad_free assemble: unary on free only, coll/attr vs frozen partners kept.
             cgs, cds = unpack_batch_np(self.unmask(x), self.n_cgs, self.n_cds)
             g = ghc.grad_free_flat(cgs, cds, self._pxy, free_a, pos_cache=self._pos_cache,
                                    **self._meta, **kw)
@@ -362,10 +357,9 @@ class Problem(polysolve.Problem):
     def hessian(self, x):
         """One assemble per call over the currently free agents.
 
-        cpp goes through hess_free_coo for every case (solo, freeze block, all-free):
-        outsiders keep contributing collision/attraction while their DOFs stay frozen.
-        The sparse path never materialises n_free² — the measured density is ~0.5%, and
-        csc_matrix(dense) would have to scan every one of those n_free² entries.
+        cpp uses hess_free_coo in every case (solo, block, all-free): outsiders keep
+        contributing collision/attraction while their DOFs stay frozen. The sparse path never
+        materialises n_free² — density is ~0.5%, and csc_matrix(dense) would scan all of it.
         """
         t0 = time.perf_counter()
         kw = self._kw
@@ -406,10 +400,9 @@ def verify_terms(problem: Problem) -> None:
     trajs = problem._traj_from_flat(problem._x_full)
     tr0 = trajs[0]
     # The cd penalty is a barrier on cd in [0,1] plus a monotonicity term, and the initial
-    # cd = linspace sits in the flat region of both: every derivative is 0 there, so comparing
-    # autograd against the analytic gradient would compare zeros. Push one control point into
-    # the box barrier's active band (width cd_box_x0) at each end, and make cd[2] go backwards
-    # so the monotonicity term is active too.
+    # cd = linspace sits in the flat region of both — autograd vs analytic would compare zeros.
+    # Push one control point into the box barrier's active band (width cd_box_x0) at each end,
+    # and make cd[2] go backwards so the monotonicity term is active too.
     cd_chk = tr0.cd.detach().clone()
     if cd_chk.numel() >= 2:
         x0b = problem.cd_box_x0
@@ -483,15 +476,12 @@ def main() -> None:
         cgs_all, cds_all, p_stars, attr_all = load_init_agents()
         n_agents = len(cgs_all)
         w_full = list(CONFIG["weights"])
-        # Round 1 keeps w_coll: the initial guess is space-time feasible (agent_init rejects
-        # conflicts), and energy_free treats the99 frozen agents as collision partners, so a
-        # solo solve avoids them as static obstacles. With w_coll=0 solo walked agents through
-        # each other and E went 5.54e+02 -> 7.83e+10, i.e. it destroyed the feasibility the
-        # strict clog barrier needs. Attraction stays off (it is a joint term).
+        # Round 1 keeps w_coll: the guess is space-time feasible and energy_free treats the
+        # frozen agents as collision partners, so solo avoids them as static obstacles. With
+        # w_coll=0 solo walked agents through each other and E went 5.54e+02 -> 7.83e+10,
+        # destroying the feasibility the strict clog barrier needs. Attraction is joint-only.
         w_solo = (list(w_full) + [0.0] * 8)[:8]
         w_solo[5] = 0.0
-        stage = [bool(s) for s in CONFIG["stage"]]        # [solo, joint, full] enable flags
-        max_iter = [int(x) for x in CONFIG["max_iter"]]    # per-stage Newton iteration cap
         freeze_cell = float(CONFIG["freeze_cell"])
         freeze_max_block = int(CONFIG["freeze_max_block"])
         log_steps = bool(CONFIG.get("log_steps", True))
@@ -539,18 +529,10 @@ def main() -> None:
         shutil.copy(Path(__file__).resolve().parent / "config.yml", out_dir / "config.yml")
 
         t_opt0 = time.perf_counter()
-        newton_opts = {
-            "solver": "Newton",
-            "max_iterations": max_iter[0],
-            "allow_out_of_iterations": True,
-            "grad_norm_tol": float(CONFIG["grad_norm_tol"]),
-        }
-        linear = {"solver": "Eigen::PardisoLDLT"}
 
         print("\n--- round 1: solo (one agent free, everybody else a frozen obstacle) ---")
         n_cgs, n_cds = problem.n_cgs, problem.n_cds
-        if stage[0]:
-            newton_opts["max_iterations"] = max_iter[0]
+        if CONFIG["stage_solo"]:
             for ai in range(n_agents):
                 print(f"  [solo{ai}] ...")
                 # All agents present, onlyai free: energy_free keeps the frozen ones as collision
@@ -564,13 +546,23 @@ def main() -> None:
                                profile=profile, loss_history=history)
                 solo.log_steps = False
                 x, last = polysolve.minimize(
-                    solo, solo.mask(x_full), newton_opts, linear,
+                    solo, 
+                    solo.mask(x_full), 
+                    {
+                        "solver": "Newton",
+                        "max_iterations": CONFIG["max_iter_solo"],
+                        "allow_out_of_iterations": True,
+                        "grad_norm_tol": float(CONFIG["tol_solo"]),
+                    }, 
+                    {
+                        "solver": "Eigen::PardisoLDLT"
+                    },
                     log_level=polysolve.LogLevel.trace,
                 )
                 x_full = solo.unmask(x)
                 print(f"  [solo{ai}] done it={last.get('iterations')} ‖∇‖={last.get('gradNorm')}")
         else:
-            print("  skipped (stage[0]=false); x_full stays at x0")
+            print("  skipped (stage_solo=false); x_full stays at x0")
 
         cgs_now, cds_now = unpack_batch(
             torch.as_tensor(x_full, dtype=torch.float64), n_cgs, n_cds
@@ -587,13 +579,12 @@ def main() -> None:
         print(f"after solo: E={e_solo:.6e}  ‖∇E‖={g_solo:.6e}  (full weights, all-to-all coll)")
 
         print("\n--- round 2: joint (all losses; block solve, outsiders frozen) ---")
-        joint_sweeps = int(CONFIG.get("joint_sweeps", 1))
         blocks: list[list[int]] = []
         joint_log: list[dict] = []
         e_after_joint = e_solo
         g_after_joint = g_solo
-        if stage[1]:
-            newton_opts["max_iterations"] = max_iter[1]
+        joint_sweeps = 1        # not a config key; round 3 absorbs the leftover BCD residual
+        if CONFIG["stage_block"]:
             blocks = _spatial_blocks(problem)
             print(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
             for sweep in range(joint_sweeps):
@@ -611,7 +602,18 @@ def main() -> None:
                           f"E={float(blk.value(x_g)):.6e}")
                     t0 = time.perf_counter()
                     x_g, last = polysolve.minimize(
-                        blk, x_g, newton_opts, linear, log_level=polysolve.LogLevel.trace,
+                        blk, 
+                        x_g, 
+                        {
+                            "solver": "Newton",
+                            "max_iterations": CONFIG["max_iter_block"],
+                            "allow_out_of_iterations": True,
+                            "grad_norm_tol": float(CONFIG["tol_block"]),
+                        }, 
+                        {
+                            "solver": "Eigen::PardisoLDLT"
+                        },
+                        log_level=polysolve.LogLevel.trace,
                     )
                     t_block = time.perf_counter() - t0
                     x_full = blk.unmask(x_g)
@@ -639,7 +641,7 @@ def main() -> None:
             print(f"after joint: E={e_after_joint:.6e}  ‖∇E‖={g_after_joint:.6e}  "
                   f"(full weights, all-to-all coll)")
         else:
-            print("  skipped (stage[1]=false)")
+            print("  skipped (stage_block=false)")
 
         # ----------------------------------------------------------------------
         # Round 3: full unblocked Newton — every agent free at once (no blocking).
@@ -647,8 +649,7 @@ def main() -> None:
         # (vel/coll) that the inexact BCD sweeps of round 2 leave behind. From the
         # near-optimal round-2 start it drives ‖∇E‖ to machine precision in one shot.
         # ----------------------------------------------------------------------
-        if stage[2]:
-            newton_opts["max_iterations"] = max_iter[2]
+        if CONFIG["stage_full"]:
             cgs_now, cds_now = unpack_batch(
                 torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
             )
@@ -662,7 +663,17 @@ def main() -> None:
             print(f"  before: E={e_full0:.6e}  ‖∇E‖={g_full0:.6e}  free={int(x_full_init.size)}")
             try:
                 x_full_sol, last = polysolve.minimize(
-                    full_prob, x_full_init, newton_opts, linear,
+                    full_prob, 
+                    x_full_init, 
+                    {
+                        "solver": "Newton",
+                        "max_iterations": CONFIG["max_iter_full"],
+                        "allow_out_of_iterations": True,
+                        "grad_norm_tol": float(CONFIG["tol_full"]),
+                    }, 
+                    {
+                        "solver": "Eigen::PardisoLDLT"
+                    },
                     log_level=polysolve.LogLevel.trace,
                 )
                 x_full = full_prob.unmask(x_full_sol)
@@ -714,7 +725,7 @@ def main() -> None:
             "E_before": e_before, "E_after_solo": e_solo,
             "E_after_joint": e_after_joint, "gnorm_after_joint": g_after_joint,
             "E_after": e_after, "gnorm_after_full": gnorm, "hess_nnz": int(H0.nnz),
-            "did_full": stage[2], "wall_s": wall_s,
+            "wall_s": wall_s,
             "joint_sweeps": joint_sweeps, "blocks": blocks,
             "joint_log": joint_log,
         }, indent=2) + "\n")

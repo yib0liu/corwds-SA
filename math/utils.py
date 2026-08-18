@@ -21,8 +21,9 @@ _DTYPE_BY_NAME = {
 
 _FLOAT_KEYS = frozenset({
     "traj_duration", "coll_horizon", "init_traj_start_x_min", "traj_plot_xy_max",
-    "d_wall", "wall_x0", "cd_box_x0", "coll_tau", "pair_beta", "attr_sigma",
-    "v_min", "v_max", "vel_beta", "grad_norm_tol", "bp_margin", "freeze_cell",
+    "d_wall", "wall_x0", "cd_box_x0", "coll_tau", "coll_x0", "pair_beta", "attr_sigma",
+    "v_min", "v_max", "vel_beta", "freeze_cell",
+    "tol_solo", "tol_block", "tol_full",          # per-stage grad_norm_tol
 })
 _STR_KEYS = frozenset({
     "reparam", "dtype", "device", "backend", "map_path", "sdf_interp",
@@ -31,12 +32,12 @@ _STR_KEYS = frozenset({
 _INT_KEYS = frozenset({
     "k", "n_spans_spatial", "n_spans_temporal",
     "viz_n_t", "viz_n_s", "viz_n_plot", "viz_decimals", "viz_print_quad_rows",
-    "wall_n_samples", "len_n_samples", "max_iterations",
-    "opt2_outer", "bp_min_run", "opt2_sub_iters", "freeze_max_block", "joint_sweeps",
+    "wall_n_samples", "len_n_samples", "coll_n_t", "freeze_max_block",
+    "max_iter_solo", "max_iter_block", "max_iter_full",   # per-stage
 })
 _BOOL_KEYS = frozenset({
     "log_steps", "viz_before_after", "verify_grad_hess",
-    "opt2_cg_cd",
+    "stage_solo", "stage_block", "stage_full",    # per-stage switches
 })
 
 

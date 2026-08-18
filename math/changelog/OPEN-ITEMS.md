@@ -87,25 +87,50 @@ mechanism, and solo was not shown to destroy feasibility at the time it was asse
 
 ## OPEN-4 — the CCD (`max_step_size`) still re-evaluates frozen agents
 
-**Status:** open. Logged 2026-08-10.
+**Status:** open. Logged 2026-08-10, re-measured 2026-08-18.
 
-0007 cached the collision-grid positions for `energy/grad/hess_free`, but the halving search
-has its own position evaluation and gained nothing: 26.7 s of a 147.9 s run (18%), 8.3 ms per
-call, unchanged. The same argument applies — a frozen agent is bit-identical at `x0` and `x1`.
-Ceiling if it went to zero: 147.9 → 121.2 s, i.e. **1.22×**; realistic 1.11–1.17×, because only
-the curve evaluation is cacheable, not the per-pair halving test. The profile is not split by
-round, so how much of the 26.7 s is round 1 is unknown — that is the width of the estimate.
+Not to be confused with the reuse that *already* exists. **Within** one call,
+`max_step_size_ccd` evaluates `p(t_coll)` once into `P0`, keeps the frozen rows valid for
+every alpha, and skips frozen–frozen pairs when building `edges`
+(`cpp/grad_hess_core.cpp:1981-1997`, in since `9e80b22`, i.e. before 0007).
+
+What is still missing is reuse **across** calls: the function takes no `pos_cache` argument,
+unlike `energy_free` / `grad_free` / `hess_free`. So every call rebuilds `P0` for all
+`n_agents` curves even though only the free ones can possibly have moved since the Problem
+was constructed — exactly the work 0007's `PosCache` already has cached.
+
+`logs/opt5_full` (100 agents, round 3 included): `max_step_size` = 55.758 s of 340.416 s
+(**16.4%**), 3347 calls, 16.7 ms per call. The share has not budged from the 18% first
+logged, and it is now the 4th-largest line in the profile.
+
+**To do:** thread the Problem's `PosCache` into `max_step_size_ccd` (signature in
+`cpp/grad_hess_core.h:248`, binding at `cpp/bindings.cpp:185`, wrapper at
+`grad_hess_cpp.py:234`) so the frozen rows of `P0` are read from the cache instead of being
+rebuilt per call. Round 1 is where this pays: 1 of `n_agents` curves is free, so ~99% of the
+`P0` build is redundant there. Round 3 is all-free and cannot benefit.
 
 ---
 
 ## OPEN-5 — round 2 has no global stopping criterion
 
-**Status:** open. Logged 2026-08-10.
+**Status: CLOSED by round 3 (full unblocked Newton), 2026-08-18.** No changelog entry yet.
 
-`logs/opt5_feas3`: every block converges to `‖∇f‖` 1e-7..1e-12, yet the global gradient is
-`‖∇E‖ = 4.279900e-01`. That is the expected residual of one BCD sweep (`joint_sweeps: 1`), not
-a solver failure, but nothing measures or acts on it: the run stops after a fixed number of
-sweeps. Needs a global `‖∇E‖` check between sweeps and a tolerance to sweep against.
+Resolution: the residual is now both *measured* and *removed*. Round 2 is followed by a
+global diagnostic — `after joint: E=… ‖∇E‖=…`, assembled over ALL DOFs — and then by round 3,
+one unblocked Newton solve with every agent free (`free_agents=None`) driven to `tol_full`.
+Same round-2 endpoint in all three runs, `agents/a100_map2_feas.json`:
+
+| run | after round 2 | after round 3 | `E_after` |
+|-----|---------------|---------------|-----------|
+| `logs/opt5_feas3` (no round 3) | `‖∇E‖ = 4.279900e-01` | — | 482.8283 |
+| `logs/opt5_full` (`tol_full: 1e-6`) | `‖∇E‖ = 4.279900e-01` | `‖∇E‖ = 1.2600556e-08` | 482.6625 |
+| `logs/tol1e-2` (`tol_full: 1e-2`) | `‖∇E‖ = 4.279900e-01` | `‖∇E‖ = 6.3799962e-03` | 482.6625 |
+
+More sweeps were not the answer: `joint_sweeps` is gone from the config (a local constant 1
+now), because one global Newton from the near-optimal round-2 point is cheaper than another
+BCD sweep, and it converges on the *coupling* terms a block solve can never see. The
+per-stage `tol_solo` / `tol_block` / `tol_full` keys supply the tolerance the old text asked
+for, and the last two rows show round 3 actually stopping at whichever one is configured.
 
 ---
 
