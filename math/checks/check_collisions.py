@@ -4,18 +4,21 @@ Collision = same-time distance < 2*coll_tau, the collision barrier's contact dis
 (each agent contributes a body half-width coll_tau, exactly as the wall uses d_wall).
 Default window: t ∈ [0, coll_horizon] (collision energy horizon).
 
-  python check_collisions.py --cg_cd logs/sp/cg_cd_opt.json --out logs/sp/collisions.json
-  python check_collisions.py --t0 2 --t1 10
+  python checks/check_collisions.py --cg_cd logs/sp/cg_cd_opt.json --out logs/sp/collisions.json
+  python checks/check_collisions.py --t0 2 --t1 10
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from trajectory import make_trajectory
 from utils import CONFIG
