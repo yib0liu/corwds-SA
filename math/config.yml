@@ -18,8 +18,8 @@ cd_box_x0: 1.0e-4
 wall_n_samples: 300
 len_n_samples: 300
 map_path: maps/map2.txt
-agents_init_path: agents/a100_map2_feas.json   # generated with space-time rejection sampling
-# agents_init_path: agents/a4_map2_attr_incoll.json   # generated with space-time rejection sampling
+# agents_init_path: agents/a100_map2_feas.json   # generated with space-time rejection sampling
+agents_init_path: agents/a100_map2_feas_attr10.json   # generated with space-time rejection sampling
 sdf_interp: bicubic           # bilinear | bicubic
 cd_box_mode: clog             # softplus | clog
 coll_mode: clog               # softplus | clog  (clog(d - 2*coll_tau, coll_x0) barrier)
