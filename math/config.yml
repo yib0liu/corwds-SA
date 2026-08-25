@@ -30,7 +30,7 @@ coll_x0: 0.06                 # clog barrier width; active band d in (2*coll_tau
 coll_n_t: 120                 # collision time samples on [0, coll_horizon]; needs
                               # v_max*dt < coll_tau or a crossing hides between nodes (v_max=2.1 -> >=106)
 pair_beta: 25.0               # coll_mode=softplus only, plus attraction
-attr_sigma: 0.55
+attr_sigma: 0.7
 
 dtype: float64
 device: cpu                   # cpu | mps | cuda
