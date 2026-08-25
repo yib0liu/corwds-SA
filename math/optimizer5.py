@@ -28,6 +28,7 @@ import grad_hess_cpp as ghc
 import loss_log
 import viz
 import grid_sdf as gsdf
+from anim_traj import make_anim
 from utils import (
     CONFIG, load_agents_init, n_spans2n_cp, pack_batch, tee_stdio, unpack, unpack_batch,
     unpack_batch_np,
@@ -812,6 +813,8 @@ def main() -> None:
             "joint_log": joint_log,
         }, indent=2) + "\n")
 
+        print(f"[anim] rendering mp4 ...")
+        make_anim(trajs_after, info["blocks"], attr_all,  out_dir / f"traj_anim.mp4")
 
 if __name__ == "__main__":
     main()

@@ -1,16 +1,11 @@
-"""Animate optimized trajectories from cg_cd_opt.json.
+"""In-process trajectory animation, called from optimizer5.main().
 
-Coloring matches bp_groups.png: same BP group → saturated color; ungrouped → light gray.
-Red rings mark agents currently in collision (same-time d < 2*coll_tau, the barrier's
-contact distance: one body half-width each).
-
-  python anim_traj.py --cg_cd logs/sp/cg_cd_opt.json --out logs/sp/traj_anim.gif
+Renders optimized trajectories to a `.gif` (PillowWriter) or `.mp4` (FFMpegWriter)
+based on the output suffix. Playback is real-time over the [0, t_coll_end] window.
 """
 
 from __future__ import annotations
 
-import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -23,28 +18,14 @@ from matplotlib.patches import Circle
 import grad_hess as gh
 import grid_sdf as gsdf
 from trajectory import make_trajectory
-from utils import CONFIG, load_agents_init
+from utils import CONFIG
 from viz import _wall_mesh
-
-
-def load_trajs(cg_cd_path: Path):
-    payload = json.loads(cg_cd_path.read_text())
-    k = int(CONFIG["k"])
-    duration = float(CONFIG["traj_duration"])
-    reparam = str(CONFIG["reparam"])
-    trajs = []
-    for cg_list, cd_list in zip(payload["cg"], payload["cd"]):
-        cg = torch.as_tensor(cg_list, dtype=torch.float64)
-        cd = torch.as_tensor(cd_list, dtype=torch.float64)
-        trajs.append(make_trajectory(cg, cd, duration, k=k, reparam=reparam))
-    return trajs
 
 
 def _vivid(rgb, sat=1.35, val=0.85):
     """Push tab color toward more saturated / darker for grouped agents."""
     r, g, b = to_rgb(rgb)
     mx = max(r, g, b) + 1e-12
-    # scale toward max channel (saturation), then darken
     r, g, b = [min(1.0, c + (mx - c) * (sat - 1.0)) for c in (r, g, b)]
     r, g, b = [c * val for c in (r, g, b)]
     return (r, g, b, 1.0)
@@ -78,45 +59,31 @@ def colliding_mask(pts: np.ndarray, contact: float) -> np.ndarray:
     return hit
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--cg_cd", type=Path, default=Path("logs/sp/cg_cd_opt.json"))
-    ap.add_argument("--summary", type=Path, default=Path("logs/sp/solo_once_summary.json"))
-    ap.add_argument("--out", type=Path, default=Path("logs/sp/traj_anim.mp4"))
-    ap.add_argument("--n_frames", type=int, default=120)
-    ap.add_argument("--fps", type=int, default=20)
-    ap.add_argument("--trail", type=int, default=70, help="trail length in frames (0=off)")
-    ap.add_argument("--attr_json", type=Path, default=None,
-                    help="agents json with attraction_constraints; blue circle per group, "
-                         "shown only inside its [t0, t1]")
-    ap.add_argument(
-        "--t_end", type=float, default=None,
-        help="collision-window end (s); red rings show only for t ≤ t_end. "
-             "default = coll_horizon from config. The animation itself always spans the "
-             "full traj_duration so the whole geometry stays drawn.",
-    )
-    args = ap.parse_args()
+def make_anim(trajs, groups, attr_raw, out, *, n_frames=200, trail=70,
+              t_end=None) -> None:
+    """Render optimized trajectories to `out` in-process.
 
-    trajs = load_trajs(args.cg_cd)
+    Args:
+        trajs:    list[Trajectory] (already optimized).
+        groups:   list[list[int]] of BP/block groups (summary "blocks"/"bp_groups").
+        attr_raw: raw attraction_constraints list (each parsed via gh.parse_attraction_item).
+        out:      Path; `.gif` -> PillowWriter, else FFMpegWriter.
+        n_frames: frames spanning [0, t_coll_end]; playback is real-time
+                  (writer fps = n_frames / t_coll_end), so no speed-up.
+        trail, t_end: animation knobs (t_end default = coll_horizon).
+    """
     n = len(trajs)
-    summary = json.loads(args.summary.read_text())
-    # optimizer5 writes "blocks"; older runs "bp_groups".
-    raw = summary.get("bp_groups", summary.get("blocks", []))
-    groups = [list(map(int, g)) for g in raw]
     attr = []
-    if args.attr_json is not None:
-        for item in load_agents_init(args.attr_json).get("attraction_constraints", []) or []:
-            ids, t0, t1 = gh.parse_attraction_item(item)
-            attr.append(([i for i in ids if 0 <= i < n], float(t0), float(t1)))
+    for item in attr_raw or []:
+        ids, t0, t1 = gh.parse_attraction_item(item)
+        attr.append(([i for i in ids if 0 <= i < n], float(t0), float(t1)))
     colors, gid = bp_colors(n, groups)
 
-    t_coll_end = float(args.t_end) if args.t_end is not None else float(CONFIG["coll_horizon"])
+    t_coll_end = float(t_end) if t_end is not None else float(CONFIG["coll_horizon"])
     t_anim_end = float(CONFIG["traj_duration"])  # full geometry drawn as faint background
     contact = 2.0 * float(CONFIG["coll_tau"])
     xy_max = float(CONFIG["traj_plot_xy_max"])
-    # Animate only the collision window [0, t_coll_end]; the full 30s trajectory is the
-    # static faint background drawn below (t_path spans t_anim_end).
-    t = torch.linspace(0.0, t_coll_end, args.n_frames, dtype=torch.float64)
+    t = torch.linspace(0.0, t_coll_end, n_frames, dtype=torch.float64)
     pts = torch.stack([tr.p(t) for tr in trajs], dim=0).detach().cpu().numpy()
     hit = colliding_mask(pts, contact)
     ring_r = 0.5 * contact   # drawn body radius = coll_tau
@@ -171,8 +138,8 @@ def main() -> None:
 
     def update(fi: int):
         scat.set_offsets(pts[:, fi, :])
-        if args.trail > 0:
-            i0 = max(0, fi - args.trail)
+        if trail > 0:
+            i0 = max(0, fi - trail)
             for i, line in enumerate(trails):
                 line.set_data(pts[i, i0 : fi + 1, 0], pts[i, i0 : fi + 1, 1])
         n_hit = 0
@@ -200,20 +167,19 @@ def main() -> None:
         )
         return (scat, title, *trails, *rings, *attr_rings)
 
-    anim = FuncAnimation(fig, update, frames=args.n_frames, interval=1000 / args.fps, blit=False)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    if args.out.suffix.lower() == ".gif":
-        writer = PillowWriter(fps=args.fps)
+    # Real-time playback: n_frames spans [0, t_coll_end], so clip duration == sim duration.
+    real_fps = n_frames / t_coll_end
+    anim = FuncAnimation(fig, update, frames=n_frames, interval=1000.0 / real_fps, blit=False)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.suffix.lower() == ".gif":
+        writer = PillowWriter(fps=real_fps)
     else:
-        writer = FFMpegWriter(fps=args.fps, codec="libx264", bitrate=4000)
-    anim.save(args.out, writer=writer)
+        writer = FFMpegWriter(fps=real_fps, codec="libopenh264", bitrate=4000)
+    anim.save(out, writer=writer)
     plt.close(fig)
     print(
-        f"saved {args.out.resolve()}  "
+        f"saved {out.resolve()}  "
         f"(groups={len(groups)}, attraction={len(attr)}, anim window={t_coll_end:.0f}s, "
-        f"full traj={t_anim_end:.0f}s as bg, trail={args.trail}, red ring r={ring_r:g})"
+        f"full traj={t_anim_end:.0f}s as bg, trail={trail}, red ring r={ring_r:g})"
     )
-
-
-if __name__ == "__main__":
-    main()
