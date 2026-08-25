@@ -9,6 +9,120 @@ changelog entry that closed it, so old references stay valid.
 
 ---
 
+## ⚠️ Highest priority — active work (mono / c1 / vref)
+
+These three are the **current focus, above every other OPEN item below**. They are planned
+improvements (not bugs), and follow the design doc given for them (mono = beta-ReLU replacing
+softplus; c1 = pin `c_g[1]`/`c_d[1]` so multi-segment optimization is C1-continuous; vref =
+length-independent c_d init + inter-round **full (direction + magnitude) C1**). Execute in order
+**Step 3 (mono)
+→ Step 2 (c1) → Step 1 (vref)**, each verified and reported before the next starts.
+Helper-placement rule: a helper used only by `sim/` lives in `sim/`; one also used by `math/`
+lives in `math/`.
+
+**Confirmed decisions (2026-08-25).**
+- mono uses the *smoothed* **beta-ReLU** `(softplus(βz)/β)²` with `β = mono_beta = 50` — NOT a
+  hard `relu(z)²` (the kink at 0 would break C∞ and hurt Newton). `1/β ≈ 0.02` stays below
+  typical c_d spacing, so the old `softplus(z)²` constant bias (~0.92 even when strictly
+  increasing) is removed while staying smooth.
+- c1 seam continuity is **full C1 (direction + magnitude)**: the new segment's start takes the
+  previous segment's end velocity as a *vector* — direction via `c_g[1]`, magnitude via `c_d[1]`.
+  **No SDF fallback**: a seam merely continues an already-feasible prev-end motion, so it does not
+  hit a wall (per design decision 2026-08-25).
+- `weights` stays **8-dimensional**. These three tasks touch the mono *formula*, the *pin mask*,
+  and the *sim init* only — they do NOT add any new energy weight.
+- vref's arc length `L` is sampled **once at init only** and never updated during optimization
+  (preserves the `c_g,c_d` gradient-independence assumption in `grad_hess`).
+
+### OPEN-7 — mono: softplus → beta-ReLU (Step 3, math/)
+
+**Priority:** highest. **Status:** open.
+
+**What / why.** The c_d monotonicity penalty is `mono = _softplus_sq(cd[:-1] - cd[1:])`
+(`softplus(z)²`). Because `softplus(0)² ≈ 0.48`, even a strictly-increasing cd is charged
+≈0.92, and the term *encourages acceleration* (larger gaps preferred). Replace with the
+smoothed **beta-ReLU** `(softplus(βz)/β)²`: for z≤0 it is ≈0 (bias removed), for z>0 it
+penalises z²; still C∞, so Newton is unharmed. `β = mono_beta` (default 50); 1/β is the
+smoothing width and must stay well below typical c_d spacing.
+
+**Files (all math/, since mono lives in the math energy).**
+- `grad_hess.py`: add `mono_beta()`, `_mono_pen` / `_d_mono_pen` / `_d2_mono_pen`; replace the
+  3 mono call sites in `energy_cd_penalty` / `grad_cd_penalty` / `hess_cd_penalty`.
+- `cpp/grad_hess_core.{h,cpp}`: add `mono_pen` / `d_mono_pen` / `d2_mono_pen`, process-wide
+  `g_mono_beta`, and `set_mono_beta` / `get_mono_beta`; replace the 3 sites in
+  `energy/grad/hess_cd_penalty`.
+- `cpp/bindings.cpp`: call `set_mono_beta` from the Python side (once per Problem).
+- `config.yml`: add `mono_beta: 50.0`.
+
+**Verify.** New `checks/test_mono.py`: (1) Python `ana` vs `autograd` for `mono_pen` ≈1e-17;
+(2) C++ `full` vs Python `full` with only the mono weight non-zero → ΔG/ΔH ≈1e-15;
+(3) **strictly-increasing cd ⇒ mono energy ≈0** (bias gone, vs old ~0.92);
+(4) tune `mono_beta` and confirm the curve matches `checks/mono_penalty_restored.png`.
+Rerun baseline, report the E(x_opt) shift.
+
+### OPEN-8 — c1: pin c_g[1]/c_d[1] for C1 continuity + n_spans_temporal=2 (Step 2, math/)
+
+**Priority:** highest. **Status:** open.
+
+**What / why.** Only `c_g[0]` (and `c_d[0]` under spline) is pinned today ⇒ C0 only. Endpoint
+derivatives are `γ_s(0) ∝ (c_g[1] − c_g[0])` and `ẋ(0) ∝ (c_d[1] − c_d[0])` (verified
+numerically at k=3), so C1 needs `c_g[1]` and `c_d[1]` frozen too. Extend `_pin_mask`; also
+raise `n_spans_temporal 1→2` because otherwise, after freezing `c_d[0],c_d[1]`, only 1 temporal
+DOF remains and the speed profile degenerates.
+
+**Files (math/).**
+- `optimizer5.py` `_pin_mask`: pin `c_g[0],[1]` when `n_cg>=4`; `c_d[0],[1]` when `n_cd>1`.
+  Downstream `_mask` / `_pack_mask` / `_remap` / the C++ `free_agents` path are all *derived*
+  from `pin`, so no C++ change is needed. Before freezing, set `c_g[1]/c_d[1]` to the
+  C1-matching value (single round = the init value; multi-round = full vector C1 injected from the
+  previous segment's end velocity, see OPEN-9). For a standalone (no-prev) round the frozen value
+  is just the natural init, so baseline loses 3 DOF/agent — report any E(x_opt) shift as expected
+  behaviour, not a regression.
+- `config.yml`: `n_spans_temporal: 1 → 2`.
+
+**SDF fallback: NONE.** A seam continues an already-feasible prev-end motion, so the frozen
+  start (carrying the prev-end direction) does not hit a wall; no fallback to freezing-only-`c_0`.
+
+**Verify.** Seam scenario: solver DOF −3/agent; `x` and `p_dot` numerically **full C1** (direction
+  + magnitude) across the seam.
+Rerun baseline: still converges, report the E(x_opt) shift and wall/collision feasibility;
+measure the `n_spans_temporal=2` Hessian-overhead delta.
+
+### OPEN-9 — vref: length-independent c_d init + inter-round full (direction+magnitude) C1 (Step 1, sim/ only)
+
+**Priority:** highest. **Status:** open.
+
+**What / why.** `cd = linspace(0,1)` makes speed ∝ arc length L (farther = faster). Replace with
+the Greville approximation `cd_j = min(1−ε, ξ_j · v_ref·T / L)` so the initial speed ≈ `v_ref`
+and is decoupled from L and T. `ξ_j` = Greville abscissae of the open-uniform B-spline; `L` =
+the **actual spline arc length** of `cg` (`∫‖γ_s(s)‖ds`, sampled ~300 pts) — NOT the A* polyline
+(the fitted spline is shorter). Multi-round: the new segment's start is **full C1** with the previous segment's end velocity
+(vector). Concretely, at round init (in `sim/`, math stays read-only): set `c_g[1] = c_g[0] +
+(c_g_prev[−1] − c_g_prev[−2])` so the start spatial tangent equals the prev end tangent
+(**direction** C1), and set `c_d[1] = v_prev_end · T · (U_k−U_1) / ((k−1)·‖γ_s(0)‖)` from the
+prev end speed (**magnitude** C1). Both are frozen by OPEN-8's pin mask, so the seam stays C1
+through optimization. Record each round's end velocity `v_end` (vector) for the next round. Allow
+plateaus (=speed 0, e.g. at goal) — **no
+monotonic fix**: the `min(1−ε,·)` cap makes every cd point past the point where the agent would
+reach the goal *overlap at `1−ε`*, i.e. the agent has stopped at the goal (this is exactly "init
+by average speed v_ref; if that finishes before T, pile the leftover cd points at the end = not
+moving"). The in-motion portion always moves at ≈ v_ref **regardless of how large T is**; T only
+decides whether/where the plateau starts. `L` is computed **once at init only** (never updated during optimization, to
+preserve `c_g,c_d` gradient independence). Record each round's end speed `v_end` for the next
+round.
+
+**Files (sim/ only — math/ stays read-only).**
+- `sim/sim_config.json`: add `v_ref: 1.0`.
+- `sim/run_world.py`: add `init_temporal_cd(L, T, v_ref, v_prev_end)` + helpers
+  `_spatial_arclen` and `_greville_points_open_uniform`. Helpers live in `sim/` because only
+  sim uses them (per the placement rule above).
+
+**Verify.** Numerical probe `L∈{3,6,12,22} × T∈{5,10}`: initial `v_mean ≈ v_ref` (vs current
+0.6/1.2/2.4/4.4). Run `one_round` / `mini`: compare speed curves before/after optimization;
+check the "slows down over time" artefact is gone. Multi-round seam: speed magnitude continuous.
+
+---
+
 ## OPEN-1 — `-ffast-math` is enabled on the C++ extension
 
 **Status:** open. Logged 2026-08-10.
