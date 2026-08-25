@@ -1,0 +1,24 @@
+{
+  "_comment": "Sim-layer config for sim/run_world.py. Trajopt parameters (k, spans, weights, coll_tau, stage_*, ...) come from math/config.yml; map_path and traj_duration in CONFIG are overridden at runtime from here.",
+
+  "sim_time": 50.0,
+  "opt_ahead": 10.0,
+
+  "sim_fps": 60,
+  "vis_fps": 20,
+
+  "social_thres": 1.5,
+  "window": 5.0,
+  "t_thres": 0.5,
+
+  "per_word": 0.2,
+  "v_meet": 1.8,
+  "reach_tol": 0.5,
+
+  "enable_llm": true,
+  "opt_verbose": false,
+  "showplt": false,
+
+  "scenario": "files/mini",
+  "log_root": "logs"
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "start": [5.0, 14.0],
+    "goal": "exit",
+    "fixed": false,
+    "personality": "Name is Bob. Friendly commuter, likes small talk, heading home."
+  },
+  {
+    "start": [25.0, 16.5],
+    "goal": "entrance",
+    "fixed": false,
+    "personality": "Name is Alice. Curious and chatty, always up for a detour with company."
+  },
+  {
+    "start": [5.0, 20.0],
+    "goal": "cafe",
+    "fixed": false,
+    "personality": "Name is Carol. In a hurry, prefers not to stop, answers briefly."
+  }
+]
