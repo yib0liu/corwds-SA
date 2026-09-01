@@ -80,62 +80,62 @@ class SpatialCurve(Bspline):
         return J
 
 
-class LinearTemporalReparam:
-    """Fixed linear reparam: x(t) = t/T, ẋ = 1/T (no c_d DOF)."""
+# class LinearTemporalReparam:
+#     """Fixed linear reparam: x(t) = t/T, ẋ = 1/T (no c_d DOF)."""
 
-    def __init__(self, duration: float):
-        self.duration = duration
-        self.cd = torch.zeros(0)
+#     def __init__(self, duration: float):
+#         self.duration = duration
+#         self.cd = torch.zeros(0)
 
-    def x(self, t: Tensor) -> Tensor:
-        return t / self.duration
+#     def x(self, t: Tensor) -> Tensor:
+#         return t / self.duration
 
-    def x_dot(self, t: Tensor) -> Tensor:
-        return torch.ones_like(t) / self.duration
+#     def x_dot(self, t: Tensor) -> Tensor:
+#         return torch.ones_like(t) / self.duration
 
-    def dx_dcd(self, t: Tensor) -> Tensor:
-        return self.cd
+#     def dx_dcd(self, t: Tensor) -> Tensor:
+#         return self.cd
 
-    def dx_dot_dcd(self, t: Tensor) -> Tensor:
-        return self.cd
+#     def dx_dot_dcd(self, t: Tensor) -> Tensor:
+#         return self.cd
 
-    def d2x_dcd2(self, t: Tensor) -> Tensor:
-        return self.cd.new_zeros(0, 0)
+#     def d2x_dcd2(self, t: Tensor) -> Tensor:
+#         return self.cd.new_zeros(0, 0)
 
-    def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
-        return self.cd
+#     def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
+#         return self.cd
 
-    def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
-        return self.cd.new_zeros(0, 0)
+#     def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
+#         return self.cd.new_zeros(0, 0)
 
 
-class ConstantTemporalReparam:
-    """Fixed reparam: x(t) = 0, ẋ = 0 (no c_d DOF)."""
+# class ConstantTemporalReparam:
+#     """Fixed reparam: x(t) = 0, ẋ = 0 (no c_d DOF)."""
 
-    def __init__(self, duration: float):
-        self.duration = duration
-        self.cd = torch.zeros(0)
+#     def __init__(self, duration: float):
+#         self.duration = duration
+#         self.cd = torch.zeros(0)
 
-    def x(self, t: Tensor) -> Tensor:
-        return torch.zeros_like(t)
+#     def x(self, t: Tensor) -> Tensor:
+#         return torch.zeros_like(t)
 
-    def x_dot(self, t: Tensor) -> Tensor:
-        return torch.zeros_like(t)
+#     def x_dot(self, t: Tensor) -> Tensor:
+#         return torch.zeros_like(t)
 
-    def dx_dcd(self, t: Tensor) -> Tensor:
-        return self.cd
+#     def dx_dcd(self, t: Tensor) -> Tensor:
+#         return self.cd
 
-    def dx_dot_dcd(self, t: Tensor) -> Tensor:
-        return self.cd
+#     def dx_dot_dcd(self, t: Tensor) -> Tensor:
+#         return self.cd
 
-    def d2x_dcd2(self, t: Tensor) -> Tensor:
-        return self.cd.new_zeros(0, 0)
+#     def d2x_dcd2(self, t: Tensor) -> Tensor:
+#         return self.cd.new_zeros(0, 0)
 
-    def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
-        return self.cd
+#     def d2x_dot2_dcd(self, t: Tensor) -> Tensor:
+#         return self.cd
 
-    def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
-        return self.cd.new_zeros(0, 0)
+#     def d2x_dot2_dcd2(self, t: Tensor) -> Tensor:
+#         return self.cd.new_zeros(0, 0)
 
 
 class TemporalReparam(Bspline):
@@ -176,7 +176,7 @@ class TemporalReparam(Bspline):
         return 2.0 * torch.outer(dxd, dxd)
 
 
-TemporalReparamLike = LinearTemporalReparam | ConstantTemporalReparam | TemporalReparam
+TemporalReparamLike = TemporalReparam
 
 
 class Trajectory:
@@ -200,10 +200,7 @@ class Trajectory:
 
     @property
     def reparam(self) -> str:
-        if isinstance(self.temporal, LinearTemporalReparam):
-            return "linear"
-        if isinstance(self.temporal, ConstantTemporalReparam):
-            return "constant"
+        # Temporal reparam is always a spline (linear/constant options removed).
         return "spline"
 
     def x(self, t: Tensor) -> Tensor:
@@ -230,13 +227,10 @@ def make_trajectory(
     duration: float,
     *,
     k: int,
-    reparam: str,
+    reparam: str = "spline",
 ) -> Trajectory:
     spatial = SpatialCurve(cg, k=k, n=cg.shape[0])
-    if reparam == "linear":
-        temporal: TemporalReparamLike = LinearTemporalReparam(duration)
-    elif reparam == "constant":
-        temporal = ConstantTemporalReparam(duration)
-    else:
-        temporal = TemporalReparam(cd, duration, k=k, n=cd.numel())
+    if reparam != "spline":
+        raise ValueError(f"only 'spline' temporal reparam is supported, got {reparam!r}")
+    temporal = TemporalReparam(cd, duration, k=k, n=cd.numel())
     return Trajectory(spatial, temporal)
