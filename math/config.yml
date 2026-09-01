@@ -48,7 +48,10 @@ dtype: float64
 device: cpu                   # cpu | mps | cuda
 v_min: -0.1
 v_max: 2.1
-vel_beta: 10.0
+vel_beta: 100.0               # softplus transition width ~1/beta; needs beta*|v_min| >> 1 or
+                              # speed=0 (a resting plateau) sits in the transition and gets
+                              # charged. beta=10 charged ~1e-3 at both speed=0 and speed=2.0.
+                              # Boundary curvature is beta-independent, so this adds no stiffness.
 backend: cpp                  # autograd | ana | cpp
 
 log_steps: true

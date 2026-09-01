@@ -1,0 +1,2922 @@
+logging stdout/stderr → /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/run.log
+loaded 8 agents from agents/agents_small_short_map2.json  (cp_spacing_m=3.0, v_ref=1.0, T=30.0; n_cg 6..16, n_cd 12..12, DOF/agent 18..28)
+verify_grad_hess: skipped (CONFIG verify_grad_hess=false)
+reparam=spline, backend=cpp, map=maps/map2.txt, world_size=30.0, traj_duration=30.0, coll_horizon=10.0, t_coll=[0,10] n=120, log_steps=True, DOF(full)=166, free=142, n_agents=8, freeze_cell=12.0, freeze_max_block=40
+free DOF=142, E(x0)=2.728761e+00 ‖∇E‖=2.333051e+01
+  saved logs/monoxdotvbeta/before/agent_0/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_0/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_0/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_1/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_1/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_1/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_2/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_2/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_2/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_3/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_3/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_3/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_4/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_4/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_4/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_5/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_5/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_5/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_6/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_6/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_6/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_7/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/before/agent_7/gamma_polynomial.png
+  saved logs/monoxdotvbeta/before/agent_7/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/before/agent_0/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_0/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_0/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_0/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_0/wall_spatial.png
+  saved logs/monoxdotvbeta/before/agent_1/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_1/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_1/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_1/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_1/wall_spatial.png
+  saved logs/monoxdotvbeta/before/agent_2/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_2/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_2/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_2/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_2/wall_spatial.png
+  saved logs/monoxdotvbeta/before/agent_3/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_3/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_3/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_3/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_3/wall_spatial.png
+  saved logs/monoxdotvbeta/before/agent_4/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_4/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_4/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_4/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_4/wall_spatial.png
+  saved logs/monoxdotvbeta/before/agent_5/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_5/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_5/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_5/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_5/wall_spatial.png
+  saved logs/monoxdotvbeta/before/agent_6/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_6/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_6/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_6/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_6/wall_spatial.png
+  saved logs/monoxdotvbeta/before/agent_7/vel_gamma_s.png
+  saved logs/monoxdotvbeta/before/agent_7/vel_trajectory.png
+  saved logs/monoxdotvbeta/before/agent_7/len_spatial.png
+  saved logs/monoxdotvbeta/before/agent_7/tgt_spatial.png
+  saved logs/monoxdotvbeta/before/agent_7/wall_spatial.png
+  saved logs/monoxdotvbeta/before/coll_two_agent.png
+  saved logs/monoxdotvbeta/before/attr_two_agent.png
+
+--- round 1: solo (one agent free, everybody else a frozen obstacle) ---
+  [solo0] ...
+[[35mtiming[0m] constraint set update 1.2e-05s
+Starting SparseNewton with RobustArmijo solve f₀=1.16608 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000651s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000622s
+[[35mtiming[0m] assembly time 0.00211s
+[[35mtiming[0m] linear solve 0.137s
+linear solve residual 2.5101345672831917e-14
+[[35mtiming[0m] compute update direction 0.139s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=1.16608 ‖∇f‖=2.11888
+[[35mtiming[0m] LS begin 0.00204s
+[[35mtiming[0m] LS compute finite energy step size 0.000654s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.9e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00224s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.02e-06s
+ls it: 0 ΔE: 5999999999.920547, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 2.2e-06s
+ls it: 1 ΔE: 5999999999.937939, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 2.37e-06s
+ls it: 2 ΔE: 5999999999.963798, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 1.91e-06s
+ls it: 3 ΔE: 4999999999.980606, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 1.82e-06s
+ls it: 4 ΔE: 4999999999.98998, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 1.95e-06s
+ls it: 5 ΔE: 999999999.994909, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 1.76e-06s
+ls it: 6 ΔE: 999999999.9974343, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 1.73e-06s
+ls it: 7 ΔE: 999999999.9987121, Δx: 2.1039353731942594
+[[35mtiming[0m] solution changed - constraint set update in LS 2.4e-06s
+ls it: 8 ΔE: -0.0006452079045247139, Δx: 2.1039353731942594
+[[35mtiming[0m] energy min in LS 0.00585s
+[[35mtiming[0m] LS end 2.23e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00390625 final_step_size=0.00390625)
+[[35mtiming[0m] line search 0.0115s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=2.11888 ‖∇f‖_rel=nan ‖Δx‖=2.10394 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.165496 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000653s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000623s
+[[35mtiming[0m] assembly time 0.00197s
+[[35mtiming[0m] linear solve 0.00317s
+linear solve residual 1.4907149603506315e-14
+[[35mtiming[0m] compute update direction 0.00519s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=1.16544 ‖∇f‖=2.1106
+[[35mtiming[0m] LS begin 0.00184s
+[[35mtiming[0m] LS compute finite energy step size 0.000632s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.06e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.32e-06s
+ls it: 0 ΔE: 5999999999.9183855, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 2.06e-06s
+ls it: 1 ΔE: 5999999999.938422, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 1.59e-06s
+ls it: 2 ΔE: 5999999999.96408, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 1.71e-06s
+ls it: 3 ΔE: 4999999999.980757, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 2.2e-06s
+ls it: 4 ΔE: 4999999999.990057, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 1.97e-06s
+ls it: 5 ΔE: 999999999.9949487, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 1.81e-06s
+ls it: 6 ΔE: 999999999.9974543, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 1.77e-06s
+ls it: 7 ΔE: 999999999.9987221, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 1.49e-06s
+ls it: 8 ΔE: 999999999.9993598, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 1.78e-06s
+ls it: 9 ΔE: 0.0045733473934195246, Δx: 2.091652075299644
+[[35mtiming[0m] solution changed - constraint set update in LS 2.28e-06s
+ls it: 10 ΔE: -0.00016027916434668832, Δx: 2.091652075299644
+[[35mtiming[0m] energy min in LS 0.00817s
+[[35mtiming[0m] LS end 2.17e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0009765625 final_step_size=0.0009765625)
+[[35mtiming[0m] line search 0.0136s
+[SparseNewton][RobustArmijo] iters=1 Δf=0.000645208 ‖∇f‖=2.1106 ‖∇f‖_rel=0.996094 ‖Δx‖=2.09165 ‖Δx‖_rel=0.994162 Δx⋅∇f(x)=-0.164206 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000661s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000623s
+[[35mtiming[0m] assembly time 0.00196s
+[[35mtiming[0m] linear solve 0.00306s
+linear solve residual 1.2321367240137804e-14
+[[35mtiming[0m] compute update direction 0.00515s
+[SparseNewton][RobustArmijo] pre LS iter=2 f=1.16528 ‖∇f‖=2.10854
+[[35mtiming[0m] LS begin 0.0021s
+[[35mtiming[0m] LS compute finite energy step size 0.000641s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.79e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00227s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.55e-06s
+ls it: 0 ΔE: 5999999999.918059, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 2.38e-06s
+ls it: 1 ΔE: 5999999999.938542, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 2.23e-06s
+ls it: 2 ΔE: 5999999999.964149, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 1.41e-06s
+ls it: 3 ΔE: 4999999999.980794, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 1.98e-06s
+ls it: 4 ΔE: 4999999999.990076, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 2.02e-06s
+ls it: 5 ΔE: 999999999.9949586, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 1.56e-06s
+ls it: 6 ΔE: 999999999.9974593, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 1.98e-06s
+ls it: 7 ΔE: 999999999.9987247, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 1.93e-06s
+ls it: 8 ΔE: 999999999.9993612, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 1.62e-06s
+ls it: 9 ΔE: 999999999.9996802, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 1.87e-06s
+ls it: 10 ΔE: 0.00100290443385731, Δx: 2.085733866568717
+[[35mtiming[0m] solution changed - constraint set update in LS 2.62e-06s
+ls it: 11 ΔE: -7.986029408746376e-05, Δx: 2.085733866568717
+[[35mtiming[0m] energy min in LS 0.00897s
+[[35mtiming[0m] LS end 2.09e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00048828125 final_step_size=0.00048828125)
+[[35mtiming[0m] line search 0.0147s
+[SparseNewton][RobustArmijo] iters=2 Δf=0.000160279 ‖∇f‖=2.10854 ‖∇f‖_rel=0.995121 ‖Δx‖=2.08573 ‖Δx‖_rel=0.991349 Δx⋅∇f(x)=-0.163885 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000659s
+[[35mtiming[0m] compute gradient 0.00115s
+[[35mtiming[0m] verify gradient 0.000627s
+[[35mtiming[0m] assembly time 0.00195s
+[[35mtiming[0m] linear solve 0.00046s
+linear solve residual 2.662184139528963e-16
+[[35mtiming[0m] compute update direction 0.00247s
+[SparseNewton][RobustArmijo] pre LS iter=3 f=1.1652 ‖∇f‖=2.1416
+[[35mtiming[0m] LS begin 0.00199s
+[[35mtiming[0m] LS compute finite energy step size 0.000636s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.03e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00227s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.17e-06s
+ls it: 0 ΔE: -0.08186274798205195, Δx: 2.043755303698022
+[[35mtiming[0m] energy min in LS 0.000659s
+[[35mtiming[0m] LS end 3e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00626s
+[SparseNewton][RobustArmijo] iters=3 Δf=7.98603e-05 ‖∇f‖=2.1416 ‖∇f‖_rel=1.01072 ‖Δx‖=2.04376 ‖Δx‖_rel=0.971396 Δx⋅∇f(x)=-0.163726 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000656s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000619s
+[[35mtiming[0m] assembly time 0.00194s
+[[35mtiming[0m] linear solve 0.000927s
+linear solve residual 2.4532694677906934e-18
+[[35mtiming[0m] compute update direction 0.00294s
+[SparseNewton][RobustArmijo] pre LS iter=4 f=1.08333 ‖∇f‖=0.0287606
+[[35mtiming[0m] LS begin 0.00187s
+[[35mtiming[0m] LS compute finite energy step size 0.000626s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.51e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00224s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.28e-06s
+ls it: 0 ΔE: -1.1500740737524495e-07, Δx: 6.78467850975797e-06
+[[35mtiming[0m] energy min in LS 0.000658s
+[[35mtiming[0m] LS end 2.12e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00609s
+[SparseNewton][RobustArmijo] iters=4 Δf=0.0818627 ‖∇f‖=0.0287606 ‖∇f‖_rel=0.0135735 ‖Δx‖=6.78468e-06 ‖Δx‖_rel=3.22476e-06 Δx⋅∇f(x)=-1.95125e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000658s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000624s
+[[35mtiming[0m] assembly time 0.00194s
+[[35mtiming[0m] linear solve 0.00133s
+linear solve residual 6.133173710640997e-19
+[[35mtiming[0m] compute update direction 0.00333s
+[SparseNewton][RobustArmijo] pre LS iter=5 f=1.08333 ‖∇f‖=0.00760886
+[[35mtiming[0m] LS begin 0.0018s
+[[35mtiming[0m] LS compute finite energy step size 0.000625s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.53e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.25e-06s
+ls it: 0 ΔE: -1.650811976006139e-08, Δx: 3.699232051268506e-06
+[[35mtiming[0m] energy min in LS 0.000646s
+[[35mtiming[0m] LS end 2.14e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00599s
+[SparseNewton][RobustArmijo] iters=5 Δf=1.15007e-07 ‖∇f‖=0.00760886 ‖∇f‖_rel=0.00359099 ‖Δx‖=3.69923e-06 ‖Δx‖_rel=1.75824e-06 Δx⋅∇f(x)=-2.81438e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00066s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00195s
+[[35mtiming[0m] linear solve 0.00136s
+linear solve residual 7.339495704868009e-23
+[[35mtiming[0m] compute update direction 0.00347s
+[SparseNewton][RobustArmijo] pre LS iter=6 f=1.08333 ‖∇f‖=0.00196118
+[[35mtiming[0m] LS begin 0.00179s
+[[35mtiming[0m] LS compute finite energy step size 0.000629s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.4e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00228s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.43e-06s
+ls it: 0 ΔE: -2.222270367724377e-09, Δx: 1.9377597012331163e-06
+[[35mtiming[0m] energy min in LS 0.000649s
+[[35mtiming[0m] LS end 1.88e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00604s
+[SparseNewton][RobustArmijo] iters=6 Δf=1.65081e-08 ‖∇f‖=0.00196118 ‖∇f‖_rel=0.000925575 ‖Δx‖=1.93776e-06 ‖Δx‖_rel=9.21017e-07 Δx⋅∇f(x)=-3.79873e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000647s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000621s
+[[35mtiming[0m] assembly time 0.00194s
+[[35mtiming[0m] linear solve 0.00149s
+linear solve residual 1.5091457330047393e-19
+[[35mtiming[0m] compute update direction 0.00349s
+[SparseNewton][RobustArmijo] pre LS iter=7 f=1.08333 ‖∇f‖=0.000498153
+[[35mtiming[0m] LS begin 0.00179s
+[[35mtiming[0m] LS compute finite energy step size 0.00062s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.26e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00226s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.55e-06s
+ls it: 0 ΔE: -2.886784145061938e-10, Δx: 9.935365748257468e-07
+[[35mtiming[0m] energy min in LS 0.000641s
+[[35mtiming[0m] LS end 1.95e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00601s
+[SparseNewton][RobustArmijo] iters=7 Δf=2.22227e-09 ‖∇f‖=0.000498153 ‖∇f‖_rel=0.000235102 ‖Δx‖=9.93537e-07 ‖Δx‖_rel=4.72228e-07 Δx⋅∇f(x)=-4.94158e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000656s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00194s
+[[35mtiming[0m] linear solve 0.0014s
+linear solve residual 2.4432276040251568e-20
+[[35mtiming[0m] compute update direction 0.0034s
+[SparseNewton][RobustArmijo] pre LS iter=8 f=1.08333 ‖∇f‖=0.000125554
+[[35mtiming[0m] LS begin 0.00177s
+[[35mtiming[0m] LS compute finite energy step size 0.00063s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.8e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00225s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.6e-06s
+ls it: 0 ΔE: -3.6800118508040214e-11, Δx: 5.05150965452432e-07
+[[35mtiming[0m] energy min in LS 0.00065s
+[[35mtiming[0m] LS end 2.46e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00599s
+[SparseNewton][RobustArmijo] iters=8 Δf=2.88678e-10 ‖∇f‖=0.000125554 ‖∇f‖_rel=5.92549e-05 ‖Δx‖=5.05151e-07 ‖Δx‖_rel=2.40098e-07 Δx⋅∇f(x)=-6.30388e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00066s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000625s
+[[35mtiming[0m] assembly time 0.00197s
+[[35mtiming[0m] linear solve 0.00244s
+linear solve residual 2.524112006506688e-20
+[[35mtiming[0m] compute update direction 0.00454s
+[SparseNewton][RobustArmijo] pre LS iter=9 f=1.08333 ‖∇f‖=3.15175e-05
+[[35mtiming[0m] LS begin 0.00179s
+[[35mtiming[0m] LS compute finite energy step size 0.000643s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.35e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00226s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.01e-06s
+ls it: 0 ΔE: -4.645173135031655e-12, Δx: 2.5863397085278386e-07
+[[35mtiming[0m] energy min in LS 0.000656s
+[[35mtiming[0m] LS end 1.89e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00605s
+[SparseNewton][RobustArmijo] iters=9 Δf=3.68001e-11 ‖∇f‖=3.15175e-05 ‖∇f‖_rel=1.48746e-05 ‖Δx‖=2.58634e-07 ‖Δx‖_rel=1.22929e-07 Δx⋅∇f(x)=-7.9612e-12 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000649s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000619s
+[[35mtiming[0m] assembly time 0.00196s
+[[35mtiming[0m] linear solve 0.00145s
+linear solve residual 5.58704814149701e-21
+[[35mtiming[0m] compute update direction 0.00346s
+[SparseNewton][RobustArmijo] pre LS iter=10 f=1.08333 ‖∇f‖=7.89566e-06
+[[35mtiming[0m] LS begin 0.00178s
+[[35mtiming[0m] LS compute finite energy step size 0.000633s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.67e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00227s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.24e-06s
+ls it: 0 ΔE: -5.841993555577574e-13, Δx: 1.3833720654673238e-07
+[[35mtiming[0m] energy min in LS 0.000656s
+[[35mtiming[0m] LS end 2.31e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00603s
+[SparseNewton][RobustArmijo] iters=10 Δf=4.64517e-12 ‖∇f‖=7.89566e-06 ‖∇f‖_rel=3.72634e-06 ‖Δx‖=1.38337e-07 ‖Δx‖_rel=6.57516e-08 Δx⋅∇f(x)=-1.0003e-12 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000653s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000627s
+[[35mtiming[0m] assembly time 0.00194s
+[[35mtiming[0m] linear solve 0.0128s
+linear solve residual 3.483536565884363e-21
+[[35mtiming[0m] compute update direction 0.0148s
+[SparseNewton][RobustArmijo] pre LS iter=11 f=1.08333 ‖∇f‖=1.97596e-06
+[[35mtiming[0m] LS begin 0.00187s
+[[35mtiming[0m] LS compute finite energy step size 0.000627s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.76e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00226s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.16e-06s
+ls it: 0 ΔE: -7.260858581048524e-14, Δx: 8.4332199055856e-08
+[[35mtiming[0m] energy min in LS 0.000653s
+[[35mtiming[0m] LS end 2.3e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00611s
+[SparseNewton][RobustArmijo] iters=11 Δf=5.84199e-13 ‖∇f‖=1.97596e-06 ‖∇f‖_rel=9.32551e-07 ‖Δx‖=8.43322e-08 ‖Δx‖_rel=4.00831e-08 Δx⋅∇f(x)=-1.25361e-13 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000649s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000623s
+[[35mtiming[0m] nonlinear solver 1.49s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 1.48697s (iters=12 Δf=7.26086e-14 ‖∇f‖=4.94246e-07 ‖∇f‖_rel=2.33259e-07 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 8.51e-03s, grad_f: 2.29e-02s, update_direction: 1.92e-01s, line_search: 9.44e-02s, constraint_set_update: 1.20e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.36e-02s; linear_solve: 1.67e-01s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 9.00e-05s, checking_for_nan_inf 7.60e-03s, broad_phase_ccd 3.21e-05s, narrow_phase_ccd 2.71e-02s, classical_line_search 2.89e-02s
+  [solo0] done it=12 ‖∇‖=4.942459356722279e-07
+  [solo1] ...
+[[35mtiming[0m] constraint set update 1.05e-05s
+Starting SparseNewton with RobustArmijo solve f₀=0.0905523 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000635s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000602s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00131s
+linear solve residual 5.348209606450387e-14
+[[35mtiming[0m] compute update direction 0.00322s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.0905523 ‖∇f‖=2.45016
+[[35mtiming[0m] LS begin 0.00177s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.59e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.58e-06s
+ls it: 0 ΔE: 9999999999.976116, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 2.28e-06s
+ls it: 1 ΔE: 9999999999.982086, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 1.9e-06s
+ls it: 2 ΔE: 9999999999.989552, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 2.29e-06s
+ls it: 3 ΔE: 8999999999.994404, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 1.78e-06s
+ls it: 4 ΔE: 8999999999.997108, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 1.54e-06s
+ls it: 5 ΔE: 8999999999.998531, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 1.74e-06s
+ls it: 6 ΔE: 999999999.9992595, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 1.59e-06s
+ls it: 7 ΔE: 999999999.9996283, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 1.77e-06s
+ls it: 8 ΔE: 999999999.9998138, Δx: 1.7617250864509242
+[[35mtiming[0m] solution changed - constraint set update in LS 1.58e-06s
+ls it: 9 ΔE: -9.321200120872286e-05, Δx: 1.7617250864509242
+[[35mtiming[0m] energy min in LS 0.00622s
+[[35mtiming[0m] LS end 1.83e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.001953125 final_step_size=0.001953125)
+[[35mtiming[0m] line search 0.0115s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=2.45016 ‖∇f‖_rel=nan ‖Δx‖=1.76173 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.0477712 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000611s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00136s
+linear solve residual 5.510036750194969e-14
+[[35mtiming[0m] compute update direction 0.00318s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=0.0904591 ‖∇f‖=2.44537
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.56e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00224s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.52e-06s
+ls it: 0 ΔE: 9999999999.976208, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 2.01e-06s
+ls it: 1 ΔE: 9999999999.982155, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.87e-06s
+ls it: 2 ΔE: 9999999999.98959, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.65e-06s
+ls it: 3 ΔE: 8999999999.994423, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.89e-06s
+ls it: 4 ΔE: 8999999999.997118, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.81e-06s
+ls it: 5 ΔE: 8999999999.998535, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.47e-06s
+ls it: 6 ΔE: 999999999.9992622, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.76e-06s
+ls it: 7 ΔE: 999999999.9996296, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.85e-06s
+ls it: 8 ΔE: 999999999.9998144, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.72e-06s
+ls it: 9 ΔE: 999999999.9999071, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.57e-06s
+ls it: 10 ΔE: 999999999.9999535, Δx: 1.7199677351800526
+[[35mtiming[0m] solution changed - constraint set update in LS 1.61e-06s
+ls it: 11 ΔE: -2.322907949180164e-05, Δx: 1.7199677351800526
+[[35mtiming[0m] energy min in LS 0.00741s
+[[35mtiming[0m] LS end 2.14e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00048828125 final_step_size=0.00048828125)
+[[35mtiming[0m] line search 0.0127s
+[SparseNewton][RobustArmijo] iters=1 Δf=9.3212e-05 ‖∇f‖=2.44537 ‖∇f‖_rel=0.998047 ‖Δx‖=1.71997 ‖Δx‖_rel=0.976297 Δx⋅∇f(x)=-0.0475848 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000634s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000601s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000543s
+linear solve residual 3.8105399163938224e-14
+[[35mtiming[0m] compute update direction 0.00237s
+[SparseNewton][RobustArmijo] pre LS iter=2 f=0.0904358 ‖∇f‖=2.44418
+[[35mtiming[0m] LS begin 0.00194s
+[[35mtiming[0m] LS compute finite energy step size 0.000616s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.71e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00225s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.29e-06s
+ls it: 0 ΔE: 9999999999.976233, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.98e-06s
+ls it: 1 ΔE: 9999999999.982174, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.79e-06s
+ls it: 2 ΔE: 9999999999.989601, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.5e-06s
+ls it: 3 ΔE: 8999999999.99443, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.83e-06s
+ls it: 4 ΔE: 8999999999.997124, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.62e-06s
+ls it: 5 ΔE: 8999999999.998537, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.94e-06s
+ls it: 6 ΔE: 999999999.9992629, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.74e-06s
+ls it: 7 ΔE: 999999999.9996301, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 2.38e-06s
+ls it: 8 ΔE: 999999999.9998146, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.81e-06s
+ls it: 9 ΔE: 999999999.9999073, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.89e-06s
+ls it: 10 ΔE: 999999999.9999536, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 1.82e-06s
+ls it: 11 ΔE: 999999999.9999768, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 2.43e-06s
+ls it: 12 ΔE: 0.00021323857028758553, Δx: 1.6757226241410823
+[[35mtiming[0m] solution changed - constraint set update in LS 2.28e-06s
+ls it: 13 ΔE: -4.1157547549242057e-07, Δx: 1.6757226241410823
+[[35mtiming[0m] energy min in LS 0.00971s
+[[35mtiming[0m] LS end 2.07e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0001220703125 final_step_size=0.0001220703125)
+[[35mtiming[0m] line search 0.0152s
+[SparseNewton][RobustArmijo] iters=2 Δf=2.32291e-05 ‖∇f‖=2.44418 ‖∇f‖_rel=0.99756 ‖Δx‖=1.67572 ‖Δx‖_rel=0.951183 Δx⋅∇f(x)=-0.0475383 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000656s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000616s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00258s
+linear solve residual 9.606102020682618e-16
+[[35mtiming[0m] compute update direction 0.0044s
+[SparseNewton][RobustArmijo] pre LS iter=3 f=0.0904354 ‖∇f‖=2.9765
+[[35mtiming[0m] LS begin 0.00177s
+[[35mtiming[0m] LS compute finite energy step size 0.00063s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.43e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.58e-06s
+ls it: 0 ΔE: -0.023757528939303788, Δx: 1.290454021392777
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 1.77e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00595s
+[SparseNewton][RobustArmijo] iters=3 Δf=4.11575e-07 ‖∇f‖=2.9765 ‖∇f‖_rel=1.21482 ‖Δx‖=1.29045 ‖Δx‖_rel=0.732495 Δx⋅∇f(x)=-0.0475335 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000632s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000608s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000419s
+linear solve residual 5.551115123125783e-17
+[[35mtiming[0m] compute update direction 0.00224s
+[SparseNewton][RobustArmijo] pre LS iter=4 f=0.0666779 ‖∇f‖=0.612533
+[[35mtiming[0m] LS begin 0.00183s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.83e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00224s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.4e-06s
+ls it: 0 ΔE: -9.075917989126436e-06, Δx: 0.011811415012505096
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 1.84e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.006s
+[SparseNewton][RobustArmijo] iters=4 Δf=0.0237575 ‖∇f‖=0.612533 ‖∇f‖_rel=0.249998 ‖Δx‖=0.0118114 ‖Δx‖_rel=0.00670446 Δx⋅∇f(x)=-1.50242e-05 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000608s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.0016s
+linear solve residual 1.8358587643600646e-17
+[[35mtiming[0m] compute update direction 0.00342s
+[SparseNewton][RobustArmijo] pre LS iter=5 f=0.0666688 ‖∇f‖=0.183522
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000613s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.58e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.69e-06s
+ls it: 0 ΔE: -1.7918228793212254e-06, Δx: 0.015290803612814497
+[[35mtiming[0m] energy min in LS 0.000633s
+[[35mtiming[0m] LS end 2.08e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00589s
+[SparseNewton][RobustArmijo] iters=5 Δf=9.07592e-06 ‖∇f‖=0.183522 ‖∇f‖_rel=0.0749021 ‖Δx‖=0.0152908 ‖Δx‖_rel=0.00867945 Δx⋅∇f(x)=-3.00608e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000645s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000453s
+linear solve residual 4.9065389333867974e-18
+[[35mtiming[0m] compute update direction 0.00227s
+[SparseNewton][RobustArmijo] pre LS iter=6 f=0.066667 ‖∇f‖=0.0514765
+[[35mtiming[0m] LS begin 0.00194s
+[[35mtiming[0m] LS compute finite energy step size 0.000613s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.89e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.24e-06s
+ls it: 0 ΔE: -2.979554209331381e-07, Δx: 0.017550995321876955
+[[35mtiming[0m] energy min in LS 0.000643s
+[[35mtiming[0m] LS end 2.2e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00608s
+[SparseNewton][RobustArmijo] iters=6 Δf=1.79182e-06 ‖∇f‖=0.0514765 ‖∇f‖_rel=0.0210095 ‖Δx‖=0.017551 ‖Δx‖_rel=0.00996239 Δx⋅∇f(x)=-5.04522e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000636s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00126s
+linear solve residual 1.939479807224432e-18
+[[35mtiming[0m] compute update direction 0.00309s
+[SparseNewton][RobustArmijo] pre LS iter=7 f=0.0666667 ‖∇f‖=0.0137621
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000607s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.6e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.73e-06s
+ls it: 0 ΔE: -4.389690794193157e-08, Δx: 0.01842370044114639
+[[35mtiming[0m] energy min in LS 0.000634s
+[[35mtiming[0m] LS end 2.32e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseNewton][RobustArmijo] iters=7 Δf=2.97955e-07 ‖∇f‖=0.0137621 ‖∇f‖_rel=0.00561682 ‖Δx‖=0.0184237 ‖Δx‖_rel=0.0104578 Δx⋅∇f(x)=-7.47527e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.0014s
+linear solve residual 3.755786496842898e-19
+[[35mtiming[0m] compute update direction 0.00333s
+[SparseNewton][RobustArmijo] pre LS iter=8 f=0.0666667 ‖∇f‖=0.0035691
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000629s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.55e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00224s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.33e-06s
+ls it: 0 ΔE: -5.999159904956919e-09, Δx: 0.01866926003373402
+[[35mtiming[0m] energy min in LS 0.000638s
+[[35mtiming[0m] LS end 1.88e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00594s
+[SparseNewton][RobustArmijo] iters=8 Δf=4.38969e-08 ‖∇f‖=0.0035691 ‖∇f‖_rel=0.00145668 ‖Δx‖=0.0186693 ‖Δx‖_rel=0.0105971 Δx⋅∇f(x)=-1.02487e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000635s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000617s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00419s
+linear solve residual 1.6263032587282567e-19
+[[35mtiming[0m] compute update direction 0.00602s
+[SparseNewton][RobustArmijo] pre LS iter=9 f=0.0666667 ‖∇f‖=0.000909634
+[[35mtiming[0m] LS begin 0.00177s
+[[35mtiming[0m] LS compute finite energy step size 0.000605s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.53e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.64e-06s
+ls it: 0 ΔE: -7.857149791901108e-10, Δx: 0.018730489599578612
+[[35mtiming[0m] energy min in LS 0.000631s
+[[35mtiming[0m] LS end 2.07e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseNewton][RobustArmijo] iters=9 Δf=5.99916e-09 ‖∇f‖=0.000909634 ‖∇f‖_rel=0.000371256 ‖Δx‖=0.0187305 ‖Δx‖_rel=0.0106319 Δx⋅∇f(x)=-1.34455e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000642s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000619s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.00145s
+linear solve residual 6.06087439757635e-20
+[[35mtiming[0m] compute update direction 0.00339s
+[SparseNewton][RobustArmijo] pre LS iter=10 f=0.0666667 ‖∇f‖=0.000229668
+[[35mtiming[0m] LS begin 0.00179s
+[[35mtiming[0m] LS compute finite energy step size 0.000639s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.86e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.46e-06s
+ls it: 0 ΔE: -1.0058880117735924e-10, Δx: 0.018745185029511485
+[[35mtiming[0m] energy min in LS 0.000645s
+[[35mtiming[0m] LS end 2.49e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00598s
+[SparseNewton][RobustArmijo] iters=10 Δf=7.85715e-10 ‖∇f‖=0.000229668 ‖∇f‖_rel=9.37361e-05 ‖Δx‖=0.0187452 ‖Δx‖_rel=0.0106402 Δx⋅∇f(x)=-1.72283e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00116s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00527s
+linear solve residual 1.9166167708542177e-20
+[[35mtiming[0m] compute update direction 0.00712s
+[SparseNewton][RobustArmijo] pre LS iter=11 f=0.0666667 ‖∇f‖=5.77053e-05
+[[35mtiming[0m] LS begin 0.00178s
+[[35mtiming[0m] LS compute finite energy step size 0.000611s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.72e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.4e-06s
+ls it: 0 ΔE: -1.2726569798005016e-11, Δx: 0.018748644895688754
+[[35mtiming[0m] energy min in LS 0.000636s
+[[35mtiming[0m] LS end 2.44e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00591s
+[SparseNewton][RobustArmijo] iters=11 Δf=1.00589e-10 ‖∇f‖=5.77053e-05 ‖∇f‖_rel=2.35517e-05 ‖Δx‖=0.0187486 ‖Δx‖_rel=0.0106422 Δx⋅∇f(x)=-2.18071e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000649s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000616s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00145s
+linear solve residual 6.33861416786991e-21
+[[35mtiming[0m] compute update direction 0.00328s
+[SparseNewton][RobustArmijo] pre LS iter=12 f=0.0666667 ‖∇f‖=1.44628e-05
+[[35mtiming[0m] LS begin 0.00174s
+[[35mtiming[0m] LS compute finite energy step size 0.000616s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.58e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.05e-06s
+ls it: 0 ΔE: -1.6005391456630491e-12, Δx: 0.018749438305690366
+[[35mtiming[0m] energy min in LS 0.000658s
+[[35mtiming[0m] LS end 2.03e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00604s
+[SparseNewton][RobustArmijo] iters=12 Δf=1.27266e-11 ‖∇f‖=1.44628e-05 ‖∇f‖_rel=5.90279e-06 ‖Δx‖=0.0187494 ‖Δx‖_rel=0.0106427 Δx⋅∇f(x)=-2.74315e-12 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000636s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000611s
+[[35mtiming[0m] assembly time 0.00181s
+[[35mtiming[0m] linear solve 0.00181s
+linear solve residual 2.9034826607675994e-21
+[[35mtiming[0m] compute update direction 0.00368s
+[SparseNewton][RobustArmijo] pre LS iter=13 f=0.0666667 ‖∇f‖=3.62026e-06
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000613s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.62e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.13e-06s
+ls it: 0 ΔE: -2.0067281170099704e-13, Δx: 0.018749609973400052
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 1.85e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00591s
+[SparseNewton][RobustArmijo] iters=13 Δf=1.60054e-12 ‖∇f‖=3.62026e-06 ‖∇f‖_rel=1.47756e-06 ‖Δx‖=0.0187496 ‖Δx‖_rel=0.0106428 Δx⋅∇f(x)=-3.43987e-13 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000639s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000605s
+[[35mtiming[0m] nonlinear solver 1.54s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 1.53666s (iters=14 Δf=2.00673e-13 ‖∇f‖=9.0564e-07 ‖∇f‖_rel=3.69625e-07 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 9.61e-03s, grad_f: 2.61e-02s, update_direction: 5.10e-02s, line_search: 1.05e-01s, constraint_set_update: 1.05e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.48e-02s; linear_solve: 2.51e-02s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 9.47e-05s, checking_for_nan_inf 8.63e-03s, broad_phase_ccd 3.70e-05s, narrow_phase_ccd 3.12e-02s, classical_line_search 3.04e-02s
+  [solo1] done it=14 ‖∇‖=9.056397227712557e-07
+  [solo2] ...
+[[35mtiming[0m] constraint set update 8.51e-06s
+Starting SparseNewton with RobustArmijo solve f₀=0.427413 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000645s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000611s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00141s
+linear solve residual 2.350348199635788e-14
+[[35mtiming[0m] compute update direction 0.00323s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.427413 ‖∇f‖=14.4356
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000606s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.06e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.29e-06s
+ls it: 0 ΔE: 9999999999.68592, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 1.71e-06s
+ls it: 1 ΔE: 8999999999.76444, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 3.11e-06s
+ls it: 2 ΔE: 999999999.8625902, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 1.6e-06s
+ls it: 3 ΔE: 999999999.9263875, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 1.68e-06s
+ls it: 4 ΔE: 999999999.961967, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 2.63e-06s
+ls it: 5 ΔE: 999999999.9806768, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 1.69e-06s
+ls it: 6 ΔE: 999999999.9902617, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 1.81e-06s
+ls it: 7 ΔE: 999999999.9951117, Δx: 1.2989501841589572
+[[35mtiming[0m] solution changed - constraint set update in LS 1.61e-06s
+ls it: 8 ΔE: -0.0024489527840519942, Δx: 1.2989501841589572
+[[35mtiming[0m] energy min in LS 0.00556s
+[[35mtiming[0m] LS end 2.29e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00390625 final_step_size=0.00390625)
+[[35mtiming[0m] line search 0.0108s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=14.4356 ‖∇f‖_rel=nan ‖Δx‖=1.29895 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.628159 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000637s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.00139s
+linear solve residual 2.335612401809456e-14
+[[35mtiming[0m] compute update direction 0.00336s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=0.424964 ‖∇f‖=14.3792
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000611s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.64e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.19e-06s
+ls it: 0 ΔE: 9999999999.68837, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 1.87e-06s
+ls it: 1 ΔE: 8999999999.766277, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 2.04e-06s
+ls it: 2 ΔE: 999999999.8636616, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 1.83e-06s
+ls it: 3 ΔE: 999999999.9269615, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 1.77e-06s
+ls it: 4 ΔE: 999999999.9622635, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 1.62e-06s
+ls it: 5 ΔE: 999999999.9808273, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 1.76e-06s
+ls it: 6 ΔE: 999999999.9903375, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 1.57e-06s
+ls it: 7 ΔE: 999999999.9951497, Δx: 1.2594800817470395
+[[35mtiming[0m] solution changed - constraint set update in LS 2.26e-06s
+ls it: 8 ΔE: -0.002325342263999053, Δx: 1.2594800817470395
+[[35mtiming[0m] energy min in LS 0.00558s
+[[35mtiming[0m] LS end 1.69e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00390625 final_step_size=0.00390625)
+[[35mtiming[0m] line search 0.0109s
+[SparseNewton][RobustArmijo] iters=1 Δf=0.00244895 ‖∇f‖=14.3792 ‖∇f‖_rel=0.996094 ‖Δx‖=1.25948 ‖Δx‖_rel=0.969614 Δx⋅∇f(x)=-0.623261 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000634s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000601s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00147s
+linear solve residual 5.358187114452959e-15
+[[35mtiming[0m] compute update direction 0.00328s
+[SparseNewton][RobustArmijo] pre LS iter=2 f=0.422638 ‖∇f‖=22.2104
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000609s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.87e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.42e-06s
+ls it: 0 ΔE: -0.3089509059392631, Δx: 1.1484432812904368
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 2.14e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseNewton][RobustArmijo] iters=2 Δf=0.00232534 ‖∇f‖=22.2104 ‖∇f‖_rel=1.53859 ‖Δx‖=1.14844 ‖Δx‖_rel=0.884132 Δx⋅∇f(x)=-0.618503 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000633s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00402s
+linear solve residual 2.525587191091939e-29
+[[35mtiming[0m] compute update direction 0.00584s
+[SparseNewton][RobustArmijo] pre LS iter=3 f=0.113688 ‖∇f‖=10.3875
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000604s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.54e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.21e-06s
+ls it: 0 ΔE: -0.0002411285654576184, Δx: 0.014371419564193348
+[[35mtiming[0m] energy min in LS 0.000629s
+[[35mtiming[0m] LS end 1.97e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00589s
+[SparseNewton][RobustArmijo] iters=3 Δf=0.308951 ‖∇f‖=10.3875 ‖∇f‖_rel=0.719577 ‖Δx‖=0.0143714 ‖Δx‖_rel=0.0110639 Δx⋅∇f(x)=-0.000381683 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000644s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000617s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.000436s
+linear solve residual 8.425052249232482e-31
+[[35mtiming[0m] compute update direction 0.00227s
+[SparseNewton][RobustArmijo] pre LS iter=4 f=0.113446 ‖∇f‖=3.78908
+[[35mtiming[0m] LS begin 0.00194s
+[[35mtiming[0m] LS compute finite energy step size 0.000616s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.69e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.38e-06s
+ls it: 0 ΔE: -8.326615894908851e-05, Δx: 0.01438706847273001
+[[35mtiming[0m] energy min in LS 0.000643s
+[[35mtiming[0m] LS end 1.79e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0061s
+[SparseNewton][RobustArmijo] iters=4 Δf=0.000241129 ‖∇f‖=3.78908 ‖∇f‖_rel=0.262482 ‖Δx‖=0.0143871 ‖Δx‖_rel=0.0110759 Δx⋅∇f(x)=-0.000134028 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000633s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00139s
+linear solve residual 4.5460302496865625e-31
+[[35mtiming[0m] compute update direction 0.00331s
+[SparseNewton][RobustArmijo] pre LS iter=5 f=0.113363 ‖∇f‖=1.28909
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000606s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.43e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.66e-06s
+ls it: 0 ΔE: -2.336909752274907e-05, Δx: 0.014389033380108981
+[[35mtiming[0m] energy min in LS 0.000636s
+[[35mtiming[0m] LS end 2.14e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00591s
+[SparseNewton][RobustArmijo] iters=5 Δf=8.32662e-05 ‖∇f‖=1.28909 ‖∇f‖_rel=0.0892994 ‖Δx‖=0.014389 ‖Δx‖_rel=0.0110774 Δx⋅∇f(x)=-3.82788e-05 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000647s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000616s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00138s
+linear solve residual 2.7755575615628914e-17
+[[35mtiming[0m] compute update direction 0.0032s
+[SparseNewton][RobustArmijo] pre LS iter=6 f=0.11334 ‖∇f‖=0.405832
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000624s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.79e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.37e-06s
+ls it: 0 ΔE: -5.272530503197537e-06, Δx: 0.01438725191502341
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 3.09e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00592s
+[SparseNewton][RobustArmijo] iters=6 Δf=2.33691e-05 ‖∇f‖=0.405832 ‖∇f‖_rel=0.0281133 ‖Δx‖=0.0143873 ‖Δx‖_rel=0.0110761 Δx⋅∇f(x)=-8.77273e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000651s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00143s
+linear solve residual 7.898473275870589e-32
+[[35mtiming[0m] compute update direction 0.00328s
+[SparseNewton][RobustArmijo] pre LS iter=7 f=0.113334 ‖∇f‖=0.118621
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000612s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.49e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.71e-06s
+ls it: 0 ΔE: -9.752726281703206e-07, Δx: 0.014384871681991663
+[[35mtiming[0m] energy min in LS 0.000639s
+[[35mtiming[0m] LS end 2.21e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00609s
+[SparseNewton][RobustArmijo] iters=7 Δf=5.27253e-06 ‖∇f‖=0.118621 ‖∇f‖_rel=0.00821728 ‖Δx‖=0.0143849 ‖Δx‖_rel=0.0110742 Δx⋅∇f(x)=-1.64223e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000632s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000606s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00149s
+linear solve residual 1.734723475976807e-18
+[[35mtiming[0m] compute update direction 0.0035s
+[SparseNewton][RobustArmijo] pre LS iter=8 f=0.113334 ‖∇f‖=0.0326498
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000618s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.28e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.77e-06s
+ls it: 0 ΔE: -1.5457200425172957e-07, Δx: 0.014382982580651486
+[[35mtiming[0m] energy min in LS 0.000652s
+[[35mtiming[0m] LS end 2.19e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00593s
+[SparseNewton][RobustArmijo] iters=8 Δf=9.75273e-07 ‖∇f‖=0.0326498 ‖∇f‖_rel=0.00226175 ‖Δx‖=0.014383 ‖Δx‖_rel=0.0110728 Δx⋅∇f(x)=-2.62345e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000642s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000606s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00139s
+linear solve residual 9.744520381096137e-33
+[[35mtiming[0m] compute update direction 0.00322s
+[SparseNewton][RobustArmijo] pre LS iter=9 f=0.113333 ‖∇f‖=0.00862126
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000616s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.66e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.11e-06s
+ls it: 0 ΔE: -2.2082330630723845e-08, Δx: 0.014381770266767338
+[[35mtiming[0m] energy min in LS 0.000654s
+[[35mtiming[0m] LS end 2.1e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00591s
+[SparseNewton][RobustArmijo] iters=9 Δf=1.54572e-07 ‖∇f‖=0.00862126 ‖∇f‖_rel=0.000597222 ‖Δx‖=0.0143818 ‖Δx‖_rel=0.0110718 Δx⋅∇f(x)=-3.76546e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00165s
+linear solve residual 9.269890952722005e-18
+[[35mtiming[0m] compute update direction 0.00348s
+[SparseNewton][RobustArmijo] pre LS iter=10 f=0.113333 ‖∇f‖=0.00221966
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000612s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.47e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.65e-06s
+ls it: 0 ΔE: -2.964615442024865e-09, Δx: 0.011354767907745273
+[[35mtiming[0m] energy min in LS 0.000638s
+[[35mtiming[0m] LS end 1.95e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00591s
+[SparseNewton][RobustArmijo] iters=10 Δf=2.20823e-08 ‖∇f‖=0.00221966 ‖∇f‖_rel=0.000153763 ‖Δx‖=0.0113548 ‖Δx‖_rel=0.0087415 Δx⋅∇f(x)=-5.06824e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000635s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000603s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00138s
+linear solve residual 1.0754881684829513e-17
+[[35mtiming[0m] compute update direction 0.00332s
+[SparseNewton][RobustArmijo] pre LS iter=11 f=0.113333 ‖∇f‖=0.000563472
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000618s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.49e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.12e-06s
+ls it: 0 ΔE: -3.8455143236415523e-10, Δx: 0.00664371817286402
+[[35mtiming[0m] energy min in LS 0.000644s
+[[35mtiming[0m] LS end 1.84e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00593s
+[SparseNewton][RobustArmijo] iters=11 Δf=2.96462e-09 ‖∇f‖=0.000563472 ‖∇f‖_rel=3.90335e-05 ‖Δx‖=0.00664372 ‖Δx‖_rel=0.00511468 Δx⋅∇f(x)=-6.58309e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000638s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00142s
+linear solve residual 8.80997102848677e-18
+[[35mtiming[0m] compute update direction 0.00324s
+[SparseNewton][RobustArmijo] pre LS iter=12 f=0.113333 ‖∇f‖=0.000141972
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000611s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.63e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.07e-06s
+ls it: 0 ΔE: -4.898403904718407e-11, Δx: 0.004320926816342833
+[[35mtiming[0m] energy min in LS 0.000635s
+[[35mtiming[0m] LS end 2.59e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseNewton][RobustArmijo] iters=12 Δf=3.84551e-10 ‖∇f‖=0.000141972 ‖∇f‖_rel=9.83486e-06 ‖Δx‖=0.00432093 ‖Δx‖_rel=0.00332648 Δx⋅∇f(x)=-8.39134e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00064s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00153s
+linear solve residual 6.462395702553366e-18
+[[35mtiming[0m] compute update direction 0.00345s
+[SparseNewton][RobustArmijo] pre LS iter=13 f=0.113333 ‖∇f‖=3.56334e-05
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000615s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.74e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.99e-06s
+ls it: 0 ΔE: -6.1815830232347935e-12, Δx: 0.004415158379056597
+[[35mtiming[0m] energy min in LS 0.000634s
+[[35mtiming[0m] LS end 1.82e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00591s
+[SparseNewton][RobustArmijo] iters=13 Δf=4.8984e-11 ‖∇f‖=3.56334e-05 ‖∇f‖_rel=2.46844e-06 ‖Δx‖=0.00441516 ‖Δx‖_rel=0.00339902 Δx⋅∇f(x)=-1.05932e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000649s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000611s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00058s
+linear solve residual 5.2828423713950605e-18
+[[35mtiming[0m] compute update direction 0.00251s
+[SparseNewton][RobustArmijo] pre LS iter=14 f=0.113333 ‖∇f‖=8.92602e-06
+[[35mtiming[0m] LS begin 0.00224s
+[[35mtiming[0m] LS compute finite energy step size 0.000621s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.88e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00225s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.35e-06s
+ls it: 0 ΔE: -7.763928389081798e-13, Δx: 0.0033064552751547313
+[[35mtiming[0m] energy min in LS 0.000644s
+[[35mtiming[0m] LS end 2.25e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00645s
+[SparseNewton][RobustArmijo] iters=14 Δf=6.18158e-12 ‖∇f‖=8.92602e-06 ‖∇f‖_rel=6.18334e-07 ‖Δx‖=0.00330646 ‖Δx‖_rel=0.00254548 Δx⋅∇f(x)=-1.33074e-12 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000611s
+[[35mtiming[0m] assembly time 0.0018s
+[[35mtiming[0m] linear solve 0.00152s
+linear solve residual 4.413160261323734e-18
+[[35mtiming[0m] compute update direction 0.00338s
+[SparseNewton][RobustArmijo] pre LS iter=15 f=0.113333 ‖∇f‖=2.23373e-06
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000658s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.61e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.08e-06s
+ls it: 0 ΔE: -9.728329253277934e-14, Δx: 0.002738047852418319
+[[35mtiming[0m] energy min in LS 0.000631s
+[[35mtiming[0m] LS end 2.23e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00594s
+[SparseNewton][RobustArmijo] iters=15 Δf=7.76393e-13 ‖∇f‖=2.23373e-06 ‖∇f‖_rel=1.54737e-07 ‖Δx‖=0.00273805 ‖Δx‖_rel=0.00210789 Δx⋅∇f(x)=-1.66756e-13 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000636s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000628s
+[[35mtiming[0m] nonlinear solver 1.72s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 1.72128s (iters=16 Δf=9.72833e-14 ‖∇f‖=5.58709e-07 ‖∇f‖_rel=3.87036e-08 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.09e-02s, grad_f: 2.95e-02s, update_direction: 5.39e-02s, line_search: 1.05e-01s, constraint_set_update: 8.51e-06s
+[[35mtiming[0m][SparseNewton] assembly: 2.84e-02s; linear_solve: 2.39e-02s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 6.99e-05s, checking_for_nan_inf 9.86e-03s, broad_phase_ccd 4.13e-05s, narrow_phase_ccd 3.56e-02s, classical_line_search 2.01e-02s
+  [solo2] done it=16 ‖∇‖=5.587094057890029e-07
+  [solo3] ...
+[[35mtiming[0m] constraint set update 7.31e-06s
+Starting SparseNewton with RobustArmijo solve f₀=0.427413 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000635s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000605s
+[[35mtiming[0m] assembly time 0.00175s
+[[35mtiming[0m] linear solve 0.00143s
+linear solve residual 2.5298490266155914e-14
+[[35mtiming[0m] compute update direction 0.00329s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.427413 ‖∇f‖=14.4356
+[[35mtiming[0m] LS begin 0.00178s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.41e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.58e-06s
+ls it: 0 ΔE: 9999999999.68592, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 2.08e-06s
+ls it: 1 ΔE: 8999999999.76444, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 1.97e-06s
+ls it: 2 ΔE: 999999999.8625902, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 2.07e-06s
+ls it: 3 ΔE: 999999999.9263875, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 1.86e-06s
+ls it: 4 ΔE: 999999999.961967, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 1.97e-06s
+ls it: 5 ΔE: 999999999.9806768, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 1.76e-06s
+ls it: 6 ΔE: 999999999.9902617, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 1.42e-06s
+ls it: 7 ΔE: 999999999.9951117, Δx: 1.3016077727094795
+[[35mtiming[0m] solution changed - constraint set update in LS 1.84e-06s
+ls it: 8 ΔE: -0.0024489527840546033, Δx: 1.3016077727094795
+[[35mtiming[0m] energy min in LS 0.00556s
+[[35mtiming[0m] LS end 1.8e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00390625 final_step_size=0.00390625)
+[[35mtiming[0m] line search 0.0108s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=14.4356 ‖∇f‖_rel=nan ‖Δx‖=1.30161 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.628159 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00064s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000613s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000457s
+linear solve residual 1.8423187735264193e-14
+[[35mtiming[0m] compute update direction 0.00233s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=0.424964 ‖∇f‖=14.3792
+[[35mtiming[0m] LS begin 0.00248s
+[[35mtiming[0m] LS compute finite energy step size 0.000659s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.75e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.38e-06s
+ls it: 0 ΔE: 9999999999.68837, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.68e-06s
+ls it: 1 ΔE: 8999999999.766277, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.86e-06s
+ls it: 2 ΔE: 999999999.8636616, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 2.05e-06s
+ls it: 3 ΔE: 999999999.9269615, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.9e-06s
+ls it: 4 ΔE: 999999999.9622635, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.89e-06s
+ls it: 5 ΔE: 999999999.9808273, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.87e-06s
+ls it: 6 ΔE: 999999999.9903375, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.69e-06s
+ls it: 7 ΔE: 999999999.9951497, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.73e-06s
+ls it: 8 ΔE: 999999999.9975702, Δx: 1.2723462488353596
+[[35mtiming[0m] solution changed - constraint set update in LS 1.28e-06s
+ls it: 9 ΔE: -0.0012161176300277687, Δx: 1.2723462488353596
+[[35mtiming[0m] energy min in LS 0.00615s
+[[35mtiming[0m] LS end 2.02e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.001953125 final_step_size=0.001953125)
+[[35mtiming[0m] line search 0.0122s
+[SparseNewton][RobustArmijo] iters=1 Δf=0.00244895 ‖∇f‖=14.3792 ‖∇f‖_rel=0.996094 ‖Δx‖=1.27235 ‖Δx‖_rel=0.977519 Δx⋅∇f(x)=-0.623261 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000637s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000621s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.00158s
+linear solve residual 1.5321981494737242e-14
+[[35mtiming[0m] compute update direction 0.00343s
+[SparseNewton][RobustArmijo] pre LS iter=2 f=0.423748 ‖∇f‖=14.3511
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000609s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.77e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.44e-06s
+ls it: 0 ΔE: 9999999999.689585, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 2.54e-06s
+ls it: 1 ΔE: 8999999999.767189, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.67e-06s
+ls it: 2 ΔE: 999999999.8641938, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.82e-06s
+ls it: 3 ΔE: 999999999.9272466, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.7e-06s
+ls it: 4 ΔE: 999999999.9624108, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.37e-06s
+ls it: 5 ΔE: 999999999.9809022, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.55e-06s
+ls it: 6 ΔE: 999999999.9903753, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.89e-06s
+ls it: 7 ΔE: 999999999.9951687, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 2.02e-06s
+ls it: 8 ΔE: 999999999.9975796, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.62e-06s
+ls it: 9 ΔE: 999999999.9987887, Δx: 1.293844887668869
+[[35mtiming[0m] solution changed - constraint set update in LS 1.4e-06s
+ls it: 10 ΔE: -0.0006059734206486644, Δx: 1.293844887668869
+[[35mtiming[0m] energy min in LS 0.00675s
+[[35mtiming[0m] LS end 1.72e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0009765625 final_step_size=0.0009765625)
+[[35mtiming[0m] line search 0.012s
+[SparseNewton][RobustArmijo] iters=2 Δf=0.00121612 ‖∇f‖=14.3511 ‖∇f‖_rel=0.994148 ‖Δx‖=1.29384 ‖Δx‖_rel=0.994036 Δx⋅∇f(x)=-0.620829 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000644s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.0014s
+linear solve residual 8.433948410446648e-15
+[[35mtiming[0m] compute update direction 0.00332s
+[SparseNewton][RobustArmijo] pre LS iter=3 f=0.423142 ‖∇f‖=14.342
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000613s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.7e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.21e-06s
+ls it: 0 ΔE: -0.3098083383006912, Δx: 1.1495758435962806
+[[35mtiming[0m] energy min in LS 0.000628s
+[[35mtiming[0m] LS end 2.5e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00589s
+[SparseNewton][RobustArmijo] iters=3 Δf=0.000605973 ‖∇f‖=14.342 ‖∇f‖_rel=0.993517 ‖Δx‖=1.14958 ‖Δx‖_rel=0.883197 Δx⋅∇f(x)=-0.619617 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000642s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00145s
+linear solve residual 4.84869951806108e-19
+[[35mtiming[0m] compute update direction 0.00327s
+[SparseNewton][RobustArmijo] pre LS iter=4 f=0.113333 ‖∇f‖=0.00474707
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.45e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.6e-06s
+ls it: 0 ΔE: -9.15197941042667e-09, Δx: 0.01436022086491917
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 2.13e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00593s
+[SparseNewton][RobustArmijo] iters=4 Δf=0.309808 ‖∇f‖=0.00474707 ‖∇f‖_rel=0.000328844 ‖Δx‖=0.0143602 ‖Δx‖_rel=0.0110327 Δx⋅∇f(x)=-1.56267e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000616s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.0014s
+linear solve residual 1.0842021724855044e-19
+[[35mtiming[0m] compute update direction 0.00322s
+[SparseNewton][RobustArmijo] pre LS iter=5 f=0.113333 ‖∇f‖=0.0012133
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000606s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.24e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.23e-06s
+ls it: 0 ΔE: -1.206967831235417e-09, Δx: 0.014375801322230567
+[[35mtiming[0m] energy min in LS 0.000632s
+[[35mtiming[0m] LS end 2.05e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseNewton][RobustArmijo] iters=5 Δf=9.15198e-09 ‖∇f‖=0.0012133 ‖∇f‖_rel=8.40492e-05 ‖Δx‖=0.0143758 ‖Δx‖_rel=0.0110446 Δx⋅∇f(x)=-2.06486e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000634s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000624s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000932s
+linear solve residual 4.2856853864461685e-20
+[[35mtiming[0m] compute update direction 0.00277s
+[SparseNewton][RobustArmijo] pre LS iter=6 f=0.113333 ‖∇f‖=0.0003068
+[[35mtiming[0m] LS begin 0.00181s
+[[35mtiming[0m] LS compute finite energy step size 0.000604s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.3e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.49e-06s
+ls it: 0 ΔE: -1.5508164197264307e-10, Δx: 0.014379393100473453
+[[35mtiming[0m] energy min in LS 0.000636s
+[[35mtiming[0m] LS end 1.83e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00594s
+[SparseNewton][RobustArmijo] iters=6 Δf=1.20697e-09 ‖∇f‖=0.0003068 ‖∇f‖_rel=2.1253e-05 ‖Δx‖=0.0143794 ‖Δx‖_rel=0.0110474 Δx⋅∇f(x)=-2.65579e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000638s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000613s
+[[35mtiming[0m] assembly time 0.00175s
+[[35mtiming[0m] linear solve 0.0013s
+linear solve residual 1.9166167708542177e-20
+[[35mtiming[0m] compute update direction 0.00322s
+[SparseNewton][RobustArmijo] pre LS iter=7 f=0.113333 ‖∇f‖=7.71446e-05
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.0006s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.95e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00223s
+[[35mtiming[0m] solution changed - constraint set update in LS 2e-06s
+ls it: 0 ΔE: -1.965769214073987e-11, Δx: 0.014380175643347466
+[[35mtiming[0m] energy min in LS 0.000625s
+[[35mtiming[0m] LS end 1.79e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00589s
+[SparseNewton][RobustArmijo] iters=7 Δf=1.55082e-10 ‖∇f‖=7.71446e-05 ‖∇f‖_rel=5.34405e-06 ‖Δx‖=0.0143802 ‖Δx‖_rel=0.011048 Δx⋅∇f(x)=-3.36813e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000639s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00175s
+[[35mtiming[0m] linear solve 0.000534s
+linear solve residual 5.744856954857805e-21
+[[35mtiming[0m] compute update direction 0.00235s
+[SparseNewton][RobustArmijo] pre LS iter=8 f=0.113333 ‖∇f‖=1.93424e-05
+[[35mtiming[0m] LS begin 0.00258s
+[[35mtiming[0m] LS compute finite energy step size 0.00106s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.56e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00369s
+[[35mtiming[0m] solution changed - constraint set update in LS 4.12e-06s
+ls it: 0 ΔE: -2.47452058843578e-12, Δx: 0.014380323332953962
+[[35mtiming[0m] energy min in LS 0.00101s
+[[35mtiming[0m] LS end 2.16e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00919s
+[SparseNewton][RobustArmijo] iters=8 Δf=1.96577e-11 ‖∇f‖=1.93424e-05 ‖∇f‖_rel=1.33991e-06 ‖Δx‖=0.0143803 ‖Δx‖_rel=0.0110481 Δx⋅∇f(x)=-4.24097e-12 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000656s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000619s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00148s
+linear solve residual 4.581031084999147e-21
+[[35mtiming[0m] compute update direction 0.00331s
+[SparseNewton][RobustArmijo] pre LS iter=9 f=0.113333 ‖∇f‖=4.84268e-06
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000608s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.72e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.42e-06s
+ls it: 0 ΔE: -3.104599910486172e-13, Δx: 0.014380338585729995
+[[35mtiming[0m] energy min in LS 0.000628s
+[[35mtiming[0m] LS end 1.95e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00588s
+[SparseNewton][RobustArmijo] iters=9 Δf=2.47452e-12 ‖∇f‖=4.84268e-06 ‖∇f‖_rel=3.35468e-07 ‖Δx‖=0.0143803 ‖Δx‖_rel=0.0110481 Δx⋅∇f(x)=-5.32067e-13 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00064s
+[[35mtiming[0m] compute gradient 0.00115s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.000472s
+linear solve residual 3.130156363915247e-21
+[[35mtiming[0m] compute update direction 0.00234s
+[SparseNewton][RobustArmijo] pre LS iter=10 f=0.113333 ‖∇f‖=1.21156e-06
+[[35mtiming[0m] LS begin 0.00191s
+[[35mtiming[0m] LS compute finite energy step size 0.000622s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.5e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00215s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.04e-06s
+ls it: 0 ΔE: -3.8871683649688293e-14, Δx: 0.014380332056236761
+[[35mtiming[0m] energy min in LS 0.00064s
+[[35mtiming[0m] LS end 2.67e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.006s
+[SparseNewton][RobustArmijo] iters=10 Δf=3.1046e-13 ‖∇f‖=1.21156e-06 ‖∇f‖_rel=8.39285e-08 ‖Δx‖=0.0143803 ‖Δx‖_rel=0.0110481 Δx⋅∇f(x)=-6.66314e-14 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00066s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000619s
+[[35mtiming[0m] nonlinear solver 1.22s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 1.22009s (iters=11 Δf=3.88717e-14 ‖∇f‖=3.03001e-07 ‖∇f‖_rel=2.09898e-08 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 7.71e-03s, grad_f: 2.09e-02s, update_direction: 3.29e-02s, line_search: 8.56e-02s, constraint_set_update: 7.31e-06s
+[[35mtiming[0m][SparseNewton] assembly: 1.94e-02s; linear_solve: 1.24e-02s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 7.80e-05s, checking_for_nan_inf 7.21e-03s, broad_phase_ccd 3.04e-05s, narrow_phase_ccd 2.58e-02s, classical_line_search 2.39e-02s
+  [solo3] done it=11 ‖∇‖=3.030006432729097e-07
+  [solo4] ...
+[[35mtiming[0m] constraint set update 7.74e-06s
+Starting SparseNewton with RobustArmijo solve f₀=0.0632645 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000631s
+[[35mtiming[0m] compute gradient 0.0011s
+[[35mtiming[0m] verify gradient 0.000602s
+[[35mtiming[0m] assembly time 0.00172s
+[[35mtiming[0m] linear solve 0.000404s
+linear solve residual 6.3268496051615905e-12
+[[35mtiming[0m] compute update direction 0.00219s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.0632645 ‖∇f‖=0.758717
+[[35mtiming[0m] LS begin 0.00196s
+[[35mtiming[0m] LS compute finite energy step size 0.000599s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.54e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.17e-06s
+ls it: 0 ΔE: 10000980911.19362, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 2.32e-06s
+ls it: 1 ΔE: 10000238601.488264, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 1.45e-06s
+ls it: 2 ΔE: 10000057045.149715, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 1.83e-06s
+ls it: 3 ΔE: 10000013082.667633, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 1.94e-06s
+ls it: 4 ΔE: 10000002755.264114, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 1.45e-06s
+ls it: 5 ΔE: 10000000487.043785, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 1.53e-06s
+ls it: 6 ΔE: 10000000055.845959, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 1.55e-06s
+ls it: 7 ΔE: 0.8435212162860495, Δx: 220.1075416657119
+[[35mtiming[0m] solution changed - constraint set update in LS 1.56e-06s
+ls it: 8 ΔE: -5.1444561392680055e-05, Δx: 220.1075416657119
+[[35mtiming[0m] energy min in LS 0.00549s
+[[35mtiming[0m] LS end 1.99e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00390625 final_step_size=0.00390625)
+[[35mtiming[0m] line search 0.0109s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=0.758717 ‖∇f‖_rel=nan ‖Δx‖=220.108 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.0131956 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000637s
+[[35mtiming[0m] compute gradient 0.0011s
+[[35mtiming[0m] verify gradient 0.000599s
+[[35mtiming[0m] assembly time 0.00171s
+[[35mtiming[0m] linear solve 0.000894s
+linear solve residual 6.080709610883253e-15
+[[35mtiming[0m] compute update direction 0.00267s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=0.063213 ‖∇f‖=0.755753
+[[35mtiming[0m] LS begin 0.00183s
+[[35mtiming[0m] LS compute finite energy step size 0.000606s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.55e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.78e-06s
+ls it: 0 ΔE: -0.006546345607215641, Δx: 1.123827891452018
+[[35mtiming[0m] energy min in LS 0.000627s
+[[35mtiming[0m] LS end 2.22e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00596s
+[SparseNewton][RobustArmijo] iters=1 Δf=5.14446e-05 ‖∇f‖=0.755753 ‖∇f‖_rel=0.996094 ‖Δx‖=1.12383 ‖Δx‖_rel=0.00510581 Δx⋅∇f(x)=-0.0130927 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000636s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000606s
+[[35mtiming[0m] nonlinear solver 0.298s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.298318s (iters=2 Δf=0.00654635 ‖∇f‖=1.43939e-10 ‖∇f‖_rel=1.89714e-10 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.90e-03s, grad_f: 5.11e-03s, update_direction: 4.86e-03s, line_search: 1.69e-02s, constraint_set_update: 7.74e-06s
+[[35mtiming[0m][SparseNewton] assembly: 3.43e-03s; linear_solve: 1.30e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 1.86e-05s, checking_for_nan_inf 1.20e-03s, broad_phase_ccd 5.09e-06s, narrow_phase_ccd 4.44e-03s, classical_line_search 6.11e-03s
+  [solo4] done it=2 ‖∇‖=1.4393898836859631e-10
+  [solo5] ...
+[[35mtiming[0m] constraint set update 1.12e-05s
+Starting SparseNewton with RobustArmijo solve f₀=0.130905 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000645s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000619s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00137s
+linear solve residual 4.3326960616042157e-14
+[[35mtiming[0m] compute update direction 0.00321s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.130905 ‖∇f‖=1.26614
+[[35mtiming[0m] LS begin 0.00178s
+[[35mtiming[0m] LS compute finite energy step size 0.000612s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.81e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00226s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.31e-06s
+ls it: 0 ΔE: 9999999999.965761, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 2.18e-06s
+ls it: 1 ΔE: 9999999999.974321, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 1.64e-06s
+ls it: 2 ΔE: 9999999999.985022, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 2.01e-06s
+ls it: 3 ΔE: 9999999999.991976, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 1.71e-06s
+ls it: 4 ΔE: 8999999999.995853, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 1.69e-06s
+ls it: 5 ΔE: 8999999999.997892, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 1.43e-06s
+ls it: 6 ΔE: 7999999999.998939, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 1.82e-06s
+ls it: 7 ΔE: 999999999.9994671, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 1.65e-06s
+ls it: 8 ΔE: 999999999.9997331, Δx: 2.1886242440157027
+[[35mtiming[0m] solution changed - constraint set update in LS 1.6e-06s
+ls it: 9 ΔE: -0.00013361249604762482, Δx: 2.1886242440157027
+[[35mtiming[0m] energy min in LS 0.00623s
+[[35mtiming[0m] LS end 2.25e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.001953125 final_step_size=0.001953125)
+[[35mtiming[0m] line search 0.0116s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.26614 ‖∇f‖_rel=nan ‖Δx‖=2.18862 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.0684765 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000666s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000623s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00132s
+linear solve residual 4.825942080862499e-14
+[[35mtiming[0m] compute update direction 0.00327s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=0.130771 ‖∇f‖=1.26367
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.00061s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.41e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00225s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.96e-06s
+ls it: 0 ΔE: 9999999999.965895, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.95e-06s
+ls it: 1 ΔE: 9999999999.97442, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.93e-06s
+ls it: 2 ΔE: 9999999999.985079, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.55e-06s
+ls it: 3 ΔE: 9999999999.992006, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.64e-06s
+ls it: 4 ΔE: 8999999999.99587, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.93e-06s
+ls it: 5 ΔE: 8999999999.997902, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.74e-06s
+ls it: 6 ΔE: 8999999999.998943, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.61e-06s
+ls it: 7 ΔE: 999999999.9994693, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.74e-06s
+ls it: 8 ΔE: 999999999.999734, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.72e-06s
+ls it: 9 ΔE: 999999999.999867, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.67e-06s
+ls it: 10 ΔE: 999999999.9999335, Δx: 2.147116035171977
+[[35mtiming[0m] solution changed - constraint set update in LS 1.52e-06s
+ls it: 11 ΔE: -3.3297164008100344e-05, Δx: 2.147116035171977
+[[35mtiming[0m] energy min in LS 0.00745s
+[[35mtiming[0m] LS end 2.26e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.00048828125 final_step_size=0.00048828125)
+[[35mtiming[0m] line search 0.0128s
+[SparseNewton][RobustArmijo] iters=1 Δf=0.000133612 ‖∇f‖=1.26367 ‖∇f‖_rel=0.998047 ‖Δx‖=2.14712 ‖Δx‖_rel=0.981035 Δx⋅∇f(x)=-0.0682092 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00152s
+linear solve residual 3.35777282277916e-14
+[[35mtiming[0m] compute update direction 0.00335s
+[SparseNewton][RobustArmijo] pre LS iter=2 f=0.130738 ‖∇f‖=1.26305
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000617s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.96e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00225s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.16e-06s
+ls it: 0 ΔE: 9999999999.965929, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.83e-06s
+ls it: 1 ΔE: 9999999999.974447, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.84e-06s
+ls it: 2 ΔE: 9999999999.985094, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.42e-06s
+ls it: 3 ΔE: 9999999999.992014, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 2.38e-06s
+ls it: 4 ΔE: 8999999999.995876, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.83e-06s
+ls it: 5 ΔE: 8999999999.997906, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.71e-06s
+ls it: 6 ΔE: 8999999999.998945, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.78e-06s
+ls it: 7 ΔE: 999999999.9994696, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.45e-06s
+ls it: 8 ΔE: 999999999.9997344, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.64e-06s
+ls it: 9 ΔE: 999999999.999867, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.81e-06s
+ls it: 10 ΔE: 999999999.9999335, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.78e-06s
+ls it: 11 ΔE: 999999999.9999667, Δx: 2.160675520765515
+[[35mtiming[0m] solution changed - constraint set update in LS 1.83e-06s
+ls it: 12 ΔE: -1.131673699297786e-05, Δx: 2.160675520765515
+[[35mtiming[0m] energy min in LS 0.0081s
+[[35mtiming[0m] LS end 2.16e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.000244140625 final_step_size=0.000244140625)
+[[35mtiming[0m] line search 0.0134s
+[SparseNewton][RobustArmijo] iters=2 Δf=3.32972e-05 ‖∇f‖=1.26305 ‖∇f‖_rel=0.99756 ‖Δx‖=2.16068 ‖Δx‖_rel=0.98723 Δx⋅∇f(x)=-0.0681427 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000646s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.0014s
+linear solve residual 3.171062109481683e-16
+[[35mtiming[0m] compute update direction 0.00323s
+[SparseNewton][RobustArmijo] pre LS iter=3 f=0.130727 ‖∇f‖=1.80406
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000627s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.7e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00226s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.43e-06s
+ls it: 0 ΔE: -0.034048966998697125, Δx: 1.869464453284853
+[[35mtiming[0m] energy min in LS 0.000641s
+[[35mtiming[0m] LS end 2.73e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00597s
+[SparseNewton][RobustArmijo] iters=3 Δf=1.13167e-05 ‖∇f‖=1.80406 ‖∇f‖_rel=1.42485 ‖Δx‖=1.86946 ‖Δx‖_rel=0.854173 Δx⋅∇f(x)=-0.068116 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000646s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000624s
+[[35mtiming[0m] assembly time 0.00175s
+[[35mtiming[0m] linear solve 0.00139s
+linear solve residual 6.206335383118183e-17
+[[35mtiming[0m] compute update direction 0.00329s
+[SparseNewton][RobustArmijo] pre LS iter=4 f=0.0966777 ‖∇f‖=0.605381
+[[35mtiming[0m] LS begin 0.00178s
+[[35mtiming[0m] LS compute finite energy step size 0.000626s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.43e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.64e-06s
+ls it: 0 ΔE: -8.937988400320451e-06, Δx: 0.007069256696666767
+[[35mtiming[0m] energy min in LS 0.000641s
+[[35mtiming[0m] LS end 2.31e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00597s
+[SparseNewton][RobustArmijo] iters=4 Δf=0.034049 ‖∇f‖=0.605381 ‖∇f‖_rel=0.478132 ‖Δx‖=0.00706926 ‖Δx‖_rel=0.00323 Δx⋅∇f(x)=-1.47981e-05 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000645s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.00181s
+[[35mtiming[0m] linear solve 0.000593s
+linear solve residual 1.5515838457795457e-17
+[[35mtiming[0m] compute update direction 0.00246s
+[SparseNewton][RobustArmijo] pre LS iter=5 f=0.0966688 ‖∇f‖=0.181246
+[[35mtiming[0m] LS begin 0.00196s
+[[35mtiming[0m] LS compute finite energy step size 0.000618s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.09e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00218s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.44e-06s
+ls it: 0 ΔE: -1.7611542258572088e-06, Δx: 0.009671288188512138
+[[35mtiming[0m] energy min in LS 0.000647s
+[[35mtiming[0m] LS end 2.17e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0061s
+[SparseNewton][RobustArmijo] iters=5 Δf=8.93799e-06 ‖∇f‖=0.181246 ‖∇f‖_rel=0.143148 ‖Δx‖=0.00967129 ‖Δx‖_rel=0.00441889 Δx⋅∇f(x)=-2.95496e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000637s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000613s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.000964s
+linear solve residual 4.7984535558955056e-30
+[[35mtiming[0m] compute update direction 0.00281s
+[SparseNewton][RobustArmijo] pre LS iter=6 f=0.096667 ‖∇f‖=0.0508087
+[[35mtiming[0m] LS begin 0.00191s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.74e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.4e-06s
+ls it: 0 ΔE: -2.924242301638458e-07, Δx: 0.012579155256539201
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 2.2e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00605s
+[SparseNewton][RobustArmijo] iters=6 Δf=1.76115e-06 ‖∇f‖=0.0508087 ‖∇f‖_rel=0.0401289 ‖Δx‖=0.0125792 ‖Δx‖_rel=0.00574752 Δx⋅∇f(x)=-4.95193e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.00155s
+linear solve residual 1.366347167947569e-30
+[[35mtiming[0m] compute update direction 0.00347s
+[SparseNewton][RobustArmijo] pre LS iter=7 f=0.0966667 ‖∇f‖=0.0135783
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.00061s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.07e-06s
+ls it: 0 ΔE: -4.3040471339739206e-08, Δx: 0.01451781302850896
+[[35mtiming[0m] energy min in LS 0.000646s
+[[35mtiming[0m] LS end 1.87e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseNewton][RobustArmijo] iters=7 Δf=2.92424e-07 ‖∇f‖=0.0135783 ‖∇f‖_rel=0.0107242 ‖Δx‖=0.0145178 ‖Δx‖_rel=0.00663331 Δx⋅∇f(x)=-7.32974e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000636s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.00062s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.000939s
+linear solve residual 4.336808689942018e-19
+[[35mtiming[0m] compute update direction 0.00279s
+[SparseNewton][RobustArmijo] pre LS iter=8 f=0.0966667 ‖∇f‖=0.00352062
+[[35mtiming[0m] LS begin 0.00183s
+[[35mtiming[0m] LS compute finite energy step size 0.000612s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.14e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.58e-06s
+ls it: 0 ΔE: -5.878788303381732e-09, Δx: 0.015281958481580376
+[[35mtiming[0m] energy min in LS 0.000634s
+[[35mtiming[0m] LS end 1.93e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00598s
+[SparseNewton][RobustArmijo] iters=8 Δf=4.30405e-08 ‖∇f‖=0.00352062 ‖∇f‖_rel=0.0027806 ‖Δx‖=0.015282 ‖Δx‖_rel=0.00698245 Δx⋅∇f(x)=-1.00433e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000616s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000655s
+linear solve residual 9.389466242107245e-20
+[[35mtiming[0m] compute update direction 0.00249s
+[SparseNewton][RobustArmijo] pre LS iter=9 f=0.0966667 ‖∇f‖=0.000897166
+[[35mtiming[0m] LS begin 0.00199s
+[[35mtiming[0m] LS compute finite energy step size 0.000609s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.69e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.77e-06s
+ls it: 0 ΔE: -7.697121690020126e-10, Δx: 0.015499153244540985
+[[35mtiming[0m] energy min in LS 0.000632s
+[[35mtiming[0m] LS end 2.02e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00612s
+[SparseNewton][RobustArmijo] iters=9 Δf=5.87879e-09 ‖∇f‖=0.000897166 ‖∇f‖_rel=0.000708584 ‖Δx‖=0.0154992 ‖Δx‖_rel=0.00708169 Δx⋅∇f(x)=-1.31719e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.00061s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.000496s
+linear solve residual 3.8332335417084355e-20
+[[35mtiming[0m] compute update direction 0.00253s
+[SparseNewton][RobustArmijo] pre LS iter=10 f=0.0966667 ‖∇f‖=0.000226505
+[[35mtiming[0m] LS begin 0.00192s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.58e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.36e-06s
+ls it: 0 ΔE: -9.852429982970534e-11, Δx: 0.015553562071556554
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 2.01e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00607s
+[SparseNewton][RobustArmijo] iters=10 Δf=7.69712e-10 ‖∇f‖=0.000226505 ‖∇f‖_rel=0.000178894 ‖Δx‖=0.0155536 ‖Δx‖_rel=0.00710655 Δx⋅∇f(x)=-1.68748e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000647s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.00062s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00066s
+linear solve residual 1.5891746739565033e-20
+[[35mtiming[0m] compute update direction 0.00249s
+[SparseNewton][RobustArmijo] pre LS iter=11 f=0.0966667 ‖∇f‖=5.69086e-05
+[[35mtiming[0m] LS begin 0.00183s
+[[35mtiming[0m] LS compute finite energy step size 0.000632s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.35e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00222s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.33e-06s
+ls it: 0 ΔE: -1.2464376752951978e-11, Δx: 0.015566681296269197
+[[35mtiming[0m] energy min in LS 0.000737s
+[[35mtiming[0m] LS end 2.12e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0069s
+[SparseNewton][RobustArmijo] iters=11 Δf=9.85243e-11 ‖∇f‖=5.69086e-05 ‖∇f‖_rel=4.49466e-05 ‖Δx‖=0.0155667 ‖Δx‖_rel=0.00711254 Δx⋅∇f(x)=-2.13579e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000656s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000623s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00145s
+linear solve residual 4.062227309726653e-21
+[[35mtiming[0m] compute update direction 0.00343s
+[SparseNewton][RobustArmijo] pre LS iter=12 f=0.0966667 ‖∇f‖=1.42628e-05
+[[35mtiming[0m] LS begin 0.0018s
+[[35mtiming[0m] LS compute finite energy step size 0.000626s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.63e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00224s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.15e-06s
+ls it: 0 ΔE: -1.5674961328926429e-12, Δx: 0.015569796882408357
+[[35mtiming[0m] energy min in LS 0.000638s
+[[35mtiming[0m] LS end 1.79e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00601s
+[SparseNewton][RobustArmijo] iters=12 Δf=1.24644e-11 ‖∇f‖=1.42628e-05 ‖∇f‖_rel=1.12648e-05 ‖Δx‖=0.0155698 ‖Δx‖_rel=0.00711397 Δx⋅∇f(x)=-2.68657e-12 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000644s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000618s
+[[35mtiming[0m] assembly time 0.00179s
+[[35mtiming[0m] linear solve 0.000837s
+linear solve residual 1.6127026848699858e-21
+[[35mtiming[0m] compute update direction 0.0027s
+[SparseNewton][RobustArmijo] pre LS iter=13 f=0.0966667 ‖∇f‖=3.57019e-06
+[[35mtiming[0m] LS begin 0.0018s
+[[35mtiming[0m] LS compute finite energy step size 0.000629s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.74e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.77e-06s
+ls it: 0 ΔE: -1.964955975708449e-13, Δx: 0.015570524857522456
+[[35mtiming[0m] energy min in LS 0.000653s
+[[35mtiming[0m] LS end 1.92e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00596s
+[SparseNewton][RobustArmijo] iters=13 Δf=1.5675e-12 ‖∇f‖=3.57019e-06 ‖∇f‖_rel=2.81974e-06 ‖Δx‖=0.0155705 ‖Δx‖_rel=0.0071143 Δx⋅∇f(x)=-3.36896e-13 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] nonlinear solver 1.54s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 1.53955s (iters=14 Δf=1.96496e-13 ‖∇f‖=8.93108e-07 ‖∇f‖_rel=7.0538e-07 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 9.68e-03s, grad_f: 2.62e-02s, update_direction: 4.15e-02s, line_search: 1.05e-01s, constraint_set_update: 1.12e-05s
+[[35mtiming[0m][SparseNewton] assembly: 2.49e-02s; linear_solve: 1.51e-02s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 9.34e-05s, checking_for_nan_inf 8.66e-03s, broad_phase_ccd 3.83e-05s, narrow_phase_ccd 3.11e-02s, classical_line_search 2.89e-02s
+  [solo5] done it=14 ‖∇‖=8.931082344132791e-07
+  [solo6] ...
+[[35mtiming[0m] constraint set update 8.9e-06s
+Starting SparseNewton with RobustArmijo solve f₀=0.189967 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000646s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000574s
+linear solve residual 8.726068038403275e-14
+[[35mtiming[0m] compute update direction 0.00239s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.189967 ‖∇f‖=8.05215
+[[35mtiming[0m] LS begin 0.00187s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.1e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.08e-06s
+ls it: 0 ΔE: 10000000000.391499, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 2.16e-06s
+ls it: 1 ΔE: 9999999999.922525, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 1.54e-06s
+ls it: 2 ΔE: 9999999999.954805, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 2.14e-06s
+ls it: 3 ΔE: 8999999999.97579, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 2.1e-06s
+ls it: 4 ΔE: 8999999999.987492, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 1.83e-06s
+ls it: 5 ΔE: 7999999999.993644, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 2.05e-06s
+ls it: 6 ΔE: 999999999.9967971, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 1.36e-06s
+ls it: 7 ΔE: 999999999.9983922, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 2.03e-06s
+ls it: 8 ΔE: 999999999.9991946, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 1.91e-06s
+ls it: 9 ΔE: 999999999.999597, Δx: 3.287646532355959
+[[35mtiming[0m] solution changed - constraint set update in LS 1.9e-06s
+ls it: 10 ΔE: -0.00019596270090221912, Δx: 3.287646532355959
+[[35mtiming[0m] energy min in LS 0.00677s
+[[35mtiming[0m] LS end 1.77e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.0009765625 final_step_size=0.0009765625)
+[[35mtiming[0m] line search 0.0121s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=8.05215 ‖∇f‖_rel=nan ‖Δx‖=3.28765 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.206601 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000639s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000603s
+[[35mtiming[0m] assembly time 0.00175s
+[[35mtiming[0m] linear solve 0.000486s
+linear solve residual 3.1649092762940633e-15
+[[35mtiming[0m] compute update direction 0.00232s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=0.189771 ‖∇f‖=8.58538
+[[35mtiming[0m] LS begin 0.00195s
+[[35mtiming[0m] LS compute finite energy step size 0.000605s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.52e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.54e-06s
+ls it: 0 ΔE: -0.10309237136725269, Δx: 1.010235161658174
+[[35mtiming[0m] energy min in LS 0.000636s
+[[35mtiming[0m] LS end 2e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00609s
+[SparseNewton][RobustArmijo] iters=1 Δf=0.000195963 ‖∇f‖=8.58538 ‖∇f‖_rel=1.06622 ‖Δx‖=1.01024 ‖Δx‖_rel=0.307282 Δx⋅∇f(x)=-0.206204 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000638s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000522s
+linear solve residual 5.551115123125783e-17
+[[35mtiming[0m] compute update direction 0.00235s
+[SparseNewton][RobustArmijo] pre LS iter=2 f=0.0866786 ‖∇f‖=0.642243
+[[35mtiming[0m] LS begin 0.0019s
+[[35mtiming[0m] LS compute finite energy step size 0.000616s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.3e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.96e-06s
+ls it: 0 ΔE: -9.653002835549596e-06, Δx: 0.016116639528160046
+[[35mtiming[0m] energy min in LS 0.000644s
+[[35mtiming[0m] LS end 1.96e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00606s
+[SparseNewton][RobustArmijo] iters=2 Δf=0.103092 ‖∇f‖=0.642243 ‖∇f‖_rel=0.0797604 ‖Δx‖=0.0161166 ‖Δx‖_rel=0.00490218 Δx⋅∇f(x)=-1.59695e-05 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000639s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000474s
+linear solve residual 1.1873929155854335e-30
+[[35mtiming[0m] compute update direction 0.00232s
+[SparseNewton][RobustArmijo] pre LS iter=3 f=0.086669 ‖∇f‖=0.192998
+[[35mtiming[0m] LS begin 0.00192s
+[[35mtiming[0m] LS compute finite energy step size 0.000615s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.6e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00226s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.71e-06s
+ls it: 0 ΔE: -1.9209025678285085e-06, Δx: 0.01636615749799709
+[[35mtiming[0m] energy min in LS 0.000646s
+[[35mtiming[0m] LS end 1.93e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00614s
+[SparseNewton][RobustArmijo] iters=3 Δf=9.653e-06 ‖∇f‖=0.192998 ‖∇f‖_rel=0.0239685 ‖Δx‖=0.0163662 ‖Δx‖_rel=0.00497808 Δx⋅∇f(x)=-3.22114e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000634s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000607s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00132s
+linear solve residual 3.469446951953614e-18
+[[35mtiming[0m] compute update direction 0.00318s
+[SparseNewton][RobustArmijo] pre LS iter=4 f=0.086667 ‖∇f‖=0.0542618
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.00061s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.7e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.21e-06s
+ls it: 0 ΔE: -3.2134479505119273e-07, Δx: 0.01642756229237236
+[[35mtiming[0m] energy min in LS 0.000638s
+[[35mtiming[0m] LS end 1.94e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00588s
+[SparseNewton][RobustArmijo] iters=4 Δf=1.9209e-06 ‖∇f‖=0.0542618 ‖∇f‖_rel=0.00673879 ‖Δx‖=0.0164276 ‖Δx‖_rel=0.00499675 Δx⋅∇f(x)=-5.43964e-07 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000647s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000613s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00051s
+linear solve residual 1.734723475976807e-18
+[[35mtiming[0m] compute update direction 0.00257s
+[SparseNewton][RobustArmijo] pre LS iter=5 f=0.0866667 ‖∇f‖=0.0145297
+[[35mtiming[0m] LS begin 0.00192s
+[[35mtiming[0m] LS compute finite energy step size 0.000608s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.68e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.14e-06s
+ls it: 0 ΔE: -4.752995515222569e-08, Δx: 0.0164415130915006
+[[35mtiming[0m] energy min in LS 0.000643s
+[[35mtiming[0m] LS end 1.84e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00608s
+[SparseNewton][RobustArmijo] iters=5 Δf=3.21345e-07 ‖∇f‖=0.0145297 ‖∇f‖_rel=0.00180445 ‖Δx‖=0.0164415 ‖Δx‖_rel=0.005001 Δx⋅∇f(x)=-8.09254e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000653s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.00061s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000972s
+linear solve residual 3.0665868333667484e-19
+[[35mtiming[0m] compute update direction 0.00281s
+[SparseNewton][RobustArmijo] pre LS iter=6 f=0.0866667 ‖∇f‖=0.00377174
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000603s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.29e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.46e-06s
+ls it: 0 ΔE: -6.510754130273355e-09, Δx: 0.016444344934226134
+[[35mtiming[0m] energy min in LS 0.00064s
+[[35mtiming[0m] LS end 2.02e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00588s
+[SparseNewton][RobustArmijo] iters=6 Δf=4.753e-08 ‖∇f‖=0.00377174 ‖∇f‖_rel=0.000468414 ‖Δx‖=0.0164443 ‖Δx‖_rel=0.00500186 Δx⋅∇f(x)=-1.11216e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000634s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000505s
+linear solve residual 1.0842021724855044e-19
+[[35mtiming[0m] compute update direction 0.00237s
+[SparseNewton][RobustArmijo] pre LS iter=7 f=0.0866667 ‖∇f‖=0.000961782
+[[35mtiming[0m] LS begin 0.0019s
+[[35mtiming[0m] LS compute finite energy step size 0.000608s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.47e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.43e-06s
+ls it: 0 ΔE: -8.538012380432392e-10, Δx: 0.016444754004705336
+[[35mtiming[0m] energy min in LS 0.000635s
+[[35mtiming[0m] LS end 2.24e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00602s
+[SparseNewton][RobustArmijo] iters=7 Δf=6.51075e-09 ‖∇f‖=0.000961782 ‖∇f‖_rel=0.000119444 ‖Δx‖=0.0164448 ‖Δx‖_rel=0.00500198 Δx⋅∇f(x)=-1.46099e-09 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000632s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000437s
+linear solve residual 4.0657581468206416e-20
+[[35mtiming[0m] compute update direction 0.00257s
+[SparseNewton][RobustArmijo] pre LS iter=8 f=0.0866667 ‖∇f‖=0.000242901
+[[35mtiming[0m] LS begin 0.00185s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.69e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.85e-06s
+ls it: 0 ΔE: -1.0937796501853114e-10, Δx: 0.01644471515331926
+[[35mtiming[0m] energy min in LS 0.000654s
+[[35mtiming[0m] LS end 2.77e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00602s
+[SparseNewton][RobustArmijo] iters=8 Δf=8.53801e-10 ‖∇f‖=0.000242901 ‖∇f‖_rel=3.0166e-05 ‖Δx‖=0.0164447 ‖Δx‖_rel=0.00500197 Δx⋅∇f(x)=-1.87332e-10 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000628s
+[[35mtiming[0m] assembly time 0.0018s
+[[35mtiming[0m] linear solve 0.000472s
+linear solve residual 2.874925156281326e-20
+[[35mtiming[0m] compute update direction 0.00239s
+[SparseNewton][RobustArmijo] pre LS iter=9 f=0.0866667 ‖∇f‖=6.10389e-05
+[[35mtiming[0m] LS begin 0.00194s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.89e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.42e-06s
+ls it: 0 ΔE: -1.3843301505112038e-11, Δx: 0.016444636918358874
+[[35mtiming[0m] energy min in LS 0.000662s
+[[35mtiming[0m] LS end 1.92e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00624s
+[SparseNewton][RobustArmijo] iters=9 Δf=1.09378e-10 ‖∇f‖=6.10389e-05 ‖∇f‖_rel=7.58044e-06 ‖Δx‖=0.0164446 ‖Δx‖_rel=0.00500195 Δx⋅∇f(x)=-2.37203e-11 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000637s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000455s
+linear solve residual 7.377447447213152e-19
+[[35mtiming[0m] compute update direction 0.00256s
+[SparseNewton][RobustArmijo] pre LS iter=10 f=0.0866667 ‖∇f‖=1.52993e-05
+[[35mtiming[0m] LS begin 0.00186s
+[[35mtiming[0m] LS compute finite energy step size 0.00061s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.6e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.77e-06s
+ls it: 0 ΔE: -1.7412737918220955e-12, Δx: 0.01631333321894999
+[[35mtiming[0m] energy min in LS 0.000635s
+[[35mtiming[0m] LS end 2.71e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00597s
+[SparseNewton][RobustArmijo] iters=10 Δf=1.38433e-11 ‖∇f‖=1.52993e-05 ‖∇f‖_rel=1.90003e-06 ‖Δx‖=0.0163133 ‖Δx‖_rel=0.00496201 Δx⋅∇f(x)=-2.98433e-12 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000642s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.00061s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000593s
+linear solve residual 1.1873904469353054e-17
+[[35mtiming[0m] compute update direction 0.00242s
+[SparseNewton][RobustArmijo] pre LS iter=11 f=0.0866667 ‖∇f‖=3.82981e-06
+[[35mtiming[0m] LS begin 0.00186s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.06e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.18e-06s
+ls it: 0 ΔE: -2.1835311336815266e-13, Δx: 0.01074755187176749
+[[35mtiming[0m] energy min in LS 0.000638s
+[[35mtiming[0m] LS end 2.78e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00598s
+[SparseNewton][RobustArmijo] iters=11 Δf=1.74127e-12 ‖∇f‖=3.82981e-06 ‖∇f‖_rel=4.75626e-07 ‖Δx‖=0.0107476 ‖Δx‖_rel=0.00326907 Δx⋅∇f(x)=-3.74257e-13 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000637s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] nonlinear solver 1.31s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 1.3051s (iters=12 Δf=2.18353e-13 ‖∇f‖=9.58077e-07 ‖∇f‖_rel=1.18984e-07 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 8.32e-03s, grad_f: 2.25e-02s, update_direction: 3.02e-02s, line_search: 7.85e-02s, constraint_set_update: 8.90e-06s
+[[35mtiming[0m][SparseNewton] assembly: 2.12e-02s; linear_solve: 7.32e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 5.08e-05s, checking_for_nan_inf 7.33e-03s, broad_phase_ccd 3.39e-05s, narrow_phase_ccd 2.65e-02s, classical_line_search 1.38e-02s
+  [solo6] done it=12 ‖∇‖=9.580772247280326e-07
+  [solo7] ...
+[[35mtiming[0m] constraint set update 8.79e-06s
+Starting SparseNewton with RobustArmijo solve f₀=0.233165 (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000417s
+linear solve residual 6.611675295980437e-14
+[[35mtiming[0m] compute update direction 0.00224s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.233165 ‖∇f‖=7.07321
+[[35mtiming[0m] LS begin 0.00197s
+[[35mtiming[0m] LS compute finite energy step size 0.000619s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.59e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00307s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.51e-06s
+ls it: 0 ΔE: 10103333333.244438, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 2.05e-06s
+ls it: 1 ΔE: 8999999999.947575, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 2e-06s
+ls it: 2 ΔE: 8999999999.971912, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 1.86e-06s
+ls it: 3 ΔE: 8999999999.985489, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 1.53e-06s
+ls it: 4 ΔE: 999999999.9926276, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 1.77e-06s
+ls it: 5 ΔE: 999999999.9962845, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 1.52e-06s
+ls it: 6 ΔE: 999999999.998135, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 1.66e-06s
+ls it: 7 ΔE: 999999999.9990656, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 1.68e-06s
+ls it: 8 ΔE: 999999999.9995323, Δx: 2.9166545695995576
+[[35mtiming[0m] solution changed - constraint set update in LS 1.25e-06s
+ls it: 9 ΔE: -0.00023393179233593964, Δx: 2.9166545695995576
+[[35mtiming[0m] energy min in LS 0.00622s
+[[35mtiming[0m] LS end 1.79e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.5 descent_step_size=0.0009765625 final_step_size=0.0009765625)
+[[35mtiming[0m] line search 0.0126s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=7.07321 ‖∇f‖_rel=nan ‖Δx‖=2.91665 ‖Δx‖_rel=nan Δx⋅∇f(x)=-0.239663 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000647s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000608s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000931s
+linear solve residual 6.666832828608463e-14
+[[35mtiming[0m] compute update direction 0.00276s
+[SparseNewton][RobustArmijo] pre LS iter=1 f=0.232931 ‖∇f‖=7.0663
+[[35mtiming[0m] LS begin 0.00184s
+[[35mtiming[0m] LS compute finite energy step size 0.000618s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.32e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00312s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.9e-06s
+ls it: 0 ΔE: 10103333333.24471, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 2.37e-06s
+ls it: 1 ΔE: 8999999999.947676, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.75e-06s
+ls it: 2 ΔE: 8999999999.97197, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.89e-06s
+ls it: 3 ΔE: 7999999999.9855175, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.54e-06s
+ls it: 4 ΔE: 999999999.9926419, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.7e-06s
+ls it: 5 ΔE: 999999999.9962918, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.93e-06s
+ls it: 6 ΔE: 999999999.9981385, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.4e-06s
+ls it: 7 ΔE: 999999999.9990674, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.74e-06s
+ls it: 8 ΔE: 999999999.9995333, Δx: 2.65370455748679
+[[35mtiming[0m] solution changed - constraint set update in LS 1.56e-06s
+ls it: 9 ΔE: -0.00023265063605307224, Δx: 2.65370455748679
+[[35mtiming[0m] energy min in LS 0.00621s
+[[35mtiming[0m] LS end 2.11e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.5 descent_step_size=0.0009765625 final_step_size=0.0009765625)
+[[35mtiming[0m] line search 0.0125s
+[SparseNewton][RobustArmijo] iters=1 Δf=0.000233932 ‖∇f‖=7.0663 ‖∇f‖_rel=0.999023 ‖Δx‖=2.6537 ‖Δx‖_rel=0.909845 Δx⋅∇f(x)=-0.239195 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000645s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000517s
+linear solve residual 3.726416084614208e-15
+[[35mtiming[0m] compute update direction 0.00251s
+[SparseNewton][RobustArmijo] pre LS iter=2 f=0.232698 ‖∇f‖=7.18124
+[[35mtiming[0m] LS begin 0.00194s
+[[35mtiming[0m] LS compute finite energy step size 0.000618s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.52e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00306s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.55e-06s
+ls it: 0 ΔE: 103333333.245002, Δx: 2.2806283390570354
+[[35mtiming[0m] solution changed - constraint set update in LS 1.75e-06s
+ls it: 1 ΔE: -0.05222207672725834, Δx: 2.2806283390570354
+[[35mtiming[0m] energy min in LS 0.00127s
+[[35mtiming[0m] LS end 1.88e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.5 descent_step_size=0.25 final_step_size=0.25)
+[[35mtiming[0m] line search 0.00758s
+[SparseNewton][RobustArmijo] iters=2 Δf=0.000232651 ‖∇f‖=7.18124 ‖∇f‖_rel=1.01527 ‖Δx‖=2.28063 ‖Δx‖_rel=0.781933 Δx⋅∇f(x)=-0.238729 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000654s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000616s
+[[35mtiming[0m] assembly time 0.0018s
+[[35mtiming[0m] linear solve 0.000463s
+linear solve residual 2.102413017435919e-15
+[[35mtiming[0m] compute update direction 0.00236s
+[SparseNewton][RobustArmijo] pre LS iter=3 f=0.180476 ‖∇f‖=5.38845
+[[35mtiming[0m] LS begin 0.00198s
+[[35mtiming[0m] LS compute finite energy step size 0.000627s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.5e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00402s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.41e-06s
+ls it: 0 ΔE: 79999999.9726208, Δx: 1.710141715325147
+[[35mtiming[0m] solution changed - constraint set update in LS 1.85e-06s
+ls it: 1 ΔE: 3333333.373917344, Δx: 1.710141715325147
+[[35mtiming[0m] solution changed - constraint set update in LS 1.5e-06s
+ls it: 2 ΔE: -0.008130567297972985, Δx: 1.710141715325147
+[[35mtiming[0m] energy min in LS 0.0019s
+[[35mtiming[0m] LS end 2.32e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.25 descent_step_size=0.0625 final_step_size=0.0625)
+[[35mtiming[0m] line search 0.00922s
+[SparseNewton][RobustArmijo] iters=3 Δf=0.0522221 ‖∇f‖=5.38845 ‖∇f‖_rel=0.761811 ‖Δx‖=1.71014 ‖Δx‖_rel=0.586337 Δx⋅∇f(x)=-0.134285 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000627s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000602s
+[[35mtiming[0m] assembly time 0.00175s
+[[35mtiming[0m] linear solve 0.000455s
+linear solve residual 1.5554828061774856e-15
+[[35mtiming[0m] compute update direction 0.00247s
+[SparseNewton][RobustArmijo] pre LS iter=4 f=0.172346 ‖∇f‖=5.05179
+[[35mtiming[0m] LS begin 0.00189s
+[[35mtiming[0m] LS compute finite energy step size 0.000613s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.49e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00396s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.38e-06s
+ls it: 0 ΔE: 96666666.6408798, Δx: 1.6031840299103073
+[[35mtiming[0m] solution changed - constraint set update in LS 1.91e-06s
+ls it: 1 ΔE: 53333333.322064824, Δx: 1.6031840299103073
+[[35mtiming[0m] solution changed - constraint set update in LS 1.5e-06s
+ls it: 2 ΔE: -0.004003231695752951, Δx: 1.6031840299103073
+[[35mtiming[0m] energy min in LS 0.00188s
+[[35mtiming[0m] LS end 1.96e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.25 descent_step_size=0.0625 final_step_size=0.0625)
+[[35mtiming[0m] line search 0.00902s
+[SparseNewton][RobustArmijo] iters=4 Δf=0.00813057 ‖∇f‖=5.05179 ‖∇f‖_rel=0.714215 ‖Δx‖=1.60318 ‖Δx‖_rel=0.549665 Δx⋅∇f(x)=-0.118024 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000644s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000616s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000478s
+linear solve residual 6.21284885761621e-15
+[[35mtiming[0m] compute update direction 0.00236s
+[SparseNewton][RobustArmijo] pre LS iter=5 f=0.168342 ‖∇f‖=4.89122
+[[35mtiming[0m] LS begin 0.00196s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.86e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00218s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.52e-06s
+ls it: 0 ΔE: -0.03381243154079386, Δx: 0.2173611726538982
+[[35mtiming[0m] energy min in LS 0.000636s
+[[35mtiming[0m] LS end 2.01e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00606s
+[SparseNewton][RobustArmijo] iters=5 Δf=0.00400323 ‖∇f‖=4.89122 ‖∇f‖_rel=0.691513 ‖Δx‖=0.217361 ‖Δx‖_rel=0.0745241 Δx⋅∇f(x)=-0.0669007 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000634s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000599s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.001s
+linear solve residual 9.63925756792228e-16
+[[35mtiming[0m] compute update direction 0.00282s
+[SparseNewton][RobustArmijo] pre LS iter=6 f=0.13453 ‖∇f‖=0.504181
+[[35mtiming[0m] LS begin 0.00184s
+[[35mtiming[0m] LS compute finite energy step size 0.000613s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.15e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00218s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.15e-06s
+ls it: 0 ΔE: -0.0003724985076538345, Δx: 0.11333617137211997
+[[35mtiming[0m] energy min in LS 0.000627s
+[[35mtiming[0m] LS end 1.71e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00594s
+[SparseNewton][RobustArmijo] iters=6 Δf=0.0338124 ‖∇f‖=0.504181 ‖∇f‖_rel=0.0712804 ‖Δx‖=0.113336 ‖Δx‖_rel=0.0388583 Δx⋅∇f(x)=-0.000815953 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000647s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000611s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000478s
+linear solve residual 3.7612909500617464e-16
+[[35mtiming[0m] compute update direction 0.0023s
+[SparseNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.615772; ‖g‖=0.151466; Δx⋅g=0.00506096≥0); reverting to SparseProjectedNewton
+[[35mtiming[0m] compute objective function 0.000841s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.00061s
+[[35mtiming[0m] assembly time 0.00168s
+[[35mtiming[0m] linear solve 0.000279s
+linear solve residual 3.7612909500617464e-16
+[[35mtiming[0m] compute update direction 0.00219s
+[SparseProjectedNewton][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.615772; ‖g‖=0.151466; Δx⋅g=0.00506096≥0); reverting to SparseRegularizedNewton (reg_weight=1e-08)
+[[35mtiming[0m] compute objective function 0.00078s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.0017s
+[[35mtiming[0m] linear solve 0.00031s
+linear solve residual 1.155562186433466e-15
+[[35mtiming[0m] compute update direction 0.00206s
+[SparseRegularizedNewton (reg_weight=1e-08)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.615772; ‖g‖=0.151466; Δx⋅g=0.00506096≥0); reverting to SparseRegularizedNewton (reg_weight=1e-07)
+[[35mtiming[0m] compute objective function 0.000856s
+[[35mtiming[0m] compute gradient 0.0011s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 3.93e-06s
+[[35mtiming[0m] linear solve 0.000305s
+linear solve residual 1.1361737738968887e-15
+[[35mtiming[0m] compute update direction 0.000337s
+[SparseRegularizedNewton (reg_weight=1e-07)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.615775; ‖g‖=0.151466; Δx⋅g=0.00506099≥0); reverting to SparseRegularizedNewton (reg_weight=1e-06)
+[[35mtiming[0m] compute objective function 0.000847s
+[[35mtiming[0m] compute gradient 0.0011s
+[[35mtiming[0m] verify gradient 0.000622s
+[[35mtiming[0m] assembly time 4.52e-06s
+[[35mtiming[0m] linear solve 0.000248s
+linear solve residual 7.846580184592834e-16
+[[35mtiming[0m] compute update direction 0.000279s
+[SparseRegularizedNewton (reg_weight=1e-06)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.615804; ‖g‖=0.151466; Δx⋅g=0.00506133≥0); reverting to SparseRegularizedNewton (reg_weight=1e-05)
+[[35mtiming[0m] compute objective function 0.000828s
+[[35mtiming[0m] compute gradient 0.0011s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 4.4e-06s
+[[35mtiming[0m] linear solve 0.000243s
+linear solve residual 1.4989926259370863e-15
+[[35mtiming[0m] compute update direction 0.000277s
+[SparseRegularizedNewton (reg_weight=1e-05)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.616094; ‖g‖=0.151466; Δx⋅g=0.00506475≥0); reverting to SparseRegularizedNewton (reg_weight=0.0001)
+[[35mtiming[0m] compute objective function 0.00083s
+[[35mtiming[0m] compute gradient 0.0011s
+[[35mtiming[0m] verify gradient 0.000617s
+[[35mtiming[0m] assembly time 4.16e-06s
+[[35mtiming[0m] linear solve 0.000831s
+linear solve residual 9.735544371393227e-16
+[[35mtiming[0m] compute update direction 0.000873s
+[SparseRegularizedNewton (reg_weight=0.0001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.619015; ‖g‖=0.151466; Δx⋅g=0.00509907≥0); reverting to SparseRegularizedNewton (reg_weight=0.001)
+[[35mtiming[0m] compute objective function 0.000699s
+[[35mtiming[0m] compute gradient 0.0011s
+[[35mtiming[0m] verify gradient 0.000604s
+[[35mtiming[0m] assembly time 3.89e-06s
+[[35mtiming[0m] linear solve 0.00058s
+linear solve residual 1.0310683995526128e-15
+[[35mtiming[0m] compute update direction 0.000642s
+[SparseRegularizedNewton (reg_weight=0.001)][RobustArmijo] Search direction not a descent direction (‖Δx‖=0.649939; ‖g‖=0.151466; Δx⋅g=0.00546114≥0); reverting to SparseRegularizedNewton (reg_weight=0.01)
+[[35mtiming[0m] compute objective function 0.000754s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000607s
+[[35mtiming[0m] assembly time 4e-06s
+[[35mtiming[0m] linear solve 0.00135s
+linear solve residual 3.011782841168588e-15
+[[35mtiming[0m] compute update direction 0.00146s
+[SparseRegularizedNewton (reg_weight=0.01)][RobustArmijo] Search direction not a descent direction (‖Δx‖=1.33332; ‖g‖=0.151466; Δx⋅g=0.0132266≥0); reverting to SparseRegularizedNewton (reg_weight=0.1)
+[[35mtiming[0m] compute objective function 0.000647s
+[[35mtiming[0m] compute gradient 0.00109s
+[[35mtiming[0m] verify gradient 0.000604s
+[[35mtiming[0m] assembly time 4.28e-06s
+[[35mtiming[0m] linear solve 0.000303s
+linear solve residual 2.893727270834206e-16
+[[35mtiming[0m] compute update direction 0.000511s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] pre LS iter=7 f=0.134158 ‖∇f‖=0.151466
+[[35mtiming[0m] LS begin 0.00189s
+[[35mtiming[0m] LS compute finite energy step size 0.000614s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.63e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.74e-06s
+ls it: 0 ΔE: -0.002304436208862559, Δx: 0.14773186501022373
+[[35mtiming[0m] energy min in LS 0.000634s
+[[35mtiming[0m] LS end 1.86e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00601s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=7 Δf=0.000372499 ‖∇f‖=0.151466 ‖∇f‖_rel=0.021414 ‖Δx‖=0.147732 ‖Δx‖_rel=0.0506511 Δx⋅∇f(x)=-0.00257764 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000608s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00157s
+linear solve residual 8.677194509422375e-17
+[[35mtiming[0m] compute update direction 0.00338s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] pre LS iter=8 f=0.131853 ‖∇f‖=0.0290391
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000616s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.23e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.74e-06s
+ls it: 0 ΔE: -0.0014279155076142303, Δx: 0.1117634561239371
+[[35mtiming[0m] energy min in LS 0.000643s
+[[35mtiming[0m] LS end 2.42e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00587s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=8 Δf=0.00230444 ‖∇f‖=0.0290391 ‖∇f‖_rel=0.0041055 ‖Δx‖=0.111763 ‖Δx‖_rel=0.0383191 Δx⋅∇f(x)=-0.00156359 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000615s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000447s
+linear solve residual 7.94353329777968e-17
+[[35mtiming[0m] compute update direction 0.00234s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] pre LS iter=9 f=0.130425 ‖∇f‖=0.0142288
+[[35mtiming[0m] LS begin 0.0019s
+[[35mtiming[0m] LS compute finite energy step size 0.00062s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.85e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.3e-06s
+ls it: 0 ΔE: -0.0010418137112670756, Δx: 0.09746700109853863
+[[35mtiming[0m] energy min in LS 0.000646s
+[[35mtiming[0m] LS end 3.17e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00603s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=9 Δf=0.00142792 ‖∇f‖=0.0142288 ‖∇f‖_rel=0.00201165 ‖Δx‖=0.097467 ‖Δx‖_rel=0.0334174 Δx⋅∇f(x)=-0.00113105 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00065s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00178s
+[[35mtiming[0m] linear solve 0.00147s
+linear solve residual 2.4000013480157073e-17
+[[35mtiming[0m] compute update direction 0.0033s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] pre LS iter=10 f=0.129383 ‖∇f‖=0.00988242
+[[35mtiming[0m] LS begin 0.00177s
+[[35mtiming[0m] LS compute finite energy step size 0.000612s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.72e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.42e-06s
+ls it: 0 ΔE: -0.000748098016031068, Δx: 0.08270383437137632
+[[35mtiming[0m] energy min in LS 0.000636s
+[[35mtiming[0m] LS end 1.95e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=10 Δf=0.00104181 ‖∇f‖=0.00988242 ‖∇f‖_rel=0.00139716 ‖Δx‖=0.0827038 ‖Δx‖_rel=0.0283557 Δx⋅∇f(x)=-0.000805998 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000613s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00153s
+linear solve residual 3.882408163225568e-17
+[[35mtiming[0m] compute update direction 0.00335s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] pre LS iter=11 f=0.128635 ‖∇f‖=0.00841776
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000617s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.6e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00218s
+[[35mtiming[0m] solution changed - constraint set update in LS 1.97e-06s
+ls it: 0 ΔE: -0.0005586406336011984, Δx: 0.07184725706592951
+[[35mtiming[0m] energy min in LS 0.000637s
+[[35mtiming[0m] LS end 2e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00587s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] iters=11 Δf=0.000748098 ‖∇f‖=0.00841776 ‖∇f‖_rel=0.00119009 ‖Δx‖=0.0718473 ‖Δx‖_rel=0.0246334 Δx⋅∇f(x)=-0.000598696 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000645s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000608s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00149s
+linear solve residual 2.2076977107033095e-17
+[[35mtiming[0m] compute update direction 0.0033s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] pre LS iter=12 f=0.128077 ‖∇f‖=0.00757182
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000617s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.45e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00218s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.63e-06s
+ls it: 0 ΔE: -0.000425983089454518, Δx: 0.06285594308215385
+[[35mtiming[0m] energy min in LS 0.000633s
+[[35mtiming[0m] LS end 2e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00586s
+[SparseRegularizedNewton (reg_weight=0.1)][RobustArmijo] SparseRegularizedNewton (reg_weight=0.1) was successful for 5 iterations; resetting to SparseNewton
+[SparseNewton][RobustArmijo] iters=12 Δf=0.000558641 ‖∇f‖=0.00757182 ‖∇f‖_rel=0.00107049 ‖Δx‖=0.0628559 ‖Δx‖_rel=0.0215507 Δx⋅∇f(x)=-0.000454313 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00065s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000604s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.000666s
+linear solve residual 1.9009911507907153e-16
+[[35mtiming[0m] compute update direction 0.00249s
+[SparseNewton][RobustArmijo] pre LS iter=13 f=0.127651 ‖∇f‖=0.00678283
+[[35mtiming[0m] LS begin 0.00183s
+[[35mtiming[0m] LS compute finite energy step size 0.000604s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.71e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.42e-06s
+ls it: 0 ΔE: -0.0008531353280332166, Δx: 0.5190980890396053
+[[35mtiming[0m] energy min in LS 0.000631s
+[[35mtiming[0m] LS end 1.88e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00595s
+[SparseNewton][RobustArmijo] iters=13 Δf=0.000425983 ‖∇f‖=0.00678283 ‖∇f‖_rel=0.000958947 ‖Δx‖=0.519098 ‖Δx‖_rel=0.177977 Δx⋅∇f(x)=-0.00319085 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000606s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00151s
+linear solve residual 1.4304840601223253e-18
+[[35mtiming[0m] compute update direction 0.00343s
+[SparseNewton][RobustArmijo] pre LS iter=14 f=0.126798 ‖∇f‖=0.021872
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.00061s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.76e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00381s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.26e-06s
+ls it: 0 ΔE: 103333333.3281603, Δx: 1.2317760043700505
+[[35mtiming[0m] solution changed - constraint set update in LS 1.67e-06s
+ls it: 1 ΔE: 66666666.664310515, Δx: 1.2317760043700505
+[[35mtiming[0m] solution changed - constraint set update in LS 1.33e-06s
+ls it: 2 ΔE: 26666666.668974403, Δx: 1.2317760043700505
+[[35mtiming[0m] solution changed - constraint set update in LS 2.02e-06s
+ls it: 3 ΔE: -0.0008281112207091101, Δx: 1.2317760043700505
+[[35mtiming[0m] energy min in LS 0.00248s
+[[35mtiming[0m] LS end 1.95e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=0.25 descent_step_size=0.03125 final_step_size=0.03125)
+[[35mtiming[0m] line search 0.00934s
+[SparseNewton][RobustArmijo] iters=14 Δf=0.000853135 ‖∇f‖=0.021872 ‖∇f‖_rel=0.00309223 ‖Δx‖=1.23178 ‖Δx‖_rel=0.422325 Δx⋅∇f(x)=-0.0269284 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000656s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000608s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000951s
+linear solve residual 2.614059561573088e-18
+[[35mtiming[0m] compute update direction 0.00278s
+[SparseNewton][RobustArmijo] pre LS iter=15 f=0.125969 ‖∇f‖=0.020801
+[[35mtiming[0m] LS begin 0.00182s
+[[35mtiming[0m] LS compute finite energy step size 0.000615s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.67e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.24e-06s
+ls it: 0 ΔE: 30000000.00776443, Δx: 0.07282669141827892
+[[35mtiming[0m] solution changed - constraint set update in LS 1.75e-06s
+ls it: 1 ΔE: 0.06733711022184935, Δx: 0.07282669141827892
+[[35mtiming[0m] solution changed - constraint set update in LS 2.08e-06s
+ls it: 2 ΔE: 4.29271474839954e-05, Δx: 0.07282669141827892
+[[35mtiming[0m] solution changed - constraint set update in LS 2.45e-06s
+ls it: 3 ΔE: -9.866622711385276e-05, Δx: 0.07282669141827892
+[[35mtiming[0m] energy min in LS 0.00357s
+[[35mtiming[0m] LS end 2.06e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=0.125 final_step_size=0.125)
+[[35mtiming[0m] line search 0.00887s
+[SparseNewton][RobustArmijo] iters=15 Δf=0.000828111 ‖∇f‖=0.020801 ‖∇f‖_rel=0.00294081 ‖Δx‖=0.0728267 ‖Δx‖_rel=0.0249693 Δx⋅∇f(x)=-0.000996319 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000638s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000607s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.000992s
+linear solve residual 2.2609714294132585e-17
+[[35mtiming[0m] compute update direction 0.00282s
+[SparseNewton][RobustArmijo] pre LS iter=16 f=0.125871 ‖∇f‖=0.00704163
+[[35mtiming[0m] LS begin 0.00182s
+[[35mtiming[0m] LS compute finite energy step size 0.00062s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.75e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.02e-06s
+ls it: 0 ΔE: -3.053711304690232e-05, Δx: 0.059088393164983946
+[[35mtiming[0m] energy min in LS 0.000634s
+[[35mtiming[0m] LS end 2.15e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00597s
+[SparseNewton][RobustArmijo] iters=16 Δf=9.86662e-05 ‖∇f‖=0.00704163 ‖∇f‖_rel=0.000995535 ‖Δx‖=0.0590884 ‖Δx‖_rel=0.020259 Δx⋅∇f(x)=-5.34871e-05 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00064s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00148s
+linear solve residual 3.945410958874081e-18
+[[35mtiming[0m] compute update direction 0.00341s
+[SparseNewton][RobustArmijo] pre LS iter=17 f=0.12584 ‖∇f‖=0.00273511
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000605s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.51e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00219s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.45e-06s
+ls it: 0 ΔE: -1.8241575031607837e-06, Δx: 0.020396715885227217
+[[35mtiming[0m] energy min in LS 0.000638s
+[[35mtiming[0m] LS end 3.01e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00585s
+[SparseNewton][RobustArmijo] iters=17 Δf=3.05371e-05 ‖∇f‖=0.00273511 ‖∇f‖_rel=0.000386686 ‖Δx‖=0.0203967 ‖Δx‖_rel=0.00699319 Δx⋅∇f(x)=-3.57742e-06 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00064s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000614s
+[[35mtiming[0m] assembly time 0.00176s
+[[35mtiming[0m] linear solve 0.00151s
+linear solve residual 3.588922362559088e-19
+[[35mtiming[0m] compute update direction 0.00332s
+[SparseNewton][RobustArmijo] pre LS iter=18 f=0.125838 ‖∇f‖=0.000106259
+[[35mtiming[0m] LS begin 0.00175s
+[[35mtiming[0m] LS compute finite energy step size 0.000612s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.53e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.2e-06s
+ls it: 0 ΔE: -5.737714303677421e-09, Δx: 0.01294047406183512
+[[35mtiming[0m] energy min in LS 0.000636s
+[[35mtiming[0m] LS end 2.14e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00587s
+[SparseNewton][RobustArmijo] iters=18 Δf=1.82416e-06 ‖∇f‖=0.000106259 ‖∇f‖_rel=1.50227e-05 ‖Δx‖=0.0129405 ‖Δx‖_rel=0.00443675 Δx⋅∇f(x)=-1.148e-08 1/2Δx^THΔx=nan (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000645s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000617s
+[[35mtiming[0m] nonlinear solver 2.07s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 2.06878s (iters=19 Δf=5.73771e-09 ‖∇f‖=3.2069e-07 ‖∇f‖_rel=4.53386e-08 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=100 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 2.00e-02s, grad_f: 5.01e-02s, update_direction: 6.24e-02s, line_search: 1.40e-01s, constraint_set_update: 8.79e-06s
+[[35mtiming[0m][SparseNewton] assembly: 2.47e-02s; linear_solve: 1.19e-02s
+[[35mtiming[0m][SparseProjectedNewton] assembly: 1.68e-03s; linear_solve: 2.79e-04s
+[[35mtiming[0m][SparseRegularizedNewton (reg_weight=1e-08)] assembly: 1.06e-02s; linear_solve: 1.07e-02s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 1.02e-04s, checking_for_nan_inf 1.17e-02s, broad_phase_ccd 5.18e-05s, narrow_phase_ccd 4.95e-02s, classical_line_search 3.12e-02s
+  [solo7] done it=19 ‖∇‖=3.206896250309115e-07
+after solo: E=1.742505e+00  ‖∇E‖=1.812960e-06  (full weights, all-to-all coll)
+
+--- round 2: joint (all losses; block solve, outsiders frozen) ---
+  blocks=5 sizes=[1, 2, 1, 3, 1]
+  [blk0] agents=[5] free=17 E=9.666667e-02
+[[35mtiming[0m] constraint set update 1.3e-05s
+Starting SparseNewton with RobustArmijo solve f₀=0.0966667 (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000646s
+[[35mtiming[0m] compute gradient 0.00114s
+[[35mtiming[0m] verify gradient 0.000609s
+[[35mtiming[0m] assembly time 0.00177s
+[[35mtiming[0m] linear solve 0.00163s
+linear solve residual 2.4311883766014676e-21
+[[35mtiming[0m] compute update direction 0.00352s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.0966667 ‖∇f‖=8.93108e-07
+[[35mtiming[0m] LS begin 0.00176s
+[[35mtiming[0m] LS compute finite energy step size 0.000617s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.25e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00221s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.34e-06s
+ls it: 0 ΔE: -2.4605317783255032e-14, Δx: 0.015570689456463773
+[[35mtiming[0m] energy min in LS 0.000659s
+[[35mtiming[0m] LS end 2.6e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00602s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=8.93108e-07 ‖∇f‖_rel=nan ‖Δx‖=0.0155707 ‖Δx‖_rel=nan Δx⋅∇f(x)=-4.21852e-14 1/2Δx^THΔx=nan (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000641s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000612s
+[[35mtiming[0m] nonlinear solver 0.195s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.19461s (iters=1 Δf=2.46053e-14 ‖∇f‖=2.23347e-07 ‖∇f‖_rel=0.250079 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.29e-03s, grad_f: 3.48e-03s, update_direction: 3.52e-03s, line_search: 6.02e-03s, constraint_set_update: 1.30e-05s
+[[35mtiming[0m][SparseNewton] assembly: 1.77e-03s; linear_solve: 1.63e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 2.34e-06s, checking_for_nan_inf 6.17e-04s, broad_phase_ccd 3.25e-06s, narrow_phase_ccd 2.21e-03s, classical_line_search 6.59e-04s
+  [blk0] done it=1 ‖∇‖=2.2334746664541596e-07  t=0.216s
+  [blk1] agents=[6, 7] free=34 E=2.125050e-01
+[[35mtiming[0m] constraint set update 8.94e-06s
+Starting SparseNewton with RobustArmijo solve f₀=0.212505 (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00118s
+[[35mtiming[0m] compute gradient 0.00213s
+[[35mtiming[0m] verify gradient 0.00116s
+[[35mtiming[0m] assembly time 0.00324s
+[[35mtiming[0m] linear solve 0.000973s
+linear solve residual 7.571644728315252e-18
+[[35mtiming[0m] compute update direction 0.00429s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.212505 ‖∇f‖=1.01032e-06
+[[35mtiming[0m] LS begin 0.00337s
+[[35mtiming[0m] LS compute finite energy step size 0.00117s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.68e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00424s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.4e-06s
+ls it: 0 ΔE: -6.186717804723685e-14, Δx: 0.0160007707303052
+[[35mtiming[0m] energy min in LS 0.00118s
+[[35mtiming[0m] LS end 2.64e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0112s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.01032e-06 ‖∇f‖_rel=nan ‖Δx‖=0.0160008 ‖Δx‖_rel=nan Δx⋅∇f(x)=-1.15771e-13 1/2Δx^THΔx=nan (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00119s
+[[35mtiming[0m] compute gradient 0.00215s
+[[35mtiming[0m] verify gradient 0.00116s
+[[35mtiming[0m] nonlinear solver 0.205s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.205132s (iters=1 Δf=6.18672e-14 ‖∇f‖=2.39658e-07 ‖∇f‖_rel=0.237209 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 2.37e-03s, grad_f: 6.60e-03s, update_direction: 4.29e-03s, line_search: 1.12e-02s, constraint_set_update: 8.94e-06s
+[[35mtiming[0m][SparseNewton] assembly: 3.24e-03s; linear_solve: 9.73e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 2.40e-06s, checking_for_nan_inf 1.17e-03s, broad_phase_ccd 2.68e-06s, narrow_phase_ccd 4.24e-03s, classical_line_search 1.18e-03s
+  [blk1] done it=1 ‖∇‖=2.3965829389038967e-07  t=0.227s
+  [blk2] agents=[0] free=25 E=1.083333e+00
+[[35mtiming[0m] constraint set update 8.12e-06s
+Starting SparseNewton with RobustArmijo solve f₀=1.08333 (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000643s
+[[35mtiming[0m] compute gradient 0.00113s
+[[35mtiming[0m] verify gradient 0.000613s
+[[35mtiming[0m] assembly time 0.00193s
+[[35mtiming[0m] linear solve 0.00153s
+linear solve residual 1.0537130925301407e-21
+[[35mtiming[0m] compute update direction 0.00352s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=1.08333 ‖∇f‖=4.94246e-07
+[[35mtiming[0m] LS begin 0.00177s
+[[35mtiming[0m] LS compute finite energy step size 0.000612s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.67e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0022s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.68e-06s
+ls it: 0 ΔE: -9.547918011776346e-15, Δx: 6.398956425201479e-08
+[[35mtiming[0m] energy min in LS 0.000638s
+[[35mtiming[0m] LS end 2.04e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.00591s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=4.94246e-07 ‖∇f‖_rel=nan ‖Δx‖=6.39896e-08 ‖Δx‖_rel=nan Δx⋅∇f(x)=-1.56905e-14 1/2Δx^THΔx=nan (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000652s
+[[35mtiming[0m] compute gradient 0.00115s
+[[35mtiming[0m] verify gradient 0.000622s
+[[35mtiming[0m] nonlinear solver 0.198s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.19787s (iters=1 Δf=9.54792e-15 ‖∇f‖=1.23594e-07 ‖∇f‖_rel=0.250065 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.30e-03s, grad_f: 3.51e-03s, update_direction: 3.52e-03s, line_search: 5.91e-03s, constraint_set_update: 8.12e-06s
+[[35mtiming[0m][SparseNewton] assembly: 1.93e-03s; linear_solve: 1.53e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 2.68e-06s, checking_for_nan_inf 6.12e-04s, broad_phase_ccd 2.67e-06s, narrow_phase_ccd 2.20e-03s, classical_line_search 6.38e-04s
+  [blk2] done it=1 ‖∇‖=1.2359383025493599e-07  t=0.219s
+  [blk3] agents=[1, 2, 3] free=51 E=2.933333e-01
+[[35mtiming[0m] constraint set update 1.13e-05s
+Starting SparseNewton with RobustArmijo solve f₀=0.293333 (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00172s
+[[35mtiming[0m] compute gradient 0.00314s
+[[35mtiming[0m] verify gradient 0.00169s
+[[35mtiming[0m] assembly time 0.0047s
+[[35mtiming[0m] linear solve 0.00104s
+linear solve residual 3.665312110326912e-18
+[[35mtiming[0m] compute update direction 0.00584s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.293333 ‖∇f‖=1.10641e-06
+[[35mtiming[0m] LS begin 0.00488s
+[[35mtiming[0m] LS compute finite energy step size 0.00168s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 3.27e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00609s
+[[35mtiming[0m] solution changed - constraint set update in LS 3.63e-06s
+ls it: 0 ΔE: -4.213296378452469e-14, Δx: 0.023653188373970038
+[[35mtiming[0m] energy min in LS 0.00174s
+[[35mtiming[0m] LS end 2.25e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0162s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.10641e-06 ‖∇f‖_rel=nan ‖Δx‖=0.0236532 ‖Δx‖_rel=nan Δx⋅∇f(x)=-7.22765e-14 1/2Δx^THΔx=nan (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00171s
+[[35mtiming[0m] compute gradient 0.00314s
+[[35mtiming[0m] verify gradient 0.0017s
+[[35mtiming[0m] nonlinear solver 0.217s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.217314s (iters=1 Δf=4.2133e-14 ‖∇f‖=2.76683e-07 ‖∇f‖_rel=0.250072 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 3.43e-03s, grad_f: 9.67e-03s, update_direction: 5.84e-03s, line_search: 1.62e-02s, constraint_set_update: 1.13e-05s
+[[35mtiming[0m][SparseNewton] assembly: 4.70e-03s; linear_solve: 1.04e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 3.63e-06s, checking_for_nan_inf 1.68e-03s, broad_phase_ccd 3.27e-06s, narrow_phase_ccd 6.09e-03s, classical_line_search 1.74e-03s
+  [blk3] done it=1 ‖∇‖=2.766833523599348e-07  t=0.240s
+  [blk4] agents=[4] free=15 E=5.666667e-02
+[[35mtiming[0m] constraint set update 8.84e-06s
+Starting SparseNewton with RobustArmijo solve f₀=0.0566667 (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000632s
+[[35mtiming[0m] compute gradient 0.00111s
+[[35mtiming[0m] verify gradient 0.000599s
+[[35mtiming[0m] assembly time 0.00174s
+[[35mtiming[0m] linear solve 0.00097s
+linear solve residual 6.311964746835018e-25
+[[35mtiming[0m] compute update direction 0.00283s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=0.0566667 ‖∇f‖=1.43939e-10
+[[35mtiming[0m] LS begin 0.00178s
+[[35mtiming[0m] LS compute finite energy step size 0.00061s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 2.88e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.00218s
+[[35mtiming[0m] solution changed - constraint set update in LS 2.47e-06s
+ls it: 0 ΔE: -3.688022109926692e-14, Δx: 0.016099540638483976
+[[35mtiming[0m] energy min in LS 0.00063s
+[[35mtiming[0m] LS end 2.35e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0059s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=1.43939e-10 ‖∇f‖_rel=nan ‖Δx‖=0.0160995 ‖Δx‖_rel=nan Δx⋅∇f(x)=-5.6065e-14 1/2Δx^THΔx=nan (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.000639s
+[[35mtiming[0m] compute gradient 0.00112s
+[[35mtiming[0m] verify gradient 0.000617s
+[[35mtiming[0m] nonlinear solver 0.193s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.193412s (iters=1 Δf=3.68802e-14 ‖∇f‖=1.35438e-09 ‖∇f‖_rel=9.4094 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 1.27e-03s, grad_f: 3.45e-03s, update_direction: 2.83e-03s, line_search: 5.90e-03s, constraint_set_update: 8.84e-06s
+[[35mtiming[0m][SparseNewton] assembly: 1.74e-03s; linear_solve: 9.70e-04s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 2.47e-06s, checking_for_nan_inf 6.10e-04s, broad_phase_ccd 2.88e-06s, narrow_phase_ccd 2.18e-03s, classical_line_search 6.30e-04s
+  [blk4] done it=1 ‖∇‖=1.3543789208498087e-09  t=0.215s
+  round 2 total solve time = 1.117s over 5 block-solves
+after joint: E=1.742505e+00  ‖∇E‖=4.462635e-07  (full weights, all-to-all coll)
+
+--- round 3: full unblocked Newton (all 8 agents free) ---
+  before: E=1.742505e+00  ‖∇E‖=4.462635e-07  free=142
+[[35mtiming[0m] constraint set update 9.76e-06s
+Starting SparseNewton with RobustArmijo solve f₀=1.74251 (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00451s
+[[35mtiming[0m] compute gradient 0.00829s
+[[35mtiming[0m] verify gradient 0.00444s
+[[35mtiming[0m] assembly time 0.0123s
+[[35mtiming[0m] linear solve 0.00155s
+linear solve residual 6.9077759670099785e-15
+[[35mtiming[0m] compute update direction 0.0139s
+[SparseNewton][RobustArmijo] pre LS iter=0 f=1.74251 ‖∇f‖=4.46264e-07
+[[35mtiming[0m] LS begin 0.0128s
+[[35mtiming[0m] LS compute finite energy step size 0.00441s
+[[35mtiming[0m] Line Search Begin - CCD broad-phase 5.01e-06s
+Performing narrow-phase CCD
+[[35mtiming[0m] CCD narrow-phase 0.0155s
+[[35mtiming[0m] solution changed - constraint set update in LS 4.96e-06s
+ls it: 0 ΔE: -3.352873534367973e-14, Δx: 0.11648736450681589
+[[35mtiming[0m] energy min in LS 0.00447s
+[[35mtiming[0m] LS end 3.27e-06s
+Line search finished (nan_free_step_size=1 collision_free_step_size=1 descent_step_size=1 final_step_size=1)
+[[35mtiming[0m] line search 0.0418s
+[SparseNewton][RobustArmijo] iters=0 Δf=nan ‖∇f‖=4.46264e-07 ‖∇f‖_rel=nan ‖Δx‖=0.116487 ‖Δx‖_rel=nan Δx⋅∇f(x)=-5.46638e-14 1/2Δx^THΔx=nan (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] compute objective function 0.00445s
+[[35mtiming[0m] compute gradient 0.00833s
+[[35mtiming[0m] verify gradient 0.00443s
+[[35mtiming[0m] nonlinear solver 0.277s
+[SparseNewton][RobustArmijo] Finished: Gradient vector norm too small took 0.27744s (iters=1 Δf=3.35287e-14 ‖∇f‖=1.14193e-07 ‖∇f‖_rel=0.255887 ‖Δx‖=nan ‖Δx‖_rel=nan Δx⋅∇f(x)=nan 1/2Δx^THΔx=nan) (stopping criteria: iters=1000 Δf=0 ‖∇f‖=1e-06 ‖∇f‖_rel=1e-10 ‖Δx‖=0 ‖Δx‖_rel=0 Δx⋅∇f(x)=-0 1/2Δx^THΔx=0)
+[[35mtiming[0m] f: 8.95e-03s, grad_f: 2.55e-02s, update_direction: 1.39e-02s, line_search: 4.18e-02s, constraint_set_update: 9.76e-06s
+[[35mtiming[0m][SparseNewton] assembly: 1.23e-02s; linear_solve: 1.55e-03s
+[[35mtiming[0m][RobustArmijo] constraint_set_update 4.96e-06s, checking_for_nan_inf 4.41e-03s, broad_phase_ccd 5.01e-06s, narrow_phase_ccd 1.55e-02s, classical_line_search 4.47e-03s
+  [full] done it=1 ‖∇‖=1.141928211505032e-07  E=1.742505e+00
+
+final (all DOFs): ‖∇E‖=1.141928e-07  Hess shape=(142, 142) nnz=1808
+
+Optimize wall time: 13.122s
+
+Profile (backend=cpp):
+  value       calls= 920  total= 0.661s  avg=0.0007s
+  gradient    calls= 246  total= 0.354s  avg=0.0014s
+  hessian     calls= 109  total= 0.217s  avg=0.0020s
+  max_step_size  calls= 106  total= 0.262s  avg=0.0025s
+  sum         calls=1381  total= 1.495s
+E(x_opt)=1.742505e+00
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/trajectories_overlay.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_curves.png
+  (no loss history for logs/monoxdotvbeta/loss_curves_vel.png)
+  (no loss history for logs/monoxdotvbeta/loss_curves_len.png)
+  (no loss history for logs/monoxdotvbeta/loss_curves_tgt.png)
+  (no loss history for logs/monoxdotvbeta/loss_curves_wall.png)
+  (no loss history for logs/monoxdotvbeta/loss_curves_coll.png)
+  (no loss history for logs/monoxdotvbeta/loss_curves_attr.png)
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_curves_all.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_value.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent0_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent0_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent1_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent1_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent2_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent2_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent3_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent3_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent4_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent4_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent5_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent5_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent6_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent6_hessian.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent7_gradient.png
+  saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/loss_terms_agent7_hessian.png
+  saved logs/monoxdotvbeta/after/agent_0/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_0/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_0/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_1/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_1/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_1/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_2/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_2/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_2/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_3/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_3/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_3/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_4/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_4/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_4/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_5/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_5/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_5/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_6/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_6/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_6/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_7/bspline_basis_knots.png
+  saved logs/monoxdotvbeta/after/agent_7/gamma_polynomial.png
+  saved logs/monoxdotvbeta/after/agent_7/reparam_t_to_s.png
+  saved logs/monoxdotvbeta/after/agent_0/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_0/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_0/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_0/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_0/wall_spatial.png
+  saved logs/monoxdotvbeta/after/agent_1/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_1/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_1/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_1/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_1/wall_spatial.png
+  saved logs/monoxdotvbeta/after/agent_2/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_2/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_2/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_2/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_2/wall_spatial.png
+  saved logs/monoxdotvbeta/after/agent_3/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_3/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_3/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_3/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_3/wall_spatial.png
+  saved logs/monoxdotvbeta/after/agent_4/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_4/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_4/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_4/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_4/wall_spatial.png
+  saved logs/monoxdotvbeta/after/agent_5/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_5/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_5/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_5/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_5/wall_spatial.png
+  saved logs/monoxdotvbeta/after/agent_6/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_6/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_6/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_6/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_6/wall_spatial.png
+  saved logs/monoxdotvbeta/after/agent_7/vel_gamma_s.png
+  saved logs/monoxdotvbeta/after/agent_7/vel_trajectory.png
+  saved logs/monoxdotvbeta/after/agent_7/len_spatial.png
+  saved logs/monoxdotvbeta/after/agent_7/tgt_spatial.png
+  saved logs/monoxdotvbeta/after/agent_7/wall_spatial.png
+  saved logs/monoxdotvbeta/after/coll_two_agent.png
+  saved logs/monoxdotvbeta/after/attr_two_agent.png
+[anim] rendering mp4 (before) ...
+saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/traj_anim_before.mp4  (groups=5, attraction=0, anim window=10s, full traj=30s as bg, trail=70, red ring r=0.3)
+[anim] rendering mp4 (after) ...
+saved /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/monoxdotvbeta/traj_anim.mp4  (groups=5, attraction=0, anim window=10s, full traj=30s as bg, trail=70, red ring r=0.3)
