@@ -66,7 +66,9 @@ def generate_agents(
     wp_seg: float,
     seed: int | None,
     min_sep: float,
+    max_sep: float = float("inf"),
     min_path_len: float,
+    max_path_len: float = float("inf"),
     min_start_sep: float = 1.0,
     pair_margin: float = 0.02,
     max_tries: int = 4000,
@@ -90,7 +92,7 @@ def generate_agents(
     agents = []
     starts: list[np.ndarray] = []
     accepted: list[torch.Tensor] = []          # p(t_coll) of every accepted agent
-    n_rej_start = n_rej_plan = n_rej_len = n_rej_coll = 0
+    n_rej_start = n_rej_plan = n_rej_len = n_rej_coll = n_rej_sep = n_rej_plen = 0
     for i in range(n):
         wps = cg = None
         start = end = None
@@ -100,13 +102,17 @@ def generate_agents(
             if any(float(np.linalg.norm(start - s)) < min_start_sep for s in starts):
                 n_rej_start += 1
                 continue
+            if float(np.linalg.norm(np.asarray(start) - np.asarray(end))) > max_sep:
+                n_rej_sep += 1
+                continue
             try:
                 cand = map_plan.plan_path(occ, start, end, wp_seg=wp_seg)
             except RuntimeError:
                 n_rej_plan += 1
                 continue
-            if map_plan.polyline_length(cand) < min_path_len:
-                n_rej_len += 1
+            plen = map_plan.polyline_length(cand)
+            if plen < min_path_len or plen > max_path_len:
+                n_rej_plen += 1
                 continue
             cg_c, traj = _init_traj(cand, spans_per_segment=spans_per_segment, k=k)
             with torch.no_grad():
@@ -143,8 +149,8 @@ def generate_agents(
             f"min_pair_d={gap:.3f}"
         )
     print(
-        f"  rejections: start_sep={n_rej_start} plan={n_rej_plan} "
-        f"path_len={n_rej_len} space-time collision={n_rej_coll}  (need d>{need:.2f})"
+        f"  rejections: start_sep={n_rej_start} far_sep={n_rej_sep} plan={n_rej_plan} "
+        f"path_len={n_rej_len}/{n_rej_plen} space-time collision={n_rej_coll}  (need d>{need:.2f})"
     )
 
     try:
@@ -158,8 +164,10 @@ def generate_agents(
         "k": k,
         "n_spans_temporal": int(CONFIG["n_spans_temporal"]),
         "min_sep": float(min_sep),
+        "max_sep": float(max_sep),
         "min_start_sep": float(min_start_sep),
         "min_path_len": float(min_path_len),
+        "max_path_len": float(max_path_len),
         "min_pair_sep": float(need),
         "agents": agents,
     }
@@ -234,6 +242,18 @@ def main() -> None:
         help="min A* polyline length (rejects short corridors)",
     )
     ap.add_argument(
+        "--max_sep",
+        type=float,
+        default=None,
+        help="max Euclidean start–goal distance (None = no cap); caps path length",
+    )
+    ap.add_argument(
+        "--max_path_len",
+        type=float,
+        default=None,
+        help="max A* polyline length (None = no cap)",
+    )
+    ap.add_argument(
         "--pair_margin",
         type=float,
         default=0.02,
@@ -276,7 +296,9 @@ def main() -> None:
         wp_seg=args.wp_seg,
         seed=args.seed,
         min_sep=args.min_sep,
+        max_sep=args.max_sep if args.max_sep is not None else float("inf"),
         min_path_len=args.min_path_len,
+        max_path_len=args.max_path_len if args.max_path_len is not None else float("inf"),
         min_start_sep=args.min_start_sep,
         pair_margin=args.pair_margin,
     )
