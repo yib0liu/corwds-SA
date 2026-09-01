@@ -209,15 +209,16 @@ def build_spline_init(occ: np.ndarray, starts: np.ndarray, ends: np.ndarray, *, 
     """A* from current position -> spline init, same recipe as optimizer5.load_init_agents."""
     k = int(CONFIG["k"])
     spans = int(CONFIG["n_spans_spatial"])
-    spans_t = int(CONFIG["n_spans_temporal"])
+    # cd spans from the same cp_spacing_m the optimizer uses (cp_spacing_m/v_ref s per span over T)
+    cp = float(CONFIG.get("cp_spacing_m", 3.0))
+    n_span_t = max(1, int(round(float(CONFIG["traj_duration"]) * float(CONFIG["v_ref"]) / cp)))
     reparam = str(CONFIG["reparam"])
     cgs, cds, p_stars, waypoints = [], [], [], []
     for start, end in zip(starts, ends):
         wp = map_plan.plan_path(occ, start, end, wp_seg=wp_seg)
         wp_t = torch.as_tensor(wp, dtype=torch.float64)
-        n_seg = max(int(wp_t.shape[0]) - 1, 1)
         cg = init_spatial_cg_from_waypoints(wp_t, spans_per_segment=spans, k=k)
-        cd = (torch.linspace(0.0, 1.0 - 1e-3, n_spans2n_cp(n_seg * spans_t, k))
+        cd = (torch.linspace(0.0, 1.0 - 1e-3, n_spans2n_cp(n_span_t, k))
               if reparam == "spline" else torch.zeros(0))
         cgs.append(cg)
         cds.append(cd)

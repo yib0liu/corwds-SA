@@ -176,7 +176,6 @@ def generate_agents(
         "spans_per_segment": int(spans_per_segment),
         "n_spans_spatial": int(spans_per_segment),
         "k": k,
-        "n_spans_temporal": int(CONFIG["n_spans_temporal"]),
         "min_sep": float(min_sep),
         "max_sep": float(max_sep),
         "min_start_sep": float(min_start_sep),
