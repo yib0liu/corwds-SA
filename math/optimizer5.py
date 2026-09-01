@@ -21,7 +21,8 @@ import polysolve
 import scipy.sparse
 import torch
 
-from trajectory import Trajectory, make_trajectory
+from trajectory import Trajectory, make_trajectory, SpatialCurve
+from bspline import Bspline, make_open_uniform_knots
 
 import grad_hess as gh
 import grad_hess_cpp as ghc
@@ -63,6 +64,66 @@ def load_sdf(map_path: str):
     return gsdf.load_sdf(map_path)
 
 
+def _spatial_arclen(cg, k):
+    """Arc length L = Σₖ ‖γ(sₖ₊₁) − γ(sₖ)‖ over n_samples sampled points."""
+    curve = SpatialCurve(cg, k=k, n=cg.shape[0])
+    s = torch.linspace(0.0, 1.0, int(CONFIG["len_n_samples"]), dtype=cg.dtype, device=cg.device)
+    p = curve.gamma(s)
+    return float(torch.linalg.norm(p[1:] - p[:-1], dim=-1).sum())
+
+
+def init_temporal_cd(cg, n_cd, T, v, *, k):
+    """cd so the agent moves at constant physical speed ~v_ref, then plates near the goal.
+
+    Constant physical speed means the travelled arc length S(x(t)) = v*t, i.e. x(t) =
+    S^{-1}(v*t) where S(s)=∫|γ'_s|ds is the spatial arc-length map (total L). We build
+    that target and fit it with a clamped B-spline via Greville interpolation (collision
+    points include u=0 and u=1 so the trajectory starts at 0 and ends at the plateau).
+    The plateau caps at 1-1e-3 to stay strictly inside the cd_box barrier.
+    """
+    L = _spatial_arclen(cg, k)
+    P = 1.0 - 1e-3                                       # plateau, strictly inside cd_box
+    curve = SpatialCurve(cg, k=k, n=cg.shape[0])
+    M = 800
+    s_grid = torch.linspace(0.0, 1.0, M, dtype=cg.dtype, device=cg.device)
+    G = curve.gamma(s_grid)
+    seg = torch.linalg.norm(G[1:] - G[:-1], dim=-1)
+    S = torch.cat([seg.new_zeros(1), seg.cumsum(0)])     # arc length up to each s; S(1) = L
+    # invert S(s)=d  ->  s = S^{-1}(d) via linear interpolation on the monotone S table
+    def sinv(d):
+        idx = torch.searchsorted(S, d, right=False).clamp(0, S.numel() - 2)
+        frac = (d - S[idx]) / (S[idx + 1] - S[idx]).clamp_min(1e-12)
+        return s_grid[idx] + frac * (s_grid[idx + 1] - s_grid[idx])
+    # collocation points: endpoints + interior Greville abscissae (t/T in [0,1])
+    U = make_open_uniform_knots(n_cd, k)
+    interior = torch.stack([U[i + 1 : i + k].mean() for i in range(1, n_cd - 1)])
+    xi = torch.cat([cg.new_zeros(1), interior, cg.new_ones(1)])
+    d = v * T * xi                                        # physical distance travelled at t = xi*T
+    x_raw = sinv(d)                                       # exact constant-speed ramp target
+    # smooth the ramp->plateau corner (avoids Gibbs overshoot with few control points)
+    u_a = (L / (v * T)) if v * T > 0 else 1.0            # arrival abscissa (d=L at t=L/v)
+    if u_a < 1.0:
+        w = min(0.04, u_a * 0.4, (1.0 - u_a) * 0.4)
+        x_lo = sinv(v * T * (u_a - w))
+        z = ((xi - (u_a - w)) / (2 * w)).clamp(0.0, 1.0)
+        ss = z * z * (3.0 - 2.0 * z)                     # smoothstep
+        x_corner = x_lo + (P - x_lo) * ss
+        x_target = torch.where(xi <= u_a - w, x_raw,
+                       torch.where(xi >= u_a + w, torch.full_like(xi, P), x_corner))
+    else:
+        x_target = x_raw.clamp(0.0, P)                   # never reaches the goal within T
+    N = Bspline(k, n_cd).basis_ders(xi, 0)[0]             # (n_cd, n_cd) collocation matrix
+    cd = torch.linalg.solve(N, x_target.reshape(-1, 1)).reshape(-1)
+    # cd_box (cpp energy_cd_penalty) penalizes control points cd[j] for j>=1, with a 1e9 dead
+    # branch at cd>=1 and cd<=0. A B-spline lies in the convex hull of its control points, so
+    # bounding cd in [1e-6, 1-1e-3] also keeps x(t)<=1-1e-3. Rescale to satisfy the upper bound.
+    cd = cd.clamp(min=1e-6)
+    cmax = float(cd.max())
+    if cmax > 1.0 - 1e-3:
+        cd = cd * (1.0 - 1e-3) / cmax
+    return cd
+
+
 def load_init_agents():
     """(cgs, cds, p_stars, attraction_constraints) from the agents JSON.
 
@@ -70,19 +131,29 @@ def load_init_agents():
     conflicts, checks/diag_init.py verifies. Nothing is repaired here.
     """
     k = int(CONFIG["k"])
-    reparam = CONFIG["reparam"]
     init_path = CONFIG["agents_init_path"]
     payload = load_agents_init(init_path)
-    # Spans are PER A* waypoint segment; config is the only source.
-    spans = int(CONFIG["n_spans_spatial"])
-    spans_t = int(CONFIG["n_spans_temporal"])
+    # cg spans come from PATH LENGTH (~1 span per cp_spacing_m of arc length). cd spans are
+    # the SAME spacing expressed in TIME: cp_spacing_m / v_ref seconds per span, laid over the
+    # fixed duration T. So one knob (cp_spacing_m) + v_ref sets both, no ad-hoc floor: the
+    # moving part of every agent is resolved at the same resolution it has in space.
+    cp_spacing = float(CONFIG.get("cp_spacing_m", 3.0))
+    v_ref = float(CONFIG["v_ref"])
+    T = float(CONFIG["traj_duration"])
     cgs, cds, p_stars = [], [], []
     for ag in payload["agents"]:
         wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
-        n_seg = max(int(wp.shape[0]) - 1, 1)
-        cg = init_spatial_cg_from_waypoints(wp, spans_per_segment=spans, k=k)
-        cd = (torch.linspace(0.0, 1.0 - 1e-3, n_spans2n_cp(n_seg * spans_t, k))
-              if reparam == "spline" else torch.zeros(0))
+        # estimate path length: prefer stored value, else chord length of the waypoints
+        if ag.get("path_length") is not None:
+            L = float(ag["path_length"])
+        else:
+            L = float((wp[1:] - wp[:-1]).norm(dim=-1).sum().item())
+        n_span_s = max(1, int(round(L / cp_spacing)))
+        cg = init_spatial_cg_from_waypoints(wp, n_spans=n_span_s, k=k)
+        # temporal spacing = spatial spacing converted to time via v_ref, over the full T
+        n_span_t = max(1, int(round(T * v_ref / cp_spacing)))
+        n_cd = n_spans2n_cp(n_span_t, k)
+        cd = init_temporal_cd(cg, n_cd, T, v_ref, k=k)
         cgs.append(cg)
         cds.append(cd)
         p_stars.append(torch.as_tensor(ag.get("p_star", ag["end"]), dtype=cg.dtype))
@@ -92,7 +163,7 @@ def load_init_agents():
     n_cds = [cd.numel() for cd in cds]
     print(
         f"loaded {len(cgs)} agents from {init_path}  "
-        f"(n_spans_spatial={spans}, n_spans_temporal={spans_t}, both per waypoint segment; "
+        f"(cp_spacing_m={cp_spacing}, v_ref={v_ref}, T={T}; "
         f"n_cg {min(n_cgs)}..{max(n_cgs)}, n_cd {min(n_cds)}..{max(n_cds)}, "
         f"DOF/agent {min(a + b for a, b in zip(n_cgs, n_cds))}.."
         f"{max(a + b for a, b in zip(n_cgs, n_cds))})"
@@ -813,7 +884,9 @@ def main() -> None:
             "joint_log": joint_log,
         }, indent=2) + "\n")
 
-        print(f"[anim] rendering mp4 ...")
+        print(f"[anim] rendering mp4 (before) ...")
+        make_anim(trajs_before, info["blocks"], attr_all, out_dir / "traj_anim_before.mp4")
+        print(f"[anim] rendering mp4 (after) ...")
         make_anim(trajs_after, info["blocks"], attr_all,  out_dir / f"traj_anim.mp4")
 
 if __name__ == "__main__":

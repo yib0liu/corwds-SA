@@ -1,9 +1,15 @@
 # Shared (optimizer5.py / viz)
 k: 3
-n_spans_spatial: 2            # spatial: spans per A* waypoint segment; NOT read from agents JSON
-n_spans_temporal: 1           # temporal: spans per A* waypoint segment (same convention as n_spans_spatial)
+n_spans_spatial: 2            # DEPRECATED for the optimizer: control points are now length-based (cp_spacing_m).
+                              # Still used by agent_init.py to PICK A* segments; harmless.
+n_spans_temporal: 3           # DEPRECATED for the optimizer: n_cd is now length-based with a floor (min_temporal_spans).
+cp_spacing_m: 3.0             # control-point spacing shared by BOTH cg and cd:
+                              #   cg -> ~1 span per this many meters of arc length
+                              #   cd -> same spacing converted to time via v_ref (cp_spacing_m/v_ref s per span) over T;
+                              #        so one knob sets both, no separate temporal floor needed
 reparam: "spline"
 traj_duration: 30
+v_ref: 1.0                    # target initial speed for c_d init (decoupled from path length L)
 coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
 init_traj_start_x_min: 0.4
 traj_plot_xy_max: 30.0
@@ -19,7 +25,8 @@ wall_n_samples: 300
 len_n_samples: 300
 map_path: maps/map2.txt
 # agents_init_path: agents/a100_map2_feas.json   # generated with space-time rejection sampling
-agents_init_path: agents/a100_map2_feas_attr10.json   # generated with space-time rejection sampling
+# agents_init_path: agents/a100_map2_feas_attr10.json   # generated with space-time rejection sampling
+agents_init_path: agents/agents_small_short_map2.json
 sdf_interp: bicubic           # bilinear | bicubic
 cd_box_mode: clog             # softplus | clog
 coll_mode: clog               # softplus | clog  (clog(d - 2*coll_tau, coll_x0) barrier)
@@ -40,7 +47,7 @@ vel_beta: 10.0
 backend: cpp                  # autograd | ana | cpp
 
 log_steps: false
-viz_before_after: false
+viz_before_after: true
 verify_grad_hess: false
 weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
 

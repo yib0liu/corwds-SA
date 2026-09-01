@@ -58,13 +58,17 @@ def resample_polyline(waypoints: Tensor, n) -> Tensor:
 def init_spatial_cg_from_waypoints(
     waypoints: Tensor,
     *,
-    spans_per_segment: int,
+    n_spans: int,
     k: int,
 ) -> Tensor:
-    """Init c_g on polyline (chord) + snap interior waypoints to nearest CP."""
+    """Init c_g on polyline (chord) + snap interior waypoints to nearest CP.
+
+    n_spans is the TOTAL number of B-spline spans across the whole path (caller decides it,
+    e.g. from path length: ~1 span per cp_spacing_m of arc length).
+    """
     wp = waypoints.reshape(-1, waypoints.shape[-1])
-    
-    n = n_spans2n_cp(max(int(wp.shape[0]) - 1, 1) * spans_per_segment, k)
+
+    n = n_spans2n_cp(max(int(n_spans), 1), k)
     cg = resample_polyline(wp, n)
     cg[0] = wp[0]
     cg[-1] = wp[-1]

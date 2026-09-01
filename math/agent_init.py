@@ -46,13 +46,27 @@ def plot_agents_payload(payload: dict, out_plot: Path, *, map_path: Path | None 
     print(f"wrote {out_plot}  ({len(trajs)} agents)")
 
 
-def _init_traj(wps, *, spans_per_segment: int, k: int):
+def _spans_from_wps(wps, *, k: int) -> tuple[int, int]:
+    """Control-point spans: cg from PATH LENGTH (~1 span per cp_spacing_m of arc length);
+    cd from the SAME spacing converted to time via v_ref, laid over the fixed duration T.
+    """
+    wp_t = torch.as_tensor(wps, dtype=torch.float64)
+    L = float((wp_t[1:] - wp_t[:-1]).norm(dim=-1).sum().item())
+    cp = float(CONFIG.get("cp_spacing_m", 3.0))
+    v_ref = float(CONFIG["v_ref"])
+    T = float(CONFIG["traj_duration"])
+    n_span_s = max(1, int(round(L / cp)))
+    n_span_t = max(1, int(round(T * v_ref / cp)))
+    return n_span_s, n_span_t
+
+
+def _init_traj(wps, *, k: int):
     """The exact trajectory optimizer5 starts from: cg on the A* polyline, cd = linspace."""
     wp_t = torch.as_tensor(wps, dtype=torch.float64)
-    cg = init_spatial_cg_from_waypoints(wp_t, spans_per_segment=spans_per_segment, k=k)
-    n_seg = max(len(wps) - 1, 1)
+    n_span_s, n_span_t = _spans_from_wps(wps, k=k)
+    cg = init_spatial_cg_from_waypoints(wp_t, n_spans=n_span_s, k=k)
     reparam = str(CONFIG["reparam"])
-    n_cd = n_spans2n_cp(n_seg * int(CONFIG["n_spans_temporal"]), k)
+    n_cd = n_spans2n_cp(n_span_t, k)
     cd = torch.linspace(0.0, 1.0 - 1e-3, n_cd) if reparam == "spline" else torch.zeros(0)
     traj = make_trajectory(cg, cd, float(CONFIG["traj_duration"]), k=k, reparam=reparam)
     return cg, traj
@@ -114,7 +128,7 @@ def generate_agents(
             if plen < min_path_len or plen > max_path_len:
                 n_rej_plen += 1
                 continue
-            cg_c, traj = _init_traj(cand, spans_per_segment=spans_per_segment, k=k)
+            cg_c, traj = _init_traj(cand, k=k)
             with torch.no_grad():
                 p = traj.p(t_coll)
                 gap = min(
@@ -175,14 +189,14 @@ def generate_agents(
 
 def trajs_from_payload(payload: dict):
     k = int(CONFIG["k"])
-    spans = int(CONFIG["n_spans_spatial"])
     duration = float(CONFIG["traj_duration"])
     reparam = str(CONFIG["reparam"])
-    n_cd = n_spans2n_cp(int(CONFIG["n_spans_temporal"]), k)
     trajs, waypoints, p_stars = [], [], []
     for ag in payload["agents"]:
         wp = torch.as_tensor(ag["waypoints"], dtype=torch.float64)
-        cg = init_spatial_cg_from_waypoints(wp, spans_per_segment=spans, k=k)
+        n_span_s, n_span_t = _spans_from_wps(wp, k=k)
+        cg = init_spatial_cg_from_waypoints(wp, n_spans=n_span_s, k=k)
+        n_cd = n_spans2n_cp(n_span_t, k)
         cd = torch.linspace(0.0, 1.0, n_cd) if reparam == "spline" else torch.zeros(0)
         trajs.append(make_trajectory(cg, cd, duration, k=k, reparam=reparam))
         waypoints.append(wp)
