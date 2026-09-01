@@ -378,7 +378,12 @@ def viz_losses(
     subdir: str = "",
     n_plot: int | None = None,
 ) -> None:
-    """Quadrature loss plots. ``structure`` adds spline basis/γ/reparam under agent_0/."""
+    """Quadrature loss plots. ``structure`` adds spline basis/γ/reparam under every agent_*/.
+
+    Pass ``structure`` as the full traj list (one per agent) so EACH agent gets its own
+    bspline_basis_knots / gamma_polynomial / reparam_t_to_s figures — not just agent_0.
+    A single Trajectory is also accepted (legacy: only agent_0 gets the structure plots).
+    """
     n_plot = CONFIG["viz_n_plot"] if n_plot is None else n_plot
     active = frozenset(losses)
     base = out_dir / subdir if subdir else out_dir
@@ -386,7 +391,12 @@ def viz_losses(
     single = active & _SINGLE
 
     if structure is not None:
-        _viz_structure(base / "agent_0", structure, t=t, s=s, n_plot=n_plot)
+        if isinstance(structure, (list, tuple)):
+            for k in agent_ids:
+                if k < len(structure):
+                    _viz_structure(base / f"agent_{k}", structure[k], t=t, s=s, n_plot=n_plot)
+        else:
+            _viz_structure(base / "agent_0", structure, t=t, s=s, n_plot=n_plot)
 
     for k in agent_ids:
         if k < len(trajs) and single:

@@ -179,7 +179,7 @@ class Problem(polysolve.Problem):
     """
 
     def __init__(self, cgs, cds, p_stars, attraction_constraints, weights, coll_horizon,
-                 free_agents=None, profile=None, loss_history=None) -> None:
+                 free_agents=None, profile=None, loss_history=None, term_history=None) -> None:
         super().__init__()
         k = int(CONFIG["k"])
         self.k = k
@@ -265,10 +265,25 @@ class Problem(polysolve.Problem):
         # Passed in so they accumulate across the per-block Problems.
         self.profile = loss_log.new_profile() if profile is None else profile
         self.loss_history = loss_log.new_history() if loss_history is None else loss_history
+        self.term_history = loss_log.new_term_history() if term_history is None else term_history
+        self.log_every = int(CONFIG.get("log_every", 1))
+        self._term_log_count = 0
 
     def post_step(self, iter_num, solver_info, x, grad) -> None:
-        if self.log_steps:
+        every = max(1, int(self.log_every))
+        do_log = (self._term_log_count % every == 0)
+        self._term_log_count += 1
+
+        # Cheap total-energy / gradient log — gated by the per-phase `self.log_steps` override.
+        if self.log_steps and do_log:
             loss_log.log_step(self, x)
+        # Per-loss-term value/grad/Hessian via the real C++ one-hot branch. Gated by the GLOBAL
+        # `log_steps` switch (CONFIG) + cpp backend, NOT by the per-phase `self.log_steps`
+        # override (those only silence the cheap log so we still get term curves every phase).
+        # Both logs share the same `every` throttle so loss_curves.png and loss_terms_*.png keep
+        # an identical (sub-sampled) step axis. Step 0 (count==0) is always recorded.
+        if bool(CONFIG.get("log_steps", False)) and self.backend == "cpp" and do_log:
+            loss_log.log_term_step(self, x)
 
     def mask(self, x_full) -> np.ndarray:
         return np.asarray(x_full, dtype=np.float64).reshape(-1)[self._mask].copy()
@@ -587,9 +602,10 @@ def optimize(
     w_solo = (list(w_full) + [0.0] * 8)[:8]
     w_solo[5] = 0.0
     history = loss_history
+    term_history = loss_log.new_term_history()
 
     problem = Problem(cgs, cds, p_stars, attr, w_full, coll_horizon,
-                      profile=profile, loss_history=history)
+                      profile=profile, loss_history=history, term_history=term_history)
     x_full = problem._x_full.copy()   # the one mutable object in the pipeline
     e_before = float(problem.value(problem.mask(x_full)))
     g_before = float(np.linalg.norm(problem.gradient(problem.mask(x_full))))
@@ -609,7 +625,7 @@ def optimize(
             )
             solo = Problem(cgs_now, cds_now, p_stars, [], w_solo, coll_horizon,
                            free_agents=[ai],
-                           profile=profile, loss_history=history)
+                           profile=profile, loss_history=history, term_history=term_history)
             solo.log_steps = False
             x, last = polysolve.minimize(
                 solo, 
@@ -634,7 +650,7 @@ def optimize(
         torch.as_tensor(x_full, dtype=torch.float64), n_cgs, n_cds
     )
     problem = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                      profile=profile, loss_history=history)
+                      profile=profile, loss_history=history, term_history=term_history)
     # ‖∇E‖ over ALL DOFs, not per block: after one solo sweep only the last agent is
     # stationary, since everybody optimised against the curves of whoever moved before
     # them. This is the number round 2 has to improve on; E alone cannot say whether it
@@ -659,7 +675,8 @@ def optimize(
                 torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
             )
             blk = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                          free_agents=g, profile=profile, loss_history=history)
+                          free_agents=g, profile=profile, loss_history=history,
+                          term_history=term_history)
             blk.log_steps = False
             x_g = blk.mask(x_full)
             log(f"  [blk{bi}] agents={g} free={x_g.size} "
@@ -698,7 +715,7 @@ def optimize(
             torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
         )
         prob_j = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                         profile=profile, loss_history=history)
+                         profile=profile, loss_history=history, term_history=term_history)
         x_j = prob_j.mask(x_full)
         e_after_joint = float(prob_j.value(x_j))
         g_after_joint = float(np.linalg.norm(prob_j.gradient(x_j)))
@@ -718,7 +735,8 @@ def optimize(
             torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
         )
         full_prob = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                            free_agents=None, profile=profile, loss_history=history)
+                            free_agents=None, profile=profile, loss_history=history,
+                            term_history=term_history)
         full_prob.log_steps = False
         x_full_init = full_prob.mask(x_full)
         e_full0 = float(full_prob.value(x_full_init))
@@ -751,7 +769,7 @@ def optimize(
         torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
     )
     problem = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                      profile=profile, loss_history=history)
+                      profile=profile, loss_history=history, term_history=term_history)
     x_opt = problem.mask(x_full)
     e_after = float(problem.value(x_opt))
     gnorm = float(np.linalg.norm(problem.gradient(x_opt)))
@@ -764,7 +782,7 @@ def optimize(
         "E_after_joint": e_after_joint, "gnorm_after_joint": g_after_joint,
         "E_after": e_after, "gnorm_after_full": gnorm,
         "wall_s": wall_s, "blocks": blocks, "joint_log": joint_log,
-        "profile": profile, "loss_history": history,
+        "profile": profile, "loss_history": history, "term_history": term_history,
         "x_full": x_full, "problem": problem, "trajs": trajs,
     }
     return ([tr.cg.detach().clone() for tr in trajs],
@@ -828,7 +846,7 @@ def main() -> None:
         if viz_ba:
             viz.viz_losses(
                 out_dir, trajs_before, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-                structure=trajs_before[0], subdir="before", **viz_kw,
+                structure=trajs_before, subdir="before", **viz_kw,
             )
         if log_steps:
             loss_log.log_step(problem, problem.mask(x_full))
@@ -864,10 +882,14 @@ def main() -> None:
         )
         if log_steps:
             loss_log.plot_loss_curve_set(out_dir, history, w_full)
+        if log_steps:
+            loss_log.plot_term_summary(out_dir, info.get("term_history"), w_full)
+        if log_steps and bool(CONFIG.get("log_per_agent", True)):
+            loss_log.plot_term_agent_set(out_dir, info.get("term_history"), w_full)
         if viz_ba:
             viz.viz_losses(
                 out_dir, trajs_after, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
-                structure=trajs_after[0], subdir="after", **viz_kw,
+                structure=trajs_after, subdir="after", **viz_kw,
             )
 
         (out_dir / "cg_cd_opt.json").write_text(json.dumps({

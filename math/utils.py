@@ -20,7 +20,7 @@ _DTYPE_BY_NAME = {
 
 
 _FLOAT_KEYS = frozenset({
-    "traj_duration", "coll_horizon", "init_traj_start_x_min", "traj_plot_xy_max",
+    "traj_duration", "coll_horizon", "traj_plot_xy_max",
     "d_wall", "wall_x0", "cd_box_x0", "coll_tau", "coll_x0", "pair_beta", "attr_sigma",
     "v_min", "v_max", "vel_beta", "freeze_cell",
     "tol_solo", "tol_block", "tol_full",          # per-stage grad_norm_tol
@@ -34,10 +34,12 @@ _INT_KEYS = frozenset({
     "viz_n_t", "viz_n_s", "viz_n_plot", "viz_decimals", "viz_print_quad_rows",
     "wall_n_samples", "len_n_samples", "coll_n_t", "freeze_max_block",
     "max_iter_solo", "max_iter_block", "max_iter_full",   # per-stage
+    "log_every",
 })
 _BOOL_KEYS = frozenset({
     "log_steps", "viz_before_after", "verify_grad_hess",
     "stage_solo", "stage_block", "stage_full",    # per-stage switches
+    "log_per_agent",                              # per-agent grad/hess figures
 })
 
 

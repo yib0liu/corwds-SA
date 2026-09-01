@@ -5,12 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+import re
+
 import numpy as np
 import torch
 
 import grad_hess as gh
 from trajectory import make_trajectory
-from utils import pack_batch, unpack_batch
+from utils import pack_batch, unpack_batch, unpack_batch_np
 from viz import require_plt
 
 if TYPE_CHECKING:
@@ -18,6 +20,54 @@ if TYPE_CHECKING:
 
 
 LOSS_TERM_NAMES = ("vel", "len", "tgt", "wall", "coll", "attr")
+
+# Per-loss-term decomposition for the value/grad/hessian change-plots. Each entry maps a
+# display name to the C++ weight indices it owns (one-hot weights isolate that term). Order
+# matches optimizer5 CONFIG["weights"] := [vel, len, tgt, wall, coll, attr, cd_box, cd_mono].
+# cd_pen folds the two c_d penalties (box + mono) into one curve.
+TERM_LOG_TERMS = (
+    ("vel", (0,)),
+    ("len", (1,)),
+    ("tgt", (2,)),
+    ("wall", (3,)),
+    ("coll", (4,)),
+    ("attr", (5,)),
+    ("cd_pen", (6, 7)),
+)
+
+
+def new_term_history() -> dict[str, list[float]]:
+    """Per-loss-term value / grad / Hessian, appended once per Newton step.
+
+    For every term we record the full quantity plus its **c_g / c_d block split**:
+      val_<t>            weighted energy contribution
+      grad_<t>           full gradient norm over free DOFs
+      grad_cg_<t>        gradient norm on the c_g block only
+      grad_cd_<t>        gradient norm on the c_d block only
+      hess_<t>           full Hessian Frobenius norm
+      hess_cg_<t>        Hessian Frobenius norm, c_g x c_g block only
+      hess_cd_<t>        Hessian Frobenius norm, c_d x c_d block only
+    The three ``loss_terms_*.png`` figures plot these per-term (one line per loss term), with
+    the c_g block on the left-bottom panel and the c_d block on the right-bottom panel.
+
+    We also record the **TOTAL** objective (all weights) once per step — tot_e / tot_g /
+    tot_g_cg / tot_g_cd / tot_h / tot_h_cg / tot_h_cd — drawn bold-black on every panel so the
+    per-term curves can be compared against the full objective. This mirrors the
+    ``loss_curves.png`` / ``loss_curves_all.png`` style (total bold, per-term coloured).
+    """
+    h: dict[str, list[float]] = {"step": []}
+    for k in ("tot_e", "tot_g", "tot_g_cg", "tot_g_cd",
+              "tot_h", "tot_h_cg", "tot_h_cd"):
+        h[k] = []
+    for name, _ in TERM_LOG_TERMS:
+        h[f"val_{name}"] = []
+        h[f"grad_{name}"] = []
+        h[f"grad_cg_{name}"] = []
+        h[f"grad_cd_{name}"] = []
+        h[f"hess_{name}"] = []
+        h[f"hess_cg_{name}"] = []
+        h[f"hess_cd_{name}"] = []
+    return h
 
 
 def new_history() -> dict[str, list[float]]:
@@ -103,6 +153,20 @@ def _cg_cd_norms(g_full: np.ndarray, n_cgs: list[int], n_cds: list[int]) -> tupl
     return float(np.sqrt(cg_sq)), float(np.sqrt(cd_sq))
 
 
+def _block_is_cg_full(problem: LossLogProblem) -> np.ndarray:
+    """Boolean array over the FULL DOFs: True where the DOF belongs to a ``c_g`` control point.
+
+    COO Hessian indices (hess_free_coo_flat) and the full gradient (ana_grad_full) are both
+    expressed in this full-DOF ordering; the per-term history records the free-DOF subset via
+    ``full_is_cg[problem._mask]``.
+    """
+    full_is_cg = np.zeros(problem._x_full.size, dtype=bool)
+    for i, (n_cg, n_cd) in enumerate(zip(problem.n_cgs, problem.n_cds)):
+        o = _agent_off(problem.n_cgs, problem.n_cds, i)
+        full_is_cg[o : o + n_cg] = True
+    return full_is_cg
+
+
 def _term_grad(problem: LossLogProblem, autograd_fn, ana_fn, cpp_grad_fn=None) -> torch.Tensor:
     if problem.backend == "autograd":
         # auto_* rebuilds z.requires_grad; must run outside torch.no_grad()
@@ -114,10 +178,15 @@ def _term_grad(problem: LossLogProblem, autograd_fn, ana_fn, cpp_grad_fn=None) -
 
 
 def log_step(problem: LossLogProblem, x) -> None:
-    trajs = problem._traj_from_flat(problem.unmask(x))
-    w = problem.weights
+    """Cheap per-Newton-step total-energy / gradient logging.
+
+    Only the aggregate (total energy + full gradient norm split into c_g / c_d blocks) is
+    recorded here. The per-loss-term value / gradient / Hessian decomposition is produced
+    separately by ``log_term_step`` (real C++ one-hot branch) and plotted as
+    ``loss_terms_*.png`` — we deliberately do NOT duplicate it with the Python
+    ``grad_hess.py`` branch.
+    """
     h = problem.loss_history
-    ns = [ncg + ncd for ncg, ncd in zip(problem.n_cgs, problem.n_cds)]
 
     h["total"].append(float(problem.value(x)))
 
@@ -128,185 +197,6 @@ def log_step(problem: LossLogProblem, x) -> None:
     cg_n, cd_n = _cg_cd_norms(g_full, problem.n_cgs, problem.n_cds)
     h["grad_norm_cg"].append(cg_n)
     h["grad_norm_cd"].append(cd_n)
-
-    with torch.no_grad():
-        if w[0] > 0.0:
-            e = 0.0
-            gf = np.zeros(problem._x_full.size)
-            for i, traj in enumerate(trajs):
-                e += float(gh.energy_velocity(
-                    traj, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta
-                ).item())
-                gv = _term_grad(
-                    problem,
-                    lambda tr=traj: gh.auto_grad_velocity(
-                        tr, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta
-                    ),
-                    lambda tr=traj: gh.ana_grad_velocity(
-                        tr, problem.t, v_min=problem.v_min, v_max=problem.v_max, vel_beta=problem.vel_beta
-                    ),
-                    None,
-                )
-                o = _agent_off(problem.n_cgs, problem.n_cds, i)
-                na = problem.n_cgs[i] + problem.n_cds[i]
-                gf[o : o + na] = (w[0] * gv).detach().cpu().numpy()
-            h["total_vel"].append(w[0] * e)
-            h["grad_norm_vel"].append(float(np.linalg.norm(gf[problem._mask])))
-            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
-            h["grad_norm_cg_vel"].append(cgn)
-            h["grad_norm_cd_vel"].append(cdn)
-        if w[1] > 0.0:
-            e = 0.0
-            gf = np.zeros(problem._x_full.size)
-            for i, traj in enumerate(trajs):
-                e += float(gh.energy_length(traj.spatial).item())
-                gl = _term_grad(
-                    problem,
-                    lambda tr=traj: gh.auto_grad_length(tr, problem.s),
-                    lambda tr=traj: gh.ana_grad_length(tr, problem.s),
-                    None,
-                )
-                o = _agent_off(problem.n_cgs, problem.n_cds, i)
-                na = problem.n_cgs[i] + problem.n_cds[i]
-                gf[o : o + na] = (w[1] * gl).detach().cpu().numpy()
-            h["total_len"].append(w[1] * e)
-            h["grad_norm_len"].append(float(np.linalg.norm(gf[problem._mask])))
-            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
-            h["grad_norm_cg_len"].append(cgn)
-            h["grad_norm_cd_len"].append(cdn)
-        if w[2] > 0.0:
-            e = 0.0
-            gf = np.zeros(problem._x_full.size)
-            for i, traj in enumerate(trajs):
-                e += float(gh.energy_target(traj.spatial, problem.p_stars[i]).item())
-                gt = _term_grad(
-                    problem,
-                    lambda tr=traj, ps=problem.p_stars[i]: gh.auto_grad_target(tr, ps),
-                    lambda tr=traj, ps=problem.p_stars[i]: gh.ana_grad_target(tr, ps),
-                    None,
-                )
-                o = _agent_off(problem.n_cgs, problem.n_cds, i)
-                na = problem.n_cgs[i] + problem.n_cds[i]
-                gf[o : o + na] = (w[2] * gt).detach().cpu().numpy()
-            h["total_tgt"].append(w[2] * e)
-            h["grad_norm_tgt"].append(float(np.linalg.norm(gf[problem._mask])))
-            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
-            h["grad_norm_cg_tgt"].append(cgn)
-            h["grad_norm_cd_tgt"].append(cdn)
-        if w[3] > 0.0:
-            e = 0.0
-            gf = np.zeros(problem._x_full.size)
-            for i, traj in enumerate(trajs):
-                e += float(gh.energy_wall(
-                    traj.spatial, problem.s, problem.sdf, problem.d_wall, problem.wall_x0
-                ).item())
-                gw = _term_grad(
-                    problem,
-                    lambda tr=traj: gh.auto_grad_wall(
-                        tr, problem.s, problem.sdf, problem.d_wall, problem.wall_x0
-                    ),
-                    lambda tr=traj: gh.ana_grad_wall(
-                        tr, problem.s, problem.sdf, problem.d_wall, problem.wall_x0
-                    ),
-                    None,
-                )
-                o = _agent_off(problem.n_cgs, problem.n_cds, i)
-                na = problem.n_cgs[i] + problem.n_cds[i]
-                gf[o : o + na] = (w[3] * gw).detach().cpu().numpy()
-            h["total_wall"].append(w[3] * e)
-            h["grad_norm_wall"].append(float(np.linalg.norm(gf[problem._mask])))
-            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
-            h["grad_norm_cg_wall"].append(cgn)
-            h["grad_norm_cd_wall"].append(cdn)
-        if w[4] > 0.0 and len(trajs) >= 2:
-            h["total_coll"].append(w[4] * float(gh.energy_collision(
-                trajs, problem.t_coll, problem.coll_tau, problem.pair_beta,
-                coll_groups=gh.all_agents_coll_groups(len(trajs)),
-            ).item()))
-            gf = np.zeros(problem._x_full.size)
-
-            def _auto_coll_g():
-                z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
-                n_cgs = [tr.cg.numel() for tr in trajs]
-                n_cds = [tr.cd.numel() for tr in trajs]
-                cgs, cds = unpack_batch(z, n_cgs, n_cds)
-                trajs_z = [
-                    make_trajectory(cg, cd, tr.duration, k=tr.spatial.k, reparam=tr.reparam)
-                    for tr, cg, cd in zip(trajs, cgs, cds)
-                ]
-                e = gh.energy_collision(
-                    trajs_z, problem.t_coll, problem.coll_tau, problem.pair_beta,
-                    coll_groups=gh.all_agents_coll_groups(len(trajs_z)),
-                )
-                return torch.autograd.grad(e, z)[0].detach()
-
-            def _ana_coll_g():
-                g = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype)
-                for i in range(len(trajs)):
-                    for j in range(i + 1, len(trajs)):
-                        pair = gh.ana_grad_collision(
-                            trajs[i], trajs[j], problem.t_coll, problem.coll_tau, problem.pair_beta
-                        )
-                        gh.embed_pair_grad(g, pair, ns, i, j, 1.0)
-                return g
-
-            gc = _term_grad(problem, _auto_coll_g, _ana_coll_g, None)
-            gf[:] = (w[4] * gc).detach().cpu().numpy()
-            h["grad_norm_coll"].append(float(np.linalg.norm(gf[problem._mask])))
-            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
-            h["grad_norm_cg_coll"].append(cgn)
-            h["grad_norm_cd_coll"].append(cdn)
-        if w[5] > 0.0 and problem.attraction_constraints:
-            e_attr = 0.0
-            gf = np.zeros(problem._x_full.size)
-            gt = torch.zeros(sum(ns), dtype=trajs[0].cg.dtype)
-            for item in problem.attraction_constraints:
-                ids, t0, t1 = gh.parse_attraction_item(item)
-                if len(ids) < 2:
-                    continue
-                ta = torch.linspace(t0, t1, problem.attr_n_t, dtype=trajs[0].cg.dtype)
-                e_attr += float(gh.energy_attraction(
-                    trajs, ta, problem.attr_sigma, problem.pair_beta, agent_indices=ids
-                ).item())
-                for ii in range(len(ids)):
-                    for jj in range(ii + 1, len(ids)):
-                        i, j = ids[ii], ids[jj]
-                        ga = _term_grad(
-                            problem,
-                            lambda i=i, j=j, ta=ta: gh.auto_grad_attraction(
-                                trajs[i], trajs[j], ta, problem.attr_sigma, problem.pair_beta
-                            ),
-                            lambda i=i, j=j, ta=ta: gh.ana_grad_attraction(
-                                trajs[i], trajs[j], ta, problem.attr_sigma, problem.pair_beta
-                            ),
-                            None,
-                        )
-                        gh.embed_pair_grad(gt, ga, ns, i, j, 1.0)
-            h["total_attr"].append(w[5] * e_attr)
-            gf[:] = (w[5] * gt).detach().cpu().numpy()
-            h["grad_norm_attr"].append(float(np.linalg.norm(gf[problem._mask])))
-            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
-            h["grad_norm_cg_attr"].append(cgn)
-            h["grad_norm_cd_attr"].append(cdn)
-        if w[6] > 0.0 or w[7] > 0.0:
-            e = 0.0
-            gf = np.zeros(problem._x_full.size)
-            for i, traj in enumerate(trajs):
-                e += float(gh.energy_cd_penalty(traj.cd, box_weight=w[6], mono_weight=w[7], box_x0=problem.cd_box_x0, box_mode=problem.cd_box_mode).item())
-                gp = _term_grad(
-                    problem,
-                    lambda tr=traj: gh.auto_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7], box_x0=problem.cd_box_x0, box_mode=problem.cd_box_mode),
-                    lambda tr=traj: gh.ana_grad_cd_penalty(tr, box_weight=w[6], mono_weight=w[7], box_x0=problem.cd_box_x0, box_mode=problem.cd_box_mode),
-                    None,
-                )
-                o = _agent_off(problem.n_cgs, problem.n_cds, i)
-                na = problem.n_cgs[i] + problem.n_cds[i]
-                gf[o : o + na] = gp.detach().cpu().numpy()
-            h["total_cd_pen"].append(e)
-            h["grad_norm_cd_pen"].append(float(np.linalg.norm(gf[problem._mask])))
-            cgn, cdn = _cg_cd_norms(gf, problem.n_cgs, problem.n_cds)
-            h["grad_norm_cg_cd_pen"].append(cgn)
-            h["grad_norm_cd_cd_pen"].append(cdn)
 
 
 def plot_loss_curves(
@@ -336,12 +226,12 @@ def plot_loss_curves(
         print(f"  (no loss history for {save_path})")
         return
 
-    fig = plt.figure(figsize=(12.0, 6.5))
+    fig = plt.figure(figsize=(16.0, 9.0))
     gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
 
     ax_loss = fig.add_subplot(gs[0, :])
-    ax_loss.plot(h[ekey], label=ekey, linewidth=2.0, color="C0")
-    ax_loss.plot(h[gkey], label=gkey, color="k", linestyle="--", linewidth=1.0)
+    ax_loss.plot(h[ekey], label=ekey, linewidth=1.8, color="C0")
+    ax_loss.plot(h[gkey], label=gkey, color="k", linestyle="--", linewidth=0.9)
     ax_loss.set_ylabel("loss")
     ax_loss.set_title(f"E_{term} — Newton step history")
     ax_loss.grid(True, alpha=0.3)
@@ -423,7 +313,7 @@ def plot_loss_curves_overlay(
         print(f"  (no loss history for {save_path})")
         return
 
-    fig = plt.figure(figsize=(12.0, 6.5))
+    fig = plt.figure(figsize=(16.0, 9.0))
     gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
     ax_loss = fig.add_subplot(gs[0, :])
     ax_cg = fig.add_subplot(gs[1, 0])
@@ -431,9 +321,9 @@ def plot_loss_curves_overlay(
 
     for i, (term, ekey, gkey, cgkey, cdkey) in enumerate(series):
         c = f"C{i % 10}"
-        ax_loss.plot(loss_history[ekey], label=ekey, linewidth=2.0, color=c)
-        ax_cg.plot(loss_history[cgkey], color=c, linewidth=1.6, label=term)
-        ax_cd.plot(loss_history[cdkey], color=c, linewidth=1.6, label=term)
+        ax_loss.plot(loss_history[ekey], label=ekey, linewidth=1.8, color=c)
+        ax_cg.plot(loss_history[cgkey], color=c, linewidth=1.0, label=term)
+        ax_cd.plot(loss_history[cdkey], color=c, linewidth=1.0, label=term)
 
     ax_loss.set_ylabel("loss")
     ax_loss.set_title("E — all terms (shared scale)")
@@ -482,3 +372,478 @@ def plot_loss_curve_set(
     plot_loss_curves_overlay(
         loss_history, out_dir / "loss_curves_all.png", weights, log_y=log_y,
     )
+
+
+# --- per-loss-term value / gradient / hessian (real C++ branch, one-hot weights) ---
+
+def _agent_quantities(g_full, rows, cols, vals, offs: list[int], n_cgs: list[int]):
+    """Per-agent grad/Hessian norms by slicing the FULL-DOF grad vector and Hessian COO.
+
+    Returns six lists (each length = n_agents) of scalar norms:
+      g,  g_cg,  g_cd     gradient norm over all / c_g-only / c_d-only DOFs of the agent
+      h,  h_cg,  h_cd     Hessian Frobenius norm over the diagonal block / c_g x c_g / c_d x c_d
+
+    ``rows/cols/vals`` are the full-ordering Hessian COO triplets (same ordering as the full
+    gradient); ``offs[i]..offs[i+1]`` is agent i's DOF range and ``n_cgs[i]`` its c_g count.
+    """
+    na = len(n_cgs)
+    g, g_cg, g_cd = [], [], []
+    h, h_cg, h_cd = [], [], []
+    g_full = np.asarray(g_full, dtype=np.float64).reshape(-1)
+    rows = np.asarray(rows)
+    cols = np.asarray(cols)
+    vals = np.asarray(vals, dtype=np.float64)
+    for i in range(na):
+        a0, a1 = offs[i], offs[i + 1]
+        n_cg = n_cgs[i]
+        gi = g_full[a0:a1]
+        g.append(float(np.linalg.norm(gi)))
+        g_cg.append(float(np.linalg.norm(gi[:n_cg])))
+        g_cd.append(float(np.linalg.norm(gi[n_cg:])))
+        m = (rows >= a0) & (rows < a1) & (cols >= a0) & (cols < a1)
+        rv = rows[m] - a0
+        cv = cols[m] - a0
+        vv = vals[m]
+        h.append(float(np.sqrt(float(np.dot(vv, vv)))))
+        cg_r = rv < n_cg
+        cg_c = cv < n_cg
+        h_cg.append(float(np.sqrt(float(np.dot(vv[cg_r & cg_c], vv[cg_r & cg_c])))))
+        h_cd.append(float(np.sqrt(float(np.dot(vv[(~cg_r) & (~cg_c)], vv[(~cg_r) & (~cg_c)])))))
+    return g, g_cg, g_cd, h, h_cg, h_cd
+
+
+def log_term_step(problem: LossLogProblem, x) -> None:
+    """Append each loss term's *weighted* value, full-gradient norm, and Hessian Frobenius norm.
+
+    Uses the C++ backend directly: for each term we zero every weight except that term's own
+    indices (keeping the real weight values), then call the real ``energy_full`` /
+    ``grad_full`` / ``hess_free_coo``. This is the genuine C++ branch (no Python
+    ``grad_hess.py`` substitute). The logged numbers are the term's contribution to the total
+    objective: value = Σ w·E, grad = Σ w·∇E, hess = Σ w·H, so the three plots decompose
+    E_total = Σ_term (value). Hessian magnitude is the Frobenius norm, computed from the COO
+    triplets (sum of squares) so no dense n² matrix is ever materialised.
+
+    Only runs when the problem backend is ``cpp``; the caller (Problem.post_step) invokes it
+    only when ``log_steps`` is enabled, so the expensive per-step Hessian assembly costs
+    nothing unless logging is turned on.
+    """
+    import grad_hess_cpp as ghc
+
+    if not ghc.available():
+        return
+    trajs = problem._traj_from_flat(problem.unmask(x))
+    base = problem._kw
+    nw = len(problem.weights)
+    mask = problem._mask
+    h = problem.term_history
+    meta = problem._meta
+    fa = list(range(len(problem.n_cgs)))
+    cgs, cds = unpack_batch_np(problem.unmask(x), problem.n_cgs, problem.n_cds)
+    full_is_cg = _block_is_cg_full(problem)
+    free_is_cg = full_is_cg[mask]
+
+    # --- TOTAL objective (all weights), computed once per step ---
+    # Bold-black reference series for every panel. One Hessian assembly with the real weights;
+    # the per-term loop below reuses the same C++ one-hot trick for the individual terms.
+    e_tot = float(ghc.energy_full(trajs, problem.p_stars, **base))
+    g_tot = np.asarray(ghc.ana_grad_full(trajs, problem.p_stars, **base).detach().cpu()).reshape(-1)
+    g_tot_free = g_tot[mask]
+    g_tot_norm = float(np.linalg.norm(g_tot_free))
+    g_tot_cg = float(np.linalg.norm(g_tot_free[free_is_cg]))
+    g_tot_cd = float(np.linalg.norm(g_tot_free[~free_is_cg]))
+    rows_t, cols_t, vals_t, _nt = ghc.hess_free_coo_flat(
+        cgs, cds, problem._pxy, fa,
+        k_sp=int(meta["k_sp"]), k_tmp=int(meta["k_tmp"]),
+        duration=float(problem.duration), reparam=str(problem.reparam),
+        pos_cache=None, **base,
+    )
+    is_r = full_is_cg[rows_t]
+    is_c = full_is_cg[cols_t]
+    h_tot_cg = vals_t[is_r & is_c]
+    h_tot_cd = vals_t[(~is_r) & (~is_c)]
+    h_tot = float(np.sqrt(float(np.dot(vals_t, vals_t))))
+    h_tot_cg = float(np.sqrt(float(np.dot(h_tot_cg, h_tot_cg))))
+    h_tot_cd = float(np.sqrt(float(np.dot(h_tot_cd, h_tot_cd))))
+    h["tot_e"].append(e_tot)
+    h["tot_g"].append(g_tot_norm)
+    h["tot_g_cg"].append(g_tot_cg)
+    h["tot_g_cd"].append(g_tot_cd)
+    h["tot_h"].append(h_tot)
+    h["tot_h_cg"].append(h_tot_cg)
+    h["tot_h_cd"].append(h_tot_cd)
+
+    # --- per-agent TOTAL breakdown (for the added loss_terms_agent*_*.png figures) ---
+    # The total grad vector / full Hessian COO is sliced to each agent's DOF range. This is the
+    # genuine per-agent total: agent i's share of ‖∇E‖ and of the diagonal Hessian block.
+    _ag_g, _ag_gc, _ag_gd, _ag_h, _ag_hc, _ag_hd = _agent_quantities(
+        g_tot, rows_t, cols_t, vals_t, problem._offs, problem.n_cgs)
+    for _i in range(len(problem.n_cgs)):
+        h.setdefault(f"ag{_i}_tot_g", []).append(_ag_g[_i])
+        h.setdefault(f"ag{_i}_tot_g_cg", []).append(_ag_gc[_i])
+        h.setdefault(f"ag{_i}_tot_g_cd", []).append(_ag_gd[_i])
+        h.setdefault(f"ag{_i}_tot_h", []).append(_ag_h[_i])
+        h.setdefault(f"ag{_i}_tot_h_cg", []).append(_ag_hc[_i])
+        h.setdefault(f"ag{_i}_tot_h_cd", []).append(_ag_hd[_i])
+
+    for name, idxs in TERM_LOG_TERMS:
+        # Zero every weight except this term's own indices, but KEEP the real weight values.
+        # `energy_full` computes Σ wᵢ·Eᵢ, so with this `w` we get the *weighted* contribution
+        # of the term to the total objective: value = Σ w·E, grad = Σ w·∇E, hess = Σ w·H.
+        # The three plots then decompose E_total = Σ_term (plotted value), regardless of the
+        # configured weights (e.g. cd_pen correctly folds box+mono weighted contributions).
+        w = [float(problem.weights[i]) if i in idxs else 0.0 for i in range(nw)]
+        kw = dict(base)
+        kw["weights"] = w
+        e = ghc.energy_full(trajs, problem.p_stars, **kw)
+        g = np.asarray(ghc.ana_grad_full(trajs, problem.p_stars, **kw).detach().cpu()).reshape(-1)
+        g_free = g[mask]
+        gnorm = float(np.linalg.norm(g_free))
+        g_cg = float(np.linalg.norm(g_free[free_is_cg]))
+        g_cd = float(np.linalg.norm(g_free[~free_is_cg]))
+        rows, cols, vals, _n = ghc.hess_free_coo_flat(
+            cgs, cds, problem._pxy, fa,
+            k_sp=int(meta["k_sp"]), k_tmp=int(meta["k_tmp"]),
+            duration=float(problem.duration), reparam=str(problem.reparam),
+            pos_cache=None, **kw,
+        )
+        # rows/cols are in full-DOF ordering, so index with the full-space block mask.
+        is_r_cg = full_is_cg[rows]
+        is_c_cg = full_is_cg[cols]
+        hcg = vals[is_r_cg & is_c_cg]
+        hcd = vals[(~is_r_cg) & (~is_c_cg)]
+        h_full = float(np.sqrt(float(np.dot(vals, vals))))
+        h_cg = float(np.sqrt(float(np.dot(hcg, hcg))))
+        h_cd = float(np.sqrt(float(np.dot(hcd, hcd))))
+        h["val_" + name].append(float(e))
+        h["grad_" + name].append(gnorm)
+        h["grad_cg_" + name].append(g_cg)
+        h["grad_cd_" + name].append(g_cd)
+        h["hess_" + name].append(h_full)
+        h["hess_cg_" + name].append(h_cg)
+        h["hess_cd_" + name].append(h_cd)
+
+        # --- per-agent breakdown for the added loss_terms_agent*_*.png figures ---
+        # Unary terms (vel/len/tgt/wall/cd_pen) are genuinely partitioned per agent: the term's
+        # full grad vector / Hessian COO is sliced to agent i's DOFs, giving agent i's own
+        # contribution. Collision/attraction are cross-agent, so per the "对半分" request we split
+        # the term's total grad/Hessian norm EVENLY across all agents (each gets 1/n_agents).
+        if name in ("coll", "attr"):
+            _na = len(problem.n_cgs)
+            for _i in range(_na):
+                h.setdefault(f"ag{_i}_g_{name}", []).append(gnorm / _na)
+                h.setdefault(f"ag{_i}_gc_{name}", []).append(g_cg / _na)
+                h.setdefault(f"ag{_i}_gd_{name}", []).append(g_cd / _na)
+                h.setdefault(f"ag{_i}_h_{name}", []).append(h_full / _na)
+                h.setdefault(f"ag{_i}_hc_{name}", []).append(h_cg / _na)
+                h.setdefault(f"ag{_i}_hd_{name}", []).append(h_cd / _na)
+        else:
+            _ag_g, _ag_gc, _ag_gd, _ag_h, _ag_hc, _ag_hd = _agent_quantities(
+                g, rows, cols, vals, problem._offs, problem.n_cgs)
+            for _i in range(len(problem.n_cgs)):
+                h.setdefault(f"ag{_i}_g_{name}", []).append(_ag_g[_i])
+                h.setdefault(f"ag{_i}_gc_{name}", []).append(_ag_gc[_i])
+                h.setdefault(f"ag{_i}_gd_{name}", []).append(_ag_gd[_i])
+                h.setdefault(f"ag{_i}_h_{name}", []).append(_ag_h[_i])
+                h.setdefault(f"ag{_i}_hc_{name}", []).append(_ag_hc[_i])
+                h.setdefault(f"ag{_i}_hd_{name}", []).append(_ag_hd[_i])
+
+
+def plot_term_summary(out_dir: Path, term_history: dict[str, list[float]] | None,
+                      weights=None, *, log_y: bool = True) -> None:
+    """Three figures (value / gradient / Hessian) in the SAME 3-panel layout as
+    ``loss_curves.png`` / ``loss_curves_all.png``:
+
+      * top panel (full width): the TOTAL objective (bold black) overlaid with every per-loss
+        term (coloured) for that quantity,
+      * bottom-LEFT panel: the quantity restricted to the ``c_g`` DOF block — total (black) +
+        per term (coloured),
+      * bottom-RIGHT panel: the quantity restricted to the ``c_d`` DOF block — total (black) +
+        per term (coloured).
+
+    The TOTAL series (tot_e / tot_g / tot_h and their c_g / c_d splits) are recorded once per
+    step in ``log_term_step``; the per-term series (val_ / grad_ / hess_ and *cg / *cd splits)
+    are the C++ one-hot decompositions. ``loss_terms_value.png`` is a SINGLE panel (just E:
+    total + per term, NO gradient overlay, NO c_g/c_d block panels); ``loss_terms_gradient.png``
+    and ``loss_terms_hessian.png`` keep the 3-panel c_g/c_d block layout.
+
+      loss_terms_value.png     — single panel: E (total + per term)
+      loss_terms_gradient.png  — top: ‖∇E‖ (total + per term), c_g/c_d panels: ‖∇E‖ block norm
+      loss_terms_hessian.png   — top: ‖H‖_F (total + per term), c_g/c_d panels: ‖H‖_F block norm
+
+    Steps accumulate across the solo -> block -> full stages.
+    """
+    if term_history is None:
+        print("  (no term-level history)")
+        return
+    terms = [name for name, _ in TERM_LOG_TERMS if term_history.get("val_" + name)]
+    if not terms:
+        print("  (no term-level history to plot)")
+        return
+    if not term_history.get("tot_e"):
+        print("  (no total-objective history)")
+        return
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # value: SINGLE panel — E (total + per term) only; no grad overlay, no c_g/c_d block panels
+    _plot_term_block(
+        out_dir / "loss_terms_value.png", term_history, terms,
+        "val_", "grad_cg_", "grad_cd_",
+        "tot_e", "tot_g_cg", "tot_g_cd",
+        "loss", "E — total + per-term loss terms",
+        r"grad $\|\cdot\|$ on $c_g$ block", r"$\|g\|$  (∇E)",
+        r"grad $\|\cdot\|$ on $c_d$ block", r"$\|g\|$  (∇E)",
+        log_y, top_dashed=None, single_panel=True,
+    )
+    # gradient: top = ‖∇E‖, cg/cd = ‖∇E‖ block
+    _plot_term_block(
+        out_dir / "loss_terms_gradient.png", term_history, terms,
+        "grad_", "grad_cg_", "grad_cd_",
+        "tot_g", "tot_g_cg", "tot_g_cd",
+        r"$\|\nabla E\|$", r"$\|\nabla E\|$ — total + per-term",
+        r"grad $\|\cdot\|$ on $c_g$ block", r"$\|g\|$  (∇E on $c_g$)",
+        r"grad $\|\cdot\|$ on $c_d$ block", r"$\|g\|$  (∇E on $c_d$)",
+        log_y,
+    )
+    # hessian: top = ‖H‖_F, cg/cd = ‖H‖_F block
+    _plot_term_block(
+        out_dir / "loss_terms_hessian.png", term_history, terms,
+        "hess_", "hess_cg_", "hess_cd_",
+        "tot_h", "tot_h_cg", "tot_h_cd",
+        r"$\|H\|_F$", r"$\|H\|_F$ — total + per-term",
+        r"$H$ $\|\cdot\|_F$ on $c_g$ block", r"$\|H\|_F$  (on $c_g$)",
+        r"$H$ $\|\cdot\|_F$ on $c_d$ block", r"$\|H\|_F$  (on $c_d$)",
+        log_y,
+    )
+
+
+def _ceil_max(vals: list[float]) -> float:
+    m = max(vals) if vals else 0.0
+    return max(m, 1e-12) * 1.05 + 1e-12
+
+
+def _agent_panel_max(h: dict[str, list[float]], agents: list[int], terms: list[str],
+                     kind: str) -> tuple[float, float, float]:
+    """Global (max) y-extent per panel across ALL agents, so the per-agent figures share range."""
+    if kind == "grad":
+        tkey = lambda a: f"ag{a}_tot_g"; ckey = lambda a: f"ag{a}_tot_g_cg"; dkey = lambda a: f"ag{a}_tot_g_cd"
+        tp = lambda a, t: f"ag{a}_g_{t}"; cp = lambda a, t: f"ag{a}_gc_{t}"; dp = lambda a, t: f"ag{a}_gd_{t}"
+    else:
+        tkey = lambda a: f"ag{a}_tot_h"; ckey = lambda a: f"ag{a}_tot_h_cg"; dkey = lambda a: f"ag{a}_tot_h_cd"
+        tp = lambda a, t: f"ag{a}_h_{t}"; cp = lambda a, t: f"ag{a}_hc_{t}"; dp = lambda a, t: f"ag{a}_hd_{t}"
+    tops, cgs, cds = [], [], []
+    for a in agents:
+        v = h.get(tkey(a))
+        if v: tops.extend(v)
+        v = h.get(ckey(a))
+        if v: cgs.extend(v)
+        v = h.get(dkey(a))
+        if v: cds.extend(v)
+        for t in terms:
+            v = h.get(tp(a, t))
+            if v: tops.extend(v)
+            v = h.get(cp(a, t))
+            if v: cgs.extend(v)
+            v = h.get(dp(a, t))
+            if v: cds.extend(v)
+    return _ceil_max(tops), _ceil_max(cgs), _ceil_max(cds)
+
+
+def _plot_agent_block(save_path: Path, h: dict[str, list[float]], ai: int, terms: list[str],
+                      kind: str, ylims: tuple[float, float, float], log_y: bool) -> None:
+    """One agent's 3-panel figure (top = total + per-term; c_g / c_d blocks), sharing ``ylims``
+    with every other agent's figure so the y-axis is comparable across agents."""
+    plt = require_plt()
+    if kind == "grad":
+        top_tot, cg_tot, cd_tot = f"ag{ai}_tot_g", f"ag{ai}_tot_g_cg", f"ag{ai}_tot_g_cd"
+        top_pfx, cg_pfx, cd_pfx = f"ag{ai}_g_", f"ag{ai}_gc_", f"ag{ai}_gd_"
+        top_yl = r"$\|\nabla E\|$"
+        top_title = f"agent {ai} — grad $\\|\\nabla E\\|$ (total + per-term)"
+        bl_title, bl_yl = r"grad $\|\cdot\|$ on $c_g$ block", r"$\|g\|$"
+        br_title, br_yl = r"grad $\|\cdot\|$ on $c_d$ block", r"$\|g\|$"
+        lin_th = 1e-8
+    else:
+        top_tot, cg_tot, cd_tot = f"ag{ai}_tot_h", f"ag{ai}_tot_h_cg", f"ag{ai}_tot_h_cd"
+        top_pfx, cg_pfx, cd_pfx = f"ag{ai}_h_", f"ag{ai}_hc_", f"ag{ai}_hd_"
+        top_yl = r"$\|H\|_F$"
+        top_title = f"agent {ai} — Hess $\\|H\\|_F$ (total + per-term)"
+        bl_title, bl_yl = r"$H$ $\|\cdot\|_F$ on $c_g$ block", r"$\|H\|_F$"
+        br_title, br_yl = r"$H$ $\|\cdot\|_F$ on $c_d$ block", r"$\|H\|_F$"
+        lin_th = 1e-8
+    y_top, y_cg, y_cd = ylims
+
+    fig = plt.figure(figsize=(16.0, 9.0))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
+    ax_top = fig.add_subplot(gs[0, :])
+    ax_cg = fig.add_subplot(gs[1, 0])
+    ax_cd = fig.add_subplot(gs[1, 1])
+
+    def style(ax, ymax, title, yl, linthresh):
+        ax.set_ylim(0.0, ymax)
+        ax.set_title(title)
+        ax.set_xlabel("Newton step")
+        ax.set_ylabel(yl)
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=8, ncol=2)
+        if log_y:
+            ax.set_yscale("symlog", linthresh=linthresh)
+
+    if h.get(top_tot):
+        ax_top.plot(h[top_tot], color="k", linewidth=1.8, label="total")
+    if h.get(cg_tot):
+        ax_cg.plot(h[cg_tot], color="k", linewidth=1.8, label="total")
+    if h.get(cd_tot):
+        ax_cd.plot(h[cd_tot], color="k", linewidth=1.8, label="total")
+
+    for i, name in enumerate(terms):
+        c = f"C{i % 10}"
+        kt = top_pfx + name
+        kc = cg_pfx + name
+        kr = cd_pfx + name
+        if h.get(kt):
+            ax_top.plot(h[kt], label=name, color=c, linewidth=1.0)
+        if h.get(kc):
+            ax_cg.plot(h[kc], label=name, color=c, linewidth=1.0)
+        if h.get(kr):
+            ax_cd.plot(h[kr], label=name, color=c, linewidth=1.0)
+
+    style(ax_top, y_top, top_title, top_yl, 1e-3)
+    style(ax_cg, y_cg, bl_title, bl_yl, lin_th)
+    style(ax_cd, y_cd, br_title, br_yl, lin_th)
+
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  saved {save_path.resolve()}")
+
+
+def plot_term_agent_set(out_dir: Path, term_history: dict[str, list[float]] | None,
+                        weights=None, *, log_y: bool = True) -> None:
+    """One GRADIENT and one HESSIAN figure PER AGENT (added alongside loss_terms_*.png, NOT
+    replacing them): ``loss_terms_agent{i}_gradient.png`` / ``loss_terms_agent{i}_hessian.png``.
+
+    Each agent's figure mirrors the 3-panel layout (top = total + per-term; bottom c_g / c_d
+    blocks). Every agent shares the SAME per-panel y-axis range (computed across all agents) so
+    the figures are directly comparable. Collision/attraction are split evenly across agents
+    (see ``log_term_step`` / the "对半分" instruction); all other terms use the genuine per-agent
+    slice of the gradient / diagonal Hessian block.
+    """
+    if term_history is None:
+        print("  (no term-level history for per-agent plots)")
+        return
+    h = term_history
+    agents = sorted({int(re.match(r"ag(\d+)_", k).group(1))
+                    for k in h if re.match(r"ag(\d+)_", k)})
+    if not agents:
+        print("  (no per-agent history to plot)")
+        return
+    terms = [name for name, _ in TERM_LOG_TERMS if h.get(f"ag{agents[0]}_g_{name}")]
+    if not terms:
+        print("  (no per-agent term history to plot)")
+        return
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    g_top, g_cg, g_cd = _agent_panel_max(h, agents, terms, "grad")
+    h_top, h_cg, h_cd = _agent_panel_max(h, agents, terms, "hess")
+
+    for i in agents:
+        _plot_agent_block(out_dir / f"loss_terms_agent{i}_gradient.png", h, i, terms,
+                          "grad", (g_top, g_cg, g_cd), log_y)
+        _plot_agent_block(out_dir / f"loss_terms_agent{i}_hessian.png", h, i, terms,
+                          "hess", (h_top, h_cg, h_cd), log_y)
+
+
+def _plot_term_block(save_path: Path, h: dict[str, list[float]], terms: list[str],
+                     top_pfx: str, cg_pfx: str, cd_pfx: str,
+                     top_tot: str, cg_tot: str, cd_tot: str,
+                     top_yl: str, top_title: str,
+                     bl_title: str, bl_yl: str, br_title: str, br_yl: str,
+                     log_y: bool, top_dashed: str | None = None,
+                     single_panel: bool = False) -> None:
+    """One figure in the ``loss_curves_all.png`` style: top = TOTAL (bold black) + per-term
+    (coloured) for the quantity; bottom-left = quantity on the c_g block; bottom-right =
+    quantity on the c_d block. The TOTAL is drawn first (bold black) so the coloured per-term
+    curves overlay it, exactly mirroring ``plot_loss_curves_overlay``.
+
+    When ``single_panel`` is True (used for the value figure), only the top panel is drawn — one
+    clean plot of the quantity (total + per term) with NO gradient overlay and NO c_g/c_d bottom
+    panels.
+    """
+    plt = require_plt()
+
+    def draw_top(ax, with_dashed: bool) -> None:
+        if h.get(top_tot):
+            ax.plot(h[top_tot], color="k", linewidth=1.8, label="total")
+        if with_dashed and top_dashed is not None and h.get(top_dashed):
+            ax.plot(h[top_dashed], color="k", linestyle="--", linewidth=0.9,
+                    label=f"{top_dashed} (dashed)")
+        for i, name in enumerate(terms):
+            c = f"C{i % 10}"
+            kt = top_pfx + name
+            if h.get(kt):
+                ax.plot(h[kt], label=name, color=c, linewidth=1.0)
+        ax.set_ylabel(top_yl)
+        ax.set_title(top_title)
+        ax.grid(True, alpha=0.3)
+        ax.legend(fontsize=8, ncol=2)
+        if log_y:
+            ax.set_yscale("symlog", linthresh=1e-3)
+
+    if single_panel:
+        fig, ax = plt.subplots(figsize=(16.0, 9.0))
+        ax.set_xlabel("Newton step")
+        draw_top(ax, with_dashed=False)
+        fig.tight_layout()
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(save_path, dpi=120, bbox_inches="tight")
+        plt.close(fig)
+        print(f"  saved {save_path.resolve()}")
+        return
+
+    fig = plt.figure(figsize=(16.0, 9.0))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.6, 1.0])
+    ax_top = fig.add_subplot(gs[0, :])
+    ax_cg = fig.add_subplot(gs[1, 0])
+    ax_cd = fig.add_subplot(gs[1, 1])
+
+    # TOTAL objective on the c_g / c_d block panels — bold black (beneath per-term colours)
+    if h.get(cg_tot):
+        ax_cg.plot(h[cg_tot], color="k", linewidth=1.8, label="total")
+    if h.get(cd_tot):
+        ax_cd.plot(h[cd_tot], color="k", linewidth=1.8, label="total")
+
+    draw_top(ax_top, with_dashed=(top_dashed is not None))
+
+    # per-loss-term coloured curves on the c_g / c_d block panels
+    for i, name in enumerate(terms):
+        c = f"C{i % 10}"
+        kc = cg_pfx + name
+        kr = cd_pfx + name
+        if h.get(kc):
+            ax_cg.plot(h[kc], label=name, color=c, linewidth=1.0)
+        if h.get(kr):
+            ax_cd.plot(h[kr], label=name, color=c, linewidth=1.0)
+
+    ax_cg.set_title(bl_title)
+    ax_cg.set_xlabel("Newton step")
+    ax_cg.set_ylabel(bl_yl)
+    ax_cg.grid(True, alpha=0.3)
+    ax_cg.legend(fontsize=8, ncol=2)
+    if log_y:
+        ax_cg.set_yscale("symlog", linthresh=1e-8)
+
+    ax_cd.set_title(br_title)
+    ax_cd.set_xlabel("Newton step")
+    ax_cd.set_ylabel(br_yl)
+    ax_cd.grid(True, alpha=0.3)
+    ax_cd.legend(fontsize=8, ncol=2)
+    if log_y:
+        ax_cd.set_yscale("symlog", linthresh=1e-8)
+
+    fig.tight_layout()
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(save_path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+    print(f"  saved {save_path.resolve()}")
