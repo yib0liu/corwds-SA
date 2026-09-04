@@ -136,7 +136,6 @@ double energy_full(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                   bool coll_clog = false,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
                    double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
 std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
@@ -148,7 +147,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog = false,
+                              const std::vector<std::vector<int>>& coll_groups,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
                    double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
 std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
@@ -160,7 +159,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
-                              const std::vector<std::vector<int>>& coll_groups, bool coll_clog = false,
+                              const std::vector<std::vector<int>>& coll_groups,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
                    double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
 
@@ -183,7 +182,6 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
                    const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   bool coll_clog = false,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
                    double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
 std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
@@ -197,7 +195,6 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
                               const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   bool coll_clog = false,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
                    double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
 std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
@@ -211,7 +208,6 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
                               const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   bool coll_clog = false,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
                    double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
 
@@ -255,7 +251,6 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                           const std::vector<std::vector<int>>& coll_groups,
                           const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   bool coll_clog = false,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
                    double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
 

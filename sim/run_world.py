@@ -6,7 +6,7 @@ optimization all come from math/ (read-only imports, nothing in math/ is modifie
 
   - optimizer5.optimize()                     the one optimization entry point
   - map_plan.plan_path                        A* waypoints each iteration
-  - waypoint_spline_init + utils.n_spans2n_cp waypoints -> spline init
+  - traj_init.init_from_start_end              start/end -> A* -> cg/cd spline init
   - trajectory.make_trajectory / tr.p(t)      position sampling
   - viz.plot_trajectory_overlay               per-iteration overlay PNG
 
@@ -42,10 +42,10 @@ import polysolve  # noqa: E402
 import map_plan  # noqa: E402
 import optimizer5  # noqa: E402
 import loss_log  # noqa: E402
+import traj_init  # noqa: E402
 import viz as mviz  # noqa: E402
 from trajectory import make_trajectory  # noqa: E402
-from utils import CONFIG, n_spans2n_cp, tee_stdio  # noqa: E402
-from waypoint_spline_init import init_spatial_cg_from_waypoints  # noqa: E402
+from utils import CONFIG, tee_stdio  # noqa: E402
 
 import grouping  # noqa: E402  (sim-local)
 import llm  # noqa: E402  (sim-local)
@@ -184,8 +184,10 @@ def load_scenario(scenario_dir: Path):
 def resolve_ends(goals: list[str], anchors: dict, ends: np.ndarray, *, sep: float) -> np.ndarray:
     """Anchor name -> xy; agents sharing an anchor get ring-offset ends.
 
-    Coinciding end points would make the A* init infeasible for the strict clog
-    barrier (d(T)=0 < 2*coll_tau), so spread them on a circle of radius `sep`.
+    sep > 0 spreads coinciding goals on a circle, which keeps the A* init out of the strict
+    clog barrier's dead branch (d(T)=0 < 2*coll_tau). sep <= 0 leaves them exactly on the
+    anchor: the barrier itself then has to park the agents around it, which is what
+    --shared_goals tests. traj_init.repair covers the resulting infeasible init.
     """
     out = ends.copy()
     by_anchor: dict[str, list[int]] = {}
@@ -193,6 +195,8 @@ def resolve_ends(goals: list[str], anchors: dict, ends: np.ndarray, *, sep: floa
         if g:
             out[i] = np.asarray(anchors[g], dtype=np.float64)
             by_anchor.setdefault(g, []).append(i)
+    if sep <= 0.0:
+        return out
     for g, ids in by_anchor.items():
         if len(ids) < 2:
             continue
@@ -203,28 +207,46 @@ def resolve_ends(goals: list[str], anchors: dict, ends: np.ndarray, *, sep: floa
     return out
 
 
+def parse_attract(spec: str | None, n_agents: int) -> list:
+    """'0,1,2@2:6;3,4@1:5' -> [[[0,1,2],[2.0,6.0]], [[3,4],[1.0,5.0]]].
+
+    Lets the seam / shared-goal tests exercise the attraction term without loading the LLM.
+    """
+    if not spec:
+        return []
+    out = []
+    for item in spec.split(";"):
+        item = item.strip()
+        if not item:
+            continue
+        ids_s, _, win = item.partition("@")
+        t0_s, _, t1_s = win.partition(":")
+        ids = [int(v) for v in ids_s.split(",") if v.strip() != ""]
+        ids = [i for i in ids if 0 <= i < n_agents]
+        if len(ids) < 2:
+            continue
+        out.append([ids, [float(t0_s), float(t1_s)]])
+    return out
+
+
 # --------------------------------- opt bridge -----------------------------
 
-def build_spline_init(occ: np.ndarray, starts: np.ndarray, ends: np.ndarray, *, wp_seg: float):
-    """A* from current position -> spline init, same recipe as optimizer5.load_init_agents."""
-    k = int(CONFIG["k"])
-    spans = int(CONFIG["n_spans_spatial"])
-    # cd spans from the same cp_spacing_m the optimizer uses (cp_spacing_m/v_ref s per span over T)
-    cp = float(CONFIG.get("cp_spacing_m", 3.0))
-    n_span_t = max(1, int(round(float(CONFIG["traj_duration"]) * float(CONFIG["v_ref"]) / cp)))
-    reparam = str(CONFIG["reparam"])
-    cgs, cds, p_stars, waypoints = [], [], [], []
-    for start, end in zip(starts, ends):
-        wp = map_plan.plan_path(occ, start, end, wp_seg=wp_seg)
-        wp_t = torch.as_tensor(wp, dtype=torch.float64)
-        cg = init_spatial_cg_from_waypoints(wp_t, spans_per_segment=spans, k=k)
-        cd = (torch.linspace(0.0, 1.0 - 1e-3, n_spans2n_cp(n_span_t, k))
-              if reparam == "spline" else torch.zeros(0))
-        cgs.append(cg)
-        cds.append(cd)
-        p_stars.append(torch.as_tensor(end, dtype=torch.float64))
-        waypoints.append(wp_t)
-    return cgs, cds, p_stars, waypoints
+def build_spline_init(occ: np.ndarray, starts: np.ndarray, ends: np.ndarray, *, wp_seg: float,
+                      sdf=None):
+    """A* from the current position -> spline init, the same recipe optimizer5 loads.
+
+    `occ` is unused: traj_init re-reads the map itself so there is one code path only.
+    We also use the same unified entrypoint as optimizer5: init -> feasibility -> repair.
+
+    Endpoints are the scenario's (the current position and the LLM-assigned goal), so an
+    infeasible guess is repaired in place -- retimed c_d, bulged c_g -- never resampled.
+    """
+    _ = sdf  # kept for call-site compatibility; feasibility/repair are handled inside traj_init.
+    wps, cgs, cds, _rep = traj_init.init_feasible_from_start_end(
+        starts, ends, wp_seg=wp_seg, repair_if_needed=True, verbose=True
+    )
+    p_stars = [torch.as_tensor(e, dtype=torch.float64) for e in ends]
+    return cgs, cds, p_stars, wps
 
 
 def make_trajs(cgs, cds) -> list:
@@ -257,23 +279,44 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", "-c", default=str(CURRENT_DIR / "sim_config.json"))
     parser.add_argument("--debug", action="store_true", help="verbose cluster/LLM diagnostics")
+    parser.add_argument("--scenario", default=None, help="override the config's scenario dir")
+    parser.add_argument("--sim_time", type=float, default=None, help="override sim_time")
+    parser.add_argument("--no_llm", action="store_true",
+                        help="disable the LLM; use --attract for deterministic attraction")
+    parser.add_argument("--shared_goals", action="store_true",
+                        help="do NOT ring-offset agents that share an anchor -- leave the goals "
+                             "coincident so the collision barrier has to park them around it")
+    parser.add_argument("--attract", type=str, default=None,
+                        help="scripted attraction, no LLM needed: "
+                             "'0,1,2@2:6;3,4@1:5' = ids@t0:t1, repeated every iteration")
+    parser.add_argument("--out_dir", type=str, default=None, help="log dir (default: timestamped)")
     args = parser.parse_args()
     dbg = bool(args.debug)
 
     cfg_path = Path(args.config).resolve()
     cfg = SimConfig.from_json(cfg_path)
+    if args.scenario:
+        cfg.scenario = args.scenario
+    if args.sim_time is not None:
+        cfg.sim_time = float(args.sim_time)
+    if args.no_llm:
+        cfg.enable_llm = False
     scenario_dir = (cfg_path.parent / cfg.scenario).resolve()
     agents_raw, anchors, env, map_path = load_scenario(scenario_dir)
     n_agents = len(agents_raw)
+    scripted_attract = parse_attract(args.attract, n_agents)
 
     # LLM backend is local Qwen in sim/llm.py (loaded only when enable_llm=True)
 
-    log_dir = (CURRENT_DIR / cfg.log_root / f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
+    log_dir = (Path(args.out_dir).resolve() if args.out_dir else
+               CURRENT_DIR / cfg.log_root / f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
     log_dir.mkdir(parents=True, exist_ok=True)
 
     with tee_stdio(log_dir / "terminal.log"):
         print(f"[sim] config={cfg_path}  scenario={scenario_dir}")
         print(f"[sim] logs -> {log_dir}")
+        if scripted_attract:
+            print(f"[sim] scripted attraction: {scripted_attract}")
         shutil.copy2(cfg_path, log_dir / "sim_config.json")
         shutil.copy2(MATH_DIR / "config.yml", log_dir / "config.yml")
         for name in ("agents.json", "anchors.json", "map.txt"):
@@ -284,6 +327,8 @@ def main() -> None:
         CONFIG["traj_duration"] = float(cfg.opt_ahead)
         coll_horizon = min(float(CONFIG["coll_horizon"]), float(cfg.opt_ahead))
         coll_tau = float(CONFIG["coll_tau"])
+        # --shared_goals: sep<=0 keeps coincident goals coincident (see resolve_ends)
+        end_sep = -1.0 if args.shared_goals else 2.0 * coll_tau + 0.2
         weights = list(CONFIG["weights"])
         wp_seg = 5.0
 
@@ -303,13 +348,13 @@ def main() -> None:
             world.goal[i] = a.get("goal", "")
             if "end" in a:
                 ends[i] = np.asarray(a["end"], dtype=np.float64)
-        ends = resolve_ends(world.goal, anchors, ends, sep=2.0 * coll_tau + 0.2)
+        ends = resolve_ends(world.goal, anchors, ends, sep=end_sep)
 
         profile = loss_log.new_profile()
         history = loss_log.new_history()
 
         def optimize_now(attract: list, tag: str):
-            cgs, cds, p_stars, wps = build_spline_init(occ, starts, ends, wp_seg=wp_seg)
+            cgs, cds, p_stars, wps = build_spline_init(occ, starts, ends, wp_seg=wp_seg, sdf=sdf)
             trajs_init = make_trajs(cgs, cds)
             cgs_o, cds_o, info = optimizer5.optimize(
                 cgs, cds, p_stars, attract,
@@ -326,6 +371,13 @@ def main() -> None:
                 e_before=info["E_before"], e_after=info["E_after"],
                 attraction_constraints=attract, coll_tau=coll_tau,
             )
+            # Seam analysis needs p and p_dot of the plan that is actually flown, per iteration.
+            export_plan.append({
+                "tag": tag,
+                "cg": [tr.cg.detach().cpu().tolist() for tr in trajs_opt],
+                "cd": [tr.cd.detach().cpu().tolist() for tr in trajs_opt],
+                "p_star": [p.detach().cpu().tolist() for p in p_stars],
+            })
             return trajs_opt, p_stars
 
         # global exports (world/run.py layout)
@@ -335,11 +387,13 @@ def main() -> None:
         export_t: list[float] = []             # elapsed at each iter
         export_dialog: list = []               # [global_t, [[id, text], ...]]
         export_attract: list = []              # [group, [global_t0, global_t1]]
+        export_plan: list = []                 # per-iter cg/cd, for the C0/C1 seam check
+        export_step: list[float] = []          # the time_step actually flown each iter
 
         elapsed, it = 0.0, 0
         horizon = min(cfg.opt_ahead, cfg.sim_time)
 
-        trajs, p_stars = optimize_now([], "init")
+        trajs, p_stars = optimize_now(scripted_attract, "init")
         pos = eval_pos(trajs, horizon, cfg.sim_fps)
         pos_v = eval_pos(trajs, horizon, cfg.vis_fps)
         export_opt.append(pos_v)
@@ -362,7 +416,11 @@ def main() -> None:
             if dbg:
                 print(f"[debug] llm groups: {groups!r}")
 
-            attract: list = []
+            # Scripted attraction runs every iteration; the LLM adds to it when enabled.
+            attract: list = [[list(ids), [t0, t1]] for ids, (t0, t1) in
+                             ((a[0], a[1]) for a in scripted_attract)]
+            for ids, win in attract:
+                export_attract.append([ids, [elapsed + win[0], elapsed + win[1]]])
             tmp_move_together: list = []
             time_step = 0.0
             for group in groups:
@@ -402,7 +460,7 @@ def main() -> None:
             time_step = tsf / cfg.sim_fps
 
             # goals decided by dialog -> new ends (shared anchors ring-offset)
-            ends = resolve_ends(world.goal, anchors, ends, sep=2.0 * coll_tau + 0.2)
+            ends = resolve_ends(world.goal, anchors, ends, sep=end_sep)
 
             # re-optimize from the current stop position (cg[0] pinned there = C0 seam)
             trajs, p_stars = optimize_now(attract, f"iter{it:03d}")
@@ -425,6 +483,7 @@ def main() -> None:
                 export_traj_v.append(pos_v[: tsfv + 1])
             export_opt.append(pos_v)
             export_t.append(elapsed)
+            export_step.append(time_step)
             for end_t, g in tmp_move_together:
                 export_attract.append([g, [elapsed + end_t, elapsed + time_step]])
 
@@ -441,6 +500,15 @@ def main() -> None:
             (log_dir / "elapsed.json").write_text(json.dumps(export_t))
             (log_dir / "dialog.json").write_text(json.dumps(export_dialog))
             (log_dir / "attract.json").write_text(json.dumps(export_attract))
+            # Everything the seam / goal-parking checks need, decoupled from the animation.
+            (log_dir / "plans.json").write_text(json.dumps({
+                "duration": float(CONFIG["traj_duration"]),
+                "k": int(CONFIG["k"]),
+                "reparam": str(CONFIG["reparam"]),
+                "coll_tau": coll_tau,
+                "steps": export_step,
+                "plans": export_plan,
+            }))
             print(f"\n[sim] exported {traj_all.shape[0]} frames "
                   f"({traj_all.shape[0] / cfg.sim_fps:.1f}s) -> trajectory.csv")
 

@@ -1,14 +1,13 @@
 # Shared (optimizer5.py / viz)
 k: 3
-n_spans_spatial: 2            # only agent_init.py: default --spans_per_segment for A* segments.
-                              # The optimizer ignores it (cg/cd spans come from cp_spacing_m).
-cp_spacing_m: 3.0             # control-point spacing shared by BOTH cg and cd:
-                              #   cg -> ~1 span per this many meters of arc length
-                              #   cd -> same spacing converted to time via v_ref (cp_spacing_m/v_ref s per span) over T;
-                              #        so one knob sets both, no separate temporal floor needed
+cp_spacing_m: 2.0             # control-point spacing shared by BOTH cg and cd:
+                              #   cg -> ~1 span per this many meters of POLYLINE chord length
+                              #   cd -> ~1 span per this many meters of the SPLINE's arc length
+                              # so a long path gets more control points in space and in time
 reparam: "spline"
 traj_duration: 30
-v_ref: 1.0                    # target initial speed for c_d init (decoupled from path length L)
+v_ref: 1.0                    # c_d init speed. Sets the SHAPE of x(t) only; the number of c_d
+                              # control points comes from arc length / cp_spacing_m.
 coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
 traj_plot_xy_max: 30.0
 viz_n_t: 40
@@ -18,6 +17,12 @@ viz_decimals: 4
 viz_print_quad_rows: 6
 d_wall: 0.4
 wall_x0: 0.06
+repair_wall_margin: 1.0       # traj_init.repair: a c_g bulge must keep this many wall_x0 of
+                              # margin, i.e. land clear of the wall barrier's ACTIVE band.
+                              # Lower only if a map is too tight to repair at all.
+repair_shrink_steps: 10       # traj_init.repair: bisection steps shrinking a c_g bulge to the
+                              # smallest one that still clears the pair. Below 4 is unsafe
+                              # (measured: 3 steps left a dead pair); 10 costs the same as 6.
 cd_box_x0: 1.0e-4
 cd_mono_mode: xdot            # xdot | c2hinge | softplus  (temporal-reparam monotonicity)
                               # xdot: relu(-T*x_dot(t))^2 on the quadrature nodes -- constrains
@@ -30,18 +35,18 @@ wall_n_samples: 300
 len_n_samples: 300
 map_path: maps/map2.txt
 # agents_init_path: agents/a100_map2_feas.json   # generated with space-time rejection sampling
-# agents_init_path: agents/a100_map2_feas_attr10.json   # generated with space-time rejection sampling
-agents_init_path: agents/agents_small_short_map2.json
+agents_init_path: agents/a100_map2_feas_attr10.json   # generated with space-time rejection sampling
+# agents_init_path: agents/agents_small_short_map2.json
 sdf_interp: bicubic           # bilinear | bicubic
 cd_box_mode: clog             # softplus | clog
-coll_mode: clog               # softplus | clog  (clog(d - 2*coll_tau, coll_x0) barrier)
-coll_tau: 0.3                 # agent body half-width; clog subtracts it for both agents,
-                              # so contact is at d = 2*coll_tau (mirrors wall's d_wall)
+coll_tau: 0.3                 # agent body half-width; the clog barrier subtracts it for both
+                              # agents, so contact is at d = 2*coll_tau (mirrors wall's d_wall)
 coll_x0: 0.06                 # clog barrier width; active band d in (2*coll_tau, 2*coll_tau + coll_x0],
                               # d <= 2*coll_tau is the 1e9 dead branch (no gradient)
-coll_n_t: 120                 # collision time samples on [0, coll_horizon]; needs
-                              # v_max*dt < coll_tau or a crossing hides between nodes (v_max=2.1 -> >=106)
-pair_beta: 25.0               # coll_mode=softplus only, plus attraction
+coll_n_t: 0                   # collision time samples: a FLOOR only. traj_init.coll_n_t() raises
+                              # it to satisfy v_max*dt < coll_tau, so changing coll_horizon can
+                              # never silently coarsen dt and hide crossings between nodes.
+pair_beta: 25.0               # attraction only (collision is clog, no beta)
 attr_sigma: 0.7
 
 dtype: float64
@@ -54,9 +59,9 @@ vel_beta: 100.0               # softplus transition width ~1/beta; needs beta*|v
                               # Boundary curvature is beta-independent, so this adds no stiffness.
 backend: cpp                  # autograd | ana | cpp
 
-log_steps: true
+log_steps: false
 log_every: 1                   # record loss/log every N-th Newton step (plus step 0)
-log_per_agent: true            # also write one grad + one hess figure per agent (shared y-axis)
+log_per_agent: false            # also write one grad + one hess figure per agent (shared y-axis)
 viz_before_after: true
 verify_grad_hess: false
 

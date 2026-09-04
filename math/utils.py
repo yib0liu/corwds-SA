@@ -27,10 +27,10 @@ _FLOAT_KEYS = frozenset({
 })
 _STR_KEYS = frozenset({
     "reparam", "dtype", "device", "backend", "map_path", "sdf_interp",
-    "agents_init_path", "cd_box_mode", "coll_mode", "cd_mono_mode",
+    "agents_init_path", "cd_box_mode", "cd_mono_mode",
 })
 _INT_KEYS = frozenset({
-    "k", "n_spans_spatial",
+    "k",
     "viz_n_t", "viz_n_s", "viz_n_plot", "viz_decimals", "viz_print_quad_rows",
     "wall_n_samples", "len_n_samples", "coll_n_t", "freeze_max_block",
     "max_iter_solo", "max_iter_block", "max_iter_full",   # per-stage

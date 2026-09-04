@@ -64,21 +64,20 @@ def _mono_delta() -> float:
     return float(CONFIG.get("cd_mono_delta", 0.01))
 
 
-def _is_coll_clog() -> bool:
-    return str(CONFIG.get("coll_mode", "softplus")).lower() == "clog"
+def _mono_xdot_eps() -> float:
+    """Numerical active-set tolerance for xdot-mono Hessian at the u=0 kink."""
+    return float(CONFIG.get("cd_mono_xdot_eps", 1e-12))
 
 
-def h_coll(d2: Tensor, tau: float, beta: float) -> Tensor:
-    """Collision density on d²=‖p_i−p_j‖².
+def h_coll(d2: Tensor, tau: float) -> Tensor:
+    """Collision density on d²=‖p_i−p_j‖²: clog(d−2τ, coll_x0).
 
-    softplus: softplus(β(τ²−d²))/β  (soft shell; force → 0 as d → 0)
-    clog:     clog(d−2τ, coll_x0)   (mirrors wall's clog(d_sdf−d_wall, wall_x0), but both
-              agents contribute a body half-width τ, so contact is at d=2τ: 0 for
-              d>2τ+x0, bowl on (2τ, 2τ+x0], 1e9 dead branch for d<=2τ)
+    Mirrors the wall's clog(d_sdf−d_wall, wall_x0), but both agents contribute a body
+    half-width τ, so contact is at d=2τ: 0 for d>2τ+x0, bowl on (2τ, 2τ+x0], 1e9 dead
+    branch for d<=2τ. Being an interior-point barrier, it requires d>2τ at the guess
+    (traj_init.feasibility checks it, traj_init.repair fixes it).
     """
-    if _is_coll_clog():
-        return clog(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
-    return torch.nn.functional.softplus(beta * (tau**2 - d2)) / beta
+    return clog(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
 
 
 def _softplus_sigmoid(z: Tensor) -> Tensor:
@@ -120,21 +119,14 @@ def _clog_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
     return h1, h2
 
 
-def dh_coll_dd2(d2: Tensor, tau: float, beta: float) -> Tensor:
+def dh_coll_dd2(d2: Tensor, tau: float) -> Tensor:
     """∂h_coll/∂d²."""
-    if _is_coll_clog():
-        return _clog_coll_chain(d2, tau)[0]
-    z = beta * (tau**2 - d2)
-    return -_softplus_sigmoid(z)
+    return _clog_coll_chain(d2, tau)[0]
 
 
-def d2h_coll_dd2(d2: Tensor, tau: float, beta: float) -> Tensor:
+def d2h_coll_dd2(d2: Tensor, tau: float) -> Tensor:
     """∂²h_coll/∂(d²)²."""
-    if _is_coll_clog():
-        return _clog_coll_chain(d2, tau)[1]
-    z = beta * (tau**2 - d2)
-    s = _softplus_sigmoid(z)
-    return beta * s * (1.0 - s)
+    return _clog_coll_chain(d2, tau)[1]
 
 
 def h_attr(d2: Tensor, sigma: float, beta: float) -> Tensor:
@@ -189,7 +181,7 @@ def c2hinge_and_derivs(z: Tensor, delta: float) -> tuple[Tensor, Tensor, Tensor]
     φ(0)=φ'(0)=φ''(0)=0, so a *satisfied* constraint — including the equality z=0 — is free
     and exerts NO gradient. That is what the softplus form cannot do: softplus(0)=ln2≠0, so
     (softplus(βz)/β)² charges (ln2/β)² with force ln2/β at z=0 and actively pushes apart the
-    ``x(t)`` plateau that ``init_temporal_cd`` builds (agent resting at its goal).
+    ``x(t)`` plateau that ``traj_init.init_temporal_cd`` builds (agent resting at its goal).
 
     Being piecewise is essential: an *analytic* φ that vanishes on z<=0 must vanish
     identically, so C^∞ and "exactly zero when feasible" cannot both hold. Same trade-off the
@@ -433,7 +425,7 @@ def energy_collision(
     e = t.new_zeros(())
     for i, j in _coll_clique_edges(len(trajs), coll_groups):
         d2 = (trajs[i].p(t) - trajs[j].p(t)).square().sum(dim=-1)
-        e = e + (w * h_coll(d2, tau, beta)).sum()
+        e = e + (w * h_coll(d2, tau)).sum()
     return e
 
 
@@ -473,6 +465,11 @@ def _xdot_mono_parts(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tenso
     return w, u, N1
 
 
+def _xdot_mono_active(u: Tensor) -> Tensor:
+    """Boolean mask of genuinely-violating nodes (ẋ < 0 beyond round-off)."""
+    return u < -1e-12
+
+
 def energy_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
     """Monotonicity of the temporal reparam as ``ẋ(t) >= 0``: Σ wᵢ·relu(−uᵢ)², u = T·ẋ.
 
@@ -484,25 +481,31 @@ def energy_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
     Properties that the c_d-difference penalties lack:
       * u is linear in c_d ⇒ on the active set this is exactly quadratic, and the Hessian
         2·JᵀDJ is a constant PSD matrix (D = diag of active nodes).
-      * ẋ = 0 (an agent resting at its goal, the plateau ``init_temporal_cd`` builds) is a
+      * ẋ = 0 (an agent resting at its goal, the plateau ``traj_init.init_temporal_cd`` builds) is a
         feasible boundary point with zero value AND zero gradient, so it is never pushed apart.
       * u is dimensionless with u ≡ 1 for constant speed, so E ∈ [0, T] measures the mean
         squared backwards-motion and needs no per-scene weight tuning.
     """
     w, u, _ = _xdot_mono_parts(traj, t)
-    return (w * torch.clamp(-u, min=0.0).square()).sum()
+    v = torch.where(_xdot_mono_active(u), -u, torch.zeros_like(u))
+    return (w * v.square()).sum()
 
 
 def grad_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
     """∂E_xdot_mono/∂c_d → (n_cd,).  d/dc_d Σ w·relu(−u)² = Σ w·2·relu(−u)·(−J)."""
     w, u, J = _xdot_mono_parts(traj, t)
-    return (-2.0 * w * torch.clamp(-u, min=0.0)) @ J
+    v = torch.where(_xdot_mono_active(u), -u, torch.zeros_like(u))
+    return (-2.0 * w * v) @ J
 
 
 def hess_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
-    """∂²E_xdot_mono/∂c_d² → (n_cd, n_cd) = 2·Jᵀ diag(w · [u<0]) J — constant and PSD."""
+    """∂²E_xdot_mono/∂c_d² → 2·Jᵀ diag(w · active) J — constant and PSD.
+
+    Same active set as the energy and the gradient: a Newton step built from a gradient and a
+    Hessian that disagree on which nodes are active is not a Newton step.
+    """
     w, u, J = _xdot_mono_parts(traj, t)
-    return J.T @ (2.0 * w * (u < 0).to(J.dtype)).diag_embed() @ J
+    return J.T @ (2.0 * w * _xdot_mono_active(u).to(J.dtype)).diag_embed() @ J
 
 
 def ana_grad_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
@@ -660,7 +663,7 @@ def quad_collision(
     ta: Trajectory, tb: Trajectory, t: Tensor, tau: float, beta: float
 ) -> tuple[Tensor, Tensor, float]:
     d2 = (ta.p(t) - tb.p(t)).square().sum(dim=-1)
-    density = h_coll(d2, tau, beta)
+    density = h_coll(d2, tau)
     contrib = quad_weights(t) * density
     return density, contrib, contrib.sum().item()
 
@@ -833,7 +836,7 @@ def grad_collision_pair(
         ti, wi = t[i], w[i]
         pk, pl = traj_k.p(ti), traj_l.p(ti)
         d2 = (pk - pl).square().sum()
-        h1 = dh_coll_dd2(d2, tau, beta)
+        h1 = dh_coll_dd2(d2, tau)
         dd2 = d2kl_dp(pk, pl)
         g_cg = g_cg + wi * h1 * _Jv(traj_k.dp_dcg(ti), dd2)
         g_cd = g_cd + wi * h1 * _Jv(traj_k.dp_dcd(ti), dd2)
@@ -855,8 +858,8 @@ def hess_collision_pair(
         ti, wi = t[i], w[i]
         pk, pl = traj_k.p(ti), traj_l.p(ti)
         d2 = (pk - pl).square().sum()
-        h1 = dh_coll_dd2(d2, tau, beta)
-        h2 = d2h_coll_dd2(d2, tau, beta)
+        h1 = dh_coll_dd2(d2, tau)
+        h2 = d2h_coll_dd2(d2, tau)
         dd2, d2d2 = d2kl_dp(pk, pl), d2kl_dp2(pk, pl)
         Jg, Jd = traj_k.dp_dcg(ti), traj_k.dp_dcd(ti)
         gc, dc = _Jv(Jg, dd2), _Jv(Jd, dd2)
@@ -900,8 +903,8 @@ def hess_collision_cross_pair(
         ti, wi = t[i], w[i]
         pk, pl = traj_k.p(ti), traj_l.p(ti)
         d2 = (pk - pl).square().sum()
-        h1 = dh_coll_dd2(d2, tau, beta)
-        h2 = d2h_coll_dd2(d2, tau, beta)
+        h1 = dh_coll_dd2(d2, tau)
+        h2 = d2h_coll_dd2(d2, tau)
         dd2_k = d2kl_dp(pk, pl)
         dd2_l = d2kl_dp_partner(pl, pk)
         d2pk_dpl = d2kl_dp_cross(pk, pl)

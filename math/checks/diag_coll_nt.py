@@ -21,6 +21,7 @@ import torch
 MATH = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(MATH))
 
+import traj_init  # noqa: E402
 from trajectory import make_trajectory  # noqa: E402
 from utils import CONFIG, pair_min_dists  # noqa: E402
 
@@ -45,7 +46,7 @@ def main() -> None:
         V = (P[:, 1:] - P[:, :-1]).norm(dim=-1) / float(t[1] - t[0])
         dm = pair_min_dists(P)
     v_cfg, v_real = float(CONFIG["v_max"]), float(V.max())
-    n_now = int(CONFIG["coll_n_t"])
+    n_now = traj_init.coll_n_t()          # derived, not the raw config floor
 
     print(f"{args.run}: agents={len(trajs)} contact={contact} coll_n_t={n_now}")
     print(f"|p'|: max={v_real:.4f} mean={float(V.mean()):.4f}  vs config v_max={v_cfg} "

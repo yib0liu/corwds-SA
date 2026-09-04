@@ -60,6 +60,18 @@ smoothing width and must stay well below typical c_d spacing.
 (4) tune `mono_beta` and confirm the curve matches `checks/mono_penalty_restored.png`.
 Rerun baseline, report the E(x_opt) shift.
 
+**Quick mode comparison (historical, no new runs).**
+- **softplus (`softplus(cd[j]-cd[j+1])^2`)**: smooth, but it penalizes control-point order (a surrogate), not the physical constraint `x_dot>=0`; it also has non-zero baseline around zero-gap, which can bias toward larger spacing.
+- **c2hinge (on `cd[j]-cd[j+1]`)**: removes most softplus baseline and keeps a quadratic tail, but still acts on control-point differences; `cd` monotone is sufficient but not necessary for `x_dot>=0`, so it is still an indirect proxy.
+- **xdot (`relu(-T*x_dot)^2`)**: directly penalizes what we really need (`x_dot<0` only), dimensionless after `T` scaling, and gives piecewise-constant PSD curvature on the active set (`u<=eps`), which is the most Newton-friendly in practice.
+
+**Historical evidence paths.**
+- Init monotonicity diagnostics: `tmp/check_mono.py`, `tmp/mono.py`, output `tmp/mono.txt`.
+- Current mode choice rationale/comments: `config.yml` (`cd_mono_mode: xdot` block).
+- Python/C++ consistency experiment (same script loop over `softplus/c2hinge/xdot`, run in prior session): command-line history in this task; key observed result was `xdot` Hessian mismatch reduced from ~`8.1e+01` to ~`6.25e-13` after the `u<=eps` kink handling alignment, while `softplus/c2hinge` stayed at numerical-noise level.
+
+**Conclusion (math + engineering):** `xdot` is currently the most viable mono form because it enforces the target constraint directly, avoids proxy bias, and has the cleanest Hessian structure for stable Newton steps.
+
 ### OPEN-8 — c1: pin c_g[1]/c_d[1] for C1 continuity + n_spans_temporal=2 (Step 2, math/)
 
 **Priority:** highest. **Status:** open.

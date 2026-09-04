@@ -116,7 +116,6 @@ def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=Non
         float(kw.get("coll_tau", 0.0)), float(kw.get("pair_beta", 0.0)), float(kw.get("attr_sigma", 0.0)),
         [float(w) for w in kw["weights"]],
         str(kw["cd_box_mode"]).lower() == "clog", float(kw["cd_box_x0"]), kw["coll_groups"],
-        str(CONFIG.get("coll_mode", "softplus")).lower() == "clog",
         float(CONFIG.get("coll_x0", kw["wall_x0"])),
         float(CONFIG.get("cd_mono_beta", 1.0)),
         str(CONFIG.get("cd_mono_mode", "softplus")).lower() == "c2hinge",

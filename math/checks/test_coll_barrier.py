@@ -47,12 +47,12 @@ def main():
     worst = 0.0
     for d in (0.459, 0.44, 0.42, 0.405, 0.4001):
         q = torch.tensor([d * d], dtype=torch.float64)
-        h1 = float(gh.dh_coll_dd2(q, tau, 0.0))
-        h2 = float(gh.d2h_coll_dd2(q, tau, 0.0))
+        h1 = float(gh.dh_coll_dd2(q, tau))
+        h2 = float(gh.d2h_coll_dd2(q, tau))
         e = max(1e-11, abs(float(q)) * 1e-6)
         qp, qm = q + e, q - e
-        h1_fd = float((gh.h_coll(qp, tau, 0.0) - gh.h_coll(qm, tau, 0.0)) / (2 * e))
-        h2_fd = float((gh.dh_coll_dd2(qp, tau, 0.0) - gh.dh_coll_dd2(qm, tau, 0.0)) / (2 * e))
+        h1_fd = float((gh.h_coll(qp, tau) - gh.h_coll(qm, tau)) / (2 * e))
+        h2_fd = float((gh.dh_coll_dd2(qp, tau) - gh.dh_coll_dd2(qm, tau)) / (2 * e))
         r1 = abs(h1 - h1_fd) / max(abs(h1_fd), 1e-30)
         r2 = abs(h2 - h2_fd) / max(abs(h2_fd), 1e-30)
         worst = max(worst, r1, r2)
@@ -61,7 +61,8 @@ def main():
     print(f"worst relative FD error: {worst:.2e}  {'OK' if worst < 1e-5 else 'FAIL'}")
 
     # ---- 3. cpp vs torch on the real problem ----
-    pb = o5.Problem(*o5.load_init_agents(), list(CONFIG["weights"]))
+    pb = o5.Problem(*o5.load_init_agents(), list(CONFIG["weights"]),
+                    float(CONFIG["coll_horizon"]))
     n = len(pb.n_cgs)
     kw = pb._energy_kwargs()
     trajs = pb._traj_from_flat(pb._x_full)

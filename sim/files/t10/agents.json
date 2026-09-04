@@ -1,0 +1,12 @@
+[
+  {"start": [3.0, 7.0],   "goal": "plaza",  "fixed": false, "personality": "A1 long haul, NW corner to plaza."},
+  {"start": [26.0, 23.0], "goal": "plaza",  "fixed": false, "personality": "A2 long haul, SE corner to the same plaza."},
+  {"start": [3.0, 23.0],  "goal": "plaza",  "fixed": false, "personality": "A3 long haul, SW corner to the same plaza."},
+  {"start": [26.0, 7.0],  "goal": "plaza",  "fixed": false, "personality": "A4 long haul, NE corner to the same plaza."},
+  {"start": [12.0, 7.0],  "goal": "kiosk",  "fixed": false, "personality": "A5 medium, down the middle to the kiosk."},
+  {"start": [18.0, 7.0],  "goal": "kiosk",  "fixed": false, "personality": "A6 medium, shares the kiosk with A5."},
+  {"start": [4.0, 15.0],  "goal": "gate_e", "fixed": false, "personality": "A7 long crossing, west to east."},
+  {"start": [26.0, 15.0], "goal": "gate_w", "fixed": false, "personality": "A8 long crossing, east to west, head-on with A7."},
+  {"start": [8.0, 20.0],  "goal": "bench",  "fixed": false, "personality": "A9 short hop to the bench."},
+  {"start": [10.0, 22.0], "goal": "bench",  "fixed": false, "personality": "A10 short hop, shares the bench with A9."}
+]

@@ -68,15 +68,18 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--solo", action="store_true", help="also run round-1 solo, then re-check")
     ap.add_argument("--run", type=str, default=None, help="check a run's cg_cd_opt.json instead")
-    ap.add_argument("--n_t", type=int, default=None, help="time samples (default config coll_n_t)")
+    ap.add_argument("--n_t", type=int, default=None,
+                    help="time samples (default: traj_init.coll_n_t(), the CFL-derived count)")
     ns = ap.parse_args()
 
     import optimizer5 as o5
+    import traj_init
 
     sdf = gsdf.load_sdf(CONFIG["map_path"])
     dur = float(CONFIG["traj_duration"])
     horizon = min(float(CONFIG.get("coll_horizon", dur)), dur)
-    t_coll = torch.linspace(0.0, horizon, ns.n_t or int(CONFIG["coll_n_t"]))
+    t_coll = (torch.linspace(0.0, horizon, ns.n_t, dtype=torch.float64)
+              if ns.n_t else traj_init.coll_nodes())
 
     if ns.run:
         cc = json.loads((MATH / ns.run / "cg_cd_opt.json").read_text())
@@ -85,7 +88,7 @@ def main() -> None:
 
     cgs, cds, p_stars, _ = o5.load_init_agents()
     print(f"agents={len(cgs)} map={CONFIG['map_path']} coll_tau={CONFIG['coll_tau']} "
-          f"d_wall={CONFIG['d_wall']} coll_mode={CONFIG.get('coll_mode')}")
+          f"d_wall={CONFIG['d_wall']} coll_x0={CONFIG['coll_x0']} (collision barrier: clog)")
     report([_make(cg, cd) for cg, cd in zip(cgs, cds)], t_coll, sdf, "waypoint init (before solo)")
 
     if ns.solo:
