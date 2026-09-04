@@ -1,0 +1,36 @@
+# corwds-SA / math — Python deps for `python optimizer5.py --out_dir <dir>`
+#
+#   conda create -y -n crw python=3.11
+#   conda activate crw
+#   pip install -r requirements.txt          # from this (math/) directory
+#   cd cpp && python setup.py build_ext --inplace && cd ..
+#
+# Two traps, both hit while building the first working env:
+#
+#   * torch — pinned to the CPU build. It is only served by the PyTorch CPU index;
+#     the default index resolves plain `torch` to the ~2.5 GB CUDA wheel, which
+#     config.yml does not need (device: cpu).
+#
+#   * polysolve — the PyPI distribution is `polyfem-polysolve`; the *module* it
+#     installs is still `polysolve`. Do NOT `pip install polysolve`: that name is
+#     taken by an unrelated exponential-function solver (Jonathan Rampersad), which
+#     has no Problem/minimize and makes optimizer5.py fail at import time with
+#     "module 'polysolve' has no attribute 'Problem'".
+#
+# ffmpeg is needed by anim_traj.py (matplotlib FFMpegWriter) to write traj_anim.mp4.
+# It is a conda package, not a pip one — see environment.yml for the one-shot install
+# that includes it.
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# --- runtime (imported by optimizer5.py and everything it pulls in) ---
+numpy==2.4.6                  # grad_hess_cpp / traj_init / grid_sdf
+scipy==1.17.1                 # scipy.sparse, interpolate.RectBivariateSpline, ndimage
+torch==2.14.0+cpu             # CPU build; see note above
+PyYAML==6.0.3                 # utils.CONFIG <- config.yml
+matplotlib==3.11.1            # viz.py, anim_traj.py
+polyfem-polysolve==0.0.1      # optimizer5.Problem(polysolve.Problem); see note above
+
+# --- build-time: the `backend: cpp` extension (math/cpp/trajopt_grad_hess) ---
+pybind11==3.1.0
+setuptools>=68
