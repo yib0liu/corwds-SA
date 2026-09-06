@@ -135,6 +135,116 @@ check the "slows down over time" artefact is gone. Multi-round seam: speed magni
 
 ---
 
+## OPEN-10 — round 2 leaves the coupling residual to round 3, and the blocking is sized by agent count
+
+**Status:** items 1 and 3 were prototyped 2026-09-06 and **reverted the same day** — see item 1 for the data. Items 2 and 4 still open, item 3's premise (agent-count cap is the wrong lever) stands but is unimplemented.
+
+**Evidence.** `logs/a20feas` vs `logs/a50feas`, both certified-feasible starts, same code:
+
+| run | agents | stage3 DOF | blocks | round-2 exit ‖∇E‖ | stage3 iter | stage3 time | wall |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `a20feas` | 20 | 390 | 5 (max 117 DOF) | **8.54e-07** ✔ at tol | **1** | 0.8s | **53s** |
+| `a50feas` | 50 | 1005 | 8 (max 255 DOF) | **1.29e+00** | **484** | **453s (65%)** | 702s |
+
+The difference between 53s and 702s is **one number**: whether round 2 exits at tolerance. Not
+agent count, and not DOF — DOF was cut 46% vs the old `logs/a50` (1855 → 1005) while per-call cost
+barely moved (`gradient` 0.0197 → 0.0177s, `hessian` 0.0298 → 0.0234s, `max_step_size` 0.0430 →
+**0.0450s**, i.e. *up*). Those costs scale with the pair count (1225), not DOF; `linear_solve` is
+1.31s of stage3's 453s and is not the bottleneck. Stage 3's 453s breaks down as `line_search` 288s
+(of which `narrow_phase_ccd` 105s), `grad_f` 77s, `update_direction` 66s — and the line search is
+expensive because **58% of Newton directions are not descent directions**, `trials/iter = 2.92`,
+α median `2.73e-02`, with `SparseRegularizedNewton (reg_weight=1e-08)` repeatedly on the fallback
+path.
+
+### 1. Multiple Gauss-Seidel sweeps in round 2 — TRIED 2026-09-06, FAILED, REVERTED
+
+**Verdict: the round-2 multi-sweep does not work. It makes the global gradient worse.** Prototype
+(`joint_sweeps: 3`, `joint_sweep_gain: 10.0`, `max_iter_solo_retry: 400` also added) on
+`logs/a50sweep` from the certified `a50_map2_feas_attr.json` start:
+
+```
+sweep 1:  ‖∇E‖ = 6.01e-01   (gain 342x from solo 2.06e+02)
+sweep 2:  ‖∇E‖ = 1.02e+00   (gain 0.59x  ← WORSE)
+stopping sweeps: gain 0.59x < joint_sweep_gain 10.00x
+round 2 total = 219.4s over 16 block-solves   (sweep 2 alone: 15.5s)
+```
+
+The second sweep raised the global gradient by 1.7x. Mechanism: solving each block to
+`tol_block=1e-6` is **over-solving from the global point of view** — zeroing the in-block gradient
+pushes the coupling stress onto the block boundaries, where no block solve can see it. So the
+per-block residuals go to ~tol while the *between-block* residual grows. A Gauss-Seidel sweep only
+helps when the blocks are weakly coupled; here the cross-block edges dominate and a block solve can
+never reduce them.
+
+This **re-confirms OPEN-5's original claim**: "one global Newton is cheaper than another BCD
+sweep." That was measured at `logs/opt5_full` (round-3 from `4.28e-01`, 127 iter / 211s); the
+`a50feas` case (round-3 from `1.29e+00`, 484 iter / 453s = 65% of the run) made the global Newton
+*look* expensive by comparison, which is what motivated this experiment — but the experiment shows
+the fix is not "more sweeps," it is "make round 2's blocks actually match the coupling structure"
+(items 2 and 3), so that a single sweep already leaves little cross-block residual for round 3.
+
+**Action taken:** removed `joint_sweeps`, `joint_sweep_gain`, and `max_iter_solo_retry` from
+`config.yml`; reverted `optimizer5.py` `round 2` to the original single-pass block solve (no
+`best_x_sweep` restore — that was only papering over the regression). `OPEN-5`'s "reversed" note is
+also withdrawn. The stage-1 solo retry (`max_iter_solo_retry`) was reverted too: it did converge the
+two cut-off solos cheaply (solo13/solo32 in 57 iter to `1e-7`), but only lowered the solo exit from
+`2.267e+02` to `2.059e+02` (−9%) and did not move the final result, so it does not earn its
+complexity.
+
+### 2. Split by coupling strength, not by geometric grid — OPEN
+
+`_spatial_blocks` groups agents by which 12 m cell holds `p(t_coll).mean`, which is only weakly
+related to who actually couples to whom. Use the pairs broadphase already computes: nodes =
+agents, edges = pairs with `d < 2*coll_tau + band`, weight = coupling strength (`1/d`, or the
+barrier's second-order magnitude); partition to **minimise cut weight** subject to a per-block DOF
+cap. Attraction groups must stay whole (already enforced). This is the item that decides round-2
+exit quality: cut the weak links and the block solve is close to the global solve. A greedy
+version (merge by descending edge weight up to the DOF cap) is a few dozen lines; METIS is not
+needed.
+
+### 3. Cap blocks by DOF, not by agent count — PARTIALLY IMPLEMENTED (retry pass only)
+
+`freeze_max_block: 40` counts **agents**, so at 20/50/100 agents it never fires and the split is
+100% decided by the fixed 12 m grid. Cost is superlinear in **DOF**, from one log:
+
+```
+blk0  162 DOF  180 iter  27.9s
+blk1  234 DOF  347 iter  85.2s      ← DOF 1.44x, time 3.05x
+```
+
+Since total time ≈ Σ DOF_i^p with p > 1, balanced blocks minimise the sum at fixed total DOF. For
+`a50feas` at p≈1.5: current split ≈ 14000 (arbitrary units), 9 equal blocks ≈ 10600 (**−24%**), 12
+equal ≈ 9200 (**−34%**). Its own spread is the problem: `18, 21, 21, 60, 162, 234, 234, 255` — the
+largest block is **14x** the smallest, and the four small ones finish in 1 iter while three big
+ones consume the whole stage. Replace with `freeze_max_block_dof` accumulating `2*n_cg + n_cd`;
+this also decouples the cap from `cp_spacing`, which currently changes DOF/agent (38 → 20) and
+therefore silently changes what `40` means.
+
+**Not yet implemented.** The outlier-solo retry (`max_iter_solo_retry: 400`) was prototyped alongside
+item 1 but reverted with it: solo residuals concentrate rather than average (`solo32` alone, 100 iter,
+‖∇f‖=`1.62e+02`, carried nearly all of `a50feas`'s `2.27e+02` solo exit; its `f` fell 208.6 → 70.0
+monotonically with 30 full steps and no CCD limiting — cut off mid-descent, not stuck), but the retry
+only lowered the solo exit `2.267e+02 → 2.059e+02` (−9%) and did not move the final result, so it
+does not earn its complexity on its own.
+
+### 4. Solve independent blocks in parallel — OPEN
+
+Blocks freeze everything outside and their free DOFs are disjoint, so blocks that are
+**non-adjacent in the coupling graph** can run concurrently. Colour the graph: same colour in
+parallel, colours in sequence — this keeps Gauss-Seidel semantics instead of degrading to Jacobi
+(which converges worse). `a50feas`'s four isolated single-agent blocks obviously qualify. Of that
+run's 204s, `blk1` alone is 85s, so an ideal colouring gives round 2 ≈ max(block) + serial tail ≈
+**100~120s**.
+
+**Unresolved: does making blocks smaller hurt the round-2 exit?** The data cannot separate it.
+`a20feas` (5 small blocks) exits at `8.5e-07` and `a50feas` (8 large) at `1.29e+00`, but their
+densities also differ (190 vs 1225 pairs, in-band 1 vs 3). To settle it: fix
+`agents/a50_map2_feas_attr.json` and sweep `freeze_max_block_dof ∈ {80, 120, 180, 255}`, recording
+round-2 time, round-2 exit ‖∇E‖, stage3 iter, total wall. Four points give the trade-off curve and
+also cross-check item 1.
+
+---
+
 ## OPEN-1 — `-ffast-math` is enabled on the C++ extension
 
 **Status:** open. Logged 2026-08-10.
@@ -230,10 +340,14 @@ was constructed — exactly the work 0007's `PosCache` already has cached.
 logged, and it is now the 4th-largest line in the profile.
 
 **To do:** thread the Problem's `PosCache` into `max_step_size_ccd` (signature in
-`cpp/grad_hess_core.h:248`, binding at `cpp/bindings.cpp:185`, wrapper at
-`grad_hess_cpp.py:234`) so the frozen rows of `P0` are read from the cache instead of being
+`cpp/grad_hess_core.h`, binding in `cpp/bindings.cpp`, wrapper in `grad_hess_cpp.py` — all
+three re-numbered by 0008) so the frozen rows of `P0` are read from the cache instead of being
 rebuilt per call. Round 1 is where this pays: 1 of `n_agents` curves is free, so ~99% of the
 `P0` build is redundant there. Round 3 is all-free and cannot benefit.
+
+0008 makes this both more and less urgent: CCD now needs more halvings per call (correct
+thresholds bind far more often), but the line search it feeds no longer wastes its trials on
+the 1e9 dead branch, so the profile shares have to be re-measured before this is sized.
 
 ---
 
@@ -255,6 +369,7 @@ Same round-2 endpoint in all three runs, `agents/a100_map2_feas.json`:
 More sweeps were not the answer: `joint_sweeps` is gone from the config (a local constant 1
 now), because one global Newton from the near-optimal round-2 point is cheaper than another
 BCD sweep, and it converges on the *coupling* terms a block solve can never see. The
+
 per-stage `tol_solo` / `tol_block` / `tol_full` keys supply the tolerance the old text asked
 for, and the last two rows show round 3 actually stopping at whichever one is configured.
 

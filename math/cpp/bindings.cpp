@@ -74,13 +74,13 @@ static std::vector<trajopt::AttrConstraint> unpack_attrs(const std::vector<AttrT
       double pair_beta, double attr_sigma, const std::vector<double> &weights, bool cd_box_clog,        \
       double cd_box_x0, const std::vector<std::vector<int>> &coll_groups,                                \
       double coll_x0, double cd_mono_beta, bool cd_mono_c2, double cd_mono_delta,                    \
-      bool cd_mono_xdot, py::object sdf_obj
+      bool cd_mono_xdot, double cd_mono_xdot_eps, py::object sdf_obj
 
 #define ENTRY_FORWARD                                                                                  \
   cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t_nodes, s_len, d_wall, wall_x0, wall_n, v_min,        \
       v_max, vel_beta, eps, t_coll, attrs, coll_tau, pair_beta, attr_sigma, weights, cd_box_clog,       \
       cd_box_x0, coll_groups, coll_x0, cd_mono_beta, cd_mono_c2, cd_mono_delta,                     \
-      cd_mono_xdot, sdf_obj
+      cd_mono_xdot, cd_mono_xdot_eps, sdf_obj
 
 #define ENTRY_ARGS\
   py::arg("cgs"), py::arg("cds"), py::arg("k_sp"), py::arg("k_tmp"), py::arg("duration"),               \
@@ -90,7 +90,8 @@ static std::vector<trajopt::AttrConstraint> unpack_attrs(const std::vector<AttrT
       py::arg("coll_tau"), py::arg("pair_beta"), py::arg("attr_sigma"), py::arg("weights"),             \
       py::arg("cd_box_clog"), py::arg("cd_box_x0"), py::arg("coll_groups"),                              \
       py::arg("coll_x0"), py::arg("cd_mono_beta"), py::arg("cd_mono_c2"),                           \
-      py::arg("cd_mono_delta"), py::arg("cd_mono_xdot"), py::arg("sdf_obj")
+      py::arg("cd_mono_delta"), py::arg("cd_mono_xdot"), py::arg("cd_mono_xdot_eps"),               \
+      py::arg("sdf_obj")
 
 PYBIND11_MODULE(trajopt_grad_hess, m) {
   m.doc() = "energy/grad/hess (full and free-block) mirroring grad_hess.py, plus the Newton CCD";
@@ -134,7 +135,7 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
               vec1d(pxy), vec1d(t_nodes), vec1d(s_len), *sdf_obj.cast<trajopt::GridSDF*>(), d_wall,
               wall_x0, wall_n, v_min, v_max, vel_beta, eps, vec1d(t_coll), unpack_attrs(attrs), coll_tau,
               pair_beta, attr_sigma, weights, cd_box_clog, cd_box_x0, coll_groups, tail...,
-              coll_x0, cd_mono_beta, cd_mono_c2, cd_mono_delta, cd_mono_xdot);
+              coll_x0, cd_mono_beta, cd_mono_c2, cd_mono_delta, cd_mono_xdot, cd_mono_xdot_eps);
   };
 
   m.def("energy_full", [=](ENTRY_PARAMS) { return pack(ENTRY_FORWARD, trajopt::energy_full); },
@@ -189,8 +190,8 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       [](const std::vector<py::array_t<double>>& cgs0, const std::vector<py::array_t<double>>& cds0,
          const std::vector<py::array_t<double>>& cgs1, const std::vector<py::array_t<double>>& cds1,
          int k_sp, int k_tmp, double duration, const std::string& reparam, py::array_t<double> t_coll,
-         const std::vector<int>& free_agents, bool do_coll, int wall_n, double dist_tol, int num_checks,
-         int num_iters, py::object sdf_obj) {
+         const std::vector<int>& free_agents, bool do_coll, double coll_tau, double d_wall, int wall_n,
+         double dist_tol, int num_checks, int num_iters, bool prune, double alpha0, py::object sdf_obj) {
         std::vector<std::vector<double>> g0, d0v, g1, d1v;
         for (auto& a : cgs0) g0.push_back(vec1d(a));
         for (auto& a : cds0) d0v.push_back(vec1d(a));
@@ -199,10 +200,14 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
         return trajopt::max_step_size_ccd(g0, d0v, g1, d1v, k_sp, k_tmp, duration,
                                           trajopt::reparam_from_string(reparam.c_str()),
                                           *sdf_obj.cast<trajopt::GridSDF*>(), wall_n, vec1d(t_coll),
-                                          free_agents, do_coll, dist_tol, num_checks, num_iters);
+                                          free_agents, do_coll, coll_tau, d_wall, dist_tol, num_checks,
+                                          num_iters, prune, alpha0);
       },
       py::arg("cgs0"), py::arg("cds0"), py::arg("cgs1"), py::arg("cds1"), py::arg("k_sp"),
       py::arg("k_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_coll"),
-      py::arg("free_agents"), py::arg("do_coll"), py::arg("wall_n_samples"), py::arg("dist_tol") = 1e-5,
-      py::arg("num_checks") = 5, py::arg("num_iters") = 20, py::arg("sdf_obj") = py::none());
+      py::arg("free_agents"), py::arg("do_coll"), py::arg("coll_tau") = 0.0, py::arg("d_wall") = 0.0,
+      py::arg("wall_n_samples") = 32, py::arg("dist_tol") = 1e-5,
+      py::arg("num_checks") = 5, py::arg("num_iters") = 20, py::arg("prune") = true,
+      py::arg("alpha0") = 1.0,
+      py::arg("sdf_obj") = py::none());
 }

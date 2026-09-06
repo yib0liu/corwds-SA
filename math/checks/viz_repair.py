@@ -180,7 +180,7 @@ def main() -> None:
     init_path = args.agents or CONFIG["agents_init_path"]
     payload = load_agents_init(_resolve(init_path))
     agents = payload["agents"]
-    wp_seg = float(payload.get("sampling", {}).get("wp_seg", 5.0))
+    wp_seg = float(CONFIG["wp_seg"])
     map_path = payload.get("map_path")
     sdf = gsdf.load_sdf(_resolve(map_path or CONFIG["map_path"]))
     out_dir = _resolve(args.out_dir)

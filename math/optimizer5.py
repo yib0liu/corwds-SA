@@ -68,14 +68,16 @@ def load_init_agents():
 
     The JSON carries only start / end per agent; traj_init derives the A* waypoints and the
     c_g / c_d guess, and checks it against this energy's barriers. agent_init.py samples through
-    the same module, so a certified-feasible set cannot drift away from what the solver loads.
+    the same module, so a certified-feasible set cannot drift away from what the solver loads --
+    as long as the CONFIG is the one it was certified under, which is what print_cert_drift checks.
     """
     init_path = CONFIG["agents_init_path"]
     payload = load_agents_init(init_path)
     if not payload.get("agents"):
         raise ValueError(f"no agents in {init_path}")
+    traj_init.print_cert_drift(payload, tag=str(init_path))
     agents = payload["agents"]
-    wp_seg = float(payload.get("sampling", {}).get("wp_seg", 5.0))
+    wp_seg = float(CONFIG["wp_seg"])
     _, cgs, cds, rep = traj_init.init_feasible_from_start_end(
         [ag["start"] for ag in agents], [ag["end"] for ag in agents],
         wp_seg=wp_seg, map_path=payload.get("map_path"),
@@ -86,7 +88,8 @@ def load_init_agents():
     n_cds = [cd.numel() for cd in cds]
     print(
         f"loaded {len(cgs)} agents from {init_path}  "
-        f"(cp_spacing_m={CONFIG['cp_spacing_m']}, v_ref={CONFIG['v_ref']}, "
+        f"(cp_spacing cg/cd={CONFIG['cp_spacing_cg_m']}/{CONFIG['cp_spacing_cd_m']}, "
+        f"v_ref={CONFIG['v_ref']}, "
         f"T={CONFIG['traj_duration']}, wp_seg={wp_seg}; n_cg {min(n_cgs)}..{max(n_cgs)}, "
         f"n_cd {min(n_cds)}..{max(n_cds)}, "
         f"DOF/agent {min(a + b for a, b in zip(n_cgs, n_cds))}.."
@@ -124,6 +127,8 @@ class Problem(polysolve.Problem):
         self.cd_box_mode = str(CONFIG["cd_box_mode"]).lower()
         self.cd_box_x0 = float(CONFIG["cd_box_x0"])
         self.coll_tau = CONFIG["coll_tau"]
+        self.ccd_margin = float(CONFIG.get("ccd_margin", 1e-5))
+        self.ccd_box_ftb = float(CONFIG.get("ccd_box_ftb", 0.995))
         self.pair_beta = CONFIG["pair_beta"]
         self.attr_sigma = CONFIG["attr_sigma"]
         self.backend = str(CONFIG["backend"]).lower()
@@ -237,52 +242,120 @@ class Problem(polysolve.Problem):
         """The energy arguments, fixed at construction."""
         return self._kw
 
+    def _cd_box_alpha_cap(self, f0, f1) -> float:
+        """Closed-form step cap for the clog box on c_d[1:], on full (unmasked) vectors.
+
+        The box barrier is clog(c_d, x0) + clog(1 - c_d, x0), dead for c_d outside (0,1).
+        Unlike the wall and pair barriers, its argument *is* a component of x, so it is
+        affine in alpha and the feasible alpha set is an interval containing 0: the exact
+        cap is a min of ratios, no sampling and no halving. CCD then only has to seed its
+        search with it, and every alpha it returns afterwards stays inside the box.
+
+        `ccd_box_ftb` is the usual interior-point fraction-to-boundary factor: it stops
+        just short of the face instead of landing on it (where clog is 1e9). It is
+        relative, unlike ccd_margin -- cd_box_x0 is 1e-4 here, so an absolute margin would
+        eat a large slice of the barrier's active band.
+
+        Components that already start outside are skipped: capping on them would return
+        <= 0 and veto every step; the barrier's own 1e9 is what pushes them back.
+        """
+        w_box = float((list(self.weights) + [0.0] * 8)[6])
+        if w_box <= 0.0 or self.cd_box_mode != "clog":
+            return 1.0
+        offs = self._offs
+        cap = 1.0
+        for ai in self.free_agents:
+            lo = offs[ai] + self.n_cgs[ai] + 1   # c_d[0] carries no box term
+            hi = offs[ai + 1]
+            if hi <= lo:
+                continue
+            c0 = f0[lo:hi]
+            dc = f1[lo:hi] - c0
+            for room, step in ((c0, -dc), (1.0 - c0, dc)):
+                m = (step > 0.0) & (room > 0.0)
+                if m.any():
+                    cap = min(cap, float((room[m] / step[m]).min()))
+        return float(min(1.0, max(self.ccd_box_ftb * cap, 1e-10)))
+
     def max_step_size(self, x0, x1):
         """CCD step limit over the moving agents only.
 
-        A frozen agent is identical at x0/x1; one sitting within dist_tol of a wall or a
-        partner would veto every alpha and drive the halving search to 2^-20.
+        The test is the barrier's own feasible boundary, not point coincidence: contact is
+        at d = 2*coll_tau for a pair and at sdf = d_wall for the wall, so any alpha we
+        return keeps every clog argument positive and the line search never lands in the
+        1e9 dead branch. `ccd_margin` is only a small safety offset above contact; it must
+        stay far below coll_x0/wall_x0, otherwise the whole active barrier band is
+        forbidden and alpha collapses to zero.
+
+        A frozen agent is identical at x0/x1, so it can never change a distance. An agent
+        that *starts* inside the dead zone would veto every alpha and drive the halving
+        search to 2^-20; the "no worse" waiver (gap0 <= margin and gap >= gap0 is allowed)
+        is what keeps that from happening.
+
+        All three clog barriers are covered: wall and pair by the sampled halving search,
+        and the box on c_d by an exact closed-form cap that seeds it (see
+        `_cd_box_alpha_cap`). Leaving any one of them out means the line search can still
+        step straight into a 1e9 dead branch, which is what made RobustArmijo accept
+        ascent steps.
         """
         t0 = time.perf_counter()
         p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
         p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
         free_a = self.free_agents
         num_checks, num_iters = 5, 20
-        dist_tol = 1e-5
+        margin = float(self.ccd_margin)
+        d_wall = float(self.d_wall)
+        contact = 2.0 * float(self.coll_tau)
         alpha = 1.0
         if not free_a:
             loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
             return alpha
         w_coll = float((list(self.weights) + [0.0] * 8)[4])
         n_ag = len(self.n_cgs)
+        # The clog box on c_d is affine in alpha, so it is capped exactly and up front; the
+        # sampled wall/pair search then only ever shrinks alpha further and cannot walk back
+        # out of the box. Without this the third barrier was simply unguarded and the first
+        # line-search trial routinely landed on 1e9.
+        full0, full1 = self.unmask(p0), self.unmask(p1)
+        alpha = self._cd_box_alpha_cap(full0, full1)
         if self.backend == "cpp":
             # Single C++ call: wall + collision halving search, no Python rebuilds.
-            cgs0, cds0 = unpack_batch_np(self.unmask(p0), self.n_cgs, self.n_cds)
-            cgs1, cds1 = unpack_batch_np(self.unmask(p1), self.n_cgs, self.n_cds)
+            cgs0, cds0 = unpack_batch_np(full0, self.n_cgs, self.n_cds)
+            cgs1, cds1 = unpack_batch_np(full1, self.n_cgs, self.n_cds)
             alpha = ghc.max_step_size_ccd(
                 cgs0, cds0, cgs1, cds1, self.sdf,
                 k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
                 t_coll=self.t_coll, free_agents=free_a, do_coll=(w_coll > 0.0 and n_ag >= 2),
-                dist_tol=dist_tol, num_checks=num_checks, num_iters=num_iters,
+                coll_tau=float(self.coll_tau), d_wall=d_wall,
+                dist_tol=margin, num_checks=num_checks, num_iters=num_iters, alpha0=alpha,
             )
             loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
             return float(alpha)
 
-        trajs0 = self._traj_from_flat(self.unmask(p0))
+        trajs0 = self._traj_from_flat(full0)
         with torch.no_grad():
+            # gap at x0 per wall node, cached once: it is the "no worse" reference.
+            wall_s, wall_s0, wall_gap0 = {}, {}, {}
+            for ai in free_a:
+                s = gh._wall_nodes(trajs0[ai].spatial)
+                s0 = trajs0[ai].spatial.gamma(s)
+                wall_s[ai], wall_s0[ai] = s, s0
+                wall_gap0[ai] = self.sdf.distance(s0) - d_wall
             for _ in range(num_iters):
                 mid = alpha * p1 + (1.0 - alpha) * p0
                 trajs_m = self._traj_from_flat(self.unmask(mid))
                 hit = False
                 for ai in free_a:
-                    tr0, trm = trajs0[ai], trajs_m[ai]
-                    s = gh._wall_nodes(tr0.spatial)
-                    s0 = tr0.spatial.gamma(s)
-                    pts = trm.spatial.gamma(s)
-                    for t in range(1, num_checks + 1):
-                        w = t / num_checks
+                    s0, gap0 = wall_s0[ai], wall_gap0[ai]
+                    pts = trajs_m[ai].spatial.gamma(wall_s[ai])
+                    # c=0 is the candidate itself; the start point is feasible by
+                    # construction, so it is not worth a sample.
+                    for c in range(num_checks):
+                        w = c / num_checks
                         xt = w * s0 + (1.0 - w) * pts
-                        if torch.any(self.sdf.distance(xt) <= dist_tol):
+                        gap = self.sdf.distance(xt) - d_wall
+                        bad = gap <= margin
+                        if bool(bad.any()) and bool((bad & ((gap0 > margin) | (gap < gap0))).any()):
                             hit = True
                             break
                     if hit:
@@ -314,7 +387,8 @@ class Problem(polysolve.Problem):
 
             alpha = gh.max_step_size_coll(
                 trajs0, _trajs_at, self.t_coll, [list(range(n_ag))],
-                alpha0=float(alpha), dist_tol=dist_tol, num_checks=num_checks, num_iters=num_iters,
+                alpha0=float(alpha), contact=contact, dist_tol=margin,
+                num_checks=num_checks, num_iters=num_iters,
                 free_agents=free_a,
             )
 
@@ -525,9 +599,23 @@ def optimize(
 
     w_full = list(weights)
     # Round 1 keeps w_coll: frozen agents stay collision partners, so solo cannot walk
-    # through them (with w_coll=0, E went 5.54e+02 -> 7.83e+10). Attraction is joint-only.
+    # through them (with w_coll=0, E went 5.54e+02 -> 7.83e+10).
+    #
+    # Attraction in round 1 is a two-part switch, and BOTH parts are needed: zeroing w_solo[5]
+    # alone still leaves the constraint list, and passing the list alone still multiplies the
+    # term by weight 0. `solo_attraction=false` reproduces the joint-only behaviour.
+    #
+    # It is well defined either way: solo is NOT a one-agent problem, it is the full 100-agent
+    # Problem with free_agents=[ai]. C++ energy_free / grad_free / hess_free_coo already handle
+    # the free-vs-frozen attraction pair (grad_pair_onesided), exactly as they do for collision:
+    # a pair with both ends frozen is skipped, a pair touching `ai` contributes a one-sided
+    # gradient. Groups that do not contain `ai` therefore cost nothing, so the full constraint
+    # list can be passed unfiltered.
+    solo_attr_on = bool(CONFIG.get("solo_attraction", False))
     w_solo = (list(w_full) + [0.0] * 8)[:8]
-    w_solo[5] = 0.0
+    if not solo_attr_on:
+        w_solo[5] = 0.0
+    attr_solo = attr if solo_attr_on else []
     history = loss_history
     term_history = loss_log.new_term_history()
 
@@ -539,6 +627,8 @@ def optimize(
     t_opt0 = time.perf_counter()
 
     log("\n--- round 1: solo (one agent free, everybody else a frozen obstacle) ---")
+    log(f"  attraction in solo: {'ON' if solo_attr_on else 'OFF'} "
+        f"({len(attr_solo)} constraints, w_attr={w_solo[5]})")
     n_cgs, n_cds = problem.n_cgs, problem.n_cds
     if CONFIG["stage_solo"]:
         for ai in range(n_agents):
@@ -550,7 +640,7 @@ def optimize(
             cgs_now, cds_now = unpack_batch(
                 torch.as_tensor(x_full, dtype=torch.float64), n_cgs, n_cds
             )
-            solo = Problem(cgs_now, cds_now, p_stars, [], w_solo, coll_horizon,
+            solo = Problem(cgs_now, cds_now, p_stars, attr_solo, w_solo, coll_horizon,
                            free_agents=[ai],
                            profile=profile, loss_history=history, term_history=term_history)
             solo.log_steps = False
@@ -596,42 +686,42 @@ def optimize(
         blocks = _spatial_blocks(problem)
         log(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
         for bi, g in enumerate(blocks):
-            # Its own Problem: same agents, only this block's DOFs free, base point is
-            # the current x_full. Nothing from the previous block is carried over.
-            cgs_now, cds_now = unpack_batch(
-                torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
-            )
-            blk = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                          free_agents=g, profile=profile, loss_history=history,
-                          term_history=term_history)
-            blk.log_steps = False
-            x_g = blk.mask(x_full)
-            log(f"  [blk{bi}] agents={g} free={x_g.size} "
-                 f"E={float(blk.value(x_g)):.6e}")
-            t0 = time.perf_counter()
-            x_g, last = polysolve.minimize(
-                blk, 
-                x_g, 
-                {
-                    "solver": "Newton",
-                    "max_iterations": CONFIG["max_iter_block"],
-                    "allow_out_of_iterations": True,
-                    "grad_norm_tol": float(CONFIG["tol_block"]),
-                }, 
-                {
-                    "solver": "Eigen::PardisoLDLT"
-                },
-                log_level=lvl,
-            )
-            t_block = time.perf_counter() - t0
-            x_full = blk.unmask(x_g)
-            joint_log.append({
-                "block": bi, "agents": g, "free": int(x_g.size),
-                "it": last.get("iterations"), "gnorm": last.get("gradNorm"),
-                "E": last.get("energy"), "t_s": round(t_block, 3),
-            })
-            log(f"  [blk{bi}] done it={last.get('iterations')} "
-                 f"‖∇‖={last.get('gradNorm')}  t={t_block:.3f}s")
+                # Its own Problem: same agents, only this block's DOFs free, base point is
+                # the current x_full. Nothing from the previous block is carried over.
+                cgs_now, cds_now = unpack_batch(
+                    torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
+                )
+                blk = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
+                              free_agents=g, profile=profile, loss_history=history,
+                              term_history=term_history)
+                blk.log_steps = False
+                x_g = blk.mask(x_full)
+                log(f"  [blk{bi}] agents={g} free={x_g.size} "
+                     f"E={float(blk.value(x_g)):.6e}")
+                t0 = time.perf_counter()
+                x_g, last = polysolve.minimize(
+                    blk, 
+                    x_g, 
+                    {
+                        "solver": "Newton",
+                        "max_iterations": CONFIG["max_iter_block"],
+                        "allow_out_of_iterations": True,
+                        "grad_norm_tol": float(CONFIG["tol_block"]),
+                    }, 
+                    {
+                        "solver": "Eigen::PardisoLDLT"
+                    },
+                    log_level=lvl,
+                )
+                t_block = time.perf_counter() - t0
+                x_full = blk.unmask(x_g)
+                joint_log.append({
+                    "block": bi, "agents": g, "free": int(x_g.size),
+                    "it": last.get("iterations"), "gnorm": last.get("gradNorm"),
+                    "E": last.get("energy"), "t_s": round(t_block, 3),
+                })
+                log(f"  [blk{bi}] done it={last.get('iterations')} "
+                     f"‖∇‖={last.get('gradNorm')}  t={t_block:.3f}s")
 
         t_joint = sum(e["t_s"] for e in joint_log)
         log(f"  round 2 total solve time = {t_joint:.3f}s over "

@@ -84,14 +84,21 @@ void c2hinge_and_derivs(double z, double delta, double& val, double& d1, double&
 // Monotonicity as xdot(t) >= 0: sum_i w_i * relu(-u_i)^2 with u = duration*xdot. u is linear in
 // cd and dimensionless (u==1 for constant speed), so this is quadratic on the active set with a
 // constant PSD Hessian, leaves a resting plateau (u=0) untouched, and needs no per-scene weight.
+//
+// `xdot_eps` is the active-set tolerance at the u=0 kink and MUST be identical across the energy,
+// the gradient and the Hessian, or the Newton step mixes a gradient and a curvature that disagree
+// on which nodes are active. It is a parameter rather than a constant so that Python owns the one
+// value (CONFIG cd_mono_xdot_eps) and the two backends cannot drift apart.
 double energy_xdot_mono(const std::vector<double>& cd, int k_tmp, int n_cp_tmp, double duration,
-                        const std::vector<double>& t_nodes, ReparamMode reparam);
+                        const std::vector<double>& t_nodes, ReparamMode reparam,
+                        double xdot_eps = 1e-12);
 void grad_xdot_mono_add(std::vector<double>& g, int n_cg, const std::vector<double>& cd, int k_tmp,
                         int n_cp_tmp, double duration, const std::vector<double>& t_nodes,
-                        ReparamMode reparam, double weight);
+                        ReparamMode reparam, double weight, double xdot_eps = 1e-12);
 void hess_xdot_mono_add(std::vector<double>& H, int n, int n_cg, const std::vector<double>& cd,
                         int k_tmp, int n_cp_tmp, double duration,
-                        const std::vector<double>& t_nodes, ReparamMode reparam, double weight);
+                        const std::vector<double>& t_nodes, ReparamMode reparam, double weight,
+                        double xdot_eps = 1e-12);
 double energy_cd_penalty(const std::vector<double>& cd, double box_weight, double mono_weight,
                          double box_x0, bool box_clog, double mono_beta = 1.0,
                          bool mono_c2 = false, double mono_delta = 0.01);
@@ -137,7 +144,8 @@ double energy_full(const std::vector<std::vector<double>>& cgs, const std::vecto
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
+                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double cd_mono_xdot_eps = 1e-12);
 std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -149,7 +157,8 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
+                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double cd_mono_xdot_eps = 1e-12);
 std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -161,7 +170,8 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
+                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double cd_mono_xdot_eps = 1e-12);
 
 /**
  * Free-block energy / gradient / Hessian (freeze subproblems).
@@ -183,7 +193,8 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
                    const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
+                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double cd_mono_xdot_eps = 1e-12);
 std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -196,7 +207,8 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<int>>& coll_groups,
                               const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
+                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double cd_mono_xdot_eps = 1e-12);
 std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                               ReparamMode reparam, const std::vector<double>& p_stars_xy,
@@ -209,7 +221,8 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<int>>& coll_groups,
                               const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
+                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double cd_mono_xdot_eps = 1e-12);
 
 /**
  * COO triplets, duplicates allowed: the consumer sums them (scipy's coo->csc does).
@@ -252,7 +265,8 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           const std::vector<std::vector<int>>& coll_groups,
                           const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
                    double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false);
+                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double cd_mono_xdot_eps = 1e-12);
 
 /** Newton CCD step limit (same idea as Problem.max_step_size). */
 double max_step_size_wall(const std::vector<std::vector<double>>& cgs0,
@@ -266,7 +280,32 @@ double max_step_size_wall(const std::vector<std::vector<double>>& cgs0,
  *   pair touching >=1 free agent (frozen-frozen pairs can never change distance).
  * - Frozen p(t_coll) is evaluated once and reused for every alpha.
  * - `do_coll=false` (w_coll==0) skips the collision test entirely.
- * Returns the first alpha in {1, 1/2, ...} with no wall and no collision hit.
+ *
+ * The test is the barrier's own feasible boundary, not point coincidence: contact sits
+ * at d = 2*coll_tau for a pair and at sdf = d_wall for the wall, matching the clog
+ * arguments used by energy/grad/hess. Writing gap = dist - contact, a sample is a hit iff
+ *
+ *     gap <= dist_tol  &&  (gap0 > dist_tol || gap < gap0)
+ *
+ * where gap0 is the same quantity at x0. The second clause is the "no worse" waiver: a
+ * pair (or node) that already starts inside the dead zone must not veto every alpha and
+ * drive the halving search to 2^-20; it only vetoes steps that make its gap smaller.
+ * `dist_tol` is therefore a small safety margin above contact, NOT the contact distance,
+ * and must stay far below the barrier width (coll_x0 / wall_x0) or the whole active band
+ * gets forbidden and alpha collapses to zero.
+ *
+ * Passing coll_tau = d_wall = 0 recovers the legacy "no point coincidence" behaviour.
+ * `prune` toggles a conservative triangle-inequality filter that cannot change the
+ * result (it only skips samples that provably cannot be hits); it exists so tests can
+ * assert bit-identical alpha with the filter on and off.
+ *
+ * `alpha0` seeds the halving search. The caller uses it to fold in barriers this routine
+ * does not model, in particular the clog box on c_d: c_d is a component of x, so it is
+ * linear in alpha and its feasible alpha set is an interval containing 0 -- a closed-form
+ * cap is exact there and any smaller alpha stays feasible, which is what makes seeding
+ * sound. Sampling it here would be strictly worse (approximate and slower).
+ *
+ * Returns the first alpha in {alpha0, alpha0/2, ...} with no wall and no collision hit.
  */
 double max_step_size_ccd(const std::vector<std::vector<double>>& cgs0,
                          const std::vector<std::vector<double>>& cds0,
@@ -274,6 +313,8 @@ double max_step_size_ccd(const std::vector<std::vector<double>>& cgs0,
                          const std::vector<std::vector<double>>& cds1, int k_sp, int k_tmp,
                          double duration, ReparamMode reparam, const GridSDF& sdf, int wall_n_samples,
                          const std::vector<double>& t_coll, const std::vector<int>& free_agents,
-                         bool do_coll, double dist_tol = 1e-5, int num_checks = 5, int num_iters = 20);
+                         bool do_coll, double coll_tau, double d_wall, double dist_tol = 1e-5,
+                         int num_checks = 5, int num_iters = 20, bool prune = true,
+                         double alpha0 = 1.0);
 
 }  // namespace trajopt

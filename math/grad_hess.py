@@ -65,7 +65,12 @@ def _mono_delta() -> float:
 
 
 def _mono_xdot_eps() -> float:
-    """Numerical active-set tolerance for xdot-mono Hessian at the u=0 kink."""
+    """Active-set tolerance at the u=0 kink of the xdot-mono penalty.
+
+    THE single source for this threshold. ``grad_hess_cpp._call`` reads the same CONFIG key and
+    passes it to every C++ entry point, so the two backends cannot drift apart; a hard-coded
+    constant on either side would have to be kept in sync by hand.
+    """
     return float(CONFIG.get("cd_mono_xdot_eps", 1e-12))
 
 
@@ -363,6 +368,7 @@ def max_step_size_coll(
     coll_groups: list[list[int]],
     *,
     alpha0: float = 1.0,
+    contact: float = 0.0,
     dist_tol: float = 1e-5,
     num_checks: int = 5,
     num_iters: int = 20,
@@ -374,6 +380,11 @@ def max_step_size_coll(
     both endpoints are identical at α and at the start, so d == d0 and neither the
     "newly penetrating" nor the "got worse" test can fire. Frozen p(t) is also constant
     across the search, so each halving only re-evaluates the moving agents.
+
+    `contact` is the barrier's contact distance (2*coll_tau — pass it to keep CCD aligned
+    with the clog feasible set; the 0.0 default reproduces the legacy point-coincidence
+    test). `dist_tol` is a small safety margin *above* contact, so it must stay far below
+    coll_x0 or the whole active band gets forbidden and α collapses.
     """
     edges = list(_coll_clique_edges(len(trajs0), coll_groups))
     if free_agents is not None:
@@ -385,6 +396,7 @@ def max_step_size_coll(
     loc = {a: k for k, a in enumerate(ids)}
     moving = ids if free_agents is None else [a for a in ids if a in fs]
     tol = float(dist_tol)
+    contact = float(contact)
     alpha = float(alpha0)
     with torch.no_grad():
         P0 = torch.stack([trajs0[a].p(t) for a in ids])  # frozen rows stay valid for all α
@@ -392,7 +404,7 @@ def max_step_size_coll(
         J = torch.as_tensor([loc[j] for _, j in edges], device=P0.device)
         mrow = torch.as_tensor([loc[a] for a in moving], device=P0.device) if moving else None
         P0I, P0J = P0[I], P0[J]
-        d0 = (P0I - P0J).norm(dim=-1)
+        gap0 = (P0I - P0J).norm(dim=-1) - contact
         for _ in range(int(num_iters)):
             PA = P0.clone()
             if mrow is not None:
@@ -400,12 +412,13 @@ def max_step_size_coll(
                 PA[mrow] = torch.stack([trajs_a[a].p(t) for a in moving])
             PAI, PAJ = PA[I], PA[J]
             hit = False
-            for c in range(1, int(num_checks) + 1):
-                w = c / float(num_checks)  # w=1 → start, w→0 → trajs_a
+            for c in range(int(num_checks)):
+                w = c / float(num_checks)  # w=0 → trajs_a (the candidate), w→1 → start
                 d = ((w * P0I + (1.0 - w) * PAI) - (w * P0J + (1.0 - w) * PAJ)).norm(dim=-1)
-                bad = d <= tol
-                # newly penetrating (d0 > tol) or already inside but getting worse (d < d0)
-                if bool(bad.any()) and bool((bad & ((d0 > tol) | (d < d0))).any()):
+                gap = d - contact
+                bad = gap <= tol
+                # newly entering the dead zone (gap0 > tol) or already inside but worse
+                if bool(bad.any()) and bool((bad & ((gap0 > tol) | (gap < gap0))).any()):
                     hit = True
                     break
             if not hit:
@@ -466,8 +479,13 @@ def _xdot_mono_parts(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tenso
 
 
 def _xdot_mono_active(u: Tensor) -> Tensor:
-    """Boolean mask of genuinely-violating nodes (ẋ < 0 beyond round-off)."""
-    return u < -1e-12
+    """Boolean mask of genuinely-violating nodes (ẋ < 0 beyond round-off).
+
+    Shared by the energy, the gradient AND the Hessian: relu(−u)² is C¹ but not C² at u=0, so a
+    Newton step whose gradient and curvature disagree on the active set is not a Newton step.
+    Threshold from ``_mono_xdot_eps()`` — the same value the C++ backend is called with.
+    """
+    return u < -_mono_xdot_eps()
 
 
 def energy_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:

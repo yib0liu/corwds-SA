@@ -80,7 +80,9 @@ def init_spatial_cg(waypoints: Tensor, *, n_spans: int, k: int) -> Tensor:
     """c_g on the polyline (chord) + snap interior waypoints to the nearest control point.
 
     n_spans is the TOTAL span count across the whole path; the caller picks it from path length
-    (~1 span per cp_spacing_m). Snapping is what makes the curve hug the A* corners.
+    (~1 span per cp_spacing_cg_m). Snapping is what makes the curve hug the A* corners, so
+    cp_spacing_cg_m must stay below wp_seg or several waypoints collapse onto one control point
+    and the earlier ones are silently overwritten below.
     """
     wp = waypoints.reshape(-1, waypoints.shape[-1])
     n = n_spans2n_cp(max(int(n_spans), 1), k)
@@ -145,13 +147,18 @@ def init_temporal_cd(cg, n_cd, T, v, *, k):
 def init_from_waypoints(waypoints_list):
     """(cgs, cds) for every agent: c_g on the A* polyline, c_d the constant-speed profile.
 
-    Both resolutions come from the SAME arc length and the SAME knob: ~1 span per cp_spacing_m.
-    c_g uses the polyline's chord length (the spline does not exist yet); c_d uses the spline's
-    own arc length, measured on the c_g that was just built. So a long path gets more control
-    points in space AND in time, and one knob (cp_spacing_m) sets both.
+    Space and time get INDEPENDENT resolutions: ~1 span per `cp_spacing_cg_m` for c_g and ~1 span
+    per `cp_spacing_cd_m` for c_d. Both counts are read off the SAME number, the polyline's chord
+    length, because a control-point count is a sizing decision and nothing downstream
+    differentiates through it — the spline's own arc length would be more faithful but costs a
+    curve evaluation per agent to buy a number that gets rounded to an int anyway.
+
+    Keeping the temporal knob separate is what lets the speed profile stay coarse (few c_d, few
+    temporal DOF) while the path stays fine enough to hug the A* corners.
     """
     k = int(CONFIG["k"])
-    cp_spacing = float(CONFIG["cp_spacing_m"])
+    sp_cg = float(CONFIG["cp_spacing_cg_m"])
+    sp_cd = float(CONFIG["cp_spacing_cd_m"])
     v_ref = float(CONFIG["v_ref"])
     T = float(CONFIG["traj_duration"])
     reparam = str(CONFIG["reparam"])
@@ -159,12 +166,12 @@ def init_from_waypoints(waypoints_list):
     for wp in waypoints_list:
         wp = torch.as_tensor(wp, dtype=torch.float64)
         L_poly = float((wp[1:] - wp[:-1]).norm(dim=-1).sum())
-        cg = init_spatial_cg(wp, n_spans=max(1, int(round(L_poly / cp_spacing))), k=k)
+        cg = init_spatial_cg(wp, n_spans=max(1, int(round(L_poly / sp_cg))), k=k)
         cgs.append(cg)
         if reparam != "spline":
             cds.append(torch.zeros(0, dtype=torch.float64))
             continue
-        n_cd = n_spans2n_cp(max(1, int(round(spatial_arclen(cg, k) / cp_spacing))), k)
+        n_cd = n_spans2n_cp(max(1, int(round(L_poly / sp_cd))), k)
         cds.append(init_temporal_cd(cg, n_cd, T, v_ref, k=k))
     return cgs, cds
 
@@ -246,6 +253,47 @@ def make_trajs(cgs, cds) -> list:
     T = float(CONFIG["traj_duration"])
     reparam = str(CONFIG["reparam"])
     return [make_trajectory(cg, cd, T, k=k, reparam=reparam) for cg, cd in zip(cgs, cds)]
+
+
+_CERT_KEYS = ("k", "reparam", "traj_duration", "v_ref", "cp_spacing_cg_m", "cp_spacing_cd_m",
+              "wp_seg", "coll_tau", "coll_x0", "coll_horizon", "d_wall", "wall_x0", "cd_box_mode")
+
+
+def cert_config() -> dict:
+    """The CONFIG a feasibility certificate is conditional on.
+
+    An agents JSON stores only start/end, so c_g/c_d are REBUILT on load from whatever CONFIG is
+    live. That makes "this set is feasible" a statement about a (set, config) pair, never about the
+    file alone: change cp_spacing_cd_m and the speed profile changes, so two agents that used to
+    pass each other now arrive at the same corridor together -- same endpoints, same A* path, new
+    space-time collision. Recording these keys next to the certificate is what makes that
+    detectable instead of surfacing as a mystery `repair` on load.
+    """
+    return {kk: CONFIG[kk] for kk in _CERT_KEYS}
+
+
+def cert_drift(payload: dict) -> dict:
+    """{key: (certified, live)} for every cert key that changed since the set was generated.
+
+    Missing keys are skipped, not reported: sets written before certificates existed simply carry
+    no claim, and inventing a mismatch for them would cry wolf on every load.
+    """
+    old = (payload.get("sampling") or {}).get("cert_config") or {}
+    live = cert_config()
+    return {kk: (old[kk], live[kk]) for kk in old
+            if kk in live and str(old[kk]) != str(live[kk])}
+
+
+def print_cert_drift(payload: dict, *, tag: str = "agents_init") -> bool:
+    """Warn when the live CONFIG no longer matches the one the set was certified under."""
+    drift = cert_drift(payload)
+    if not drift:
+        return False
+    print(f"  [{tag}] CERTIFICATE STALE: feasibility was certified under a different config, so "
+          f"the barriers below are being re-checked from scratch:")
+    for kk, (was, now) in drift.items():
+        print(f"        {kk}: certified={was}  live={now}")
+    return True
 
 
 def feasibility(cgs, cds, *, sdf=None) -> dict:

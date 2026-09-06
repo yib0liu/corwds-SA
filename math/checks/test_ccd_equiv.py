@@ -1,4 +1,10 @@
-"""Equivalence + timing: new cpp max_step_size_ccd vs old (cpp wall + python coll).
+"""Conservativeness + timing: cpp max_step_size_ccd vs the legacy split path.
+
+`old_max_step_size` below is the legacy split path (cpp wall + python coll). It is no
+longer expected to agree with `Problem.max_step_size`: the wall side still tests point
+coincidence (`max_step_size_wall` was deliberately left alone) and the coll side runs with
+the default `contact=0.0`. What must hold is that the new alpha is never larger -- see
+checks/test_ccd_contact.py for the feasibility assertions.
 
   python checks/test_ccd_equiv.py
 """
@@ -75,7 +81,8 @@ def main():
     for free_a, w_coll, scale in cases:
         w = list(w0)
         w[4] = w_coll
-        pb = o5.Problem(cgs0, cds0, p_stars, attrs, w, free_agents=free_a)
+        pb = o5.Problem(cgs0, cds0, p_stars, attrs, w, float(CONFIG["coll_horizon"]),
+                        free_agents=free_a)
 
         x0 = pb.mask(pb._x_full)
         x1 = x0 + scale * rng.standard_normal(x0.size)
@@ -90,14 +97,19 @@ def main():
         dt_new = time.perf_counter() - t
         t_new += dt_new
 
-        ok = a_old == a_new
+        # CCD now tests the barrier's contact distance (d = 2*coll_tau, sdf = d_wall)
+        # instead of point coincidence, so the new alpha is a strict refinement of the old
+        # one: never larger, usually smaller. Equality only survives when nothing along the
+        # segment came near contact.
+        ok = a_new <= a_old
         bad += 0 if ok else 1
+        ratio = a_new / a_old if a_old > 0 else float("nan")
         print(f"  free={len(free_a):3d} w_coll={w_coll} scale={scale:<6g} "
-              f"old={a_old:<12g} new={a_new:<12g} {'ok' if ok else 'MISMATCH'}  "
+              f"old={a_old:<12g} new={a_new:<12g} new/old={ratio:<10.4g} "
+              f"{'ok' if ok else 'NOT CONSERVATIVE'}  "
               f"t_old={dt_old * 1e3:8.2f}ms t_new={dt_new * 1e3:7.2f}ms")
 
-    pb._mask = pin
-    print(f"\ncases={len(cases)} mismatches={bad}")
+    print(f"\ncases={len(cases)} violations={bad}")
     print(f"old total {t_old:.3f}s  |  new total {t_new:.3f}s  |  speedup {t_old / max(t_new, 1e-12):.1f}x")
 
 

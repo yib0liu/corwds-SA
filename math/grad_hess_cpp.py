@@ -121,6 +121,9 @@ def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=Non
         str(CONFIG.get("cd_mono_mode", "softplus")).lower() == "c2hinge",
         float(CONFIG.get("cd_mono_delta", 0.01)),
         str(CONFIG.get("cd_mono_mode", "softplus")).lower() == "xdot",
+        # The xdot-mono active-set tolerance. Sourced from gh._mono_xdot_eps() rather than read
+        # here directly, so Python and C++ literally share one value (see CONFIG cd_mono_xdot_eps).
+        gh._mono_xdot_eps(),
         _sdf_handle(kw["sdf"]),
     ]
     if free_agents is not None:
@@ -235,12 +238,26 @@ def max_step_size_wall(trajs0, trajs1, sdf, *, dist_tol: float = 1e-5, num_check
 
 
 def max_step_size_ccd(cgs0, cds0, cgs1, cds1, sdf, *, k_sp: int, k_tmp: int, duration: float,
-                      reparam: str, t_coll, free_agents, do_coll: bool, dist_tol: float = 1e-5,
-                      num_checks: int = 5, num_iters: int = 20) -> float:
+                      reparam: str, t_coll, free_agents, do_coll: bool, coll_tau: float = 0.0,
+                      d_wall: float = 0.0, dist_tol: float = 1e-5,
+                      num_checks: int = 5, num_iters: int = 20, prune: bool = True,
+                      alpha0: float = 1.0) -> float:
     """Wall + collision CCD in one C++ halving search; takes flat cg/cd arrays.
 
     Only `free_agents` move (wall on them, collision on pairs touching them); frozen
     p(t_coll) is evaluated once inside C++ and reused across the halving search.
+
+    The hit test is the barrier's own feasible boundary -- contact at d = 2*coll_tau for a
+    pair and sdf = d_wall for the wall -- with a "no worse" waiver so that a pair already
+    inside the dead zone only vetoes steps that shrink its gap. `dist_tol` is a small
+    safety margin *above* contact (it must stay far below coll_x0 / wall_x0), not the
+    contact distance itself. Passing coll_tau=d_wall=0 recovers the legacy behaviour,
+    which is what the equivalence checks use as a baseline. `prune` toggles a conservative
+    filter that cannot change the returned alpha.
+
+    `alpha0` seeds the halving search; the caller uses it to fold in barriers this routine
+    does not model (the clog box on c_d, whose feasible alpha set is a closed-form interval
+    containing 0, so seeding is exact rather than an approximation).
     """
     _require()
     return float(
@@ -248,7 +265,9 @@ def max_step_size_ccd(cgs0, cds0, cgs1, cds1, sdf, *, k_sp: int, k_tmp: int, dur
             list(cgs0), list(cds0), list(cgs1), list(cds1),
             int(k_sp), int(k_tmp), float(duration), str(reparam),
             np.asarray(t_coll, dtype=np.float64),
-            [int(a) for a in free_agents], bool(do_coll), _WALL_N,
-            float(dist_tol), int(num_checks), int(num_iters), _sdf_handle(sdf),
+            [int(a) for a in free_agents], bool(do_coll),
+            float(coll_tau), float(d_wall), _WALL_N,
+            float(dist_tol), int(num_checks), int(num_iters), bool(prune), float(alpha0),
+            _sdf_handle(sdf),
         )
     )

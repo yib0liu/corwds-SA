@@ -22,7 +22,10 @@ _DTYPE_BY_NAME = {
 _FLOAT_KEYS = frozenset({
     "traj_duration", "coll_horizon", "traj_plot_xy_max",
     "d_wall", "wall_x0", "cd_box_x0", "coll_tau", "coll_x0", "pair_beta", "attr_sigma",
+    "ccd_margin", "ccd_box_ftb",
+    "cp_spacing_cg_m", "cp_spacing_cd_m",         # traj_init control-point sizing
     "v_min", "v_max", "vel_beta", "cd_mono_beta", "cd_mono_delta", "freeze_cell",
+    "wp_seg",
     "tol_solo", "tol_block", "tol_full",          # per-stage grad_norm_tol
 })
 _STR_KEYS = frozenset({
