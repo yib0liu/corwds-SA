@@ -315,6 +315,6 @@ double max_step_size_ccd(const std::vector<std::vector<double>>& cgs0,
                          const std::vector<double>& t_coll, const std::vector<int>& free_agents,
                          bool do_coll, double coll_tau, double d_wall, double dist_tol = 1e-5,
                          int num_checks = 5, int num_iters = 20, bool prune = true,
-                         double alpha0 = 1.0);
+                         double alpha0 = 1.0, const PosCache* pos_cache = nullptr);
 
 }  // namespace trajopt

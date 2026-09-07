@@ -241,7 +241,7 @@ def max_step_size_ccd(cgs0, cds0, cgs1, cds1, sdf, *, k_sp: int, k_tmp: int, dur
                       reparam: str, t_coll, free_agents, do_coll: bool, coll_tau: float = 0.0,
                       d_wall: float = 0.0, dist_tol: float = 1e-5,
                       num_checks: int = 5, num_iters: int = 20, prune: bool = True,
-                      alpha0: float = 1.0) -> float:
+                      alpha0: float = 1.0, pos_cache=None) -> float:
     """Wall + collision CCD in one C++ halving search; takes flat cg/cd arrays.
 
     Only `free_agents` move (wall on them, collision on pairs touching them); frozen
@@ -268,6 +268,6 @@ def max_step_size_ccd(cgs0, cds0, cgs1, cds1, sdf, *, k_sp: int, k_tmp: int, dur
             [int(a) for a in free_agents], bool(do_coll),
             float(coll_tau), float(d_wall), _WALL_N,
             float(dist_tol), int(num_checks), int(num_iters), bool(prune), float(alpha0),
-            _sdf_handle(sdf),
+            _sdf_handle(sdf), pos_cache,
         )
     )

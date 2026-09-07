@@ -22,6 +22,10 @@ STEP = re.compile(r"final_step_size=([0-9.e+-]+)")
 QUAD = re.compile(r"collision_free_step_size=([0-9.e+-]+) descent_step_size=([0-9.e+-]+) final_step_size=([0-9.e+-]+)")
 ND = re.compile(r"not a descent direction")
 LS = re.compile(r"^ls it: (\d+)", re.M)
+# One per Newton iteration, inside a subproblem body: the iteration counter and the gradient
+# norm it reached. This is the only per-iteration progress signal the log carries, and it is
+# what a stall detector has to work from (see changelog OPEN-10 item 5).
+PERITER = re.compile(r"\] iters=(\d+) .*?‖∇f‖=([0-9.e+-]+)")
 BINS = [(0, 1e-4, "<1e-4"), (1e-4, 1e-3, "1e-4~1e-3"), (1e-3, 1e-2, "1e-3~1e-2"),
         (1e-2, 0.1, "1e-2~0.1"), (0.1, 0.5, "0.1~0.5"), (0.5, 0.99, "0.5~1"), (0.99, 9, "=1 (0.995)")]
 
@@ -57,7 +61,8 @@ def parse(run: Path):
                          took=float(took), iters=int(iters), gnorm=float(gn),
                          alpha=[float(x) for x in STEP.findall(body)],
                          ccd=sum(1 for c, _, f in q if abs(float(f) - float(c)) < 1e-14) / len(q) if q else 0,
-                         nd=len(ND.findall(body)), ls=len(LS.findall(body))))
+                         nd=len(ND.findall(body)), ls=len(LS.findall(body)),
+                         traj=[(int(i), float(g)) for i, g in PERITER.findall(body)]))
 
     def g1(p):
         m = re.search(p, raw)
@@ -225,13 +230,72 @@ def compare(rows):
     return o
 
 
+def trace(d, tags, chunk, thr_dec, thr_alpha, phase="block"):
+    """Per-chunk progress trace -- the calibration tool for OPEN-10 item 5 (round-2 stall).
+
+    A stalled block burns its whole iteration budget for nothing (`a100coup255` blk2: 2023s,
+    1000 iters, ‖∇f‖ parked at 0.068, α med 1.5e-08), while a block that is merely slow is
+    still paying for itself (`a50coup180` blk0: Δf=2e-06 and still descending when a flat
+    300-iter cap cut it off, and that run lost 52%). Both "look" like a block using many
+    iterations; what separates them is *progress per iteration*, printed here per chunk so a
+    threshold is read off the data instead of guessed:
+
+      decades/iter = log10(g_start / g_end) / iters_in_chunk   (scale-free, 50 vs 100 agent comparable)
+      α med        = median line-search step in the chunk      (geometric blocking shows up here)
+    """
+    import math
+    rows = [s for s in d["subs"] if (phase == "all" or s["phase"] == phase)
+            and (not tags or s["tag"] in tags)]
+    if not rows:
+        return [f"(no {phase} subproblem matched {tags or 'any'} in {d['run']})", ""]
+    o = [f"# trace {d['run']}  chunk={chunk}  STALL if decades/iter < {thr_dec:g} "
+         f"OR α med < {thr_alpha:g}", "",
+         "| sub | DOF | chunk | iter 区间 | ‖∇f‖ start | ‖∇f‖ end | decades/iter | α med | 判定 |",
+         "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+    for s in rows:
+        traj = s["traj"]
+        if len(traj) < 2:
+            o.append(f"| `{s['tag']}` | {s['dof'] or '—'} | (no per-iteration trace) | | | | | | |")
+            continue
+        start_it, start_g = traj[0]
+        ci = 1
+        for idx, (it, g) in enumerate(traj[1:], 1):
+            last = idx == len(traj) - 1
+            if it - start_it < chunk and not last:
+                continue
+            n = it - start_it
+            dec = (math.log10(start_g / g) / n
+                   if (n > 0 and g > 0 and start_g > 0) else float("nan"))
+            a = s["alpha"][start_it:it] or s["alpha"] or [float("nan")]
+            med = st.median(a)
+            verdict = "**STALL**" if (dec < thr_dec or med < thr_alpha) else "go"
+            o.append(f"| `{s['tag']}` | {s['dof'] or '—'} | {ci} | {start_it}→{it} | "
+                     f"{start_g:.3e} | {g:.3e} | {dec:.2e} | {med:.2e} | {verdict} |")
+            ci += 1
+            start_it, start_g = it, g
+    o.append("")
+    return o
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--peer", nargs="*", default=[],
                     help="runs that only join the comparison table, no report written")
+    ap.add_argument("--trace", nargs="*", default=None,
+                    help="per-chunk progress trace for these subproblem tags (e.g. blk2 blk0); "
+                         "flag with no values = every block-phase subproblem. Use it to calibrate "
+                         "the round-2 stall threshold (OPEN-10 item 5).")
+    ap.add_argument("--chunk", type=int, default=100, help="trace chunk size in Newton iterations")
+    ap.add_argument("--decades", type=float, default=1e-3,
+                    help="STALL if a chunk's decades/iter is below this")
+    ap.add_argument("--alpha", type=float, default=1e-6,
+                    help="STALL if a chunk's median line-search step is below this")
     a = ap.parse_args()
     parsed = [(Path(r), parse(Path(r))) for r in a.runs]
+    if a.trace is not None:
+        for _, d in parsed:
+            print("\n".join(trace(d, a.trace, a.chunk, a.decades, a.alpha)))
     rows = [digest(d) for _, d in parsed] + [digest(parse(Path(r))) for r in a.peer]
     cmp_md = compare(rows) if len(rows) > 1 else []
     for p, d in parsed:

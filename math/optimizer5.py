@@ -16,6 +16,7 @@ import shutil
 import argparse
 import functools
 import time
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import polysolve
 import scipy.sparse
@@ -328,6 +329,9 @@ class Problem(polysolve.Problem):
                 t_coll=self.t_coll, free_agents=free_a, do_coll=(w_coll > 0.0 and n_ag >= 2),
                 coll_tau=float(self.coll_tau), d_wall=d_wall,
                 dist_tol=margin, num_checks=num_checks, num_iters=num_iters, alpha0=alpha,
+                # OPEN-4: frozen agents' p(t_coll) is already in the cache; a CCD call inside
+                # one block re-evaluated all 100 curves per halving trial before this.
+                pos_cache=self._pos_cache,
             )
             loss_log.profile_tick(self.profile, "max_step_size", time.perf_counter() - t0)
             return float(alpha)
@@ -518,18 +522,115 @@ def _parse_weights(s: str) -> list[float]:
     return [float(p.strip()) for p in s.split(",")]
 
 
-def _spatial_blocks(problem: Problem) -> list[list[int]]:
-    """Grid on mean p(t_coll), then pull every attraction group into one block.
+def _agent_dof(problem: Problem) -> list[int]:
+    """Free-DOF count per agent: `n_cg + n_cd`.
 
-    A split group is pulled towards a frozen outsider whose barrier pushes back: blk0 went
-    it=73 -> >545 that way. Each group moves whole to its members' majority cell.
+    NOT `2*n_cg + n_cd` -- c_g is stored flat, so both coordinates are already inside numel and
+    a second factor of 2 double-counts space. This is the same quantity Problem uses to lay out
+    its own offsets (`off + n_cg + n_cd`), so a block capped by it is capped by the linear system
+    the solver will actually build.
+    """
+    return [int(g) + int(d) for g, d in zip(problem.n_cgs, problem.n_cds)]
+
+
+def _coupling_graph(problem: Problem, cutoff: float) -> np.ndarray:
+    """W[i][j] = how strongly the collision barrier couples i and j (0 = no interaction).
+
+    Only the collision barrier couples two agents, and clog is *identically zero* once a pair is
+    clear of contact + band -- so pairs beyond `cutoff` get no edge at all. That is what makes
+    the graph sparse enough to partition, and it is also why geometric proximity is a poor proxy:
+    two agents sharing a 12 m cell may have no barrier term between them whatsoever, while two in
+    different cells that pass through the same corridor are strongly coupled.
+
+    Inside the cutoff the weight follows the barrier's own curvature scale, ~1/slack: a pair
+    already sitting on the contact distance resists being split across blocks far more than one
+    with room to spare. Slack is floored so a pair at or inside contact is merely "as coupled as
+    it gets" rather than infinite.
+    """
+    trajs = problem._traj_from_flat(problem._x_full)
+    P = torch.stack([tr.p(problem.t_coll) for tr in trajs])        # (n, n_t, 2)
+    d = (P[:, None] - P[None]).norm(dim=-1).min(dim=-1).values     # (n, n) min over t_coll
+    d_np = d.detach().cpu().numpy()
+    n = len(trajs)
+    contact = 2.0 * float(CONFIG["coll_tau"])
+    slack = np.maximum(d_np - contact, 0.01)
+    W = np.zeros((n, n))
+    mask = (d_np < cutoff) & ~np.eye(n, dtype=bool)
+    W[mask] = 1.0 / slack[mask]
+    return W
+
+
+def _merge_components(W: np.ndarray, seeds: list[list[int]], dof: list[int],
+                      cap_dof: float | None, max_block: int) -> list[list[int]]:
+    """Greedy agglomerative merge along the heaviest cut, subject to a cap.
+
+    Starts from `seeds` (whole attraction groups plus singletons) and repeatedly joins the two
+    components joined by the largest total edge weight. Merging never splits, so attraction groups
+    stay whole by construction instead of by a post-hoc fix-up.
+
+    The cap is what separates this from plain single-linkage, which would happily produce one
+    block containing everything: block-solve cost is superlinear in DOF, so an uncapped merge just
+    rebuilds the global problem round 2 exists to avoid.
+    """
+    comps: list[list[int] | None] = [list(s) for s in seeds]
+    dofs = [sum(dof[i] for i in c) for c in comps]
+    m = len(comps)
+    CW = np.zeros((m, m))
+    for a in range(m):
+        for b in range(a + 1, m):
+            w = float(W[np.ix_(comps[a], comps[b])].sum())
+            CW[a, b] = CW[b, a] = w
+    while True:
+        best, ba, bb = 0.0, -1, -1
+        for a in range(m):
+            if comps[a] is None:
+                continue
+            for b in range(a + 1, m):
+                if comps[b] is None or CW[a, b] <= best:
+                    continue
+                if cap_dof is not None and dofs[a] + dofs[b] > cap_dof:
+                    continue
+                if cap_dof is None and max_block > 0 and len(comps[a]) + len(comps[b]) > max_block:
+                    continue
+                best, ba, bb = CW[a, b], a, b
+        if ba < 0:
+            break
+        comps[ba] = comps[ba] + comps[bb]
+        dofs[ba] += dofs[bb]
+        comps[bb], dofs[bb] = None, 0
+        for c in range(m):
+            if c == ba or comps[c] is None:
+                continue
+            w = float(W[np.ix_(comps[ba], comps[c])].sum())
+            CW[ba, c] = CW[c, ba] = w
+        CW[bb, :] = 0.0
+        CW[:, bb] = 0.0
+    return [sorted(c) for c in comps if c is not None]
+
+
+def _spatial_blocks(problem: Problem) -> list[list[int]]:
+    """Partition the agents for round 2's block solve.
+
+    Two modes, both about what a block solve can and cannot see: it drives its own agents to
+    tol_block with everyone else frozen, so (a) a block's cost grows superlinearly in its DOF and
+    (b) whatever residual survives round 2 sits on the *cut* -- the pairs straddling two blocks,
+    which are never optimised jointly. The modes trade those two off differently.
+
+      grid      fixed `freeze_cell` cells on mean p(t_coll) -- the historical behaviour
+      coupling  agglomerative merge on the collision-barrier coupling graph
+
+    Either way the cap decides block size: `freeze_max_block_dof` > 0 caps by free DOF (the
+    quantity cost actually scales with), otherwise `freeze_max_block` caps by agent count.
+
+    Attraction groups are never split in either mode: a split group is pulled towards a frozen
+    outsider whose barrier pushes back (measured: blk0 went it=73 -> >545 that way).
     """
     trajs = problem._traj_from_flat(problem._x_full)
     n = len(trajs)
-    cell = float(CONFIG["freeze_cell"])
+    dof = _agent_dof(problem)
+    cap_dof = float(CONFIG.get("freeze_max_block_dof", 0) or 0)
     max_block = int(CONFIG["freeze_max_block"])
-    xy = np.stack([tr.p(problem.t_coll).mean(dim=0).detach().cpu().numpy() for tr in trajs])
-    key_of = [(int(np.floor(xy[i, 0] / cell)), int(np.floor(xy[i, 1] / cell))) for i in range(n)]
+    mode = str(CONFIG.get("freeze_block_mode", "grid")).lower()
 
     # Disjoint groups are an input guarantee, checked here: a shared agent cannot go to
     # two blocks.
@@ -540,34 +641,175 @@ def _spatial_blocks(problem: Problem) -> list[list[int]]:
         assert not dup, f"agent(s) {sorted(dup)} are in more than one attraction group"
         seen.update(ids)
 
-    # Host cell = where most members already sit (ties: lowest key).
-    cells: dict[tuple[int, int], list[list[int]]] = {}
-    for ids in groups:
-        counts: dict[tuple[int, int], int] = {}
-        for i in ids:
-            counts[key_of[i]] = counts.get(key_of[i], 0) + 1
-        host = min(counts, key=lambda k: (-counts[k], k))
-        cells.setdefault(host, []).append(sorted(ids))
-    for i in range(n):
-        if i not in seen:
-            cells.setdefault(key_of[i], []).append([i])
+    if mode == "coupling":
+        margin = float(CONFIG.get("freeze_coupling_margin", 1.0))
+        cutoff = float(CONFIG.get("freeze_coupling_cutoff", 0.0) or
+                       (2.0 * float(CONFIG["coll_tau"]) + margin))
+        W = _coupling_graph(problem, cutoff)
+        seeds = [sorted(ids) for ids in groups] + [[i] for i in range(n) if i not in seen]
+        blocks = _merge_components(W, seeds, dof, cap_dof if cap_dof > 0 else None, max_block)
+    else:
+        cell = float(CONFIG["freeze_cell"])
+        xy = np.stack([tr.p(problem.t_coll).mean(dim=0).detach().cpu().numpy() for tr in trajs])
+        key_of = [(int(np.floor(xy[i, 0] / cell)), int(np.floor(xy[i, 1] / cell))) for i in range(n)]
 
-    blocks: list[list[int]] = []
-    for key in sorted(cells):
-        cur: list[int] = []
-        for grp in sorted(cells[key]):
-            if max_block > 0 and cur and len(cur) + len(grp) > max_block:
+        # Host cell = where most members already sit (ties: lowest key).
+        cells: dict[tuple[int, int], list[list[int]]] = {}
+        for ids in groups:
+            counts: dict[tuple[int, int], int] = {}
+            for i in ids:
+                counts[key_of[i]] = counts.get(key_of[i], 0) + 1
+            host = min(counts, key=lambda k: (-counts[k], k))
+            cells.setdefault(host, []).append(sorted(ids))
+        for i in range(n):
+            if i not in seen:
+                cells.setdefault(key_of[i], []).append([i])
+
+        blocks: list[list[int]] = []
+        for key in sorted(cells):
+            cur: list[int] = []
+            cur_dof = 0
+            for grp in sorted(cells[key]):
+                g_dof = sum(dof[i] for i in grp)
+                over = ((cap_dof > 0 and cur and cur_dof + g_dof > cap_dof) or
+                        (cap_dof <= 0 and max_block > 0 and cur and len(cur) + len(grp) > max_block))
+                if over:
+                    blocks.append(cur)
+                    cur, cur_dof = [], 0
+                cur.extend(grp)          # a group over the cap still stays whole
+                cur_dof += g_dof
+            if cur:
                 blocks.append(cur)
-                cur = []
-            cur.extend(grp)       # a group larger than max_block still stays whole
-        if cur:
-            blocks.append(cur)
 
     flat = [i for b in blocks for i in b]
     assert sorted(flat) == list(range(n)), "blocks must partition the agents"
     for ids in groups:
         assert any(set(ids) <= set(b) for b in blocks), f"attraction group {ids} split"
     return blocks
+
+
+def _block_colours(problem, blocks) -> list[int]:
+    """Greedy colouring of the block graph, so non-adjacent blocks can be solved together.
+
+    Round 2 is a Gauss-Seidel sweep: each block is solved with everyone else frozen, so two
+    blocks that share no coupling edge cannot see each other's update at all -- running them
+    concurrently is not an approximation of the sweep, it is the same sweep. Adjacency comes
+    from the same coupling graph the split uses (`_coupling_graph`), aggregated to block level,
+    so "adjacent" means exactly "some pair of their agents is within the collision band".
+    """
+    cutoff = 2.0 * float(CONFIG["coll_tau"]) + float(CONFIG.get("freeze_coupling_margin", 1.0))
+    W = _coupling_graph(problem, cutoff)
+    n = len(blocks)
+    lab = np.zeros(int(W.shape[0]), dtype=int)
+    for bi, b in enumerate(blocks):
+        for i in b:
+            lab[i] = bi
+    adj = np.zeros((n, n))
+    nb = np.nonzero(np.triu(W > 0.0, 1))
+    for i, j in zip(*nb):
+        if lab[i] != lab[j]:
+            adj[lab[i], lab[j]] += W[i, j]
+            adj[lab[j], lab[i]] += W[i, j]
+    colour = [-1] * n
+    for b in np.argsort(-adj.sum(axis=1)):
+        used = {colour[c] for c in range(n) if adj[int(b), c] > 0.0 and colour[c] >= 0}
+        k = 0
+        while k in used:
+            k += 1
+        colour[int(b)] = k
+    return colour
+
+
+def _solve_block(blk, x_g, lvl):
+    """Solve one round-2 block, stopping early when its per-iteration progress dies.
+
+    Round 2 is a sum over blocks, so one block that stalls sets the stage's price: `a100coup255`'s
+    `blk2` (222 DOF) burned 2023s = 46% of the whole solve, spent its 1000-iteration budget, and
+    ended at ‖∇f‖ = 0.068. A *flat* iteration cap is the obvious fix and is wrong: at 50 agents
+    `a50coup180`'s `blk0` crawls for ~500 iterations (decades/iter ~ 6e-05) and *then* drops
+    1.47 -> 3e-06, so capping it costs +52% wall (663s -> 1006s). The two look identical to an
+    iteration counter and completely different to a progress test:
+
+      stalled   (a100 blk2, iters 400+): decades/iter ~ 0,   step/iter ~ 1e-08  <- dead
+      plateau   (a50  blk0, iters 200-700): decades/iter ~ 6e-05, step/iter ~ 1e+01  <- working
+
+    So: solve in chunks, and stop when BOTH signals say dead -- decades/iter below
+    `block_stall_decades_per_iter` AND relative step below `block_stall_step_rel`. Requiring both
+    is what keeps the 50-agent plateau alive: a block mid-plateau still *moves*. polysolve is a
+    compiled .so with no per-iteration callback, hence the chunked re-entry instead of a hook.
+
+    Returns (x_g, info); `info` carries the keys the round-2 logger already reads (iterations /
+    gradNorm / energy / t_s) plus `chunks` and `stop` in
+    {"converged", "stall", "no-progress", "cap"}.
+    """
+    tol = float(CONFIG["tol_block"])
+    hard_cap = int(CONFIG["max_iter_block"])
+    lin = {"solver": "Eigen::PardisoLDLT"}
+
+    def _call(x, n):
+        t0 = time.perf_counter()
+        # Round-2 solver params, written here (not shared with rounds 1/3). Edit this
+        # block to change round 2; rounds 1/3 keep polysolve's built-in defaults.
+        block_params = {
+            "solver": "Newton", "max_iterations": n,
+            "allow_out_of_iterations": True, "grad_norm_tol": tol,
+            "line_search": {
+                "step_ratio": float(CONFIG["ls_step_ratio"]),
+                "default_init_step_size": float(CONFIG["ls_init_step_size"]),
+                "max_step_size_iter": int(CONFIG["ls_max_step_size_iter"]),
+                "Armijo": {"c": float(CONFIG["ls_armijo_c"])},
+            },
+            "Newton": {
+                "reg_weight_min": float(CONFIG["newton_reg_weight_min"]),
+                "force_psd_projection": bool(CONFIG["newton_force_psd_projection"]),
+            },
+            "x_delta_tol": float(CONFIG["x_delta_tol"]),
+            "rel_x_delta_tol": float(CONFIG["rel_x_delta_tol"]),
+        }
+        x_new, last = polysolve.minimize(blk, x, block_params, lin, log_level=lvl)
+        return x_new, last, time.perf_counter() - t0
+
+    if not bool(CONFIG.get("block_stall_enable", False)):
+        x_g, last, dt = _call(x_g, hard_cap)
+        return x_g, dict(last, t_s=dt, chunks=1,
+                         stop="converged" if float(last.get("gradNorm", 1)) <= tol else "cap")
+
+    chunk = max(1, int(CONFIG["block_stall_chunk"]))
+    thr_dec = float(CONFIG["block_stall_decades_per_iter"])
+    thr_step = float(CONFIG["block_stall_step_rel"])
+
+    total, chunks, stop = 0, 0, "cap"
+    last, t_s = {}, 0.0
+    while total < hard_cap:
+        x_prev = np.asarray(x_g, dtype=float).copy()
+        g_prev = float(last.get("gradNorm", 0.0) or 0.0)
+        x_g, last, dt = _call(x_g, min(chunk, hard_cap - total))
+        t_s += dt
+        it = int(last.get("iterations") or 0)
+        g_now = float(last.get("gradNorm") or 0.0)
+        chunks += 1
+        if it == 0:
+            stop = "no-progress"
+            break
+        total += it
+        if g_now <= tol:
+            stop = "converged"
+            break
+        if total >= hard_cap:
+            stop = "cap"
+            break
+        # Progress over this chunk. Step is relative to the vector's own scale so it is
+        # comparable across block sizes; decades is log10 of the gradient reduction.
+        moved = float(np.linalg.norm(np.asarray(x_g, dtype=float) - x_prev))
+        scale = max(1.0, float(np.linalg.norm(x_prev)))
+        step_rel = moved / scale / it
+        dec = (np.log10(g_prev / g_now) / it) if (g_prev > 0 and g_now > 0) else 0.0
+        # chunks >= 2: the very first chunk has no g_prev to compare against, so its decades
+        # figure is meaningless and only the (large) first step would be judged.
+        if chunks >= 2 and dec < thr_dec and step_rel < thr_step:
+            stop = "stall"
+            break
+    return x_g, dict(last, iterations=total, t_s=t_s, chunks=chunks, stop=stop)
 
 
 def optimize(
@@ -685,47 +927,71 @@ def optimize(
     if CONFIG["stage_block"]:
         blocks = _spatial_blocks(problem)
         log(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
-        for bi, g in enumerate(blocks):
-                # Its own Problem: same agents, only this block's DOFs free, base point is
-                # the current x_full. Nothing from the previous block is carried over.
-                cgs_now, cds_now = unpack_batch(
-                    torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
-                )
-                blk = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                              free_agents=g, profile=profile, loss_history=history,
-                              term_history=term_history)
-                blk.log_steps = False
-                x_g = blk.mask(x_full)
+
+        def _run_block(bi, g, verbose_log):
+            """One block: its own Problem (everyone else frozen) on the current x_full.
+
+            Its own Problem: same agents, only this block's DOFs free, base point is the
+            current x_full. Nothing from another block is carried over -- which is also why a
+            whole colour can be solved at once.
+            """
+            cgs_now, cds_now = unpack_batch(
+                torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
+            )
+            blk = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
+                          free_agents=g, profile=profile, loss_history=history,
+                          term_history=term_history)
+            blk.log_steps = False
+            x_g = blk.mask(x_full)
+            if verbose_log:
                 log(f"  [blk{bi}] agents={g} free={x_g.size} "
                      f"E={float(blk.value(x_g)):.6e}")
-                t0 = time.perf_counter()
-                x_g, last = polysolve.minimize(
-                    blk, 
-                    x_g, 
-                    {
-                        "solver": "Newton",
-                        "max_iterations": CONFIG["max_iter_block"],
-                        "allow_out_of_iterations": True,
-                        "grad_norm_tol": float(CONFIG["tol_block"]),
-                    }, 
-                    {
-                        "solver": "Eigen::PardisoLDLT"
-                    },
-                    log_level=lvl,
-                )
-                t_block = time.perf_counter() - t0
-                x_full = blk.unmask(x_g)
-                joint_log.append({
-                    "block": bi, "agents": g, "free": int(x_g.size),
-                    "it": last.get("iterations"), "gnorm": last.get("gradNorm"),
-                    "E": last.get("energy"), "t_s": round(t_block, 3),
-                })
-                log(f"  [blk{bi}] done it={last.get('iterations')} "
-                     f"‖∇‖={last.get('gradNorm')}  t={t_block:.3f}s")
+            x_g, last = _solve_block(blk, x_g, lvl)
+            return bi, blk, x_g, last
+
+        def _commit(bi, g, blk, x_g, last):
+            """Fold one solved block back in; called in block order so the run stays reproducible."""
+            nonlocal x_full
+            t_block = float(last.get("t_s") or 0.0)
+            x_full = blk.unmask(x_g)
+            joint_log.append({
+                "block": bi, "agents": g, "free": int(x_g.size),
+                "it": last.get("iterations"), "gnorm": last.get("gradNorm"),
+                "E": last.get("energy"), "t_s": round(t_block, 3),
+                "chunks": last.get("chunks"), "stop": last.get("stop"),
+            })
+            log(f"  [blk{bi}] done it={last.get('iterations')} "
+                 f"‖∇‖={last.get('gradNorm')}  t={t_block:.3f}s "
+                 f"chunks={last.get('chunks')} stop={last.get('stop')}")
+
+        parallel = bool(CONFIG.get("block_parallel_enable", False))
+        if parallel:
+            colour = _block_colours(problem, blocks)
+            n_col = max(colour) + 1
+            workers = max(1, int(CONFIG.get("block_parallel_workers", 4) or 1))
+            log(f"  colours={n_col} sizes="
+                f"{[sum(1 for c in colour if c == k) for k in range(n_col)]} workers={workers}")
+            t0_joint = time.perf_counter()
+            for k in range(n_col):
+                group = [(bi, blocks[bi]) for bi in range(len(blocks)) if colour[bi] == k]
+                with ThreadPoolExecutor(max_workers=min(workers, len(group))) as ex:
+                    # No logging inside the pool: `log` is not made for concurrent use.
+                    outs = list(ex.map(lambda bg: _run_block(bg[0], bg[1], False), group))
+                for bi, blk, x_g, last in sorted(outs, key=lambda o: o[0]):
+                    _commit(bi, blocks[bi], blk, x_g, last)
+            wall_joint = time.perf_counter() - t0_joint
+        else:
+            t0_joint = time.perf_counter()
+            for bi, g in enumerate(blocks):
+                bi, blk, x_g, last = _run_block(bi, g, True)
+                _commit(bi, g, blk, x_g, last)
+            wall_joint = time.perf_counter() - t0_joint
 
         t_joint = sum(e["t_s"] for e in joint_log)
         log(f"  round 2 total solve time = {t_joint:.3f}s over "
-             f"{len(joint_log)} block-solves")
+             f"{len(joint_log)} block-solves" +
+            (f"  (colour-parallel: wall {wall_joint:.3f}s, cpu {t_joint:.3f}s)"
+             if parallel else ""))
 
         # Diagnostics right after round 2 (before the full unblocked solve).
         cgs_now, cds_now = unpack_batch(
@@ -811,7 +1077,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out_dir", type=str, required=True)
     parser.add_argument("--weights", type=_parse_weights, default=None)
+    parser.add_argument("--config", type=str, default=None,
+                        help="optional per-run config override, merged over config.yml")
     args = parser.parse_args()
+
+    if args.config is not None:
+        import yaml
+        with open(args.config) as _f:
+            CONFIG.update(yaml.safe_load(_f) or {})
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -867,7 +1140,8 @@ def main() -> None:
             )
         if log_steps:
             loss_log.log_step(problem, problem.mask(x_full))
-        shutil.copy(Path(__file__).resolve().parent / "config.yml", out_dir / "config.yml")
+        _src_cfg = Path(args.config) if args.config else (Path(__file__).resolve().parent / "config.yml")
+        shutil.copy(_src_cfg, out_dir / "config.yml")
 
         cgs_opt, cds_opt, info = optimize(
             cgs_all, cds_all, p_stars, attr_all,

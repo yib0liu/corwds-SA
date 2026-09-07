@@ -131,9 +131,21 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
     cd_v.reserve(cds.size());
     for (auto& a : cgs) cg_v.push_back(vec1d(a));
     for (auto& a : cds) cd_v.push_back(vec1d(a));
-    return fn(cg_v, cd_v, k_sp, k_tmp, duration, trajopt::reparam_from_string(reparam.c_str()),
-              vec1d(pxy), vec1d(t_nodes), vec1d(s_len), *sdf_obj.cast<trajopt::GridSDF*>(), d_wall,
-              wall_x0, wall_n, v_min, v_max, vel_beta, eps, vec1d(t_coll), unpack_attrs(attrs), coll_tau,
+    // Every Python object is unpacked above and below; from here on the call is pure C++, so the
+    // GIL can be dropped. It matters because round-2 blocks are independent and a thread pool
+    // must be able to overlap them: with the GIL held, 4 threads measured 1.03x while burning
+    // 3.6x the CPU (checks/diag_block_parallel.py, OPEN-10 item 4).
+    auto pxy_v = vec1d(pxy);
+    auto t_nodes_v = vec1d(t_nodes);
+    auto s_len_v = vec1d(s_len);
+    auto t_coll_v = vec1d(t_coll);
+    auto attrs_v = unpack_attrs(attrs);
+    const trajopt::GridSDF* sdf = sdf_obj.cast<trajopt::GridSDF*>();
+    const auto mode = trajopt::reparam_from_string(reparam.c_str());
+    py::gil_scoped_release release;
+    return fn(cg_v, cd_v, k_sp, k_tmp, duration, mode,
+              pxy_v, t_nodes_v, s_len_v, *sdf, d_wall,
+              wall_x0, wall_n, v_min, v_max, vel_beta, eps, t_coll_v, attrs_v, coll_tau,
               pair_beta, attr_sigma, weights, cd_box_clog, cd_box_x0, coll_groups, tail...,
               coll_x0, cd_mono_beta, cd_mono_c2, cd_mono_delta, cd_mono_xdot, cd_mono_xdot_eps);
   };
@@ -191,17 +203,24 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
          const std::vector<py::array_t<double>>& cgs1, const std::vector<py::array_t<double>>& cds1,
          int k_sp, int k_tmp, double duration, const std::string& reparam, py::array_t<double> t_coll,
          const std::vector<int>& free_agents, bool do_coll, double coll_tau, double d_wall, int wall_n,
-         double dist_tol, int num_checks, int num_iters, bool prune, double alpha0, py::object sdf_obj) {
+         double dist_tol, int num_checks, int num_iters, bool prune, double alpha0, py::object sdf_obj,
+         py::object pos_cache) {
         std::vector<std::vector<double>> g0, d0v, g1, d1v;
         for (auto& a : cgs0) g0.push_back(vec1d(a));
         for (auto& a : cds0) d0v.push_back(vec1d(a));
         for (auto& a : cgs1) g1.push_back(vec1d(a));
         for (auto& a : cds1) d1v.push_back(vec1d(a));
-        return trajopt::max_step_size_ccd(g0, d0v, g1, d1v, k_sp, k_tmp, duration,
-                                          trajopt::reparam_from_string(reparam.c_str()),
-                                          *sdf_obj.cast<trajopt::GridSDF*>(), wall_n, vec1d(t_coll),
+        // Same contract as `pack`: nothing below touches a Python object, so drop the GIL for
+        // the CCD itself (it is the per-trial cost in round 2's line search).
+        auto t_coll_v = vec1d(t_coll);
+        const trajopt::GridSDF* sdf = sdf_obj.cast<trajopt::GridSDF*>();
+        const trajopt::PosCache* pc = as_pos_cache(pos_cache);
+        const auto mode = trajopt::reparam_from_string(reparam.c_str());
+        py::gil_scoped_release release;
+        return trajopt::max_step_size_ccd(g0, d0v, g1, d1v, k_sp, k_tmp, duration, mode,
+                                          *sdf, wall_n, t_coll_v,
                                           free_agents, do_coll, coll_tau, d_wall, dist_tol, num_checks,
-                                          num_iters, prune, alpha0);
+                                          num_iters, prune, alpha0, pc);
       },
       py::arg("cgs0"), py::arg("cds0"), py::arg("cgs1"), py::arg("cds1"), py::arg("k_sp"),
       py::arg("k_tmp"), py::arg("duration"), py::arg("reparam"), py::arg("t_coll"),
@@ -209,5 +228,5 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       py::arg("wall_n_samples") = 32, py::arg("dist_tol") = 1e-5,
       py::arg("num_checks") = 5, py::arg("num_iters") = 20, py::arg("prune") = true,
       py::arg("alpha0") = 1.0,
-      py::arg("sdf_obj") = py::none());
+      py::arg("sdf_obj") = py::none(), py::arg("pos_cache") = py::none());
 }

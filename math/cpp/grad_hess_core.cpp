@@ -2081,7 +2081,7 @@ double max_step_size_ccd(const std::vector<std::vector<double>>& cgs0,
                          double duration, ReparamMode reparam, const GridSDF& sdf, int wall_n_samples,
                          const std::vector<double>& t_coll, const std::vector<int>& free_agents,
                          bool do_coll, double coll_tau, double d_wall, double dist_tol, int num_checks,
-                         int num_iters, bool prune, double alpha0) {
+                         int num_iters, bool prune, double alpha0, const PosCache* pos_cache) {
   const int na = static_cast<int>(cgs0.size());
   if (na == 0 || static_cast<int>(cgs1.size()) != na) return 1.0;
   std::vector<char> is_free(static_cast<size_t>(na), 0);
@@ -2124,12 +2124,26 @@ double max_step_size_ccd(const std::vector<std::vector<double>>& cgs0,
   std::vector<std::pair<int, int>> edges;
   std::vector<double> d0;
   if (coll) {
+    // A frozen agent's p(t_coll) cannot move during this call, so its row is read from the
+    // Problem's PosCache -- the same rows energy/grad/hess already trust -- instead of being
+    // re-evaluated here for every agent on every halving trial. Shape guard mirrors
+    // coll_positions(); free rows always take the p_at path so their values are untouched.
+    const bool use_cache = pos_cache != nullptr &&
+                           pos_cache->pts.size() == static_cast<size_t>(na) &&
+                           pos_cache->n_t == t_coll.size();
     for (int a = 0; a < na; ++a) {
       const size_t ua = static_cast<size_t>(a);
       P0[ua].resize(static_cast<size_t>(nt));
       disp[ua].assign(static_cast<size_t>(nt), 0.0);
-      for (int q = 0; q < nt; ++q)
-        P0[ua][static_cast<size_t>(q)] = p_at(ctx[ua], cgs0[ua], cds0[ua], t_coll[static_cast<size_t>(q)]);
+      if (use_cache && !is_free[ua]) {
+        const std::vector<double>& cp = pos_cache->pts[ua];
+        for (int q = 0; q < nt; ++q)
+          P0[ua][static_cast<size_t>(q)] =
+              Vec2(cp[static_cast<size_t>(2 * q)], cp[static_cast<size_t>(2 * q + 1)]);
+      } else {
+        for (int q = 0; q < nt; ++q)
+          P0[ua][static_cast<size_t>(q)] = p_at(ctx[ua], cgs0[ua], cds0[ua], t_coll[static_cast<size_t>(q)]);
+      }
     }
     PA = P0;
     for (int i = 0; i < na; ++i)

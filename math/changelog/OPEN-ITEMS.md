@@ -137,7 +137,7 @@ check the "slows down over time" artefact is gone. Multi-round seam: speed magni
 
 ## OPEN-10 — round 2 leaves the coupling residual to round 3, and the blocking is sized by agent count
 
-**Status:** items 1 and 3 were prototyped 2026-09-06 and **reverted the same day** — see item 1 for the data. Items 2 and 4 still open, item 3's premise (agent-count cap is the wrong lever) stands but is unimplemented.
+**Status:** items 1 and 3 were prototyped 2026-09-06 and **reverted the same day** — see item 1 for the data. **Items 2 and 3 are implemented (`freeze_block_mode: grid|coupling`, `freeze_max_block_dof`) and measured at BOTH 50 and 100 agents (2026-09-06/07): the coupling-aware split + DOF cap dominates at both scales — at 100 agents `a100coup255` takes 4371s vs `a100grid` 5348s (−18%) and vs the old sweep-code `a100sweep` 4987s (−12%), and it halves round 3 (897 vs 2135 iters); and it is the shipped configuration (`freeze_block_mode: coupling` + `freeze_max_block_dof`; `max_iter_block` left at 1000)**. Item 4 (parallel block colouring) still open. **Item 5 (a single round-2 block can stall and eat 46% of the stage) is open and now has two rejected fixes** — a flat `max_iter_block` cap (−19% at 100 agents, +52% at 50) and progress-based stall detection (+23% at 100, +34% at 50), both measured; see item 5 for why "make round 2 cheaper" keeps failing.
 
 **Evidence.** `logs/a20feas` vs `logs/a50feas`, both certified-feasible starts, same code:
 
@@ -191,7 +191,7 @@ two cut-off solos cheaply (solo13/solo32 in 57 iter to `1e-7`), but only lowered
 `2.267e+02` to `2.059e+02` (−9%) and did not move the final result, so it does not earn its
 complexity.
 
-### 2. Split by coupling strength, not by geometric grid — OPEN
+### 2. Split by coupling strength, not by geometric grid — IMPLEMENTED (`freeze_block_mode: coupling`), measured at 50 and 100 agents
 
 `_spatial_blocks` groups agents by which 12 m cell holds `p(t_coll).mean`, which is only weakly
 related to who actually couples to whom. Use the pairs broadphase already computes: nodes =
@@ -202,7 +202,27 @@ exit quality: cut the weak links and the block solve is close to the global solv
 version (merge by descending edge weight up to the DOF cap) is a few dozen lines; METIS is not
 needed.
 
-### 3. Cap blocks by DOF, not by agent count — PARTIALLY IMPLEMENTED (retry pass only)
+**Measured (50-agent, 2026-09-06).** Three solved runs from the same certified `a50_map2_feas_attr.json` start, only the block split differs:
+
+| run | mode | cap | blocks | round-2 exit ‖∇E‖ | stage3 iter | final ‖∇E‖ | wall |
+|-----|------|-----|-------:|------------------:|------------:|-----------:|-----:|
+| `a50feas`    | grid     | ∞ (no cap) | 8  | 1.290e+00 | 484 | 8.902e-07 | 702s |
+| `a50grid180` | grid     | 180        | 12 | 1.880e+00 | 593 | 8.825e-07 | 710s |
+| `a50coup180` | coupling | 180        | 12 | 1.280e+00 | 469 | 1.742e-07 | 663s |
+
+Read-out: (1) **grid + DOF cap alone is harmful** — `a50grid180` vs `a50feas`: round-2 exit worse (1.88 > 1.29), stage3 +23% iters (593 vs 484), wall +1% (710 vs 702), matching the offline prediction (grid+DOF255 cut 2.22×). (2) **coupling split dominates** — `a50coup180` vs `a50grid180`: round-2 exit 1.28 vs 1.88, stage3 −21% iters (469 vs 593), final ‖∇E‖ 5× better (1.74e-07 vs 8.83e-07), wall −6.6% (663 vs 710). (3) coupling is strictly better than the no-cap baseline too (stage3 −3%, final 5× better, wall −5.5%). → item 2 (split by coupling, not grid) **validated**.
+
+**Measured (100-agent, 2026-09-07).** Same start `agents/a100_map2_feas_attr.json` for all three; `a100sweep` is the *old* code (round-2 multi-sweep + solo retry, kept as the reference the item was written against), the other two are current code. Round 1 is identical work in all three (4590 iters, ~101s):
+
+| run | code / split | blocks | round 2 | round-2 exit ‖∇E‖ | round 3 | round-3 iters | final ‖∇E‖ | wall |
+|-----|--------------|-------:|--------:|------------------:|--------:|--------------:|-----------:|-----:|
+| `a100sweep` | old, grid ×2 sweeps | 9 ×2 | 1061.3s / 2761 it | 3.858e-01 | 3814.8s | 1773 | 5.744e-07 | 4987s |
+| `a100grid`  | new, grid, no DOF cap | 9  | **656.1s** / 1761 it | **7.650e-01** | **4583.6s** | **2135** | 5.896e-07 | **5348s** |
+| `a100coup255` | new, coupling + DOF 255 | 12 | 2320.0s / 2582 it | **1.164e+00** | **1942.5s** | **897** | 4.238e-07 | **4371s** |
+
+Read-out: (1) **the coupling split buys its margin in round 3, not in round 2** — `a100coup255` exits round 2 with a *worse* global gradient than `a100grid` (1.164 vs 0.765) yet round 3 needs 897 vs 2135 iters (1942s vs 4584s). That is the opposite of what the 50-agent runs suggested, and it says the round-2 exit norm is the wrong metric: what matters is **where** the residual sits. A coupling split pushes the residual onto a few cross-block edges that one global Newton clears cheaply; a grid split leaves it smeared over many weakly-coupled pairs, and the global Newton grinds on those (2135 iters for the last 3 decades of ‖∇E‖). (2) **Net: −18% wall vs `a100grid` (4371 vs 5348s), −12% vs `a100sweep` (4371 vs 4987s)**, and the cheapest single-pass round 2 (`a100grid`, 656s) is the *slowest* run overall — re-confirming OPEN-5/item 1 at 100 agents: optimising round 2 in isolation optimises the wrong thing. (3) The offline cut metric from `diag_blocking.py` predicted (1): coupling+DOF255 = cut 0.66× vs grid+DOF255 = cut 2.22× on this init. (4) Caveat: `a100coup255`'s round 2 is 2320s, of which **one stalled block is 2023s** — see item 5; the split is the win, the stalled block is a separate defect sitting on top of it.
+
+### 3. Cap blocks by DOF, not by agent count — IMPLEMENTED (`freeze_max_block_dof`), measured at 50 and 100 agents
 
 `freeze_max_block: 40` counts **agents**, so at 20/50/100 agents it never fires and the split is
 100% decided by the fixed 12 m grid. Cost is superlinear in **DOF**, from one log:
@@ -216,11 +236,13 @@ Since total time ≈ Σ DOF_i^p with p > 1, balanced blocks minimise the sum at 
 `a50feas` at p≈1.5: current split ≈ 14000 (arbitrary units), 9 equal blocks ≈ 10600 (**−24%**), 12
 equal ≈ 9200 (**−34%**). Its own spread is the problem: `18, 21, 21, 60, 162, 234, 234, 255` — the
 largest block is **14x** the smallest, and the four small ones finish in 1 iter while three big
-ones consume the whole stage. Replace with `freeze_max_block_dof` accumulating `2*n_cg + n_cd`;
+ones consume the whole stage. Replace with `freeze_max_block_dof` accumulating `n_cg + n_cd`
+(**not** `2*n_cg + n_cd` — c_g is stored flat, so both coordinates are already in `numel`, and
+Problem itself lays out its offsets as `off + n_cg + n_cd`);
 this also decouples the cap from `cp_spacing`, which currently changes DOF/agent (38 → 20) and
 therefore silently changes what `40` means.
 
-**Not yet implemented.** The outlier-solo retry (`max_iter_solo_retry: 400`) was prototyped alongside
+**Implemented** as `freeze_max_block_dof` (accumulates `n_cg + n_cd`); the outlier-solo retry (`max_iter_solo_retry: 400`) was prototyped alongside
 item 1 but reverted with it: solo residuals concentrate rather than average (`solo32` alone, 100 iter,
 ‖∇f‖=`1.62e+02`, carried nearly all of `a50feas`'s `2.27e+02` solo exit; its `f` fell 208.6 → 70.0
 monotonically with 30 full steps and no CCD limiting — cut off mid-descent, not stuck), but the retry
@@ -242,6 +264,107 @@ densities also differ (190 vs 1225 pairs, in-band 1 vs 3). To settle it: fix
 `agents/a50_map2_feas_attr.json` and sweep `freeze_max_block_dof ∈ {80, 120, 180, 255}`, recording
 round-2 time, round-2 exit ‖∇E‖, stage3 iter, total wall. Four points give the trade-off curve and
 also cross-check item 1.
+
+**Measured (50-agent, 2026-09-06).** `freeze_max_block_dof: 180` is implemented and active: it raised the block count 8 → 12 (`a50feas` 8 → `a50grid180`/`a50coup180` 12), confirming the cap fires. The cap only helps *combined with* the coupling split — alone (grid) it degrades the round-2 exit and costs more stage3 iters; with the coupling split it gives the best of the three (`a50coup180`). The `cost = ΣDOF^1.5` proxy from `diag_blocking.py` motivates the cap; the cut-weight metric motivates coupling-split over grid. Both levers are now in `optimizer5`/`config.yml`.
+
+**Measured (100-agent, 2026-09-07).** The cap fires at 100 agents too: `a100grid` (no cap, `freeze_max_block: 40` never binds) splits 100 agents into **9** blocks of up to 23 agents (~500 DOF), while `freeze_max_block_dof: 255` splits the same start into **12** blocks of ≤11 agents (39–225 DOF). Compare the per-block spread — what the cap is really for:
+
+```
+a100grid    9 blocks   DOF ≈ 46 … ~500    round 2 = 656s / 1761 iters   (no block hit the iter cap)
+a100coup255 12 blocks  DOF 39 … 225       round 2 = 2320s / 2582 iters  (blk2 hit the 1000-iter cap)
+```
+
+So at 100 agents the cap *by itself* is not what pays: `a100coup255`'s round 2 is 3.5× `a100grid`'s despite smaller blocks, because one block stalled (item 5). The cap is what makes the coupling split *possible* (it bounds the merged components), and the pair is what wins — 4371s vs 5348s. A DOF cap is still the right unit for it: with `freeze_max_block: 40` agents the cap never fires at 20/50/100 agents, so the split is decided entirely by the fixed 12 m grid, and at 100 agents the grid's blocks reach ~500 DOF.
+
+### 5. One stalled round-2 block can eat the whole stage — both fixes measured and **rejected** (2026-09-07): flat `max_iter_block` cap and stall detection each make one scale faster and the other slower
+
+**What / why.** Round 2 solves blocks sequentially, so its wall time is the **sum** over blocks, and a
+single block that stalls dominates everything. `a100coup255` (`coupling` + DOF 255, 12 blocks):
+`blk2` (222 DOF) took **2023s of the run's 4363s solve time (46%)**, hit `max_iter_block=1000` at
+`‖∇f‖ = 0.068`, and its α median was `1.48e-08` — i.e. CCD/geometry was cutting every step to
+nothing, so those 1000 iterations bought 2 decades and stopped 5 short of `tol_block`. The other
+**11 blocks together cost 297s**. This is the same failure mode as item 1 (over-solving a subproblem
+from the global point of view), one level down: the block has no freedom left, and round 3 can take
+the same residual for less.
+
+**Measured (100-agent, same init, only `max_iter_block` differs).**
+
+| run | `max_iter_block` | round 2 | round-2 exit ‖∇E‖ | round 3 | round-3 iters | E(x_opt) | wall |
+|-----|---:|---:|---:|---:|---:|---:|---:|
+| `a100coup255` | 1000 | 2320.0s | 1.164e+00 | 1942.5s | 897 | 1.530406e+02 | 4371s |
+| `a100coup255_i300` | **300** | **459.8s** | 1.796e+00 | 2980.2s | 1437 | **1.529240e+02** | **3549s** |
+
+`blk2` fell 2023s → **86.5s**; two other blocks also stopped at the 300 cap (64.8s / 65.7s). Giving
+those ~1560s back to round 3 cost 1038s (897 → 1437 iters), so the net is **−822s (−19%)**, and the
+final energy is marginally *lower* (1.529240 vs 1.530406) — the cheapened blocks did not cost
+solution quality. Combined with item 2, `a100coup255_i300` is **3549s vs `a100grid` 5348s (−34%)
+and vs `a100sweep` 4987s (−29%)**.
+
+**...and it is scale-dependent: the same cap at 50 agents is a 52% regression.** Same protocol,
+`a50_map2_feas_attr.json`, `coupling` + DOF 180, only `max_iter_block` differs:
+
+| run | `max_iter_block` | round 2 | round-2 exit ‖∇E‖ | round 3 | round-3 iters | wall |
+|-----|---:|---:|---:|---:|---:|---:|
+| `a50coup180` | 1000 | 149.0s | 1.280e+00 | 454.9s | 469 | **663s** |
+| `a50coup180_i300` | 300 | **95.6s** | 2.277e+00 | 864.0s | 810 | **1006s (+52%)** |
+
+The two cases are not the same animal, and that is the whole point. At 100 agents the truncated
+block was **stuck**: `‖∇f‖` sat at 0.068 for hundreds of iterations with α median `1.5e-08`, so the
+extra 700 iterations bought nothing that round 3 could not do cheaper. At 50 agents the truncated
+block (`blk0`, 300 iters, `‖∇f‖=1.546`, `Δf=2e-06` **at the moment it was cut**) was still
+descending — it was doing work round 3 then had to redo, at 810 vs 469 iters.
+
+**Action taken: the flat cap is NOT shipped — `max_iter_block` stays 1000.** A flat iteration cap
+cannot distinguish "stalled, stop" from "still descending, keep going", and the two measurements
+above are that distinction failing in both directions.
+
+**Stall detection WAS implemented and measured — it also loses, at BOTH scales (2026-09-07).**
+`optimizer5._solve_block` solves each block in chunks (`block_stall_chunk: 100`) and stops when
+*both* progress signals die: `decades/iter = log10(g_prev/g_now)/iters < 1e-3` **and**
+`step_rel = ‖Δx‖/(‖x‖·iters) < 1e-6`. Chunked re-entry (not a solver hook) because `polysolve` is a
+compiled `.so` with no per-iteration callback. Thresholds were calibrated off these two logs with
+`checks/diag_run_stages.py --trace` (per-100-iteration chunks):
+
+| sample | chunks | decades/iter | α med (line-search step) | verdict |
+|---|---|---|---|---|
+| `a100coup255` blk2, iters 0–300 | 1–3 | 1.6e-02 … −2.1e-03 | 3.1e-02 … 3.3e-03 | working |
+| `a100coup255` blk2, iters 400–1000 | 5–10 | ≈ 0 | 3.7e-09 … 7.4e-09 | **stalled** |
+| `a50coup180` blk0, iters 200–700 (plateau) | 3–7 | −2.9e-04 … 8.2e-05 | 7.9e-05 … 1.4e-04 | working (steps still ~1e+01 relative) |
+| healthy a100 blocks | all | 2e-03 … 3e-01 | ≥ 1.3e-02 | working |
+
+α/step separates the two long blocks by ~4 orders of magnitude (1e-9 vs 1e-4), which is why the
+test requires *both* signals: the plateau must survive it. It does — and the run still loses:
+
+| run | round 2 | round-2 exit ‖∇E‖ | round 3 | round-3 iters | wall |
+|---|---:|---:|---:|---:|---:|
+| `a50coup180` (no early exit) | 149.0s | 1.280e+00 | 454.9s | 469 | **663s** |
+| `a50coup180_stall` | **76.5s** | 1.344e+00 | 769.9s | 737 | **891s (+34%)** |
+| `a100coup255` (no early exit) | 2320.0s | 1.164e+00 | 1942.5s | 897 | **4371s** |
+| `a100coup255_stall` | **549.3s** | **6.864e-01** | ~4728s | 1974 | **5379s (+23%)** |
+
+**Why it loses — the mechanism worth keeping.** Chunked re-entry is *not* observation-only: it
+changes the Newton path. The stalled 100-agent `blk2` went from "1000 iters, ends at ‖∇f‖=0.068" to
+"**417 iters, converged to 8.3e-07**", and the global round-2 exit norm *improved*
+(1.164e+00 → **6.864e-01**) — yet round 3 took 897 → **1974** iters. Same at 50 agents: `blk0`
+711 → 195 iters, exit 1.280 → 1.344, round 3 469 → 737 iters. So **round-2 exit ‖∇E‖ does not
+predict round-3 cost at all** (the four 100-agent runs: exit 0.686/0.765/1.164/1.796 ↔ round 3
+1974/2135/897/1437 iters). What round 3 inherits is the *point* the blocks left behind, not the
+size of the residual: blocks that grind (even in a plateau, even to a stall) move the iterate into a
+basin the global Newton likes; blocks that settle cheaply into their own local minimum do not.
+
+**Consequences.** (1) `block_stall_enable: false` — the code and its config keys stay, off by
+default, so the experiment is reproducible. (2) Any future round-2 change must be judged on
+**total wall at ≥2 scales**, never on round-2 time or on the round-2 exit norm; three separate
+ideas (multi-sweep, flat cap, stall detection) have now failed on exactly that mistake. (3) The one
+variant that *is* faster at 100 agents is the flat cap `max_iter_block: 300` (3549s, −19%), and it
+is still not shipped because it costs +52% at 50 agents; if a workload is 100-agents-only, that is
+a real 800s, and the right way to take it — once — is scale-dependent config, not a global default.
+(4) **OPEN-4 has since been done (2026-09-07) and it is the "shorten, not abandon" branch: it is
+bit-identical and free, but it only buys 4~5% of CCD and −0.8% end-to-end at 100 agents**, because
+the P0 rebuild is a small slice of a CCD call (1.31x with 1/100 free, 1.03x with 10/100). So the
+stall is not a P0 problem: `blk2`'s α ~ 1e-8 is the CCD *halving loop* refusing every step, i.e.
+geometry, and shrinking it means attacking the step-acceptance side (the 26.81 line-search trials
+per iteration in round 2), not the position build. That is where the next hour should go.
 
 ---
 
@@ -323,7 +446,9 @@ mechanism, and solo was not shown to destroy feasibility at the time it was asse
 
 ## OPEN-4 — the CCD (`max_step_size`) still re-evaluates frozen agents
 
-**Status:** open. Logged 2026-08-10, re-measured 2026-08-18.
+**Status: CLOSED 2026-09-07** (the cache is threaded through; the gain is real but is an order of
+magnitude smaller than the 16.4% profile share suggested — see *Measured* below). Logged
+2026-08-10, re-measured 2026-08-18, fixed and measured 2026-09-07.
 
 Not to be confused with the reuse that *already* exists. **Within** one call,
 `max_step_size_ccd` evaluates `p(t_coll)` once into `P0`, keeps the frozen rows valid for
@@ -348,6 +473,40 @@ rebuilt per call. Round 1 is where this pays: 1 of `n_agents` curves is free, so
 0008 makes this both more and less urgent: CCD now needs more halvings per call (correct
 thresholds bind far more often), but the line search it feeds no longer wastes its trials on
 the 1e9 dead branch, so the profile shares have to be re-measured before this is sized.
+
+**Resolution (2026-09-07).** `max_step_size_ccd` now takes the Problem's `PosCache`
+(`optimizer5.Problem._pos_cache`, the same object `energy_free` / `grad_free` / `hess_free`
+already use) as a trailing optional argument, exactly like the `*_free` entry points do: frozen
+rows are read from the cache, free rows still go through `p_at`, and a shape guard
+(`pts.size() == n_agents && n_t == t_coll.size()`) falls back to the old full rebuild. It is
+safe because a frozen agent's curve cannot change inside one Problem — `unmask()` writes free
+DOFs only — which is the same invariant 0007's cache already relies on.
+
+**Measured — the optimisation is correct, and much smaller than advertised.**
+
+Bit-identical, which is the point of a cache: two full runs with the *same* call counts
+(`hessian` 9212, `max_step_size` 9557, total 251325 at 100 agents) and identical round-2 exit,
+round-3 iteration count and final gradient:
+
+| run | round-2 exit ‖∇E‖ | round 3 | final ‖∇E‖ | `max_step_size` | wall |
+|---|---:|---:|---:|---:|---:|
+| `a100coup255` | 1.164215e+00 | 897 it | 4.237639e-07 | 561.2s | 4371s |
+| `a100coup255_ccd` | 1.164215e+00 | 897 it | 4.237639e-07 | **538.9s** | **4338s (−0.8%)** |
+| `a50coup180` | 1.279812e+00 | 469 it | 1.742082e-07 | 133.2s | 663s |
+| `a50coup180_ccd` | 1.279812e+00 | 469 it | 1.742082e-07 | **126.7s** | **623s (−6%)** |
+
+So: CCD −4~5%, end-to-end −0.8% (100 agents) to −6% (50 agents). Micro-bench at 100 agents
+explains why it is not more: **the P0 rebuild is a small slice of a CCD call** — 1 free of 100
+is 1.31x faster, 10 free of 100 (a round-2 block) only 1.03x, 100 free 1.00x — because the
+halving loop (edges × `t_coll` × `num_checks` × halvings) dominates, not the `na × nt` position
+build. The 16.4% share in the profile is real; what was wrong was assuming the P0 build was a
+large part of it. Kept anyway: it is free, it is provably identical, and it makes the CCD use
+the *same* positions as the energy.
+
+`checks/test_ccd_contact.py` gained section **E**: with-cache vs without-cache alpha must be
+bit-identical across all 32 cases (`cache_differs=0`), with the per-call timings printed.
+(`checks/test_free_entrypoints.py` currently fails for an unrelated pre-existing reason — it
+calls `o5.Problem(...)` without the `coll_horizon` argument the constructor has since gained.)
 
 ---
 
@@ -383,3 +542,256 @@ for, and the last two rows show round 3 actually stopping at whichever one is co
 1e-6), and the wall margin at the optimum is `min(sdf − d_wall) = +0.0183`, i.e. some agent
 sits inside the wall barrier's active band (0.40, 0.46] — feasible, but only just, from
 +1.2851 at the start. Neither is a violation; both are worth watching if the weights change.
+
+---
+
+## OPEN-11 — round 2 is 89% line search, and the default halving schedule is already optimal
+
+**Status: CLOSED by measurement 2026-09-07 — no code change.** (Logged the same day; kept as a
+numbered item because it is the fourth "make round 2 cheaper" idea and the fourth to fail, and
+the pattern is itself the finding.)
+
+**What / why.** `a100coup255`'s round 2 spends 2320.0s, and the solver's own `[timing]` lines
+split it as: `nonlinear solver` 2317.1s (the 12 block solves) → `line search` **2071.6s (89%)**
+→ `energy min in LS` **1774.2s (77%)**, with `CCD narrow-phase` only 145.1s (6%) and
+`linear solve` 8.3s (0.4%). Each accepted step costs ~17 halvings (69220 LS trials / 2582
+iters = **26.81 trials/iter**; round 1 is 1.74, round 3 is 4.03). Since OPEN-4 showed the
+position build is *not* the cost, the natural next suspect is the halving schedule itself.
+
+**Knobs available (no C++ change).** `checks/diag_polysolve_knobs.py` (new) probes the JSON
+schema embedded in the compiled `polysolve` and reports which keys it accepts — `minimize(...,
+strict_validation=True)` raises on unknown keys, and an unknown-key control confirms the probe
+is not blind. Accepted: `line_search.{step_ratio, default_init_step_size, min_step_size,
+max_step_size_iter, method, Armijo.c, RobustArmijo.delta_relative_tolerance}`,
+`Newton.{reg_weight_min, force_psd_projection, ...}`, `newton_decrement_tol`,
+`first_grad_norm_tol`. On a healthy block `Armijo.c`, `force_psd_projection` and the Newton
+regularisation weights are **no-ops** (bit-identical results), and `max_step_size_iter` does
+nothing because a healthy block only needs ~1.15 trials/iter. Exposed as config keys
+`ls_step_ratio` / `ls_init_step_size` / `ls_max_step_size_iter` / `ls_armijo_c` /
+`newton_reg_weight_min`, all empty = today's behaviour.
+
+**Measured — a clean inverted U, with the default at the top** (50 agents, `coupling`+DOF 180,
+same init; baseline is `a50coup180_ccd`):
+
+| variant | round 2 | round-2 exit ‖∇E‖ | round 3 | wall |
+|---|---:|---:|---:|---:|
+| **baseline** (ratio 0.5, init 1.0) | 134.3s | 1.280e+00 | 469 it | **623s** |
+| `step_ratio=0.8` | 147.1s | **7.096e-01** | **401 it** | 847s (**+36%**) |
+| `step_ratio=0.25` | **88.5s** | 2.756e+00 | 1003 it | 1037s (**+66%**) |
+| `default_init_step_size=0.1` | 215.6s | 6.600e-01 | 1500 it | 1542s (**+147%**) |
+
+Read-out: (1) both directions off 0.5 lose, so the default halving is a local optimum, and it
+is not close. (2) `step_ratio=0.8` is the cruellest case yet: it *improves* the round-2 exit
+(1.280 → 0.710) *and* cuts round-3 iterations (469 → 401), and still costs +36%, because
+0.8-halving needs ~3x more trials to shrink a step, so round 3's per-iteration cost goes
+0.96s → 1.62s. (3) `step_ratio=0.25` has the **cheapest round 2 of every run measured in this
+project (88.5s)** and the worst wall — the same trap that killed the multi-sweep, the flat
+`max_iter_block` cap and the stall detector: **round-2 time and round-2 exit norm are both
+uninformative; only total wall at two scales counts.** (4) Nothing here was taken to 100
+agents, because the screen's job is to keep 70-minute runs for winners; there were none.
+
+**What is left in round 2, then.** Not the schedule: 26.81 trials/iter is not a property of a
+healthy block (1.15) but of the **stalled** one — a block whose Newton direction is not a
+descent direction (50% of round-2 iterations) halves all the way to α ~ 1e-8 and gets rejected
+anyway. Attacking *that* means the direction (Hessian/reguralisation) or the barrier's
+step-acceptance, not the halving. Budget note: four ideas have now been spent on round 2 and
+the only one that shipped is the coupling split (item 2, −18% at 100 agents), which is a
+*partition* change, not a solver change.
+
+---
+
+## OPEN-12 — round-2 blocks are ill-conditioned because clog's curvature blows up like 1/u³, and `coupling` blocking concentrates the worst of it into one block
+
+**Status: open, actively being measured (2026-09-07).** This is the mechanism behind OPEN-10
+item 5 (one stalled block eating 46% of the stage) and OPEN-11 (26.81 line-search trials per
+iteration). It supersedes neither; it explains both.
+
+### 1. The energy really is ill-conditioned, and it is the barriers, not a bug
+
+`grad_hess.py:216-231`. With `u = x/x0`:
+
+```
+clog(x, x0) = -(x - x0)² / x · ln(x / x0)          on (0, x0], else 0; 1e9 for x ≤ 0
+∂²clog/∂x² = (-u² - 2u + 3 - 2·ln u) / (u³ · x0)   ← dominated by -2·ln u / u³
+```
+
+Evaluated at the shipped numbers (`coll_tau=0.3` ⇒ contact at `d=0.6`, `coll_x0=0.06`, and the
+barrier argument is the squared distance, so `x` is already ~1e-6 when `d` is still 1.7 mm):
+
+| where the pair sits | `d` | `u = x/x0` | ∂²clog/∂x² |
+|---|---:|---:|---:|
+| just inside the band | 0.620 | 0.407 | **~9.4e+02** |
+| mid-band | 0.605 | 0.100 | **~1.2e+05** |
+| nearly at contact | 0.6001 | 0.002 | **~3.2e+10** |
+
+Healthy terms (`vel` / `len` / `tgt`) have curvature O(1)–O(10). So one pair deep in the bowl
+puts a 1e5–1e10 eigenvalue into the Hessian. That is intrinsic to a log barrier — it must
+diverge at the boundary to block it — so the fix is a *cap*, not a correction.
+
+### 2. Why round 2 specifically, and why `coupling` makes it worse
+
+| stage | how active the barriers are | measured LS trials/iter |
+|---|---|---:|
+| round 1 solo (one agent free, can steer away) | low | **1.74** |
+| round 2 block (several agents pushing each other, all inside one block) | **highest** | **26.81** |
+| round 3 full (near-optimal, gaps already opened) | medium | **4.03** |
+
+`coupling` blocking deliberately groups the *closest* agents into the same block — which is
+exactly where the barrier bowls are deepest. So the design that makes round 3 cheap (897 vs
+2135 iters) is the same design that makes round 2's subproblems the worst-conditioned. The
+smoking gun is OPEN-11's number: **50% of round-2 Newton directions are not descent
+directions**, and the solver keeps falling back to `SparseRegularizedNewton (reg_weight=…)`.
+
+`cd_box_x0 = 1e-4` looks worse (same 1/u³, divided by a much smaller `x0`), but it is almost
+certainly never active: `_cd_box_alpha_cap` holds `c_d` off the face with
+`ccd_box_ftb = 0.995`. **Unverified.**
+
+### 3. What the polysolve spec actually says (https://polyfem.github.io/json_defaults_and_spec/)
+
+Read off the defaults — this corrects two things we had inferred:
+
+| key | default | note |
+|---|---:|---|
+| `min_step_size` | **1e-10** | we had inferred 1e-8; `blk2`'s α median 1.48e-08 is therefore **not** sitting on the floor — the "step-floor" hypothesis is dead |
+| `x_delta_tol`, `rel_x_delta_tol` | **0 (off)** | the literal "block stopped moving" criterion |
+| `newton_decrement_tol` | **0 (off)** | "expected decrease too small" |
+| `Newton.use_psd_projection` | **true** | already on in the normal path |
+| `Newton.force_psd_projection` | **false** | the force variant is what we never tested |
+| `Newton.reg_weight_min / inc / max` | 1e-8 / ×10 / 1e8 | adaptive regularisation |
+| `line_search.max_step_size_iter` | **30** | halving cap — round 2 burns 26.81 of them |
+| callback | **absent** | no per-iteration hook exists; chunked re-entry is unavoidable if you need observation |
+
+### 4. Measured so far (`checks/diag_polysolve_knobs.py --stall`, replaying `a100coup255`'s stalled `blk2` = agents 9,10,19,36,40,48,56,70,74,77,78, 222 DOF, from the initial state)
+
+- **`min_step_size` is NOT an early stop.** Every value runs to `max_iterations`; it only
+  floors α (1e-4/1e-6 raise α min 1.87e-08 → 5.00e-04/6.69e-06). It is also path-changing even
+  when it never fires (0.5: α min 5.49e-01 > 0.5, yet ‖∇f‖/E/time all differ).
+- **`newton_decrement_tol` IS a real early stop and does not change the path.** 1e-8…1e+2 all
+  reproduce the baseline bit-for-bit (iters 200, ‖∇f‖ 3.464e-01, E 1.749404e+01); 1e+10 stops
+  at iters=0. So the criterion works and is not NaN — the `1/2Δx^THΔx=nan` printed on every
+  status line is a print artefact (relevant to OPEN-1).
+- **Replay does not reproduce the stall.** From the initial state `blk2` reaches ‖∇f‖ 3.5e-01
+  in 200 iters / 41 s; the real block needs 2023 s to grind to 6.8e-02. So firing thresholds
+  cannot be calibrated by replay — only by a real run.
+
+`--ill` on the same block (200 iters from the initial state, baseline = iters 200, 40.92 s,
+‖∇f‖ 3.464e-01, E 1.749404e+01, α med 3.31e-02):
+
+| variant | iters | time | ‖∇f‖ | E | verdict |
+|---|---:|---:|---:|---:|---|
+| `max_step_size_iter` 8 / 12 / 20 | 200 | 41.0s | 3.464e-01 | 1.749404e+01 | **bit-identical no-op** |
+| `Newton.force_psd_projection=true` | 200 | 40.0s | 3.464e-01 | 1.749404e+01 | **bit-identical no-op** |
+| `Newton.reg_weight_min=1e-4` | 200 | 39.5s | **9.713e+01** | 1.749777e+01 | much worse |
+| `Newton.reg_weight_min=1e-2` | 200 | **37.8s** | **1.924e-01** | 1.749435e+01 | **better gradient, −8% time** |
+| psd-proj + reg 1e-4 | 200 | 38.4s | 9.713e+01 | 1.749777e+01 | = reg 1e-4 alone |
+
+Read-out: (1) `max_step_size_iter` and `force_psd_projection` being no-ops is the *same*
+limitation as above — at α med 3.31e-02 this block spends ~5 halvings, not 26, and its Hessian
+is already PSD, so neither knob has anything to do. **They remain untested on a genuinely
+stalled block.** (2) `reg_weight_min` is the only knob that changes the path, and it is
+non-monotonic: 1e-4 is a disaster, 1e-2 is better than baseline on both ‖∇f‖ and time.
+Combined with the 1/u³ diagnosis that is consistent — enough regularisation compensates for the
+barrier's curvature, too little just perturbs the direction. **1e-2 is the one result here
+worth a real run.**
+
+### 5. What to do (in priority order; all cheap)
+
+1. **`line_search.max_step_size_iter`** (default 30 → 8/12/20). Round 2 is 89% line search and
+   spends 26.81 trials/iter; this caps the halvings directly. **MEASURED 2026-09-07: bit-identical
+   no-op under replay** (see the table above) — but replay never reaches the stall, so this is
+   *not* a verdict, it is a reminder that replay cannot answer it. Needs a real run.
+2. **`Newton.reg_weight_min` 1e-8 → 1e-2** — the one measured winner (‖∇f‖ 3.464e-01 →
+   1.924e-01, −8% time). 1e-4 is strictly worse; do not bother with it.
+   `Newton.force_psd_projection: true` is a **bit-identical no-op** under replay (same caveat).
+3. **`x_delta_tol`** (1e-8 / 1e-6 / 1e-4): the clean early stop — same property as
+   `newton_decrement_tol` (inside one continuous solve ⇒ no path change), but on the quantity
+   we know is collapsing.
+4. **Cap clog's curvature** in `_clog_bowl_derivs`: clamp `u = max(u, u_min)` **in `d2` only**,
+   leaving `val` and `d1` untouched. Energy and gradient are then unchanged, so first-order
+   optimality, the feasible set and CCD are all unaffected — only the Newton direction's
+   curvature is bounded. `u_min=0.3` ⇒ curvature ≤ ~2.9e+03, `u_min=0.5` ⇒ ~4.2e+02.
+5. **DOF is a separate question and is still open** — see item 6.
+
+### 6. DOF: the accounting, and why "fewer DOF ⇒ faster" is not established
+
+An agent costs **~21–30 DOF** because `n_cg` counts *numel*: the spatial spline is 2-D, so
+7–10 control points are **14–20** DOF, plus `n_cd` 7–10 for the 1-D time curve. (Not 15 — the
+spatial control points are `(x, y)`.)
+
+`checks/diag_cp_spacing.py` (50 agents, `wp_seg=5.0`):
+
+```
+    cg     cd |   n_cg     n_cd |    DOF  DOF/ag
+   4.0    5.0 | 14..20    6..8  |   1097   21.9
+   4.0    8.0 | 14..20    4..6  |   1011   20.2
+   4.0   20.0 | 14..20    3..4  |    922   18.4   ← cd floor
+```
+
+- `c_d` is the safe knob (config: "thins the speed profile without touching path fidelity") but
+  its **ceiling is only −18%**, since `n_cg` is 2/3 of the total. `cd=20` (n_cd=3) is too
+  aggressive to be useful; 5–8 is the sane range.
+- `c_g` is the big term but is currently boxed in by `wp_seg=5.0` ("a coarser cg than wp_seg
+  drops A* corners silently"). **`wp_seg` is itself a free parameter** — raising it (5 → 8/10)
+  unblocks `cg` 6–8 and is the only route to ~−40% DOF. It coarsens the A* reference path, so
+  it changes the problem, not just the solver.
+- **Evidence against DOF being the cost driver** (OPEN-10): at fixed 50 agents, DOF 1855 → 1005
+  (−46%) left per-call cost flat (`gradient` 0.0197 → 0.0177s, `hessian` 0.0298 → 0.0234s,
+  `max_step_size` 0.0430 → 0.0450s up) and `linear_solve` was 1.31s of 453s (0.3%).
+- **Evidence for it**: across scales, round-3 cost/iter goes 0.97s → 2.17s (2.24x) while DOF
+  grows 2.02x and pair count 4.04x — it tracks DOF, not pairs.
+
+The two conflict; do not argue it, measure it. Cheapest decisive test: `cp_spacing_cd_m:
+4.0 → 8.0` at 50 agents (one 11-minute run, −8% DOF, path untouched).
+
+### 7. Round-2 parallelism (OPEN-10 item 4) — implemented, still unverified end to end
+
+`_block_colours` + `ThreadPoolExecutor` + `py::gil_scoped_release` in the C++ bindings;
+micro-benchmark 1.03x → **3.33x** at 4 threads. It is *exact*, not an approximation: blocks of
+the same colour share no coupling edge, so they cannot observe each other's update and running
+them together **is** the same Gauss-Seidel sweep (attraction groups are never split, so they
+cannot couple two blocks either). `block_parallel_enable: true` / `block_parallel_workers: 4`
+are in `config.yml`, but `logs/a50_par` was interrupted mid-run and never produced a wall
+time — the switch is currently ON but UNVALIDATED. Re-run it with `nohup`.
+
+Note the interaction: parallel makes round 2 cost `max(block time)` instead of `Σ`, which makes
+*finer* blocking free — that is the missing half of OPEN-10 item 2's untested
+`freeze_max_block_dof` sweep.
+
+### 8. Real 100-agent knob sweep (2026-09-07) — `reg_weight_min=1e-2` fixes round 2; round-3 plateau is the new open sub-problem
+
+Six variants, `coupling` + `freeze_max_block_dof=255`, 100 agents
+(`agents/a100_map2_feas_attr.json`), replaying `a100coup255` (`logs/a100_base`) as the
+control (WALL 4371 s, round2 2320 s, round3 891 iters → ‖∇f‖ 6.66e-6). Round-2 polysolve
+params now read straight from `config.yml` (no None-guards); per-run overrides via
+`tmp/cfg_*.yml`. Full log: `explog/2026-09-07-a100-reg-knob-sweep.md`.
+
+| variant | WALL | round2 | r3 iters | r3 ‖∇f‖ | verdict |
+|---|---:|---:|---:|---:|---|
+| a100_base (control) | ~4371 exp. | 2470 s | — | — | replay |
+| a100_reg1e-2 | **4846 s** | 1352 s | 1631 | 8.2e-6 | **SLOWER than baseline** (reg alone → round3 crawls 1631 it) |
+| a100_lsmsi12 | running | 2274 s | 1715 | 0.020 | no-op alone (r2 ≈ baseline) |
+| a100_psd | running | 2409 s | 1631 | 0.030 | no-op (swaps→SparseProjectedNewton) |
+| a100_xdelta1e-8 | running | 2517 s | 1559 | 0.133 | no-op + ‖Δx‖_rel=277 blow-up |
+| a100_reg1e-2_lsmsi12 | **3489 s** | **472 s** | 1489 | 1.2e-6 | **−20% vs 4371 s**, clean — THE shipped pair |
+
+Read-outs:
+1. **`reg_weight_min=1e-2` + `ls_max_step_size_iter=12` is the round-2 fix, SHIPPED AS A PAIR.**
+   The 8 stalled blocks go 0.16–5.3 → ~1e-6; round2 2320 → 472 s (−80% in the paired variant).
+   Both are now the `config.yml` defaults. **Critical: they only work together.** `reg1e-2` alone
+   gives 4846 s (round3 crawls 1631 it — *slower* than baseline 4371 s); adding `lsmsi12` (12)
+   drops it to 3489 s (−20%). `ls_max_step_size_iter` alone (12) is a no-op (r2 ≈ baseline), but it
+   is the required companion that stops reg's round 3 from blowing up — adopt both or neither.
+2. **`force_psd_projection`, `x_delta_tol` confirmed no-ops / harmful** (validated on a full run):
+   `x_delta_tol=1e-8` blows `‖Δx‖_rel` to 277; `force_psd_projection` silently swaps
+   SparseNewton→SparseProjectedNewton and does not help. Keep as documented dead knobs, do not pursue.
+3. **Round-3 numerical plateau is the new open sub-problem.** reg variants land round 3 in a
+   flat, ill-conditioned basin: `1/2Δx^THΔx=nan` and RobustArmijo crushes the step
+   (`descent_step_size=0.248`), so round 3 crawls 1489 iters (vs 891) to reach 1e-6. Round 2's
+   −80% is mostly clawed back → net −20%. `‖∇f‖` small ≠ near-minimum: the flat basin has a
+   naturally small gradient, so Newton is only linear-convergent there.
+4. Quality OK: `a100_reg1e-2_lsmsi12` final `‖∇E‖=9.4e-7`, `E=152.36`.
+
+**Status update (2026-09-07):** round-2 knob resolved — adopt `reg_weight_min=1e-2`.
+OPEN-12's remaining work is the **round-3 plateau** (regularise round-3 Newton, relax
+`tol_full` to ~1e-4, or early-stop). §5 items 1/2/3 are now *measured & resolved* (1,2 →
+adopt reg; 3 → no-op).

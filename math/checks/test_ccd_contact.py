@@ -18,6 +18,11 @@ thing standing between the line search and that branch, so this check asserts:
       of the sampled search: c_d is a component of x, so its cap is closed-form and only
       seeds the halving. It is asserted here because leaving it out was exactly what kept
       the line search landing on 1e9 after the wall/pair fix.
+  E (OPEN-4: the frozen-row PosCache is a pure optimisation)
+      alpha with `pos_cache=pb._pos_cache` must be **bit-identical** to alpha without it:
+      a frozen agent's p(t_coll) is the same on every halving trial, so reading it from the
+      cache can only save work, never change the answer. Also reported: the per-call time of
+      the two, i.e. the speedup CCD gets in a block where most agents are frozen.
 
 Distances are evaluated on pb.t_coll -- the very grid CCD and the barrier use. Do NOT
 route this through traj_init.feasibility: that helper builds its own coll_nodes() grid,
@@ -122,8 +127,8 @@ def _worst_box_gap(pb, x0, x1, alpha, free_a):
     return worst
 
 
-def _raw_ccd(pb, x0, x1, free_a, *, coll_tau, d_wall, prune):
-    """Direct C++ call so contact distances and the prune flag can be overridden."""
+def _raw_ccd(pb, x0, x1, free_a, *, coll_tau, d_wall, prune, pos_cache=None):
+    """Direct C++ call so contact distances, the prune flag and the cache can be overridden."""
     p0 = np.asarray(x0, dtype=np.float64).reshape(-1)
     p1 = np.asarray(x1, dtype=np.float64).reshape(-1)
     cgs0, cds0 = unpack_batch_np(pb.unmask(p0), pb.n_cgs, pb.n_cds)
@@ -136,6 +141,7 @@ def _raw_ccd(pb, x0, x1, free_a, *, coll_tau, d_wall, prune):
         do_coll=(w_coll > 0.0 and len(pb.n_cgs) >= 2),
         coll_tau=coll_tau, d_wall=d_wall,
         dist_tol=float(pb.ccd_margin), num_checks=5, num_iters=20, prune=prune,
+        pos_cache=pos_cache,
     )
 
 
@@ -159,6 +165,8 @@ def main():
 
     rows = []
     n_infeasible = n_not_conservative = n_prune_differs = n_box_dead = 0
+    n_cache_differs = 0
+    t_cache_sum = t_plain_sum = 0.0
     for free_a, w_coll, scale in cases:
         w = list(w0)
         w[4] = w_coll
@@ -188,14 +196,32 @@ def main():
         prune_ok = a_prune == a_plain
         n_prune_differs += 0 if prune_ok else 1
 
+        # E: the cache can only save work. Timing it here is the whole point of OPEN-4 --
+        # the speedup is (frozen agents)/(all agents), so it is largest in round 1 and in
+        # round 2's blocks and zero in round 3 where everyone is free.
+        t_c = time.perf_counter()
+        a_cache = _raw_ccd(pb, x0, x1, free_a, coll_tau=float(pb.coll_tau), d_wall=d_wall,
+                           prune=True, pos_cache=pb._pos_cache)
+        dt_cache = time.perf_counter() - t_c
+        t_p = time.perf_counter()
+        a_plain = _raw_ccd(pb, x0, x1, free_a, coll_tau=float(pb.coll_tau), d_wall=d_wall,
+                           prune=True, pos_cache=None)
+        dt_plain = time.perf_counter() - t_p
+        cache_ok = a_cache == a_plain
+        n_cache_differs += 0 if cache_ok else 1
+        t_cache_sum += dt_cache
+        t_plain_sum += dt_plain
+
         halvings = int(round(np.log2(1.0 / alpha))) if alpha > 0 else -1
         flags = ("feasible" if feasible else "INFEASIBLE") + \
                 ("" if conservative else " NOT-CONSERVATIVE") + \
                 ("" if prune_ok else " PRUNE-DIFFERS") + \
+                ("" if cache_ok else " CACHE-DIFFERS") + \
                 ("" if box_ok else " BOX-DEAD")
         print(f"  free={len(free_a):3d} w_coll={w_coll} scale={scale:<6g} "
               f"alpha={alpha:<12g} (2^-{halvings:<2d}) legacy={a_legacy:<12g} "
-              f"box_gap={box_gap:<10.3g} t={dt * 1e3:7.2f}ms  {flags}")
+              f"box_gap={box_gap:<10.3g} t={dt * 1e3:7.2f}ms  "
+              f"ccd {dt_plain * 1e3:6.2f}→{dt_cache * 1e3:6.2f}ms  {flags}")
         rows.append({
             "n_free": len(free_a), "w_coll": w_coll, "scale": scale,
             "alpha": alpha, "alpha_legacy": a_legacy, "halvings": halvings,
@@ -204,11 +230,18 @@ def main():
             "worst_wall_gap": None if np.isinf(bad_wall) else bad_wall,
             "box_gap": None if np.isinf(box_gap) else box_gap,
             "conservative": conservative, "prune_identical": prune_ok,
+            "cache_identical": cache_ok,
+            "ms_ccd_cached": round(dt_cache * 1e3, 3),
+            "ms_ccd_plain": round(dt_plain * 1e3, 3),
         })
 
     print(f"\ncases={len(cases)}  infeasible={n_infeasible}  "
           f"not_conservative={n_not_conservative}  prune_differs={n_prune_differs}  "
-          f"box_dead={n_box_dead}")
+          f"box_dead={n_box_dead}  cache_differs={n_cache_differs}")
+    if t_cache_sum > 0:
+        print(f"CCD per call: plain {t_plain_sum / len(cases) * 1e3:.3f}ms -> "
+              f"cached {t_cache_sum / len(cases) * 1e3:.3f}ms "
+              f"({t_plain_sum / max(t_cache_sum, 1e-12):.2f}x)")
     print(f"mean halvings={np.mean([r['halvings'] for r in rows]):.2f}  "
           f"total time={sum(r['ms'] for r in rows) / 1e3:.3f}s")
 
@@ -223,7 +256,8 @@ def main():
     except OSError as exc:
         print(f"(csv not written: {exc})")
 
-    return 1 if (n_infeasible or n_not_conservative or n_prune_differs or n_box_dead) else 0
+    return 1 if (n_infeasible or n_not_conservative or n_prune_differs or n_box_dead
+                 or n_cache_differs) else 0
 
 
 if __name__ == "__main__":
