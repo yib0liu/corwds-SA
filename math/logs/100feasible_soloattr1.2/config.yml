@@ -1,0 +1,103 @@
+# Shared (optimizer5.py / viz)
+k: 3
+cp_spacing_m: 2.0             # control-point spacing shared by BOTH cg and cd:
+                              #   cg -> ~1 span per this many meters of POLYLINE chord length
+                              #   cd -> ~1 span per this many meters of the SPLINE's arc length
+                              # so a long path gets more control points in space and in time
+reparam: "spline"
+traj_duration: 30
+v_ref: 1.0                    # c_d init speed. Sets the SHAPE of x(t) only; the number of c_d
+                              # control points comes from arc length / cp_spacing_m.
+coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
+traj_plot_xy_max: 30.0
+viz_n_t: 40
+viz_n_s: 30
+viz_n_plot: 120
+viz_decimals: 4
+viz_print_quad_rows: 6
+d_wall: 0.4
+wall_x0: 0.06
+repair_wall_margin: 1.0       # traj_init.repair: a c_g bulge must keep this many wall_x0 of
+                              # margin, i.e. land clear of the wall barrier's ACTIVE band.
+                              # Lower only if a map is too tight to repair at all.
+repair_shrink_steps: 10       # traj_init.repair: bisection steps shrinking a c_g bulge to the
+                              # smallest one that still clears the pair. Below 4 is unsafe
+                              # (measured: 3 steps left a dead pair); 10 costs the same as 6.
+cd_box_x0: 1.0e-4
+cd_mono_mode: xdot            
+cd_mono_delta: 0.01           # c2hinge only: cubic ramp on (0,delta], then quadratic
+cd_mono_beta: 50.0            # softplus only: (softplus(beta*(c_d[j]-c_d[j+1]))/beta)^2
+cd_mono_xdot_eps: 1.0e-12     # xdot only: active-set tolerance at the u=0 kink. relu(-u)^2 is
+                              # C^1 but not C^2 at u=0, so the SAME threshold has to gate the
+                              # energy, the gradient AND the Hessian or the Newton step is built
+                              # from a gradient and a curvature that disagree. A resting plateau
+                              # has u=0 analytically but +-1e-15 in float64, and `u<0` would hand
+                              # those nodes O(1) curvature for a 1e-30 violation. Single source:
+                              # read here, used by grad_hess.py and passed to C++ on every call.
+wall_n_samples: 300
+len_n_samples: 300
+map_path: maps/map2.txt
+# agents_init_path: agents/a100_map2_feas.json   # LEGACY: 76 dead pairs raw, needs traj_init.repair
+# agents_init_path: agents/a100_map2_feas_attr10.json   # LEGACY: derived from the above, same 76 dead pairs
+# agents_init_path: agents/agents_small_short_map2.json
+agents_init_path: agents/a100_map2_rs_attr10.json
+sdf_interp: bicubic           # bilinear | bicubic
+cd_box_mode: clog             # softplus | clog
+coll_tau: 0.3                 # agent body half-width; the clog barrier subtracts it for both
+                              # agents, so contact is at d = 2*coll_tau (mirrors wall's d_wall)
+coll_x0: 0.06                 # clog barrier width; active band d in (2*coll_tau, 2*coll_tau + coll_x0],
+                              # d <= 2*coll_tau is the 1e9 dead branch (no gradient)
+coll_n_t: 0                   # collision time samples: a FLOOR only. traj_init.coll_n_t() raises
+                              # it to satisfy v_max*dt < coll_tau, so changing coll_horizon can
+                              # never silently coarsen dt and hide crossings between nodes.
+pair_beta: 25.0               # attraction only (collision is clog, no beta)
+attr_sigma: 1.2              # attraction is free for d <= sigma. A k-agent group must ALSO keep
+                              # every pair clear of the collision barrier (contact 2*coll_tau=0.6),
+                              # and k points in the plane cannot have max/min pair distance below
+                              # r(k) = 1, 1, sqrt2, phi, 2sin72, 2 for k = 2,3,4,5,6,7. So a
+                              # k-group is geometrically satisfiable only if sigma >= 0.6*r(k):
+                              #   k<=3: 0.600   k=4: 0.849   k=5: 0.971   k=6: 1.141   k=7: 1.200
+                              # sigma=0.85 covers k<=4. Note the k=4 optimum is a square of side
+                              # 0.601, i.e. still inside the barrier's ACTIVE band (0.6, 0.66];
+                              # sigma >= 0.66*r(k) (k=4: 0.934) would let it rest at zero
+                              # collision energy instead of balancing on the barrier.
+
+dtype: float64
+device: cpu                   # cpu | mps | cuda
+v_min: -0.1
+v_max: 2.1
+vel_beta: 100.0               # softplus transition width ~1/beta; needs beta*|v_min| >> 1 or
+                              # speed=0 (a resting plateau) sits in the transition and gets
+                              # charged. beta=10 charged ~1e-3 at both speed=0 and speed=2.0.
+                              # Boundary curvature is beta-independent, so this adds no stiffness.
+backend: cpp                  # autograd | ana | cpp
+
+log_steps: false
+log_every: 1                   # record loss/log every N-th Newton step (plus step 0)
+log_per_agent: false            # also write one grad + one hess figure per agent (shared y-axis)
+viz_before_after: true
+verify_grad_hess: false
+
+weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
+
+freeze_cell: 12.0              # optimizer5 spatial grid cell (mean p on t_coll)
+freeze_max_block: 40           # optimizer5: split a cell if more than this many agents
+
+stage_solo:  true
+stage_block: true
+stage_full: true
+
+solo_attraction: true        # round 1 (solo) sees the attraction constraints. Solo is the full
+                              # problem with free_agents=[ai], so C++ already scores a free-vs-
+                              # frozen attraction pair one-sidedly, exactly like collision; groups
+                              # not containing `ai` cost nothing. false = the historical joint-only
+                              # behaviour, which lets round 1 pull the groups apart before round 2
+                              # has to rebuild them.
+
+max_iter_solo: 100
+max_iter_block: 1000
+max_iter_full: 1000
+
+tol_solo: 1.0e-6
+tol_block: 1.0e-6
+tol_full: 1.0e-6

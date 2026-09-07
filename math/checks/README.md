@@ -44,3 +44,20 @@ python -c "import json;from pathlib import Path;s=json.loads(Path('logs/<run>/so
 ```
 
 then pass `--summary checks/<run>_bp.json` to those two scripts.
+
+### Benchmark agent sets (`gen_bench.py`)
+
+Scales `{10, 20, 50, 100}` × 3 seeds, each size = **3 JSONs** to kill rng noise:
+
+| stem | scenario | note |
+|------|----------|------|
+| `a<size>_map2_feas_b0` | baseline, variable-length, **no** shared goal | 10/20/50/100; 20/50/100 baselines are the pre-existing `a<size>_map2_feas_attr.json` |
+| `a<size>_map2_feas_share1` | **pairs of 2 agents share ONE goal** (converging scenario) | seed 2027 |
+| `a<size>_map2_feas_share2` | more such pairs | seed 2028 |
+
+Usage: `python checks/gen_bench.py` (skips existing files; `--dry` prints the plan).
+Reuses `agent_init.generate_agents` (rejection sampling, obstacle-clear endpoints) then injects
+shared goals post-sampling and lets `traj_init.repair` fix the `[0, coll_horizon]` guess on load —
+the coincidence at the goal (t=T) is the scenario under test and is **NOT** a feasibility gate
+(the collision LOSS is inactive there, so the solver must resolve the convergence itself).
+`--min_path_len/--max_path_len` (default 8/75) give variable trajectory lengths.

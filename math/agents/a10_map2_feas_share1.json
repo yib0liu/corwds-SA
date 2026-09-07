@@ -1,0 +1,167 @@
+{
+  "map_path": "maps/map2.txt",
+  "sampling": {
+    "min_sep": 8.0,
+    "min_start_sep": 1.0,
+    "min_path_len": 8.0,
+    "min_pair_sep": 0.62,
+    "wp_seg": 5.0,
+    "require_feasible": true,
+    "wall_margin": 0.06,
+    "cert_config": {
+      "k": 3,
+      "reparam": "spline",
+      "traj_duration": 30.0,
+      "v_ref": 1.0,
+      "cp_spacing_cg_m": 4.0,
+      "cp_spacing_cd_m": 4.0,
+      "wp_seg": 5.0,
+      "coll_tau": 0.3,
+      "coll_x0": 0.06,
+      "coll_horizon": 10.0,
+      "d_wall": 0.4,
+      "wall_x0": 0.06,
+      "cd_box_mode": "clog"
+    }
+  },
+  "agents": [
+    {
+      "start": [
+        6.0,
+        2.0
+      ],
+      "end": [
+        22.0,
+        18.0
+      ]
+    },
+    {
+      "start": [
+        15.0,
+        14.0
+      ],
+      "end": [
+        2.0,
+        15.0
+      ]
+    },
+    {
+      "start": [
+        19.0,
+        13.0
+      ],
+      "end": [
+        26.0,
+        19.0
+      ]
+    },
+    {
+      "start": [
+        10.0,
+        4.0
+      ],
+      "end": [
+        26.0,
+        19.0
+      ]
+    },
+    {
+      "start": [
+        17.0,
+        16.0
+      ],
+      "end": [
+        2.0,
+        15.0
+      ]
+    },
+    {
+      "start": [
+        23.0,
+        20.0
+      ],
+      "end": [
+        22.0,
+        18.0
+      ]
+    },
+    {
+      "start": [
+        16.0,
+        2.0
+      ],
+      "end": [
+        21.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        16.0,
+        20.0
+      ],
+      "end": [
+        16.0,
+        3.0
+      ]
+    },
+    {
+      "start": [
+        2.0,
+        4.0
+      ],
+      "end": [
+        16.0,
+        3.0
+      ]
+    },
+    {
+      "start": [
+        10.0,
+        21.0
+      ],
+      "end": [
+        21.0,
+        23.0
+      ]
+    }
+  ],
+  "attraction_constraints": [
+    [
+      [
+        3,
+        6
+      ],
+      4.13,
+      8.13
+    ],
+    [
+      [
+        0,
+        1,
+        8
+      ],
+      4.13,
+      8.13
+    ],
+    [
+      [
+        2,
+        5,
+        7,
+        9
+      ],
+      4.47,
+      8.47
+    ]
+  ],
+  "feasibility": {
+    "feasible": true,
+    "n_pairs": 45,
+    "dead_pairs": 0,
+    "band_pairs": 0,
+    "min_clearance": 0.6828291277820977,
+    "min_wall_margin": 0.730210770676707
+  },
+  "note": "10 agents sampled by rejection (seed=2027) against LIVE barrier config (coll_tau=0.3, d_wall=0.4, cd_box_mode=clog); shared goals injected post-sampling and the [0, coll_horizon] guess repaired by traj_init.repair (endpoints untouched). variable path length [8.0,75.0]. 3 attraction groups (spec=1x2,1x3,1x4). FULL-[0,1] feasible=True (goal-coincidence dead pairs are EXPECTED, not a gate).; 10 agents share goals in clusters of 2 (converging scenario)"
+}

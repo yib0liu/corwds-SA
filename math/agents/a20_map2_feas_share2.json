@@ -1,0 +1,267 @@
+{
+  "map_path": "maps/map2.txt",
+  "sampling": {
+    "min_sep": 8.0,
+    "min_start_sep": 1.0,
+    "min_path_len": 8.0,
+    "min_pair_sep": 0.62,
+    "wp_seg": 5.0,
+    "require_feasible": true,
+    "wall_margin": 0.06,
+    "cert_config": {
+      "k": 3,
+      "reparam": "spline",
+      "traj_duration": 30.0,
+      "v_ref": 1.0,
+      "cp_spacing_cg_m": 4.0,
+      "cp_spacing_cd_m": 4.0,
+      "wp_seg": 5.0,
+      "coll_tau": 0.3,
+      "coll_x0": 0.06,
+      "coll_horizon": 10.0,
+      "d_wall": 0.4,
+      "wall_x0": 0.06,
+      "cd_box_mode": "clog"
+    }
+  },
+  "agents": [
+    {
+      "start": [
+        24.0,
+        17.0
+      ],
+      "end": [
+        16.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        5.0,
+        10.0
+      ],
+      "end": [
+        16.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        3.0,
+        13.0
+      ],
+      "end": [
+        7.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        2.0,
+        27.0
+      ],
+      "end": [
+        6.0,
+        24.0
+      ]
+    },
+    {
+      "start": [
+        13.0,
+        3.0
+      ],
+      "end": [
+        22.0,
+        7.0
+      ]
+    },
+    {
+      "start": [
+        16.0,
+        3.0
+      ],
+      "end": [
+        18.0,
+        4.0
+      ]
+    },
+    {
+      "start": [
+        15.0,
+        27.0
+      ],
+      "end": [
+        22.0,
+        7.0
+      ]
+    },
+    {
+      "start": [
+        15.0,
+        24.0
+      ],
+      "end": [
+        27.0,
+        26.0
+      ]
+    },
+    {
+      "start": [
+        16.0,
+        8.0
+      ],
+      "end": [
+        7.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        26.0,
+        27.0
+      ],
+      "end": [
+        5.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        19.0,
+        23.0
+      ],
+      "end": [
+        9.0,
+        21.0
+      ]
+    },
+    {
+      "start": [
+        12.0,
+        3.0
+      ],
+      "end": [
+        8.0,
+        11.0
+      ]
+    },
+    {
+      "start": [
+        2.0,
+        11.0
+      ],
+      "end": [
+        19.0,
+        2.0
+      ]
+    },
+    {
+      "start": [
+        10.0,
+        4.0
+      ],
+      "end": [
+        5.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        17.0,
+        18.0
+      ],
+      "end": [
+        8.0,
+        11.0
+      ]
+    },
+    {
+      "start": [
+        19.0,
+        13.0
+      ],
+      "end": [
+        19.0,
+        2.0
+      ]
+    },
+    {
+      "start": [
+        26.0,
+        5.0
+      ],
+      "end": [
+        6.0,
+        24.0
+      ]
+    },
+    {
+      "start": [
+        7.0,
+        9.0
+      ],
+      "end": [
+        9.0,
+        21.0
+      ]
+    },
+    {
+      "start": [
+        14.0,
+        27.0
+      ],
+      "end": [
+        18.0,
+        4.0
+      ]
+    },
+    {
+      "start": [
+        21.0,
+        3.0
+      ],
+      "end": [
+        27.0,
+        26.0
+      ]
+    }
+  ],
+  "attraction_constraints": [
+    [
+      [
+        11,
+        13
+      ],
+      0.61,
+      4.61
+    ],
+    [
+      [
+        6,
+        7,
+        10
+      ],
+      0.61,
+      4.61
+    ],
+    [
+      [
+        4,
+        5,
+        15,
+        19
+      ],
+      1.36,
+      5.36
+    ]
+  ],
+  "feasibility": {
+    "feasible": true,
+    "n_pairs": 190,
+    "dead_pairs": 0,
+    "band_pairs": 0,
+    "min_clearance": 0.7266094506290597,
+    "min_wall_margin": 0.9518771927527007
+  },
+  "note": "20 agents sampled by rejection (seed=2028) against LIVE barrier config (coll_tau=0.3, d_wall=0.4, cd_box_mode=clog); shared goals injected post-sampling and the [0, coll_horizon] guess repaired by traj_init.repair (endpoints untouched). variable path length [8.0,75.0]. 3 attraction groups (spec=1x2,1x3,1x4). FULL-[0,1] feasible=True (goal-coincidence dead pairs are EXPECTED, not a gate).; 20 agents share goals in clusters of 2 (converging scenario)"
+}

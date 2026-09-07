@@ -1,0 +1,186 @@
+{
+  "log": "a20",
+  "boundaries": {
+    "r1": 89,
+    "after_solo": 21611,
+    "r2": 21613,
+    "r2_total": null,
+    "r3": null,
+    "full_done": null
+  },
+  "segments": {
+    "round1_solo": {
+      "name": "round1_solo",
+      "newton_iters": 806,
+      "ls_trials": 1491,
+      "ls_per_iter": 1.849875930521092,
+      "not_descent": 463,
+      "not_descent_ratio": 0.5744416873449132,
+      "regularized": 312,
+      "regularized_ratio": 0.3870967741935484,
+      "step_min": 5.331416076091127e-07,
+      "step_p25": 0.0621875,
+      "step_med": 0.4975,
+      "step_p75": 0.995,
+      "step_max": 0.995,
+      "full_step_ratio": 0.45533498759305213,
+      "ccd_ratio": 0.6550868486352357,
+      "armijo_ratio": 0.34491315136476425,
+      "grad_jump3x": 83,
+      "grad_jump3x_ratio": 0.1031055900621118
+    },
+    "round2_block": {
+      "name": "round2_block",
+      "newton_iters": 485,
+      "ls_trials": 1563,
+      "ls_per_iter": 3.222680412371134,
+      "not_descent": 218,
+      "not_descent_ratio": 0.44948453608247424,
+      "regularized": 168,
+      "regularized_ratio": 0.3463917525773196,
+      "step_min": 1.9131900204944247e-08,
+      "step_p25": 0.00048470396481132985,
+      "step_med": 0.01108038812268185,
+      "step_p75": 0.1233271006550926,
+      "step_max": 0.995,
+      "full_step_ratio": 0.10927835051546392,
+      "ccd_ratio": 0.23505154639175257,
+      "armijo_ratio": 0.7649484536082474,
+      "grad_jump3x": 17,
+      "grad_jump3x_ratio": 0.03512396694214876
+    },
+    "round3_full": {
+      "name": "round3_full",
+      "newton_iters": 1291,
+      "ls_trials": 3054,
+      "ls_per_iter": 2.3656080557707204,
+      "not_descent": 681,
+      "not_descent_ratio": 0.5274980635166537,
+      "regularized": 480,
+      "regularized_ratio": 0.3718048024786987,
+      "step_min": 1.9131900204944247e-08,
+      "step_p25": 0.007590704451895069,
+      "step_med": 0.124375,
+      "step_p75": 0.995,
+      "step_max": 0.995,
+      "full_step_ratio": 0.32532920216886135,
+      "ccd_ratio": 0.4972889233152595,
+      "armijo_ratio": 0.5027110766847405,
+      "grad_jump3x": 101,
+      "grad_jump3x_ratio": 0.07829457364341086
+    }
+  },
+  "solo_done": [
+    {
+      "solo": 0,
+      "it": 15,
+      "grad": 9.215718661260145e-07
+    },
+    {
+      "solo": 1,
+      "it": 15,
+      "grad": 9.445778944807528e-07
+    },
+    {
+      "solo": 2,
+      "it": 33,
+      "grad": 5.863851165556444e-08
+    },
+    {
+      "solo": 3,
+      "it": 17,
+      "grad": 5.441944823062417e-07
+    },
+    {
+      "solo": 4,
+      "it": 55,
+      "grad": 3.098490419901831e-07
+    },
+    {
+      "solo": 5,
+      "it": 51,
+      "grad": 6.128430878009219e-07
+    },
+    {
+      "solo": 6,
+      "it": 28,
+      "grad": 3.726805077495529e-07
+    },
+    {
+      "solo": 7,
+      "it": 41,
+      "grad": 2.3749797115333245e-07
+    },
+    {
+      "solo": 8,
+      "it": 38,
+      "grad": 6.825277217528321e-07
+    },
+    {
+      "solo": 9,
+      "it": 62,
+      "grad": 8.415563966755621e-07
+    },
+    {
+      "solo": 10,
+      "it": 61,
+      "grad": 2.4133722096209655e-08
+    },
+    {
+      "solo": 11,
+      "it": 40,
+      "grad": 1.5941450667837504e-07
+    },
+    {
+      "solo": 12,
+      "it": 35,
+      "grad": 3.029715131644538e-07
+    },
+    {
+      "solo": 13,
+      "it": 69,
+      "grad": 1.4717851127252057e-07
+    },
+    {
+      "solo": 14,
+      "it": 91,
+      "grad": 1.3603696866397655e-08
+    },
+    {
+      "solo": 15,
+      "it": 19,
+      "grad": 3.054705150239711e-07
+    },
+    {
+      "solo": 16,
+      "it": 44,
+      "grad": 8.469098297731486e-07
+    },
+    {
+      "solo": 17,
+      "it": 36,
+      "grad": 6.938820888222577e-07
+    },
+    {
+      "solo": 18,
+      "it": 37,
+      "grad": 1.85116720533673e-07
+    },
+    {
+      "solo": 19,
+      "it": 19,
+      "grad": 9.594271566734777e-07
+    }
+  ],
+  "block_done": [
+    {
+      "blk": 0,
+      "it": 392,
+      "grad": 7.00643174968895e-08
+    }
+  ],
+  "phase_lines": [
+    "after solo: E=3.080111e+01  ‖∇E‖=1.693101e+01  (full weights, all-to-all coll)"
+  ],
+  "profile": {}
+}

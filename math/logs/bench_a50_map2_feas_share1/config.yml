@@ -1,0 +1,113 @@
+# Shared (optimizer5.py / viz)
+k: 3
+cp_spacing_cg_m: 4.0          # c_g control-point spacing. Keep BELOW wp_seg: snapping in
+                              # init_spatial_cg maps each waypoint to its nearest control point,
+                              # so a coarser cg than wp_seg drops A* corners silently.
+cp_spacing_cd_m: 4.0          # c_d (time) spacing, independent of cg. This is the cheap DOF knob:
+                              # raising it thins the speed profile without touching path fidelity.
+reparam: "spline"
+traj_duration: 30
+v_ref: 1.0                    # c_d init speed.
+coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
+traj_plot_xy_max: 30.0
+viz_n_t: 40
+viz_n_s: 30
+viz_n_plot: 120
+viz_decimals: 4
+viz_print_quad_rows: 6
+d_wall: 0.4
+wall_x0: 0.06
+repair_wall_margin: 1.0       # traj_init.repair
+repair_shrink_steps: 10       # traj_init.repair
+cd_box_x0: 1.0e-4
+cd_mono_mode: xdot            
+# cd_mono_delta: 0.01           # c2hinge only: cubic ramp on (0,delta], then quadratic
+# cd_mono_beta: 50.0            # softplus only: (softplus(beta*(c_d[j]-c_d[j+1]))/beta)^2
+cd_mono_xdot_eps: 1.0e-9      # xdot only
+wall_n_samples: 300
+len_n_samples: 300
+map_path: maps/map2.txt
+# agents_init_path: agents/a100_map2_feas_attr10.json   # LEGACY: derived from the above, same 76 dead pairs
+agents_init_path: agents/a50_map2_feas_share1.json
+wp_seg: 5.0
+
+sdf_interp: bicubic           # bilinear | bicubic
+cd_box_mode: clog             # softplus | clog
+coll_tau: 0.3                 
+coll_x0: 0.06                
+ccd_margin: 1.0e-5            
+ccd_box_ftb: 0.995           
+coll_n_t: 0                   
+pair_beta: 25.0               # attraction only (collision is clog, no beta)
+attr_sigma: 1.2              
+
+dtype: float64
+device: cpu                   # cpu | mps | cuda
+v_min: -0.1
+v_max: 2.1
+vel_beta: 100.0               
+backend: cpp                  # autograd | ana | cpp
+
+log_steps: false
+log_every: 1                   # record loss/log every N-th Newton step (plus step 0)
+log_per_agent: false             # also write one grad + one hess figure per agent (shared y-axis)
+viz_before_after: true
+verify_grad_hess: false
+
+weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
+
+freeze_cell: 12.0              # optimizer5 spatial grid cell (mean p on t_coll)
+freeze_max_block: 40           # optimizer5: split a cell if more than this many agents
+
+# Round-2 blocking: `grid` = fixed 12 m cells; `coupling` merges agents along the collision
+# barrier graph. Cost is superlinear in a block's free DOF, so the cap is in DOF
+# (`freeze_max_block_dof`), not agents -- `freeze_max_block` never fires here.
+freeze_block_mode: coupling
+freeze_max_block_dof: 255
+freeze_coupling_margin: 1.0    # coupling edges for pairs closer than 2*coll_tau + this (metres)
+
+stage_solo:  true
+stage_block: true
+stage_full: true
+solo_attraction: true       
+
+max_iter_solo: 100
+max_iter_block: 1000         # Flat lower cap REJECTED 2026-09-07 (OPEN-10 item 5): at 100
+                             # agents one block stalls (blk2 2023s=46%), capping at 300 iters wins
+                             # 19% (4371s->3549s); at 50 agents same cap loses 52% (663s->1006s).
+max_iter_full: 4000
+
+# Round-2 stall detection (OPEN-10 item 5): IMPLEMENTED, MEASURED, REJECTED, OFF. Solve a
+# block in chunks, stop early when BOTH decades/iter and step_rel drop below threshold
+# (chunked re-entry, no per-iter callback). Measured: a50 663s->891s (+34%), a100 4371s->5379s (+23%).
+block_stall_enable: false
+block_stall_chunk: 100
+block_stall_decades_per_iter: 1.0e-3
+block_stall_step_rel: 1.0e-6
+
+# Round-2 multi-pass (joint_sweeps) tried & REMOVED 2026-09-06: sweep 2 made the global
+# gradient WORSE (6.01e-01 -> 1.02e+00). Single-pass block solve + one global Newton (round
+# 3) is cheaper -- re-confirms the original OPEN-5 conclusion.
+
+# Round-2 block parallelism (OPEN-10 item 4): colours solved concurrently, but OFF -- two
+# full 50-agent runs (`logs/a50_par`) segfaulted running 8 blocks concurrently (likely a
+# non-thread-safe C++ global). DO NOT re-enable until found.
+block_parallel_enable: false
+block_parallel_workers: 4
+
+# Optional polysolve knobs; EMPTY = today's behaviour. Applied ONLY to round-2 blocks
+# (round 1/3 keep built-in defaults); every knob is path-changing, so judge on TOTAL WALL.
+# Only winner so far: newton_reg_weight_min=1e-2 (replay: ‖∇f‖ 3.464e-01 -> 1.924e-01).
+ls_step_ratio: 0.5                 # /line_search/step_ratio (polysolve default 0.5)
+ls_init_step_size: 1.0              # /line_search/default_init_step_size (default 1.0)
+ls_max_step_size_iter: 12           # /line_search/max_step_size_iter — PAIRED with newton_reg_weight_min=1e-2; combo 3489s vs 4371s baseline (-20%). Alone (12) is a no-op.
+ls_armijo_c: 1.0e-4                 # /line_search/Armijo/c -- no-op under RobustArmijo
+newton_reg_weight_min: 1e-2         # /Newton/reg_weight_min — round-2 stall fix; MUST pair w/ ls_max_step_size_iter=12 (reg alone=4846s, slower than baseline)
+newton_reg_weight_min_full: 0.0     # round-3 GLOBAL Newton reg (0 = off); OPEN-12 round-3 plateau fix
+newton_force_psd_projection: false  # /Newton/force_psd_projection (default false)
+x_delta_tol: 0.0                    # /x_delta_tol (‖Δx‖ early-stop, 0 = off)
+rel_x_delta_tol: 0.0                # /rel_x_delta_tol (0 = off)
+
+tol_solo: 1.0e-6
+tol_block: 1.0e-6
+tol_full: 1.0e-6

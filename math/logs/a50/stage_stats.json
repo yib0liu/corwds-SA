@@ -1,0 +1,105 @@
+{
+  "log": "a50",
+  "boundaries": {
+    "r1": 89,
+    "after_solo": 57707,
+    "r2": 57709,
+    "r2_total": 92756,
+    "r3": 92759,
+    "full_done": 109881
+  },
+  "segments": {
+    "round1_solo": {
+      "name": "round1_solo",
+      "newton_iters": 2127,
+      "ls_trials": 5612,
+      "ls_per_iter": 2.638457921955806,
+      "not_descent": 918,
+      "not_descent_ratio": 0.4315937940761636,
+      "regularized": 609,
+      "regularized_ratio": 0.2863187588152327,
+      "step_min": 3.541406648080404e-10,
+      "step_p25": 0.024534261694204387,
+      "step_med": 0.48368252542324075,
+      "step_p75": 0.995,
+      "step_max": 0.995,
+      "full_step_ratio": 0.41556603773584905,
+      "ccd_ratio": 0.5867924528301887,
+      "armijo_ratio": 0.41320754716981134,
+      "grad_jump3x": 178,
+      "grad_jump3x_ratio": 0.08372530573847602
+    },
+    "round2_block": {
+      "name": "round2_block",
+      "newton_iters": 1148,
+      "ls_trials": 5334,
+      "ls_per_iter": 4.646341463414634,
+      "not_descent": 443,
+      "not_descent_ratio": 0.3858885017421603,
+      "regularized": 378,
+      "regularized_ratio": 0.32926829268292684,
+      "step_min": 3.3704860691475938e-09,
+      "step_p25": 0.0009329436325452136,
+      "step_med": 0.024087412521858774,
+      "step_p75": 0.24875,
+      "step_max": 0.995,
+      "full_step_ratio": 0.13414634146341464,
+      "ccd_ratio": 0.2229965156794425,
+      "armijo_ratio": 0.7770034843205574,
+      "grad_jump3x": 50,
+      "grad_jump3x_ratio": 0.043591979075850044
+    },
+    "round3_full": {
+      "name": "round3_full",
+      "newton_iters": 544,
+      "ls_trials": 3085,
+      "ls_per_iter": 5.670955882352941,
+      "not_descent": 140,
+      "not_descent_ratio": 0.25735294117647056,
+      "regularized": 159,
+      "regularized_ratio": 0.2922794117647059,
+      "step_min": 2.111601619554563e-07,
+      "step_p25": 0.00032598274570840296,
+      "step_med": 0.0077734375,
+      "step_p75": 0.0621875,
+      "step_max": 0.995,
+      "full_step_ratio": 0.05514705882352941,
+      "ccd_ratio": 0.07720588235294118,
+      "armijo_ratio": 0.9227941176470589,
+      "grad_jump3x": 10,
+      "grad_jump3x_ratio": 0.01841620626151013
+    }
+  },
+  "solo_done_count": 50,
+  "block_done_count": 8,
+  "phase_lines": [
+    "after solo: E=7.600478e+01  ‖∇E‖=1.696146e+01  (full weights, all-to-all coll)",
+    "  round 2 total solve time = 269.446s over 8 block-solves",
+    "after joint: E=7.496229e+01  ‖∇E‖=9.513221e-02  (full weights, all-to-all coll)",
+    "  [full] done it=544 ‖∇‖=2.2112854407001485e-07  E=7.491817e+01"
+  ],
+  "profile": {
+    "value": {
+      "calls": 36431,
+      "total_s": 274.224,
+      "avg_s": 0.0075
+    },
+    "gradient": {
+      "calls": 18513,
+      "total_s": 364.12,
+      "avg_s": 0.0197
+    },
+    "hessian": {
+      "calls": 4195,
+      "total_s": 125.113,
+      "avg_s": 0.0298
+    },
+    "max_step_size": {
+      "calls": 3819,
+      "total_s": 164.188,
+      "avg_s": 0.043
+    },
+    "sum_calls": 62958,
+    "sum_total_s": 927.646
+  }
+}

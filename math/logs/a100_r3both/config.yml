@@ -1,0 +1,3 @@
+# OPEN-12 round-3 plateau fix — variant C: BOTH round-3 reg AND relaxed tol.
+newton_reg_weight_min_full: 1e-2
+tol_full: 1.0e-4

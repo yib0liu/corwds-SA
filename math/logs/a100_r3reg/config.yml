@@ -1,0 +1,4 @@
+# OPEN-12 round-3 plateau fix — variant A: round-3 regularization ONLY.
+# Base = current config.yml defaults (coupling+255, 100 agents, reg_weight_min=1e-2 + ls_max_step_size_iter=12).
+# Only adds reg to the round-3 GLOBAL Newton (round 2 keeps its own reg).
+newton_reg_weight_min_full: 1e-2

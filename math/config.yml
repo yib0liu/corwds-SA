@@ -28,7 +28,7 @@ wall_n_samples: 300
 len_n_samples: 300
 map_path: maps/map2.txt
 # agents_init_path: agents/a100_map2_feas_attr10.json   # LEGACY: derived from the above, same 76 dead pairs
-agents_init_path: agents/a50_map2_feas_attr.json
+agents_init_path: agents/a100_map2_feas_attr.json
 wp_seg: 5.0
 
 sdf_interp: bicubic           # bilinear | bicubic
@@ -63,7 +63,7 @@ freeze_max_block: 40           # optimizer5: split a cell if more than this many
 # barrier graph. Cost is superlinear in a block's free DOF, so the cap is in DOF
 # (`freeze_max_block_dof`), not agents -- `freeze_max_block` never fires here.
 freeze_block_mode: coupling
-freeze_max_block_dof: 180
+freeze_max_block_dof: 255
 freeze_coupling_margin: 1.0    # coupling edges for pairs closer than 2*coll_tau + this (metres)
 
 stage_solo:  true
@@ -103,6 +103,7 @@ ls_init_step_size: 1.0              # /line_search/default_init_step_size (defau
 ls_max_step_size_iter: 12           # /line_search/max_step_size_iter — PAIRED with newton_reg_weight_min=1e-2; combo 3489s vs 4371s baseline (-20%). Alone (12) is a no-op.
 ls_armijo_c: 1.0e-4                 # /line_search/Armijo/c -- no-op under RobustArmijo
 newton_reg_weight_min: 1e-2         # /Newton/reg_weight_min — round-2 stall fix; MUST pair w/ ls_max_step_size_iter=12 (reg alone=4846s, slower than baseline)
+newton_reg_weight_min_full: 0.0     # round-3 GLOBAL Newton reg (0 = off); OPEN-12 round-3 plateau fix
 newton_force_psd_projection: false  # /Newton/force_psd_projection (default false)
 x_delta_tol: 0.0                    # /x_delta_tol (‖Δx‖ early-stop, 0 = off)
 rel_x_delta_tol: 0.0                # /rel_x_delta_tol (0 = off)

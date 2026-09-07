@@ -1035,6 +1035,7 @@ def optimize(
                     "max_iterations": CONFIG["max_iter_full"],
                     "allow_out_of_iterations": True,
                     "grad_norm_tol": float(CONFIG["tol_full"]),
+                    "Newton": {"reg_weight_min": float(CONFIG["newton_reg_weight_min_full"])},
                 }, 
                 {
                     "solver": "Eigen::PardisoLDLT"

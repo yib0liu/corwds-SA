@@ -57,6 +57,10 @@ def chord_length_params(waypoints: Tensor) -> tuple[Tensor, Tensor]:
     wp = waypoints.reshape(-1, waypoints.shape[-1])
     lens = (wp[1:] - wp[:-1]).norm(dim=-1)
     cum = torch.cat([lens.new_zeros(1), lens.cumsum(0)])
+    if float(cum[-1]) <= 0.0:
+        # degenerate (start==end): a stationary trajectory, s is meaningless -> all zero
+        s = torch.zeros(wp.shape[0], dtype=wp.dtype, device=wp.device)
+        return s, cum
     return cum / cum[-1], cum
 
 
@@ -65,6 +69,13 @@ def resample_polyline(waypoints: Tensor, n: int) -> Tensor:
     wp = waypoints.reshape(-1, waypoints.shape[-1])
     seg = wp[1:] - wp[:-1]
     lens = seg.norm(dim=-1)
+    total = float(lens.sum())
+    if total <= 0.0:
+        # degenerate (start==end): a stationary trajectory pinned at the single point.
+        # This is a NORMAL scenario -- a multi-round solve hands an agent whose start already
+        # equals its goal, so its next round begins and ends at the same place. Return n copies
+        # of that point instead of dividing by a zero segment length.
+        return wp[0].reshape(1, -1).expand(n, -1).contiguous().clone()
     cum = torch.cat([lens.new_zeros(1), lens.cumsum(0)])
     targets = torch.linspace(0.0, float(cum[-1]), n, dtype=wp.dtype, device=wp.device)
     out = torch.zeros(n, wp.shape[-1], dtype=wp.dtype, device=wp.device)

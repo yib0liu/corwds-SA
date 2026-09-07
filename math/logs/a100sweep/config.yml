@@ -1,0 +1,81 @@
+# Shared (optimizer5.py / viz)
+k: 3
+cp_spacing_cg_m: 4.0          # c_g control-point spacing. Keep BELOW wp_seg: snapping in
+                              # init_spatial_cg maps each waypoint to its nearest control point,
+                              # so a coarser cg than wp_seg drops A* corners silently.
+cp_spacing_cd_m: 4.0          # c_d (time) spacing, independent of cg. This is the cheap DOF knob:
+                              # raising it thins the speed profile without touching path fidelity.
+reparam: "spline"
+traj_duration: 30
+v_ref: 1.0                    # c_d init speed.
+coll_horizon: 10              # collision on [0, coll_horizon]; attr uses its own [t0,t1]
+traj_plot_xy_max: 30.0
+viz_n_t: 40
+viz_n_s: 30
+viz_n_plot: 120
+viz_decimals: 4
+viz_print_quad_rows: 6
+d_wall: 0.4
+wall_x0: 0.06
+repair_wall_margin: 1.0       # traj_init.repair
+repair_shrink_steps: 10       # traj_init.repair
+cd_box_x0: 1.0e-4
+cd_mono_mode: xdot            
+# cd_mono_delta: 0.01           # c2hinge only: cubic ramp on (0,delta], then quadratic
+# cd_mono_beta: 50.0            # softplus only: (softplus(beta*(c_d[j]-c_d[j+1]))/beta)^2
+cd_mono_xdot_eps: 1.0e-9      # xdot only
+wall_n_samples: 300
+len_n_samples: 300
+map_path: maps/map2.txt
+# agents_init_path: agents/a100_map2_feas_attr10.json   # LEGACY: derived from the above, same 76 dead pairs
+agents_init_path: agents/a100_map2_feas_attr.json
+wp_seg: 5.0
+
+sdf_interp: bicubic           # bilinear | bicubic
+cd_box_mode: clog             # softplus | clog
+coll_tau: 0.3                 
+coll_x0: 0.06                
+ccd_margin: 1.0e-5            
+ccd_box_ftb: 0.995           
+coll_n_t: 0                   
+pair_beta: 25.0               # attraction only (collision is clog, no beta)
+attr_sigma: 1.2              
+
+dtype: float64
+device: cpu                   # cpu | mps | cuda
+v_min: -0.1
+v_max: 2.1
+vel_beta: 100.0               
+backend: cpp                  # autograd | ana | cpp
+
+log_steps: false
+log_every: 1                   # record loss/log every N-th Newton step (plus step 0)
+log_per_agent: false             # also write one grad + one hess figure per agent (shared y-axis)
+viz_before_after: true
+verify_grad_hess: false
+
+weights: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]  # vel,len,tgt,wall,coll,attr,box,mono
+
+freeze_cell: 12.0              # optimizer5 spatial grid cell (mean p on t_coll)
+freeze_max_block: 40           # optimizer5: split a cell if more than this many agents
+
+stage_solo:  true
+stage_block: true
+stage_full: true
+solo_attraction: true       
+
+max_iter_solo: 100
+max_iter_solo_retry: 400      # second pass over the solos still above tol_solo, restarted from
+                              # the settled obstacle field. 0 disables. Paid only by the few that
+                              # need it; a single cut-off solo can dominate the whole run's cost.
+max_iter_block: 1000
+max_iter_full: 4000
+
+joint_sweeps: 3               # round-2 Gauss-Seidel sweeps over the SAME blocks (1 = old behaviour)
+joint_sweep_gain: 10.0        # stop sweeping when a sweep improves global ‖∇E‖ by less than this
+                              # factor: the rest of the residual is cross-block, which only the
+                              # unblocked round 3 can see.
+
+tol_solo: 1.0e-6
+tol_block: 1.0e-6
+tol_full: 1.0e-6

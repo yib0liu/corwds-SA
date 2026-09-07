@@ -1,0 +1,1795 @@
+{
+  "generated_at": "2026-09-07 21:02:07",
+  "done": [
+    {
+      "run": "bench_agents_small_short_map2",
+      "n_agents": 8,
+      "E_before": 2.1610501960510127,
+      "E_after_solo": 1.7425050340586827,
+      "E_after_joint": 1.7425050340585315,
+      "E_after_full": 1.7425050340585082,
+      "gnorm_after_full": 1.1182489738557854e-07,
+      "hess_nnz": 557,
+      "wall_s": 2.6639575511217117,
+      "n_blocks": 8,
+      "reduction_ratio": 0.8063232576654945,
+      "status": "CONVERGED",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            0
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 2.1992326348374626e-07,
+          "E": 1.0833333333345392,
+          "t_s": 0.044,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            1
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 1.8540271023036023e-07,
+          "E": 0.06666666666679191,
+          "t_s": 0.036,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            2
+          ],
+          "free": 9,
+          "it": 1,
+          "gnorm": 7.205499284049488e-08,
+          "E": 0.11333333333949368,
+          "t_s": 0.037,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            3
+          ],
+          "free": 9,
+          "it": 1,
+          "gnorm": 7.205499284049486e-08,
+          "E": 0.11333333333949362,
+          "t_s": 0.036,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            4
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 1.854027071435706e-07,
+          "E": 0.05666666666679933,
+          "t_s": 0.036,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 5,
+          "agents": [
+            5
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 1.854027147297762e-07,
+          "E": 0.09666666666677787,
+          "t_s": 0.035,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 6,
+          "agents": [
+            6
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 1.85402713702275e-07,
+          "E": 0.08666666666678165,
+          "t_s": 0.036,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            7
+          ],
+          "free": 9,
+          "it": 1,
+          "gnorm": 3.681794899004068e-09,
+          "E": 0.1258383673778545,
+          "t_s": 0.037,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 0,
+        "agents": [
+          0
+        ],
+        "free": 18,
+        "it": 1,
+        "gnorm": 2.1992326348374626e-07,
+        "E": 1.0833333333345392,
+        "t_s": 0.044,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a100_map2_feas_share1",
+      "n_agents": 100,
+      "E_before": 64218778.188658655,
+      "E_after_solo": 64217863.853312455,
+      "E_after_joint": 64217820.502345406,
+      "E_after_full": 64217820.50200483,
+      "gnorm_after_full": 778.6695282333302,
+      "hess_nnz": 32483,
+      "wall_s": 6646.95861633867,
+      "n_blocks": 10,
+      "reduction_ratio": 0.9999850871243453,
+      "status": "FAILED (energy not reduced)",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            0,
+            8,
+            25,
+            28,
+            38,
+            47,
+            49,
+            59,
+            63,
+            74,
+            75,
+            94,
+            98
+          ],
+          "free": 213,
+          "it": 399,
+          "gnorm": 8.806331792335655e-07,
+          "E": 13.804741485057317,
+          "t_s": 90.573,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            11,
+            15,
+            21,
+            30,
+            33,
+            39,
+            43,
+            45,
+            54,
+            56,
+            62,
+            64,
+            69,
+            70,
+            76,
+            92
+          ],
+          "free": 198,
+          "it": 1000,
+          "gnorm": 35.782614674114754,
+          "E": 20000011.975271404,
+          "t_s": 170.242,
+          "chunks": 1,
+          "stop": "cap"
+        },
+        {
+          "block": 2,
+          "agents": [
+            1,
+            4,
+            35,
+            48,
+            58,
+            79,
+            89,
+            97
+          ],
+          "free": 138,
+          "it": 360,
+          "gnorm": 2.3921847917093097e-07,
+          "E": 8.948888042763853,
+          "t_s": 49.226,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            17,
+            20,
+            29,
+            32,
+            36,
+            42,
+            50,
+            65,
+            66,
+            77,
+            81,
+            90,
+            95
+          ],
+          "free": 213,
+          "it": 350,
+          "gnorm": 3.5354830587649634e-08,
+          "E": 18.30421003430209,
+          "t_s": 91.986,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            7,
+            13,
+            19,
+            44,
+            46,
+            84
+          ],
+          "free": 117,
+          "it": 1000,
+          "gnorm": 777.8478674807797,
+          "E": 44217730.360224135,
+          "t_s": 400.682,
+          "chunks": 1,
+          "stop": "cap"
+        },
+        {
+          "block": 5,
+          "agents": [
+            2,
+            12,
+            24,
+            52,
+            78,
+            85,
+            87,
+            99
+          ],
+          "free": 135,
+          "it": 414,
+          "gnorm": 2.750034360491636e-07,
+          "E": 8.143897292211669,
+          "t_s": 49.567,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 6,
+          "agents": [
+            3
+          ],
+          "free": 6,
+          "it": 7,
+          "gnorm": 2.2932389911878607e-07,
+          "E": 0.0866672912953158,
+          "t_s": 0.133,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            5,
+            10,
+            14,
+            16,
+            27,
+            31,
+            55,
+            60,
+            67,
+            71,
+            83,
+            86,
+            93,
+            96
+          ],
+          "free": 213,
+          "it": 228,
+          "gnorm": 9.6972693612515e-07,
+          "E": 12.140780992194365,
+          "t_s": 61.195,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 8,
+          "agents": [
+            6,
+            9,
+            23,
+            34,
+            41,
+            51,
+            68,
+            80,
+            82
+          ],
+          "free": 123,
+          "it": 140,
+          "gnorm": 4.850885453083404e-07,
+          "E": 6.0404045172799306,
+          "t_s": 19.409,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 9,
+          "agents": [
+            18,
+            22,
+            26,
+            37,
+            40,
+            53,
+            57,
+            61,
+            72,
+            73,
+            88,
+            91
+          ],
+          "free": 183,
+          "it": 268,
+          "gnorm": 3.39279751100419e-07,
+          "E": 10.699772403566882,
+          "t_s": 45.256,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 2,
+      "dominant_block": {
+        "block": 4,
+        "agents": [
+          7,
+          13,
+          19,
+          44,
+          46,
+          84
+        ],
+        "free": 117,
+        "it": 1000,
+        "gnorm": 777.8478674807797,
+        "E": 44217730.360224135,
+        "t_s": 400.682,
+        "chunks": 1,
+        "stop": "cap"
+      }
+    },
+    {
+      "run": "bench_a10_map2_feas_b0",
+      "n_agents": 10,
+      "E_before": 4918.159545835658,
+      "E_after_solo": 606.2846917646481,
+      "E_after_joint": 415.9692604278678,
+      "E_after_full": 415.96926042786805,
+      "gnorm_after_full": 6.159973493887423e-08,
+      "hess_nnz": 3552,
+      "wall_s": 84.35162067040801,
+      "n_blocks": 3,
+      "reduction_ratio": 0.08457823634047837,
+      "status": "CONVERGED",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            0,
+            3,
+            4,
+            5,
+            8,
+            9
+          ],
+          "free": 90,
+          "it": 254,
+          "gnorm": 5.782425757630602e-07,
+          "E": 411.0615588003582,
+          "t_s": 29.724,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            1,
+            2,
+            7
+          ],
+          "free": 42,
+          "it": 149,
+          "gnorm": 6.725746292589175e-08,
+          "E": 3.885688292871399,
+          "t_s": 9.026,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            6
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 2.437253421204359e-07,
+          "E": 1.0220133346381706,
+          "t_s": 0.042,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 0,
+        "agents": [
+          0,
+          3,
+          4,
+          5,
+          8,
+          9
+        ],
+        "free": 90,
+        "it": 254,
+        "gnorm": 5.782425757630602e-07,
+        "E": 411.0615588003582,
+        "t_s": 29.724,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a10_map2_feas_share1",
+      "n_agents": 10,
+      "E_before": 2177.9036671142503,
+      "E_after_solo": 99.65920333127339,
+      "E_after_joint": 17.84130799939558,
+      "E_after_full": 17.841307999395575,
+      "gnorm_after_full": 9.070858812621987e-07,
+      "hess_nnz": 3456,
+      "wall_s": 69.05045782402158,
+      "n_blocks": 4,
+      "reduction_ratio": 0.008191963799315114,
+      "status": "CONVERGED",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            3,
+            6
+          ],
+          "free": 42,
+          "it": 42,
+          "gnorm": 6.611843587655965e-07,
+          "E": 3.175046255493414,
+          "t_s": 2.324,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            0,
+            1,
+            8
+          ],
+          "free": 54,
+          "it": 331,
+          "gnorm": 7.089689387299764e-08,
+          "E": 4.8351611377554224,
+          "t_s": 22.727,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            2,
+            5,
+            7,
+            9
+          ],
+          "free": 45,
+          "it": 59,
+          "gnorm": 5.823275215768248e-07,
+          "E": 9.008939781688092,
+          "t_s": 4.596,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            4
+          ],
+          "free": 15,
+          "it": 1,
+          "gnorm": 8.061449526407321e-08,
+          "E": 0.822160824458648,
+          "t_s": 0.041,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 2,
+        "agents": [
+          2,
+          5,
+          7,
+          9
+        ],
+        "free": 45,
+        "it": 59,
+        "gnorm": 5.823275215768248e-07,
+        "E": 9.008939781688092,
+        "t_s": 4.596,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a10_map2_feas_share2",
+      "n_agents": 10,
+      "E_before": 3255.7235788453395,
+      "E_after_solo": 105.40966846577011,
+      "E_after_joint": 45.075351445943824,
+      "E_after_full": 45.075351445943845,
+      "gnorm_after_full": 9.585067475278913e-07,
+      "hess_nnz": 3783,
+      "wall_s": 79.56400172039866,
+      "n_blocks": 4,
+      "reduction_ratio": 0.01384495653710567,
+      "status": "CONVERGED",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            4,
+            5
+          ],
+          "free": 39,
+          "it": 42,
+          "gnorm": 3.21626962937991e-07,
+          "E": 4.731513224312128,
+          "t_s": 2.23,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            1,
+            2,
+            3
+          ],
+          "free": 60,
+          "it": 157,
+          "gnorm": 5.679920897892205e-07,
+          "E": 5.055193039142446,
+          "t_s": 10.228,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            0,
+            6,
+            7,
+            9
+          ],
+          "free": 57,
+          "it": 174,
+          "gnorm": 6.212109466185608e-07,
+          "E": 34.5945980419321,
+          "t_s": 16.421,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            8
+          ],
+          "free": 15,
+          "it": 1,
+          "gnorm": 8.850141007680736e-08,
+          "E": 0.6940471405571533,
+          "t_s": 0.073,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 2,
+        "agents": [
+          0,
+          6,
+          7,
+          9
+        ],
+        "free": 57,
+        "it": 174,
+        "gnorm": 6.212109466185608e-07,
+        "E": 34.5945980419321,
+        "t_s": 16.421,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a20_map2_feas_attr",
+      "n_agents": 20,
+      "E_before": 1287.1571929317845,
+      "E_after_solo": 122.36609859337769,
+      "E_after_joint": 71.37196519727765,
+      "E_after_full": 71.37196519570759,
+      "gnorm_after_full": 4.954103161243494e-07,
+      "hess_nnz": 6803,
+      "wall_s": 118.6271239593625,
+      "n_blocks": 8,
+      "reduction_ratio": 0.05544929988942702,
+      "status": "CONVERGED",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            17,
+            19
+          ],
+          "free": 39,
+          "it": 63,
+          "gnorm": 2.9040125492048444e-08,
+          "E": 3.247913933739052,
+          "t_s": 2.57,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            0,
+            1,
+            3,
+            4,
+            5,
+            9,
+            11,
+            16
+          ],
+          "free": 153,
+          "it": 342,
+          "gnorm": 7.540885457420918e-07,
+          "E": 53.87913159774026,
+          "t_s": 55.711,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            2
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 1.1664586256491077e-07,
+          "E": 1.0220133346382008,
+          "t_s": 0.042,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            6
+          ],
+          "free": 21,
+          "it": 1,
+          "gnorm": 6.457784710990718e-08,
+          "E": 1.4166666666677008,
+          "t_s": 0.04,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            7,
+            8,
+            12,
+            18
+          ],
+          "free": 75,
+          "it": 2,
+          "gnorm": 7.766393541719081e-07,
+          "E": 5.133728437559379,
+          "t_s": 0.439,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 5,
+          "agents": [
+            10,
+            13
+          ],
+          "free": 36,
+          "it": 13,
+          "gnorm": 6.180259706350827e-07,
+          "E": 2.490391810926184,
+          "t_s": 0.356,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 6,
+          "agents": [
+            14
+          ],
+          "free": 27,
+          "it": 2,
+          "gnorm": 5.750765883017079e-07,
+          "E": 3.046666666982957,
+          "t_s": 0.121,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            15
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 1.5329288127241396e-07,
+          "E": 1.1354527490238826,
+          "t_s": 0.038,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 1,
+        "agents": [
+          0,
+          1,
+          3,
+          4,
+          5,
+          9,
+          11,
+          16
+        ],
+        "free": 153,
+        "it": 342,
+        "gnorm": 7.540885457420918e-07,
+        "E": 53.87913159774026,
+        "t_s": 55.711,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a20_map2_feas_share1",
+      "n_agents": 20,
+      "E_before": 648.8849866499204,
+      "E_after_solo": 30.722098411781232,
+      "E_after_joint": 17.824007687386004,
+      "E_after_full": 17.824007687386004,
+      "gnorm_after_full": 7.155800934374885e-07,
+      "hess_nnz": 5462,
+      "wall_s": 96.00403943285346,
+      "n_blocks": 10,
+      "reduction_ratio": 0.027468670186697085,
+      "status": "CONVERGED",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            12,
+            14
+          ],
+          "free": 33,
+          "it": 32,
+          "gnorm": 1.7169758124248075e-07,
+          "E": 1.960680749508367,
+          "t_s": 1.548,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            9,
+            15,
+            17,
+            19
+          ],
+          "free": 138,
+          "it": 250,
+          "gnorm": 2.7098709229785994e-07,
+          "E": 8.620618260374595,
+          "t_s": 47.587,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            5
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 6.886097718490975e-08,
+          "E": 0.9993626037687098,
+          "t_s": 0.047,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            6
+          ],
+          "free": 21,
+          "it": 1,
+          "gnorm": 7.042708501206691e-08,
+          "E": 1.5594920615567787,
+          "t_s": 0.041,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            7,
+            18
+          ],
+          "free": 24,
+          "it": 1,
+          "gnorm": 2.6422727315961085e-07,
+          "E": 0.8749048841825589,
+          "t_s": 0.054,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 5,
+          "agents": [
+            8
+          ],
+          "free": 12,
+          "it": 1,
+          "gnorm": 2.512549204283324e-07,
+          "E": 0.40333333333547794,
+          "t_s": 0.039,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 6,
+          "agents": [
+            10
+          ],
+          "free": 9,
+          "it": 1,
+          "gnorm": 4.059195088255256e-10,
+          "E": 0.21666666666975973,
+          "t_s": 0.039,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            11
+          ],
+          "free": 27,
+          "it": 1,
+          "gnorm": 9.082700567890409e-11,
+          "E": 3.1256157946560754,
+          "t_s": 0.039,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 8,
+          "agents": [
+            13
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 2.2824653756263947e-07,
+          "E": 0.030000000000170893,
+          "t_s": 0.039,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 9,
+          "agents": [
+            16
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 1.854026991976154e-07,
+          "E": 0.03333333333349626,
+          "t_s": 0.04,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 1,
+        "agents": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          9,
+          15,
+          17,
+          19
+        ],
+        "free": 138,
+        "it": 250,
+        "gnorm": 2.7098709229785994e-07,
+        "E": 8.620618260374595,
+        "t_s": 47.587,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a20_map2_feas_share2",
+      "n_agents": 20,
+      "E_before": 1268.259265577112,
+      "E_after_solo": 118.86446437164457,
+      "E_after_joint": 86.09371251520597,
+      "E_after_full": 86.09355013824712,
+      "gnorm_after_full": 0.021631554201754794,
+      "hess_nnz": 5359,
+      "wall_s": 3613.0501439385116,
+      "n_blocks": 9,
+      "reduction_ratio": 0.06788324160129111,
+      "status": "PARTIAL (gnorm high)",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            4,
+            5,
+            11,
+            13,
+            15,
+            19
+          ],
+          "free": 78,
+          "it": 107,
+          "gnorm": 1.698569349617172e-08,
+          "E": 69.57809098595578,
+          "t_s": 12.883,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            6,
+            7,
+            10,
+            18
+          ],
+          "free": 66,
+          "it": 86,
+          "gnorm": 1.7101595989541482e-07,
+          "E": 7.141749728493091,
+          "t_s": 7.564,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            0
+          ],
+          "free": 12,
+          "it": 1,
+          "gnorm": 1.612383874165184e-12,
+          "E": 0.34225997357430626,
+          "t_s": 0.04,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            1,
+            8,
+            14,
+            17
+          ],
+          "free": 63,
+          "it": 1,
+          "gnorm": 2.648477894668697e-07,
+          "E": 3.0997187274249427,
+          "t_s": 0.097,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            2
+          ],
+          "free": 12,
+          "it": 1,
+          "gnorm": 2.5001123305377e-07,
+          "E": 0.38666666666881044,
+          "t_s": 0.043,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 5,
+          "agents": [
+            3
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 1.8540271321044285e-07,
+          "E": 0.08333333333344971,
+          "t_s": 0.041,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 6,
+          "agents": [
+            9
+          ],
+          "free": 21,
+          "it": 1,
+          "gnorm": 4.276247713748657e-07,
+          "E": 1.6401260484735676,
+          "t_s": 0.119,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            12
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 1.4569757546953292e-07,
+          "E": 1.2333333333357934,
+          "t_s": 0.128,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 8,
+          "agents": [
+            16
+          ],
+          "free": 27,
+          "it": 8,
+          "gnorm": 4.1139010826543043e-07,
+          "E": 2.5884349517863443,
+          "t_s": 0.168,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 0,
+        "agents": [
+          4,
+          5,
+          11,
+          13,
+          15,
+          19
+        ],
+        "free": 78,
+        "it": 107,
+        "gnorm": 1.698569349617172e-08,
+        "E": 69.57809098595578,
+        "t_s": 12.883,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a50_map2_feas_attr",
+      "n_agents": 50,
+      "E_before": 671.2832767743698,
+      "E_after_solo": 135.09214175556505,
+      "E_after_joint": 118.03580956545456,
+      "E_after_full": 118.02478736223264,
+      "gnorm_after_full": 0.737466424670446,
+      "hess_nnz": 18717,
+      "wall_s": 7684.188381396234,
+      "n_blocks": 10,
+      "reduction_ratio": 0.17581964491855331,
+      "status": "PARTIAL (gnorm high)",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            0,
+            1,
+            9,
+            16,
+            24,
+            29,
+            32,
+            34,
+            36,
+            38,
+            42
+          ],
+          "free": 222,
+          "it": 334,
+          "gnorm": 4.583191805979801e-08,
+          "E": 60.234001947213514,
+          "t_s": 73.099,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            7,
+            8,
+            12,
+            13,
+            17,
+            23,
+            30,
+            37,
+            39,
+            49
+          ],
+          "free": 201,
+          "it": 54,
+          "gnorm": 3.8432913247997204e-07,
+          "E": 15.257913358676808,
+          "t_s": 8.717,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            2,
+            6,
+            10,
+            14,
+            19,
+            20,
+            28,
+            40,
+            41,
+            48
+          ],
+          "free": 210,
+          "it": 6,
+          "gnorm": 7.871517463148207e-07,
+          "E": 16.5460624831734,
+          "t_s": 0.821,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            3,
+            4,
+            5,
+            22,
+            31,
+            33,
+            43,
+            44,
+            46,
+            47
+          ],
+          "free": 192,
+          "it": 27,
+          "gnorm": 7.415818330461154e-07,
+          "E": 12.775301127313735,
+          "t_s": 4.762,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            11
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 6.476152964319854e-08,
+          "E": 1.3333333333357928,
+          "t_s": 0.041,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 5,
+          "agents": [
+            15,
+            21,
+            45
+          ],
+          "free": 54,
+          "it": 116,
+          "gnorm": 3.5819433020676296e-07,
+          "E": 3.182996710224977,
+          "t_s": 6.472,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 6,
+          "agents": [
+            18,
+            27
+          ],
+          "free": 39,
+          "it": 1,
+          "gnorm": 1.7061869958725432e-07,
+          "E": 2.9264572464204286,
+          "t_s": 0.059,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            25
+          ],
+          "free": 24,
+          "it": 1,
+          "gnorm": 2.593986814911007e-10,
+          "E": 2.0198679095171714,
+          "t_s": 0.043,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 8,
+          "agents": [
+            26
+          ],
+          "free": 24,
+          "it": 1,
+          "gnorm": 2.9490140288202137e-09,
+          "E": 1.982602447874715,
+          "t_s": 0.041,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 9,
+          "agents": [
+            35
+          ],
+          "free": 21,
+          "it": 1,
+          "gnorm": 4.357291944737438e-10,
+          "E": 1.777694758628069,
+          "t_s": 0.042,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 0,
+      "dominant_block": {
+        "block": 0,
+        "agents": [
+          0,
+          1,
+          9,
+          16,
+          24,
+          29,
+          32,
+          34,
+          36,
+          38,
+          42
+        ],
+        "free": 222,
+        "it": 334,
+        "gnorm": 4.583191805979801e-08,
+        "E": 60.234001947213514,
+        "t_s": 73.099,
+        "chunks": 1,
+        "stop": "converged"
+      }
+    },
+    {
+      "run": "bench_a50_map2_feas_share1",
+      "n_agents": 50,
+      "E_before": 56667610.539696,
+      "E_after_solo": 56666748.45193579,
+      "E_after_joint": 56666724.944166094,
+      "E_after_full": 58.26465113301565,
+      "gnorm_after_full": 0.03662725631376727,
+      "hess_nnz": 14393,
+      "wall_s": 7425.151247274131,
+      "n_blocks": 11,
+      "reduction_ratio": 1.0281825998680659e-06,
+      "status": "PARTIAL (gnorm high)",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            2,
+            5,
+            11,
+            12,
+            14,
+            15,
+            21,
+            24,
+            27,
+            30,
+            31,
+            43
+          ],
+          "free": 210,
+          "it": 195,
+          "gnorm": 6.593577129008583e-07,
+          "E": 13.862157097264463,
+          "t_s": 36.263,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            0,
+            3,
+            6,
+            16,
+            38,
+            41,
+            45,
+            47
+          ],
+          "free": 150,
+          "it": 129,
+          "gnorm": 8.395209518114084e-07,
+          "E": 10.598443350027496,
+          "t_s": 16.288,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 2,
+          "agents": [
+            7,
+            9,
+            10,
+            13,
+            17,
+            18,
+            20,
+            26,
+            29,
+            32,
+            36,
+            37,
+            42,
+            44
+          ],
+          "free": 189,
+          "it": 352,
+          "gnorm": 2.7417444667519353e-07,
+          "E": 18.167335289057927,
+          "t_s": 80.766,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            1,
+            4,
+            19,
+            23,
+            34,
+            35,
+            48
+          ],
+          "free": 123,
+          "it": 150,
+          "gnorm": 1.1405604499981739e-08,
+          "E": 7.575385915583036,
+          "t_s": 21.003,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            8,
+            25
+          ],
+          "free": 27,
+          "it": 1,
+          "gnorm": 2.494215490867878e-07,
+          "E": 1.167594830672185,
+          "t_s": 0.053,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 5,
+          "agents": [
+            22
+          ],
+          "free": 9,
+          "it": 1000,
+          "gnorm": 13.0598850674726,
+          "E": 56666666.826593995,
+          "t_s": 36.526,
+          "chunks": 1,
+          "stop": "cap"
+        },
+        {
+          "block": 6,
+          "agents": [
+            28
+          ],
+          "free": 6,
+          "it": 1,
+          "gnorm": 1.6895779492123906e-07,
+          "E": 0.01333333333357653,
+          "t_s": 0.04,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            33,
+            39
+          ],
+          "free": 45,
+          "it": 1,
+          "gnorm": 1.583745532800028e-07,
+          "E": 3.5392345254055417,
+          "t_s": 0.055,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 8,
+          "agents": [
+            40
+          ],
+          "free": 24,
+          "it": 1,
+          "gnorm": 2.4080437216110034e-07,
+          "E": 2.0033347113739017,
+          "t_s": 0.04,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 9,
+          "agents": [
+            46
+          ],
+          "free": 15,
+          "it": 1,
+          "gnorm": 1.1154304360504326e-07,
+          "E": 0.6058454815081118,
+          "t_s": 0.041,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 10,
+          "agents": [
+            49
+          ],
+          "free": 15,
+          "it": 1,
+          "gnorm": 2.876699753369567e-09,
+          "E": 0.5849320252381216,
+          "t_s": 0.041,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 1,
+      "dominant_block": {
+        "block": 5,
+        "agents": [
+          22
+        ],
+        "free": 9,
+        "it": 1000,
+        "gnorm": 13.0598850674726,
+        "E": 56666666.826593995,
+        "t_s": 36.526,
+        "chunks": 1,
+        "stop": "cap"
+      }
+    },
+    {
+      "run": "bench_a50_map2_feas_share2",
+      "n_agents": 50,
+      "E_before": 93333712.54468398,
+      "E_after_solo": 93333406.19410266,
+      "E_after_joint": 93333386.11518346,
+      "E_after_full": 93333386.11517583,
+      "gnorm_after_full": 28.40430881036864,
+      "hess_nnz": 13863,
+      "wall_s": 5031.139397881925,
+      "n_blocks": 10,
+      "reduction_ratio": 0.9999965025551941,
+      "status": "FAILED (energy not reduced)",
+      "joint_log": [
+        {
+          "block": 0,
+          "agents": [
+            6,
+            7,
+            9,
+            10,
+            18,
+            23,
+            28,
+            31,
+            40,
+            42,
+            44,
+            46
+          ],
+          "free": 195,
+          "it": 335,
+          "gnorm": 7.27751993104131e-07,
+          "E": 12.119599001208954,
+          "t_s": 76.619,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 1,
+          "agents": [
+            0,
+            4,
+            8,
+            11,
+            13,
+            14,
+            17,
+            21,
+            22,
+            32,
+            36,
+            37,
+            39
+          ],
+          "free": 216,
+          "it": 1000,
+          "gnorm": 28.40084088790145,
+          "E": 66666686.56242197,
+          "t_s": 558.205,
+          "chunks": 1,
+          "stop": "cap"
+        },
+        {
+          "block": 2,
+          "agents": [
+            1,
+            12,
+            49
+          ],
+          "free": 42,
+          "it": 1,
+          "gnorm": 9.00672872588096e-07,
+          "E": 1.583795470304085,
+          "t_s": 0.084,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 3,
+          "agents": [
+            2,
+            3,
+            20,
+            24,
+            26,
+            29,
+            33,
+            34,
+            38
+          ],
+          "free": 141,
+          "it": 16,
+          "gnorm": 7.291622687882038e-07,
+          "E": 8.785140778313258,
+          "t_s": 2.407,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 4,
+          "agents": [
+            5,
+            15,
+            19,
+            27,
+            35,
+            41
+          ],
+          "free": 93,
+          "it": 116,
+          "gnorm": 8.438891175331277e-07,
+          "E": 5.809799596370773,
+          "t_s": 12.726,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 5,
+          "agents": [
+            16,
+            25
+          ],
+          "free": 39,
+          "it": 1000,
+          "gnorm": 0.4473194993103013,
+          "E": 26666669.791093364,
+          "t_s": 37.404,
+          "chunks": 1,
+          "stop": "cap"
+        },
+        {
+          "block": 6,
+          "agents": [
+            30,
+            48
+          ],
+          "free": 18,
+          "it": 1,
+          "gnorm": 1.8541207291425495e-07,
+          "E": 0.6366666666689403,
+          "t_s": 0.072,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 7,
+          "agents": [
+            43
+          ],
+          "free": 9,
+          "it": 1,
+          "gnorm": 6.754981831293767e-08,
+          "E": 0.3333333333364263,
+          "t_s": 0.036,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 8,
+          "agents": [
+            45
+          ],
+          "free": 9,
+          "it": 1,
+          "gnorm": 1.7589887522985295e-07,
+          "E": 0.2666666666697605,
+          "t_s": 0.038,
+          "chunks": 1,
+          "stop": "converged"
+        },
+        {
+          "block": 9,
+          "agents": [
+            47
+          ],
+          "free": 9,
+          "it": 1,
+          "gnorm": 1.3743526317231338e-07,
+          "E": 0.22666666666976007,
+          "t_s": 0.037,
+          "chunks": 1,
+          "stop": "converged"
+        }
+      ],
+      "n_capped_blocks": 2,
+      "dominant_block": {
+        "block": 1,
+        "agents": [
+          0,
+          4,
+          8,
+          11,
+          13,
+          14,
+          17,
+          21,
+          22,
+          32,
+          36,
+          37,
+          39
+        ],
+        "free": 216,
+        "it": 1000,
+        "gnorm": 28.40084088790145,
+        "E": 66666686.56242197,
+        "t_s": 558.205,
+        "chunks": 1,
+        "stop": "cap"
+      }
+    }
+  ],
+  "running": [
+    "bench_a100_map2_feas",
+    "bench_a100_map2_feas_attr",
+    "bench_a100_map2_feas_attr10",
+    "bench_a100_map2_feas_share2",
+    "bench_SUMMARY.json",
+    "bench_SUMMARY.md"
+  ],
+  "n_done": 11,
+  "n_running": 6
+}

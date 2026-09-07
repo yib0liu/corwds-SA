@@ -1,0 +1,72 @@
+logging stdout/stderr → /jizhi/jizhi2/worker/trainer/repo/corwds-SA/math/logs/a50feassweep/run.log
+  [init] FEASIBLE: 50 agents, 1225 pairs, barriers=coll+wall+cd_box, contact=0.60, min pair d=0.6254, dead=0, in band=3, min(sdf-d_wall)=+0.3109
+loaded 50 agents from agents/a50_map2_feas_attr.json  (cp_spacing cg/cd=4.0/4.0, v_ref=1.0, T=30.0, wp_seg=5.0; n_cg 14..20, n_cd 7..10, DOF/agent 21..30)
+verify_grad_hess: skipped (CONFIG verify_grad_hess=false)
+reparam=spline, backend=cpp, map=maps/map2.txt, world_size=30.0, traj_duration=30.0, coll_horizon=10.0, t_coll=[0,10] n=120, log_steps=False, DOF(full)=1155, free=1005, n_agents=50, freeze_cell=12.0, freeze_max_block=40
+free DOF=1005, E(x0)=6.712833e+02 ‖∇E‖=1.742481e+03
+  saved logs/a50feassweep/before/agent_0/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_0/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_0/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_1/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_1/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_1/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_2/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_2/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_2/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_3/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_3/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_3/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_4/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_4/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_4/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_5/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_5/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_5/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_6/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_6/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_6/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_7/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_7/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_7/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_8/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_8/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_8/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_9/bspline_basis_knots.png
+  saved logs/a50feassweep/before/agent_9/gamma_polynomial.png
+  saved logs/a50feassweep/before/agent_9/reparam_t_to_s.png
+  saved logs/a50feassweep/before/agent_0/vel_gamma_s.png
+  saved logs/a50feassweep/before/agent_0/vel_trajectory.png
+  saved logs/a50feassweep/before/agent_0/len_spatial.png
+  saved logs/a50feassweep/before/agent_0/tgt_spatial.png
+  saved logs/a50feassweep/before/agent_0/wall_spatial.png
+  saved logs/a50feassweep/before/agent_1/vel_gamma_s.png
+  saved logs/a50feassweep/before/agent_1/vel_trajectory.png
+  saved logs/a50feassweep/before/agent_1/len_spatial.png
+  saved logs/a50feassweep/before/agent_1/tgt_spatial.png
+  saved logs/a50feassweep/before/agent_1/wall_spatial.png
+  saved logs/a50feassweep/before/agent_2/vel_gamma_s.png
+  saved logs/a50feassweep/before/agent_2/vel_trajectory.png
+  saved logs/a50feassweep/before/agent_2/len_spatial.png
+  saved logs/a50feassweep/before/agent_2/tgt_spatial.png
+  saved logs/a50feassweep/before/agent_2/wall_spatial.png
+  saved logs/a50feassweep/before/agent_3/vel_gamma_s.png
+  saved logs/a50feassweep/before/agent_3/vel_trajectory.png
+  saved logs/a50feassweep/before/agent_3/len_spatial.png
+  saved logs/a50feassweep/before/agent_3/tgt_spatial.png
+  saved logs/a50feassweep/before/agent_3/wall_spatial.png
+  saved logs/a50feassweep/before/agent_4/vel_gamma_s.png
+  saved logs/a50feassweep/before/agent_4/vel_trajectory.png
+  saved logs/a50feassweep/before/agent_4/len_spatial.png
+  saved logs/a50feassweep/before/agent_4/tgt_spatial.png
+  saved logs/a50feassweep/before/agent_4/wall_spatial.png
+  saved logs/a50feassweep/before/agent_5/vel_gamma_s.png
+  saved logs/a50feassweep/before/agent_5/vel_trajectory.png
+  saved logs/a50feassweep/before/agent_5/len_spatial.png
+  saved logs/a50feassweep/before/agent_5/tgt_spatial.png
+  saved logs/a50feassweep/before/agent_5/wall_spatial.png
+  saved logs/a50feassweep/before/agent_6/vel_gamma_s.png
+  saved logs/a50feassweep/before/agent_6/vel_trajectory.png
+  saved logs/a50feassweep/before/agent_6/len_spatial.png
+  saved logs/a50feassweep/before/agent_6/tgt_spatial.png
+  saved logs/a50feassweep/before/agent_6/wall_spatial.png
+  saved logs/a50feassweep/before/agent_7/vel_gamma_s.png
