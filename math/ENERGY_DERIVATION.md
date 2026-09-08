@@ -67,7 +67,8 @@ if inner > 0:
 
 即：前 $k$ 个节点恒为 0（钳制/端点重数 $k$），后 $k$ 个恒为 1，中间 `inner = n-k` 个内部节点是 $(0,1)$ 上的均匀分点。闭式写为
 
-$$U=\big[\,\underbrace{0,\dots,0}_{k\text{ 个}},\;\underbrace{\tfrac{1}{n-k+1},\tfrac{2}{n-k+1},\dots,\tfrac{n-k}{n-k+1}}_{n-k\text{ 个}},\;\underbrace{1,\dots,1}_{k\text{ 个}}\,\big]\in\mathbb{R}^{n+k}.$$
+$$U=\big[\,\underbrace{0,\dots,0}_{k},\;\underbrace{\tfrac{1}{n-k+1},\tfrac{2}{n-k+1},\dots,\tfrac{n-k}{n-k+1}}_{n-k},\;\underbrace{1,\dots,1}_{k}\,\big]\in\mathbb{R}^{n+k}.$$
+（前 $k$ 个节点恒为 0，中间 $n-k$ 个为 $(0,1)$ 上均匀分点，后 $k$ 个恒为 1）
 
 **span 数（多项式段数）= 控制点数 − k + 1**，即 `utils.n_spans2n_cp` / `n_cp2n_spans` 的关系：
 
@@ -126,7 +127,8 @@ $$
 
 $$
 \dot p(t)=\gamma_s\big(x(t)\big)\,\dot x(t)\in\mathbb{R}^2
-\qquad\text{（链式法则：}\dot p=\frac{\partial\gamma}{\partial s}\frac{\partial s}{\partial t}\text{）}.
+\qquad\big(\dot p=\tfrac{\partial\gamma}{\partial s}\tfrac{\partial s}{\partial t}\big).
+（链式法则）
 $$
 
 对控制点的 Jacobian（实现见 `Trajectory.dp_dcg` / `dp_dcd`）：
@@ -161,7 +163,8 @@ $$
 ### 2.1 长度（idx 1）
 
 $$
-E_{\rm len}=\sum_{m} \big\|\gamma(s_{m+1})-\gamma(s_m)\big\|^2,\qquad s_m\text{ 为 300 个均匀节点}.
+E_{\rm len}=\sum_{m} \big\|\gamma(s_{m+1})-\gamma(s_m)\big\|^2,
+\qquad\text{($s_m$ are 300 uniform nodes)}.
 $$
 
 即用弦长平方和对弧长 $\int_0^1\|\gamma_s(s)\|^2ds$ 的黎曼近似（二次 B-样条下等于二次函数，解析 grad/Hess 见 `grad_length`/`hess_length`）：
