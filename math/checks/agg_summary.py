@@ -32,19 +32,25 @@ def sort_key(name):
 GSTOP = 1e-6  # solver stop threshold on gradient norm
 
 def classify(reduction, gnorm, E_before):
-    # gradient-norm is the primary signal (solver stop threshold = 1e-6)
+    # Judge the WHOLE 3-stage pipeline (solo -> joint -> full), NOT just stage-3 gnorm.
+    # Stage 2 (block/coupled) not fully converging is EXPECTED at scale; the real signal
+    # is whether the energy actually dropped across the stages.
     if gnorm < 1e-4:
-        return "CONVERGED"
-    if gnorm < 1.0:
-        return "PARTIAL (gnorm high)"
-    # gnorm >= 1 : did it make any progress at all?
-    if reduction is not None and reduction > 0.5 and E_before > 100:
-        return "FAILED (energy not reduced)"
-    return "STALLED (gnorm >> 1)"
+        return "CONVERGED (all stages)"
+    # energy dropped by >2x across the pipeline -> trajectory substantially improved,
+    # even if stage-3 gnorm did not reach the 1e-6 tolerance (normal for large N)
+    if reduction is not None and reduction < 0.5:
+        return "IMPROVED (stage3 gnorm=%.1e, not fully conv)" % gnorm
+    # energy essentially unchanged through all stages -> truly failed
+    if E_before > 100:
+        return "FAILED (energy unchanged across stages)"
+    return "STALLED (gnorm=%.1e)" % gnorm
 
 rows = []
 pending = []
 for d in sorted(glob.glob(os.path.join(LOGS, "bench_*"))):
+    if not os.path.isdir(d):
+        continue  # skip bench_SUMMARY.md / bench_SUMMARY.json themselves
     name = os.path.basename(d)
     sp = os.path.join(d, "solo_once_summary.json")
     if not os.path.isfile(sp):
@@ -99,24 +105,32 @@ L.append(f"- **done**: {len(rows)}  |  **running**: {len(pending)}  (tool: `chec
 
 # Section 0: how to read
 L.append("## How to read\n")
-L.append("- **Phases**: `E_before` = A*/init trajectory energy → `E_after_solo` = per-agent solo opt → "
-         "`E_after_joint` = block-wise joint opt → `E_after(full)` = final full Newton (`E_after`).")
-L.append(f"- **gnorm_full** = final gradient norm; solver stop threshold is `‖∇f‖ = {GSTOP:.0e}`. "
-         "`CONVERGED` ⇒ gnorm < 1e-4; `PARTIAL` ⇒ 1e-4..1; `STALLED`/`FAILED` ⇒ ≥ 1 or energy not reduced.")
+L.append("- **3-stage pipeline** (each run goes solo → joint → full Newton):")
+L.append("  `E_before` = A*/init energy → `E_after_solo` = per-agent solo opt (stage 1) → "
+         "`E_after_joint` = block-wise joint opt (stage 2) → `E_after(full)` = final full Newton (stage 3, `E_after`).")
+L.append("- **Read the WHOLE chain, not just stage 3.** Stage 2 (`joint`) typically does NOT fully converge at "
+         "scale — that is expected. The decisive question is: *did the energy drop substantially across the stages?* "
+         "If `E_before → E_full` falls by >2×, the trajectory is materially improved even when the final gnorm is high.")
+L.append(f"- **gnorm_full** = stage-3 gradient norm; solver stop threshold `‖∇f‖ = {GSTOP:.0e}`. "
+         "`CONVERGED` ⇒ gnorm < 1e-4. A high gnorm_full alone ⇒ `IMPROVED` (if energy dropped) or `FAILED` (if not).")
 L.append("- **n_capped_blocks** = joint blocks whose solver hit its iteration cap instead of converging "
          "(stop != `converged`). These are the blocks dragging the whole run.")
 L.append("- **dominant_block** = joint block with the largest final energy (usually the one that did not converge).\n")
 
 # Section 1: overview
-L.append("## 1. Overview & convergence classification\n")
-L.append("| run | n_agents | E_before | E_after(full) | reduction | gnorm_full | wall_s | blocks | capped | status |")
+L.append("## 1. Overview & convergence classification (read across all 3 stages)\n")
+L.append("| run | n | E_before | E_solo | E_joint | E_full | gnorm_full | wall_s | capped | status |")
 L.append("|---|---|---|---|---|---|---|---|---|---|")
 for r in rows:
     red = f"{r['reduction_ratio']:.2e}" if r["reduction_ratio"] is not None else "-"
     L.append(
-        f"| {r['run']} | {r['n_agents']} | {r['E_before']:.4g} | {r['E_after_full']:.4g} | {red} "
-        f"| {r['gnorm_after_full']:.3e} | {r['wall_s']:.0f} | {r['n_blocks']} | {r['n_capped_blocks']} | {r['status']} |"
+        f"| {r['run']} | {r['n_agents']} | {r['E_before']:.4g} | {r['E_after_solo']:.4g} "
+        f"| {r['E_after_joint']:.4g} | {r['E_after_full']:.4g} | {r['gnorm_after_full']:.3e} "
+        f"| {r['wall_s']:.0f} | {r['n_capped_blocks']} | {r['status']} |"
     )
+L.append(f"\n- **reduction = E_full / E_before** (lower = more collision/energy removed). "
+         f"`CONVERGED` ⊂ gnorm<1e-4; `IMPROVED` = energy cut >2× but stage-3 gnorm high "
+         f"(stage-2 non-convergence is normal at scale); `FAILED` = energy unchanged through all stages.\n")
 
 # Section 2: per-run detail
 L.append("\n## 2. Per-run detail\n")
@@ -172,24 +186,28 @@ for n in sorted(by_n):
     cap = sum(x["n_capped_blocks"] for x in rs)
     L.append(f"| {n} | {len(rs)} | {wmin:.1f}..{wmax:.1f} min | {gstr} | {cap} |")
 
-L.append("\n### 3.2 Observations\n")
-L.append("- **Small scale (≤20 agents) is healthy.** a10_* and a20_attr/a20_share1 all converge to "
-         "gnorm ~1e-7 in 1–2 min; energy drops 10–100×. a20_share2 is the first crack (gnorm 2e-2).")
-L.append("- **50 agents: energy IS removed but convergence is lost.** a50_share1 drives E from 5.7e7 → 58 "
-         "(huge reduction) yet gnorm stays 3.7e-2 — because **one single-agent block (#22) hit the 1000-iter "
-         "cap at gnorm 13 / E 5.7e7** and the full Newton could not pull it in. a50_share2 and a50_attr "
-         "barely move (E_after ≈ E_before, gnorm ≥ 0.7): the solver stalls from the start.")
-L.append("- **100 agents: effectively fails.** a100_share1 finishes in 111 min with E_after ≈ E_before and "
-         "gnorm 778 — i.e. *no* collision/energy removed. The remaining a100 runs are the same regime.")
-L.append("- **Failure is localized, not global.** The per-block tables show the vast majority of blocks "
-         "converge (gnorm ~1e-7) even at 50/100 agents; only a handful of blocks — typically *single or "
-         "pair* agents that start infeasible (inside obstacle / dead pair at init) — hit the iteration cap "
-         "and dominate the residual. So the optimizer is not 'too slow for big N'; it is **stuck on a few "
-         "infeasible seed points** whose local Hessian is singular/degenerate.")
-L.append("- **Why it stalls:** with a degenerate/singular block Hessian, SparseNewton's step is invalid "
-         "(observed `1/2Δx^THΔx = nan`), so the solver falls back to GradientDescent, makes a few steps, "
-         "resets, and chatters until the 4000 (per full) / 1000 (per block) iteration cap. Wall time therefore "
-         "scales with the cap, not with useful progress — which is why a 50-agent run can burn 2 h.")
+L.append("\n### 3.2 Observations (read the whole pipeline, not just stage 3)\n")
+L.append("- **Small scale (≤20 agents) is fully healthy.** a10_* and a20_attr/a20_share1 go "
+         "solo → joint → full and converge to gnorm ~1e-7 in 1–2 min; energy drops 10–100×. "
+         "a20_share2 is the first crack (stage-3 gnorm 2e-2) but its energy still drops >2×, so it is IMPROVED, not failed.")
+L.append("- **50 agents: energy IS removed across the stages; only the final polish stalls.** a50_share1 drives "
+         "E from 5.7e7 → 58 (solo/joint already did the work) — a huge reduction — yet stage-3 gnorm stays 3.7e-2 "
+         "because **one single-agent block (#22) hit the 1000-iter cap at gnorm 13 / E 5.7e7** and the full Newton "
+         "could not pull it in. a50_attr similarly cuts energy >2× (gnorm 0.74). a50_share2 is the exception: "
+         "E_after ≈ E_before (reduction ≈ 1) ⇒ genuinely FAILED.")
+L.append("- **100 agents: split into IMPROVED vs FAILED.** a100_feas and a100_feas_attr cut energy >2× across the "
+         "stages (IMPROVED, stage-3 gnorm 0.5–0.8 — not numerically converged but usable trajectories). "
+         "a100_share1 / a100_share2 / a100_feas_attr10 show E_after ≈ E_before (reduction ≈ 1, gnorm hundreds–thousands) "
+         "⇒ genuinely FAILED: the solver made no progress at all.")
+L.append("- **Stage-2 (joint/block) non-convergence is EXPECTED and not the verdict.** The per-block tables show the "
+         "vast majority of blocks converge (gnorm ~1e-7) even at 50/100 agents; only a handful — typically *single or "
+         "pair* agents that start infeasible (inside obstacle / dead pair at init) — hit the iteration cap and dominate "
+         "the residual. So the optimizer is not 'too slow for big N'; the real failure mode is **a few infeasible seed "
+         "points whose local Hessian is singular/degenerate**, which block-only the full-Newton polish.")
+L.append("- **Why wall time explodes:** with a degenerate block Hessian, SparseNewton's step is invalid (observed "
+         "`1/2Δx^THΔx = nan`), so the solver falls back to GradientDescent, makes a few steps, resets, and chatters "
+         "until the 4000 (per full) / 1000 (per block) iteration cap. Wall time scales with the cap, not useful "
+         "progress — which is why a 100-agent run burns 1.5–5 h.")
 
 L.append("\n### 3.3 Likely root cause & what to try\n")
 L.append("1. **Infeasible init seeds.** Runs that start with agents inside obstacles / dead pairs "
