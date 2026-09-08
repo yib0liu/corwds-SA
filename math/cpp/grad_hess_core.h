@@ -76,11 +76,6 @@ std::vector<double> hess_attraction(const std::vector<double>& cg_a, const std::
                                     int n_cp_tmp_b, double duration_b, ReparamMode reparam_b,
                                     const std::vector<double>& t_nodes, double sigma, double beta);
 
-// `mono_beta`: mono hinge sharpness, (softplus(beta*z)/beta)^2 with z = cd[j]-cd[j+1].
-// `mono_c2`/`mono_delta`: use the C2 hinge instead (0 | z^3/(3d) | z^2-dz+d^2/3). It is free
-// AND gradient-free at z=0, so a resting x(t) plateau survives; the softplus form charges
-// (ln2/beta)^2 there and flattens the plateau into a constant-speed ramp.
-void c2hinge_and_derivs(double z, double delta, double& val, double& d1, double& d2);
 // Monotonicity as xdot(t) >= 0: sum_i w_i * relu(-u_i)^2 with u = duration*xdot. u is linear in
 // cd and dimensionless (u==1 for constant speed), so this is quadratic on the active set with a
 // constant PSD Hessian, leaves a resting plateau (u=0) untouched, and needs no per-scene weight.
@@ -99,17 +94,14 @@ void hess_xdot_mono_add(std::vector<double>& H, int n, int n_cg, const std::vect
                         int k_tmp, int n_cp_tmp, double duration,
                         const std::vector<double>& t_nodes, ReparamMode reparam, double weight,
                         double xdot_eps = 1e-12);
-double energy_cd_penalty(const std::vector<double>& cd, double box_weight, double mono_weight,
-                         double box_x0, bool box_clog, double mono_beta = 1.0,
-                         bool mono_c2 = false, double mono_delta = 0.01);
+// Box penalty on c_d[1:] only. Monotonicity is energy_xdot_mono / grad/hess_xdot_mono_add;
+// the control-point-difference forms (softplus / C2 hinge) were removed.
+double energy_cd_penalty(const std::vector<double>& cd, double box_weight,
+                         double box_x0, bool box_clog);
 std::vector<double> grad_cd_penalty(const std::vector<double>& cd, int n_cg, double box_weight,
-                                    double mono_weight, double box_x0, bool box_clog,
-                                    double mono_beta = 1.0, bool mono_c2 = false,
-                                    double mono_delta = 0.01);
+                                    double box_x0, bool box_clog);
 std::vector<double> hess_cd_penalty(const std::vector<double>& cd, int n_cg, double box_weight,
-                                    double mono_weight, double box_x0, bool box_clog,
-                                    double mono_beta = 1.0, bool mono_c2 = false,
-                                    double mono_delta = 0.01);
+                                    double box_x0, bool box_clog);
 
 struct AttrConstraint {
   std::vector<int> ids;
@@ -143,8 +135,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs, const std::vecto
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
-                   double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double coll_x0 = 0.06,
                    double cd_mono_xdot_eps = 1e-12);
 std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
@@ -156,8 +147,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
-                   double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double coll_x0 = 0.06,
                    double cd_mono_xdot_eps = 1e-12);
 std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
@@ -169,8 +159,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               double coll_tau, double pair_beta, double attr_sigma,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
-                   double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double coll_x0 = 0.06,
                    double cd_mono_xdot_eps = 1e-12);
 
 /**
@@ -192,8 +181,7 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
                    const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double coll_x0 = 0.06,
                    double cd_mono_xdot_eps = 1e-12);
 std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
@@ -206,8 +194,7 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
                               const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double coll_x0 = 0.06,
                    double cd_mono_xdot_eps = 1e-12);
 std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
@@ -220,8 +207,7 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                               const std::vector<std::vector<int>>& coll_groups,
                               const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double coll_x0 = 0.06,
                    double cd_mono_xdot_eps = 1e-12);
 
 /**
@@ -264,8 +250,7 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
                           const std::vector<std::vector<int>>& coll_groups,
                           const std::vector<int>& free_agents, const PosCache* pos_cache = nullptr,
-                   double coll_x0 = 0.06, double cd_mono_beta = 1.0, bool cd_mono_c2 = false,
-                   double cd_mono_delta = 0.01, bool cd_mono_xdot = false,
+                   double coll_x0 = 0.06,
                    double cd_mono_xdot_eps = 1e-12);
 
 /** Newton CCD step limit (same idea as Problem.max_step_size). */

@@ -31,9 +31,11 @@ def main():
     weights = list(CONFIG["weights"])
     n = len(cgs0)
 
-    for nfree in (13, 20, 100):
+    n = len(cgs0)
+    for nfree in sorted({min(13, n), n}):
         free_a = list(range(nfree))
-        pb = o5.Problem(cgs0, cds0, p_stars, attrs, weights, free_agents=free_a)
+        pb = o5.Problem(cgs0, cds0, p_stars, attrs, weights,
+                        float(CONFIG["coll_horizon"]), free_agents=free_a)
         x = pb.mask(pb._x_full)
         reps = 20 if nfree < 100 else 5
 
@@ -42,7 +44,7 @@ def main():
         t_unmask = bench("unmask (numpy)", lambda: pb.unmask(x), 200)
         t_traj = bench("_traj_from_flat (100 Trajectory)", lambda: pb._traj_from_flat(flat), reps)
         trajs = pb._traj_from_flat(flat)
-        kw = pb._energy_kwargs()
+        kw = pb._kw
         t_args = bench("cg/cd extract (torch->numpy)", lambda: ([ghc._cg(t) for t in trajs], [ghc._cd(t) for t in trajs]), reps)
         t_e = bench("energy_free  (total)", lambda: ghc.energy_free(trajs, pb.p_stars, free_a, **kw), reps)
         t_g = bench("grad_free    (total)", lambda: ghc.ana_grad_free(trajs, pb.p_stars, free_a, **kw), reps)
@@ -57,9 +59,6 @@ def main():
         for nm, tot, cpp in (("value", t_val, t_e), ("gradient", t_gra, t_g), ("hessian", t_hes, t_h)):
             print(f"      {nm:<9s} total {tot * 1e3:7.2f} ms | cpp+args {cpp * 1e3:7.2f} ms "
                   f"| glue share {(t_traj + t_args) / max(tot, 1e-12) * 100:5.1f}%")
-
-    pb._mask = pin
-
 
 if __name__ == "__main__":
     main()

@@ -98,14 +98,28 @@ def check_attraction(traj_a, traj_b, t, sigma, beta):
     )
 
 
-def check_cd_penalty(traj, box_x0: float, box_mode: str):
-    e = gh.energy_cd_penalty(traj.cd, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode).item()
+def check_cd_box(traj, box_x0: float, box_mode: str):
+    """c_d box penalty (weights[6]) — the [0,1] bound on c_d[1:]. Separate from mono."""
+    e = gh.energy_cd_penalty(traj.cd, box_weight=1.0, box_x0=box_x0, box_mode=box_mode).item()
     return _verify_grad_hess(
-        f"cd_penalty (box={box_mode}=1, mono=1)", f"E_cd = {e:.4e}",
-        lambda: gh.auto_grad_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
-        lambda: gh.auto_hess_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
-        lambda: gh.ana_grad_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
-        lambda: gh.ana_hess_cd_penalty(traj, box_weight=1.0, mono_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+        f"cd_box ({box_mode}=1)", f"E_cd_box = {e:.4e}",
+        lambda: gh.auto_grad_cd_penalty(traj, box_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+        lambda: gh.auto_hess_cd_penalty(traj, box_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+        lambda: gh.ana_grad_cd_penalty(traj, box_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+        lambda: gh.ana_hess_cd_penalty(traj, box_weight=1.0, box_x0=box_x0, box_mode=box_mode),
+    )
+
+
+def check_xdot_mono(traj, t: Tensor):
+    """Monotonicity of the temporal reparam as relu(-ẋ)² (weights[7]). Checked SEPARATELY
+    from the c_d box penalty. Needs an ACTIVE branch (decreasing c_d) to be non-zero."""
+    e = gh.energy_xdot_mono(traj, t).item()
+    return _verify_grad_hess(
+        f"xdot_mono (E={e:.4e})", f"E_mono = {e:.4e}",
+        lambda: gh.auto_grad_xdot_mono(traj, t),
+        lambda: gh.auto_hess_xdot_mono(traj, t),
+        lambda: gh.ana_grad_xdot_mono(traj, t),
+        lambda: gh.ana_hess_xdot_mono(traj, t),
     )
 
 

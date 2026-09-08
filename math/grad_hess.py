@@ -37,33 +37,6 @@ def _coll_x0() -> float:
     return float(CONFIG.get("coll_x0", CONFIG["wall_x0"]))
 
 
-def _mono_beta() -> float:
-    """β of the c_d mono hinge (softplus(β·z)/β)², z = c_d[j]−c_d[j+1]; mirrors ``vel_beta``.
-
-    β=1 (the old unscaled form) charged ≈0.42 per spacing even when monotonicity held, which
-    dominated E and forced a uniform c_d. Large β decays that to ~0; violations still cost ≈z².
-    """
-    return float(CONFIG.get("cd_mono_beta", 1.0))
-
-
-def _mono_mode() -> str:
-    """Monotonicity penalty on the temporal reparam:
-
-    ``xdot``    — relu(−T·ẋ(t))² on quadrature nodes. Constrains ẋ >= 0 directly: quadratic on
-                  the active set, constant PSD Hessian, ẋ=0 (resting plateau) free, and
-                  dimensionless so the weight needs no per-scene tuning. Preferred.
-    ``c2hinge`` — C² hinge on c_d[j]−c_d[j+1]; keeps the plateau but only bounds ẋ's control
-                  points (over-constrains), and its scale drifts with n_cd.
-    ``softplus``— legacy; charges (ln2/β)² at z=0 and flattens the plateau to constant speed.
-    """
-    return str(CONFIG.get("cd_mono_mode", "softplus")).lower()
-
-
-def _mono_delta() -> float:
-    """δ of the c2hinge mono penalty: cubic ramp on (0, δ], quadratic (curvature 2) beyond."""
-    return float(CONFIG.get("cd_mono_delta", 0.01))
-
-
 def _mono_xdot_eps() -> float:
     """Active-set tolerance at the u=0 kink of the xdot-mono penalty.
 
@@ -174,43 +147,6 @@ class AnalyticSDF(Protocol):
     def distance(self, gamma: Tensor) -> Tensor: ...
     def grad(self, gamma: Tensor) -> Tensor: ...
     def hess(self, gamma: Tensor) -> Tensor: ...
-
-
-def c2hinge_and_derivs(z: Tensor, delta: float) -> tuple[Tensor, Tensor, Tensor]:
-    """C² one-sided penalty on ``z <= 0`` (Huberized/smoothed hinge), and its 1st/2nd derivs.
-
-        φ(z) = 0                  z <= 0
-               z³/(3δ)            0 < z <= δ
-               z² − δz + δ²/3     z > δ
-
-    φ(0)=φ'(0)=φ''(0)=0, so a *satisfied* constraint — including the equality z=0 — is free
-    and exerts NO gradient. That is what the softplus form cannot do: softplus(0)=ln2≠0, so
-    (softplus(βz)/β)² charges (ln2/β)² with force ln2/β at z=0 and actively pushes apart the
-    ``x(t)`` plateau that ``traj_init.init_temporal_cd`` builds (agent resting at its goal).
-
-    Being piecewise is essential: an *analytic* φ that vanishes on z<=0 must vanish
-    identically, so C^∞ and "exactly zero when feasible" cannot both hold. Same trade-off the
-    ``clog`` barrier already makes here. Unlike relu(z)² (C¹ only, φ'' jumps at 0) this is C²,
-    and unlike relu(z)³ its curvature is bounded (φ'' -> 2), keeping Newton well conditioned.
-    """
-    d = float(delta)
-    zer = torch.zeros_like(z)
-    if d <= 0.0:                                    # degenerate: plain hinge z² on z>0
-        pos = z > 0
-        return (
-            torch.where(pos, z * z, zer),
-            torch.where(pos, 2.0 * z, zer),
-            torch.where(pos, torch.full_like(z, 2.0), zer),
-        )
-    inner = (z > 0) & (z <= d)
-    outer = z > d
-    val = torch.where(inner, z**3 / (3.0 * d), zer)
-    val = torch.where(outer, z * z - d * z + d * d / 3.0, val)
-    d1 = torch.where(inner, z * z / d, zer)
-    d1 = torch.where(outer, 2.0 * z - d, d1)
-    d2 = torch.where(inner, 2.0 * z / d, zer)
-    d2 = torch.where(outer, torch.full_like(z, 2.0), d2)
-    return val, d1, d2
 
 
 def clog(x: Tensor, x0: float) -> Tensor:
@@ -542,18 +478,19 @@ def energy_cd_penalty(
     cd: Tensor,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
-    """Box + mono soft penalties on temporal control points c_d.
+    """Box soft penalty on the temporal control points c_d (j >= 1).
 
     Box (free c_d[j], j >= 1):
       softplus: softplus(-c)² + softplus(c-1)²
       clog:     clog(c, x0) + clog(1-c, x0)  (IPM barrier on (0,1))
-    Mono (all adjacent pairs), z = c[j] − c[j+1], selected by ``cd_mono_mode``:
-      softplus: (softplus(β·z)/β)²   β = ``cd_mono_beta``  (legacy; charges z=0, see below)
-      c2hinge:  C² hinge, δ = ``cd_mono_delta``            (free at z=0, keeps the plateau)
+
+    Monotonicity is NOT in here any more: it lives in ``energy_xdot_mono`` as relu(-ẋ)² over
+    the quadrature nodes. The two control-point-difference forms it used to offer (softplus
+    and the C² c2hinge) were removed -- they only bound ẋ's control polygon, which by the
+    convex-hull property over-constrains the solve.
     """
     cd = cd.reshape(-1)
     e = cd.new_zeros(())
@@ -564,14 +501,6 @@ def energy_cd_penalty(
             e = e + box_weight * (clog(cd[1:], box_x0) + clog(1.0 - cd[1:], box_x0)).sum()
         else:
             e = e + box_weight * (_softplus_sq(-cd[1:]) + _softplus_sq(cd[1:] - 1.0)).sum()
-    if mono_weight != 0.0:
-        z = cd[:-1] - cd[1:]
-        if _mono_mode() == "c2hinge":
-            v, _, _ = c2hinge_and_derivs(z, _mono_delta())
-            e = e + mono_weight * v.sum()
-        else:
-            b = _mono_beta()
-            e = e + mono_weight * (_softplus_sq(b * z) / (b * b)).sum()
     return e
 
 
@@ -579,11 +508,10 @@ def grad_cd_penalty(
     cd: Tensor,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
-    """∂E_cd_penalty / ∂c_d → (n_cd,)."""
+    """∂E_cd_penalty / ∂c_d → (n_cd,).  Monotonicity: see ``ana_grad_xdot_mono``."""
     cd = cd.reshape(-1)
     g = torch.zeros_like(cd)
     if cd.numel() == 0:
@@ -595,16 +523,6 @@ def grad_cd_penalty(
             g[1:] = g[1:] + box_weight * (d_lo - d_hi)
         else:
             g[1:] = g[1:] + box_weight * (_d_softplus_sq(cd[1:] - 1.0) - _d_softplus_sq(-cd[1:]))
-    if mono_weight != 0.0:
-        z = cd[:-1] - cd[1:]
-        if _mono_mode() == "c2hinge":
-            _, d1, _ = c2hinge_and_derivs(z, _mono_delta())
-        else:
-            # φ'(z) = d_softplus_sq(βz)/β
-            b = _mono_beta()
-            d1 = _d_softplus_sq(b * z) / b
-        g[:-1] = g[:-1] + mono_weight * d1
-        g[1:] = g[1:] - mono_weight * d1
     return g
 
 
@@ -612,11 +530,10 @@ def hess_cd_penalty(
     cd: Tensor,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
-    """∂²E_cd_penalty / ∂c_d² → (n_cd, n_cd)."""
+    """∂²E_cd_penalty / ∂c_d² → (n_cd, n_cd).  Monotonicity: see ``ana_hess_xdot_mono``."""
     cd = cd.reshape(-1)
     n = cd.numel()
     H = torch.zeros(n, n, dtype=cd.dtype, device=cd.device)
@@ -631,19 +548,6 @@ def hess_cd_penalty(
             diag = box_weight * (_d2_softplus_sq(cd[1:] - 1.0) + _d2_softplus_sq(-cd[1:]))
         idx = torch.arange(1, n, device=cd.device)
         H[idx, idx] = H[idx, idx] + diag
-    if mono_weight != 0.0:
-        z = cd[:-1] - cd[1:]
-        if _mono_mode() == "c2hinge":
-            _, _, d2z = c2hinge_and_derivs(z, _mono_delta())
-        else:
-            # φ''(z) = d2_softplus_sq(βz) — /β² cancels the β² chain factor (β-independent)
-            d2z = _d2_softplus_sq(_mono_beta() * z)
-        d2 = mono_weight * d2z
-        i = torch.arange(n - 1, device=cd.device)
-        H[i, i] = H[i, i] + d2
-        H[i + 1, i + 1] = H[i + 1, i + 1] + d2
-        H[i, i + 1] = H[i, i + 1] - d2
-        H[i + 1, i] = H[i + 1, i] - d2
     return H
 
 # viz utils
@@ -1212,12 +1116,11 @@ def ana_grad_cd_penalty(
     traj: Trajectory,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
     g_cd = grad_cd_penalty(
-        traj.cd, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+        traj.cd, box_weight=box_weight, box_x0=box_x0, box_mode=box_mode
     )
     return pack(traj.cg.new_zeros(traj.cg.numel()), g_cd)
 
@@ -1226,7 +1129,6 @@ def ana_hess_cd_penalty(
     traj: Trajectory,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
@@ -1235,7 +1137,7 @@ def ana_hess_cd_penalty(
     return pack_hess(
         z(n_cg, n_cg),
         hess_cd_penalty(
-            traj.cd, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+            traj.cd, box_weight=box_weight, box_x0=box_x0, box_mode=box_mode
         ),
         z(n_cg, n_cd),
         z(n_cd, n_cg),
@@ -1279,14 +1181,13 @@ def energy_full(
             e = e + weights[2] * energy_target(traj.spatial, p_star)
         if weights[3] > 0.0:
             e = e + weights[3] * energy_wall(traj.spatial, s, sdf, d_wall, wall_x0)
-        if weights[6] > 0.0 or weights[7] > 0.0:
-            # xdot mode moves monotonicity out of cd_penalty (which then only does the box)
-            # and onto relu(-T*ẋ)² over the quadrature nodes t.
-            xd = _mono_mode() == "xdot"
-            w_mono = 0.0 if xd else weights[7]
-            e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], mono_weight=w_mono, box_x0=cd_box_x0, box_mode=cd_box_mode)
-            if xd and weights[7] > 0.0:
-                e = e + weights[7] * energy_xdot_mono(traj, t)
+        # weights[6] = box (cd_penalty), weights[7] = monotonicity. The two are independent
+        # now: monotonicity is always energy_xdot_mono (relu(-ẋ)² on the quadrature nodes),
+        # never a control-point-difference penalty inside cd_penalty.
+        if weights[6] > 0.0:
+            e = e + energy_cd_penalty(traj.cd, box_weight=weights[6], box_x0=cd_box_x0, box_mode=cd_box_mode)
+        if weights[7] > 0.0:
+            e = e + weights[7] * energy_xdot_mono(traj, t)
     if weights[4] > 0.0 and len(trajs) >= 2:
         e = e + weights[4] * energy_collision(trajs, t_coll, coll_tau, pair_beta, coll_groups=coll_groups)
     if weights[5] > 0.0:
@@ -1336,12 +1237,10 @@ def ana_grad_full(
             gk = gk + weights[2] * ana_grad_target(traj, p_star)
         if weights[3] > 0.0:
             gk = gk + weights[3] * ana_grad_wall(traj, s, sdf, d_wall, wall_x0)
-        if weights[6] > 0.0 or weights[7] > 0.0:
-            xd = _mono_mode() == "xdot"
-            w_mono = 0.0 if xd else weights[7]
-            gk = gk + ana_grad_cd_penalty(traj, box_weight=weights[6], mono_weight=w_mono, box_x0=cd_box_x0, box_mode=cd_box_mode)
-            if xd and weights[7] > 0.0:
-                gk = gk + weights[7] * ana_grad_xdot_mono(traj, t)
+        if weights[6] > 0.0:
+            gk = gk + ana_grad_cd_penalty(traj, box_weight=weights[6], box_x0=cd_box_x0, box_mode=cd_box_mode)
+        if weights[7] > 0.0:
+            gk = gk + weights[7] * ana_grad_xdot_mono(traj, t)
         g[off : off + n] = gk
         off += n
     if weights[4] > 0.0 and len(trajs) >= 2:
@@ -1400,12 +1299,10 @@ def ana_hess_full(
             Hk = Hk + weights[2] * ana_hess_target(traj, p_star)
         if weights[3] > 0.0:
             Hk = Hk + weights[3] * ana_hess_wall(traj, s, sdf, d_wall, wall_x0)
-        if weights[6] > 0.0 or weights[7] > 0.0:
-            xd = _mono_mode() == "xdot"
-            w_mono = 0.0 if xd else weights[7]
-            Hk = Hk + ana_hess_cd_penalty(traj, box_weight=weights[6], mono_weight=w_mono, box_x0=cd_box_x0, box_mode=cd_box_mode)
-            if xd and weights[7] > 0.0:
-                Hk = Hk + weights[7] * ana_hess_xdot_mono(traj, t)
+        if weights[6] > 0.0:
+            Hk = Hk + ana_hess_cd_penalty(traj, box_weight=weights[6], box_x0=cd_box_x0, box_mode=cd_box_mode)
+        if weights[7] > 0.0:
+            Hk = Hk + weights[7] * ana_hess_xdot_mono(traj, t)
         H[off : off + n, off : off + n] = Hk
         off += n
     if weights[4] > 0.0 and len(trajs) >= 2:
@@ -1598,14 +1495,13 @@ def auto_energy_cd_penalty(
     traj: Trajectory,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
     _, cd = unpack(z, n_cg, n_cd)
     return energy_cd_penalty(
-        cd, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+        cd, box_weight=box_weight, box_x0=box_x0, box_mode=box_mode
     )
 
 
@@ -1613,13 +1509,12 @@ def auto_grad_cd_penalty(
     traj: Trajectory,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
     e = auto_energy_cd_penalty(
-        z, traj, box_weight=box_weight, mono_weight=mono_weight, box_x0=box_x0, box_mode=box_mode
+        z, traj, box_weight=box_weight, box_x0=box_x0, box_mode=box_mode
     )
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
 
@@ -1628,7 +1523,6 @@ def auto_hess_cd_penalty(
     traj: Trajectory,
     *,
     box_weight: float,
-    mono_weight: float,
     box_x0: float,
     box_mode: str,
 ) -> Tensor:
@@ -1637,10 +1531,30 @@ def auto_hess_cd_penalty(
         auto_energy_cd_penalty,
         traj=traj,
         box_weight=box_weight,
-        mono_weight=mono_weight,
         box_x0=box_x0,
         box_mode=box_mode,
     )
+    return torch.autograd.functional.hessian(e_fn, z).detach()
+
+
+def auto_energy_xdot_mono(z: Tensor, traj: Trajectory, t: Tensor) -> Tensor:
+    n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
+    cg, cd = unpack(z, n_cg, n_cd)
+    return energy_xdot_mono(
+        make_trajectory(cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam),
+        t,
+    )
+
+
+def auto_grad_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
+    z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
+    e = auto_energy_xdot_mono(z, traj, t)
+    return torch.autograd.grad(e, z, create_graph=True)[0].detach()
+
+
+def auto_hess_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
+    z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
+    e_fn = partial(auto_energy_xdot_mono, traj=traj, t=t)
     return torch.autograd.functional.hessian(e_fn, z).detach()
 
 

@@ -73,14 +73,12 @@ static std::vector<trajopt::AttrConstraint> unpack_attrs(const std::vector<AttrT
       py::array_t<double> t_coll, const std::vector<AttrTup> &attrs, double coll_tau,                   \
       double pair_beta, double attr_sigma, const std::vector<double> &weights, bool cd_box_clog,        \
       double cd_box_x0, const std::vector<std::vector<int>> &coll_groups,                                \
-      double coll_x0, double cd_mono_beta, bool cd_mono_c2, double cd_mono_delta,                    \
-      bool cd_mono_xdot, double cd_mono_xdot_eps, py::object sdf_obj
+      double coll_x0, double cd_mono_xdot_eps, py::object sdf_obj
 
 #define ENTRY_FORWARD                                                                                  \
   cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t_nodes, s_len, d_wall, wall_x0, wall_n, v_min,        \
       v_max, vel_beta, eps, t_coll, attrs, coll_tau, pair_beta, attr_sigma, weights, cd_box_clog,       \
-      cd_box_x0, coll_groups, coll_x0, cd_mono_beta, cd_mono_c2, cd_mono_delta,                     \
-      cd_mono_xdot, cd_mono_xdot_eps, sdf_obj
+      cd_box_x0, coll_groups, coll_x0, cd_mono_xdot_eps, sdf_obj
 
 #define ENTRY_ARGS\
   py::arg("cgs"), py::arg("cds"), py::arg("k_sp"), py::arg("k_tmp"), py::arg("duration"),               \
@@ -89,8 +87,7 @@ static std::vector<trajopt::AttrConstraint> unpack_attrs(const std::vector<AttrT
       py::arg("v_max"), py::arg("vel_beta"), py::arg("eps"), py::arg("t_coll"), py::arg("attrs"),       \
       py::arg("coll_tau"), py::arg("pair_beta"), py::arg("attr_sigma"), py::arg("weights"),             \
       py::arg("cd_box_clog"), py::arg("cd_box_x0"), py::arg("coll_groups"),                              \
-      py::arg("coll_x0"), py::arg("cd_mono_beta"), py::arg("cd_mono_c2"),                           \
-      py::arg("cd_mono_delta"), py::arg("cd_mono_xdot"), py::arg("cd_mono_xdot_eps"),               \
+      py::arg("coll_x0"), py::arg("cd_mono_xdot_eps"),                     \
       py::arg("sdf_obj")
 
 PYBIND11_MODULE(trajopt_grad_hess, m) {
@@ -147,7 +144,7 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
               pxy_v, t_nodes_v, s_len_v, *sdf, d_wall,
               wall_x0, wall_n, v_min, v_max, vel_beta, eps, t_coll_v, attrs_v, coll_tau,
               pair_beta, attr_sigma, weights, cd_box_clog, cd_box_x0, coll_groups, tail...,
-              coll_x0, cd_mono_beta, cd_mono_c2, cd_mono_delta, cd_mono_xdot, cd_mono_xdot_eps);
+              coll_x0, cd_mono_xdot_eps);
   };
 
   m.def("energy_full", [=](ENTRY_PARAMS) { return pack(ENTRY_FORWARD, trajopt::energy_full); },

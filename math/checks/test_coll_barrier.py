@@ -64,7 +64,7 @@ def main():
     pb = o5.Problem(*o5.load_init_agents(), list(CONFIG["weights"]),
                     float(CONFIG["coll_horizon"]))
     n = len(pb.n_cgs)
-    kw = pb._energy_kwargs()
+    kw = pb._kw
     trajs = pb._traj_from_flat(pb._x_full)
     e_t = float(gh.energy_full(trajs, pb.p_stars, **kw))
     e_c = ghc.energy_full(trajs, pb.p_stars, **kw)

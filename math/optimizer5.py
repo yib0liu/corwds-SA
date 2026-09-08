@@ -16,7 +16,6 @@ import shutil
 import argparse
 import functools
 import time
-from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import polysolve
 import scipy.sparse
@@ -36,7 +35,8 @@ from utils import (
 )
 from verify_grad_hess import (
     check_attraction,
-    check_cd_penalty,
+    check_cd_box,
+    check_xdot_mono,
     check_collision,
     check_cpp_full,
     check_length,
@@ -74,8 +74,6 @@ def load_init_agents():
     """
     init_path = CONFIG["agents_init_path"]
     payload = load_agents_init(init_path)
-    if not payload.get("agents"):
-        raise ValueError(f"no agents in {init_path}")
     traj_init.print_cert_drift(payload, tag=str(init_path))
     agents = payload["agents"]
     wp_seg = float(CONFIG["wp_seg"])
@@ -98,6 +96,8 @@ def load_init_agents():
     )
     if not rep["feasible"]:
         print("  WARNING: still infeasible -- those pairs have zero gradient and will stall")
+    else:
+        print("Init FEASIBLE now")
     return cgs, cds, p_stars, list(payload.get("attraction_constraints", []))
 
 
@@ -239,10 +239,6 @@ class Problem(polysolve.Problem):
             trajs.append(make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam))
         return trajs
 
-    def _energy_kwargs(self) -> dict:
-        """The energy arguments, fixed at construction."""
-        return self._kw
-
     def _cd_box_alpha_cap(self, f0, f1) -> float:
         """Closed-form step cap for the clog box on c_d[1:], on full (unmasked) vectors.
 
@@ -318,11 +314,43 @@ class Problem(polysolve.Problem):
         # out of the box. Without this the third barrier was simply unguarded and the first
         # line-search trial routinely landed on 1e9.
         full0, full1 = self.unmask(p0), self.unmask(p1)
-        alpha = self._cd_box_alpha_cap(full0, full1)
+        # clog box on c_d ∈ (0,1): only active when box weight>0 (cd_box_mode=clog).
+        # `ccd_disable_box_cap` drops it for a controlled experiment; leave it OFF whenever
+        # the box energy term is on (w_box>0) or the line search steps into the 1e9 dead
+        # branch and accepts ascent steps (that was the RobustArmijo bug this cap fixed).
+        _box_cap = self._cd_box_alpha_cap(full0, full1)
+        alpha = 1.0 if bool(CONFIG.get("ccd_disable_box_cap", False)) else _box_cap
         if self.backend == "cpp":
             # Single C++ call: wall + collision halving search, no Python rebuilds.
             cgs0, cds0 = unpack_batch_np(full0, self.n_cgs, self.n_cds)
             cgs1, cds1 = unpack_batch_np(full1, self.n_cgs, self.n_cds)
+            # --- CCD diagnostic (cfg diag_ccd=true): which barrier binds alpha? ---
+            # Runs the wall-only and wall+collision halving searches at alpha0=1.0 so the
+            # returned values are each barrier's *own* cap (unseeded by the box cap). The
+            # binding one is the smallest of {box_cap, wall_only, wall+coll}.
+            if bool(CONFIG.get("diag_ccd", False)):
+                _a_wall = ghc.max_step_size_ccd(
+                    cgs0, cds0, cgs1, cds1, self.sdf,
+                    k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
+                    t_coll=self.t_coll, free_agents=free_a, do_coll=False,
+                    coll_tau=float(self.coll_tau), d_wall=d_wall,
+                    dist_tol=margin, num_checks=num_checks, num_iters=num_iters, alpha0=1.0,
+                    pos_cache=self._pos_cache,
+                )
+                _a_wc = ghc.max_step_size_ccd(
+                    cgs0, cds0, cgs1, cds1, self.sdf,
+                    k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
+                    t_coll=self.t_coll, free_agents=free_a,
+                    do_coll=(w_coll > 0.0 and n_ag >= 2),
+                    coll_tau=float(self.coll_tau), d_wall=d_wall,
+                    dist_tol=margin, num_checks=num_checks, num_iters=num_iters, alpha0=1.0,
+                    pos_cache=self._pos_cache,
+                )
+                _ccd = min(_a_wall, _a_wc)
+                _tag = ("box" if _box_cap <= _ccd and _box_cap < 1.0
+                        else "coll" if _a_wc < _a_wall else "wall")
+                print(f"[CCD-DIAG] box={_box_cap:.3e} wall_only={_a_wall:.3e} "
+                      f"wall+coll={_a_wc:.3e} -> binding={_tag}")
             alpha = ghc.max_step_size_ccd(
                 cgs0, cds0, cgs1, cds1, self.sdf,
                 k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
@@ -504,7 +532,7 @@ def verify_terms(problem: Problem) -> None:
         check_length(tr0, problem.s),
         check_target(tr0, problem.p_stars[0]),
         check_wall(tr0, problem.s, problem.sdf, problem.d_wall, problem.wall_x0),
-        check_cd_penalty(tr0_cd, problem.cd_box_x0, box_mode=problem.cd_box_mode),
+        check_cd_box(tr0_cd, problem.cd_box_x0, box_mode=problem.cd_box_mode),
     ]
     if len(trajs) >= 2:
         checks.append(check_collision(tr0, trajs[1], problem.t_coll, problem.coll_tau,
@@ -688,59 +716,13 @@ def _spatial_blocks(problem: Problem) -> list[list[int]]:
     return blocks
 
 
-def _block_colours(problem, blocks) -> list[int]:
-    """Greedy colouring of the block graph, so non-adjacent blocks can be solved together.
-
-    Round 2 is a Gauss-Seidel sweep: each block is solved with everyone else frozen, so two
-    blocks that share no coupling edge cannot see each other's update at all -- running them
-    concurrently is not an approximation of the sweep, it is the same sweep. Adjacency comes
-    from the same coupling graph the split uses (`_coupling_graph`), aggregated to block level,
-    so "adjacent" means exactly "some pair of their agents is within the collision band".
-    """
-    cutoff = 2.0 * float(CONFIG["coll_tau"]) + float(CONFIG.get("freeze_coupling_margin", 1.0))
-    W = _coupling_graph(problem, cutoff)
-    n = len(blocks)
-    lab = np.zeros(int(W.shape[0]), dtype=int)
-    for bi, b in enumerate(blocks):
-        for i in b:
-            lab[i] = bi
-    adj = np.zeros((n, n))
-    nb = np.nonzero(np.triu(W > 0.0, 1))
-    for i, j in zip(*nb):
-        if lab[i] != lab[j]:
-            adj[lab[i], lab[j]] += W[i, j]
-            adj[lab[j], lab[i]] += W[i, j]
-    colour = [-1] * n
-    for b in np.argsort(-adj.sum(axis=1)):
-        used = {colour[c] for c in range(n) if adj[int(b), c] > 0.0 and colour[c] >= 0}
-        k = 0
-        while k in used:
-            k += 1
-        colour[int(b)] = k
-    return colour
-
-
 def _solve_block(blk, x_g, lvl):
-    """Solve one round-2 block, stopping early when its per-iteration progress dies.
+    """Solve one round-2 block to its hard iteration cap / tolerance.
 
-    Round 2 is a sum over blocks, so one block that stalls sets the stage's price: `a100coup255`'s
-    `blk2` (222 DOF) burned 2023s = 46% of the whole solve, spent its 1000-iteration budget, and
-    ended at ‖∇f‖ = 0.068. A *flat* iteration cap is the obvious fix and is wrong: at 50 agents
-    `a50coup180`'s `blk0` crawls for ~500 iterations (decades/iter ~ 6e-05) and *then* drops
-    1.47 -> 3e-06, so capping it costs +52% wall (663s -> 1006s). The two look identical to an
-    iteration counter and completely different to a progress test:
-
-      stalled   (a100 blk2, iters 400+): decades/iter ~ 0,   step/iter ~ 1e-08  <- dead
-      plateau   (a50  blk0, iters 200-700): decades/iter ~ 6e-05, step/iter ~ 1e+01  <- working
-
-    So: solve in chunks, and stop when BOTH signals say dead -- decades/iter below
-    `block_stall_decades_per_iter` AND relative step below `block_stall_step_rel`. Requiring both
-    is what keeps the 50-agent plateau alive: a block mid-plateau still *moves*. polysolve is a
-    compiled .so with no per-iteration callback, hence the chunked re-entry instead of a hook.
-
-    Returns (x_g, info); `info` carries the keys the round-2 logger already reads (iterations /
-    gradNorm / energy / t_s) plus `chunks` and `stop` in
-    {"converged", "stall", "no-progress", "cap"}.
+    Round 2 is a sum over blocks solved independently under the round-2 Newton
+    params defined in `_call` below (not shared with rounds 1/3). Returns (x_g, info);
+    `info` carries the keys the round-2 logger reads (iterations / gradNorm / energy /
+    t_s) plus `stop` in {"converged", "cap"}.
     """
     tol = float(CONFIG["tol_block"])
     hard_cap = int(CONFIG["max_iter_block"])
@@ -754,62 +736,18 @@ def _solve_block(blk, x_g, lvl):
             "solver": "Newton", "max_iterations": n,
             "allow_out_of_iterations": True, "grad_norm_tol": tol,
             "line_search": {
-                "step_ratio": float(CONFIG["ls_step_ratio"]),
-                "default_init_step_size": float(CONFIG["ls_init_step_size"]),
                 "max_step_size_iter": int(CONFIG["ls_max_step_size_iter"]),
-                "Armijo": {"c": float(CONFIG["ls_armijo_c"])},
             },
             "Newton": {
                 "reg_weight_min": float(CONFIG["newton_reg_weight_min"]),
-                "force_psd_projection": bool(CONFIG["newton_force_psd_projection"]),
             },
-            "x_delta_tol": float(CONFIG["x_delta_tol"]),
-            "rel_x_delta_tol": float(CONFIG["rel_x_delta_tol"]),
         }
         x_new, last = polysolve.minimize(blk, x, block_params, lin, log_level=lvl)
         return x_new, last, time.perf_counter() - t0
 
-    if not bool(CONFIG.get("block_stall_enable", False)):
-        x_g, last, dt = _call(x_g, hard_cap)
-        return x_g, dict(last, t_s=dt, chunks=1,
-                         stop="converged" if float(last.get("gradNorm", 1)) <= tol else "cap")
-
-    chunk = max(1, int(CONFIG["block_stall_chunk"]))
-    thr_dec = float(CONFIG["block_stall_decades_per_iter"])
-    thr_step = float(CONFIG["block_stall_step_rel"])
-
-    total, chunks, stop = 0, 0, "cap"
-    last, t_s = {}, 0.0
-    while total < hard_cap:
-        x_prev = np.asarray(x_g, dtype=float).copy()
-        g_prev = float(last.get("gradNorm", 0.0) or 0.0)
-        x_g, last, dt = _call(x_g, min(chunk, hard_cap - total))
-        t_s += dt
-        it = int(last.get("iterations") or 0)
-        g_now = float(last.get("gradNorm") or 0.0)
-        chunks += 1
-        if it == 0:
-            stop = "no-progress"
-            break
-        total += it
-        if g_now <= tol:
-            stop = "converged"
-            break
-        if total >= hard_cap:
-            stop = "cap"
-            break
-        # Progress over this chunk. Step is relative to the vector's own scale so it is
-        # comparable across block sizes; decades is log10 of the gradient reduction.
-        moved = float(np.linalg.norm(np.asarray(x_g, dtype=float) - x_prev))
-        scale = max(1.0, float(np.linalg.norm(x_prev)))
-        step_rel = moved / scale / it
-        dec = (np.log10(g_prev / g_now) / it) if (g_prev > 0 and g_now > 0) else 0.0
-        # chunks >= 2: the very first chunk has no g_prev to compare against, so its decades
-        # figure is meaningless and only the (large) first step would be judged.
-        if chunks >= 2 and dec < thr_dec and step_rel < thr_step:
-            stop = "stall"
-            break
-    return x_g, dict(last, iterations=total, t_s=t_s, chunks=chunks, stop=stop)
+    x_g, last, dt = _call(x_g, hard_cap)
+    return x_g, dict(last, t_s=dt, chunks=1,
+                     stop="converged" if float(last.get("gradNorm", 1)) <= tol else "cap")
 
 
 def optimize(
@@ -964,34 +902,13 @@ def optimize(
                  f"‖∇‖={last.get('gradNorm')}  t={t_block:.3f}s "
                  f"chunks={last.get('chunks')} stop={last.get('stop')}")
 
-        parallel = bool(CONFIG.get("block_parallel_enable", False))
-        if parallel:
-            colour = _block_colours(problem, blocks)
-            n_col = max(colour) + 1
-            workers = max(1, int(CONFIG.get("block_parallel_workers", 4) or 1))
-            log(f"  colours={n_col} sizes="
-                f"{[sum(1 for c in colour if c == k) for k in range(n_col)]} workers={workers}")
-            t0_joint = time.perf_counter()
-            for k in range(n_col):
-                group = [(bi, blocks[bi]) for bi in range(len(blocks)) if colour[bi] == k]
-                with ThreadPoolExecutor(max_workers=min(workers, len(group))) as ex:
-                    # No logging inside the pool: `log` is not made for concurrent use.
-                    outs = list(ex.map(lambda bg: _run_block(bg[0], bg[1], False), group))
-                for bi, blk, x_g, last in sorted(outs, key=lambda o: o[0]):
-                    _commit(bi, blocks[bi], blk, x_g, last)
-            wall_joint = time.perf_counter() - t0_joint
-        else:
-            t0_joint = time.perf_counter()
-            for bi, g in enumerate(blocks):
-                bi, blk, x_g, last = _run_block(bi, g, True)
-                _commit(bi, g, blk, x_g, last)
-            wall_joint = time.perf_counter() - t0_joint
+        for bi, g in enumerate(blocks):
+            bi, blk, x_g, last = _run_block(bi, g, True)
+            _commit(bi, g, blk, x_g, last)
 
         t_joint = sum(e["t_s"] for e in joint_log)
         log(f"  round 2 total solve time = {t_joint:.3f}s over "
-             f"{len(joint_log)} block-solves" +
-            (f"  (colour-parallel: wall {wall_joint:.3f}s, cpu {t_joint:.3f}s)"
-             if parallel else ""))
+             f"{len(joint_log)} block-solves")
 
         # Diagnostics right after round 2 (before the full unblocked solve).
         cgs_now, cds_now = unpack_batch(

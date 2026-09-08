@@ -117,12 +117,9 @@ def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=Non
         [float(w) for w in kw["weights"]],
         str(kw["cd_box_mode"]).lower() == "clog", float(kw["cd_box_x0"]), kw["coll_groups"],
         float(CONFIG.get("coll_x0", kw["wall_x0"])),
-        float(CONFIG.get("cd_mono_beta", 1.0)),
-        str(CONFIG.get("cd_mono_mode", "softplus")).lower() == "c2hinge",
-        float(CONFIG.get("cd_mono_delta", 0.01)),
-        str(CONFIG.get("cd_mono_mode", "softplus")).lower() == "xdot",
-        # The xdot-mono active-set tolerance. Sourced from gh._mono_xdot_eps() rather than read
-        # here directly, so Python and C++ literally share one value (see CONFIG cd_mono_xdot_eps).
+        # xdot-mono active-set tolerance. Sourced from gh._mono_xdot_eps() so Python and C++
+        # literally share one value (CONFIG cd_mono_xdot_eps). Monotonicity is always the ẋ-based
+        # penalty (softplus / c2hinge forms were removed) -- no mode switch remains.
         gh._mono_xdot_eps(),
         _sdf_handle(kw["sdf"]),
     ]
