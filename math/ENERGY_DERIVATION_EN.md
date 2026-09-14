@@ -269,15 +269,15 @@ $M=n_{\rm span}\cdot\mathrm{per}$ (≈ `wall_n_samples` = 300; exactly 300 only 
 evenly). This is **not** `traj_init.wall_nodes()` (300 uniform on $[0,1]$), which is the grid the
 init / repair / stage-gate feasibility checks use (§3, §5).
 
-**The barrier is the official IPC barrier $b$** (Li et al. 2020) — the **same function** §2.4 uses
-for collision. `grad_hess.ipc_barrier` implements it; the wall and the $c_d$ box reach it through
-the alias `grad_hess.clog`, so there is exactly one barrier shape in the tree and **no constant
-hard-wall branch**:
+**The barrier is the IPC barrier $b$** (Li et al. 2020) — the **same function** §2.4 uses for
+collision and §2.6 for the $c_d$ box. `grad_hess.ipc_barrier` implements it; the wall and the box
+reach it through the alias `grad_hess.clog`, so there is exactly one barrier shape in the tree
+and **no constant hard-wall branch**:
 
 $$
 b(u;x_0)=
 \begin{cases}
--(u-x_0)^2\log\dfrac{u}{x_0}, & 0<u<x_0,\\[6pt]
+-\Big(\dfrac{u}{x_0}-1\Big)^2\,\log\dfrac{u}{x_0}, & 0<u<x_0,\\[8pt]
 0, & u\ge x_0,
 \end{cases}
 $$
@@ -285,16 +285,21 @@ $$
 with $u\le0$ clamped to $10^{-12}$ purely so $\log$ stays defined. $b$ is $C^2$ at $u=x_0$
 ($b=b'=b''=0$, so the term switches on smoothly at the edge of its band) and **diverges** to
 $+\infty$ as $u\to0^+$ with a non-zero outward gradient, so a penetrating state is always pushed
-back out.
+back out. Because $b$ depends on $u$ only through the ratio $u/x_0$, its magnitude is a pure
+number: $b=1.865$ at $u=x_0/10$ for **every** $x_0$ (see §2.4 for why that matters).
 
-First/second derivatives (`_clog_bowl_derivs`), with $L=\log(u/x_0)$ on $0<u<x_0$, and $0$ for $u\ge x_0$:
+First/second derivatives (`_clog_bowl_derivs` / `ipc_barrier_derivs`), with $t=u/x_0$,
+$L=\log t$ and $r=(t-1)/t$ on $0<u<x_0$, and exactly $0$ for $u\ge x_0$:
 
 $$
 \frac{\partial b}{\partial u}
-=-2(u-x_0)L-\frac{(u-x_0)^2}{u},\qquad
+=-\frac{(t-1)\big(2L+r\big)}{x_0},\qquad
 \frac{\partial^2 b}{\partial u^2}
-=-\Big(2L+\frac{2(u-x_0)}{u}+1-\big(\tfrac{x_0}{u}\big)^2\Big).
+=-\frac{2L+4r-r^2}{x_0^{2}}.
 $$
+
+At $x_0=0.06$: $b=0.173,\,b'=-19.9,\,b''=1.77\times10^{3}$ at $u=x_0/2$, and
+$b=1.87,\,b'=-204,\,b''=3.38\times10^{4}$ at $u=x_0/10$.
 
 Gradient/Hessian are composed via $\partial\xi/\partial c_g=\big((\partial d/\partial\gamma)\,J\big)$ (`grad_wall`/`hess_wall`). Sample points `_wall_nodes` are densified inside each B-spline span (`wall_n_samples=300`). Depends only on $c_g$.
 
@@ -343,10 +348,12 @@ that the wall gradient and Hessian (§2.3) use are exact at $\gamma$ and do not 
 $\xi=d-d_{\rm wall}$ is $-1.4$ inside an obstacle, $-0.4$ on the boundary band, and $\ge 0.6$
 everywhere strictly outside. The barrier's smooth band $(0,x_0)=(0,0.06)$ is therefore only
 reachable on the $0$-band vertices: **in open space the wall term is exactly $0$**, and a point
-at or inside an obstacle lands on the $u=10^{-12}$ clamp, where $b\approx8.9\times10^{-2}$ but
-$b'(u)\approx-3.6\times10^{9}$ — a finite value with a very steep outward push. Consequently
-$d$ is **not** a metric signed distance: its scale is "distance in metres $+1$", so
-`sdf − d_wall > 0` is not 0.4 m of geometric clearance (§5).
+at or inside an obstacle lands on the $u=10^{-12}$ clamp, where $b\approx2.5\times10^{1}$ is
+finite but $b'\approx-10^{12}$ and $b''\approx10^{24}$. That combination — a modest value
+alongside a monstrous gradient and curvature — is what the sampled CCD step limit of §4 has to
+keep the iterate away from; see §5. Consequently $d$ is **not** a metric signed distance: its
+scale is "distance in metres $+1$", so `sdf − d_wall > 0` is not 0.4 m of geometric clearance
+(§5).
 
 ### 2.4 Mutual collision (idx 4, official IPC barrier, fully-connected clique)
 
@@ -369,20 +376,33 @@ b(u)=
 \qquad x_0={\rm coll\_}x_0=0.06,
 $$
 
-i.e. the **strict** (un-normalised) form, identical to the $b$ of §2.3 and to `loss.py`.
+i.e. the **normalised** form, identical to the $b$ of §2.3 and to `loss.py`.
 
 $b$ is $C^2$ at $u=x_0$ (where $b=b'=b''=0$, so the term switches on smoothly at the edge of its
 support) and diverges to $+\infty$ as $u\to0^+$, which is what makes penetration unreachable from
 inside. In code $u\le0$ is clamped to $10^{-12}$ so $\ln$ stays defined; CCD keeps $u>0$ at every
 accepted node, so that clamp is never exercised by a converged step.
 
-**Strict form only.** Both backends evaluate $b(u)=-(u-x_0)^2\ln(u/x_0)$ (the paper's own form).
-The *normalised* variant $b_{\rm norm}(u)=-(u/x_0-1)^2\ln(u/x_0)=b(u)/x_0^2$, which an earlier
-revision used, is gone: the two differ by the constant factor $1/x_0^2$, which is harmless while
-$x_0$ is a fixed config constant but **not** once $x_0$ becomes adaptive (IPC's own $\hat d$ /
-stiffness schedule), where $1/x_0^2$ would vary with $x_0$. $x_0$ is still a fixed constant
-here, so the change is a pure rescale of the term's magnitude; it does not change the minimiser,
-the KKT conditions or any Newton step.
+**The normalisation is the IPC stiffness, derived from $x_0$ — not a tuned constant.** The paper
+writes the barrier on the raw gap as $b_{\rm strict}(u)=-(u-x_0)^2\ln(u/x_0)$ and multiplies it
+by a stiffness $\kappa$. Both backends evaluate the normalised form used by §2.3,
+
+$$b(u)=-\Big(\frac{u}{x_0}-1\Big)^2\ln\frac{u}{x_0}=\frac{b_{\rm strict}(u)}{x_0^{2}},$$
+
+which is exactly $b_{\rm strict}$ with $\kappa=1/x_0^{2}$ folded in. Deriving $\kappa$ from $x_0$
+rather than tuning it is what makes the term's magnitude **independent of the barrier width**:
+$b$ is a function of the ratio $u/x_0$ alone, so collision ($x_0=0.06$), wall ($x_0=0.06$) and
+the $c_d$ box ($x_0=10^{-4}$) all read the same value at the same fraction of their band — e.g.
+$b=1.865$ at $u=x_0/10$ for all three. Evaluating $b_{\rm strict}$ instead (i.e. dropping
+$\kappa$) multiplies a term by $x_0^{2}$, i.e. $3.6\times10^{-3}$ for the wall and $10^{-8}$ for
+the box, which silently switches those constraints off.
+
+This is **not** a harmless rescale of the objective. It leaves the minimiser and the KKT
+conditions unchanged, but it does **not** leave the solve unchanged: the term's magnitude
+relative to the other seven is what sets the Newton path, the step sizes and the conditioning.
+Measured on the 10-agent scene with attraction, dropping $\kappa$ on the wall took round 3 from
+`converged` in 14 s to `max_iterations` in 325 s at essentially the same energy
+($E=8.4225\to8.4208$). Do not switch forms, or change $x_0$, without re-measuring.
 
 Derivatives of the barrier itself (`ipc_barrier_derivs`), with $t=u/x_0$ and $r=(t-1)/t$ on
 $0<u<x_0$, and $0$ elsewhere:
@@ -536,7 +556,7 @@ $E_{\rm box}=\sum_{j\ge1}\big[\operatorname{sp}(-c_d[j])^2+\operatorname{sp}(c_d
 In both cases the weight $w_6$ is applied inside `energy_cd_penalty`, not outside it.
 
 **Initialisation must start clear of the band.** $b$ is active on $(0,x_0^{\rm box})$ and its
-curvature grows like $2\log(x_0^{\rm box}/u)$ as $u\to0^+$, so a control point initialised below
+curvature grows like $r^2/x_0^2\sim 1/u^2$ as $u\to0^+$, so a control point initialised below
 $x_0^{\rm box}$ begins inside a steep bowl. `traj_init.init_temporal_cd` therefore clamps the free control points to
 $[\,10\,x_0^{\rm box},\,1-10^{-3}\,]$, which makes this term exactly $0$ at the initial guess
 (the upper face is already clear, since $1-c_d\ge10^{-3}=10\,x_0^{\rm box}$).
@@ -648,7 +668,13 @@ $$n_{\rm span}^{\rm(cd)}=\max\!\big(1,\ {\rm round}(L_{\rm poly}^{(a)}/{\rm cp\_
 
 **Stage gate.** Before each stage, `optimizer5.ensure_feasible` re-checks the iterate against the constraint set **that stage carries** and, if it violates one, attempts one `traj_init.repair`. If it is still infeasible the stage is recorded as `initial_infeasible` and its Newton is **not started**: every barrier is the IPC $b$, which keeps a non-zero outward gradient down to $u\to0^+$ but whose gradient and curvature blow up there, so a Newton started inside the band stalls instead of climbing out. `stage_status` is written to `solo_once_summary.json`.
 
-Line search uses RobustArmijo + CCD step limiting (`max_step_size`): wall and collision both use sampled bisection to keep the accepted step strictly on the feasible side ($d>2\tau$ for collision, $\mathrm{sdf}>d_{\rm wall}$ for the wall), and $c_d$ box uses the closed-form max step (affine) as a seed. The IPC barrier is finite with a non-zero gradient at every $u>0$, so the bisection buys conditioning (staying out of the near-singular region). Newton optionally uses PSD regularization (`newton_reg_weight_min`, etc.).
+Line search uses RobustArmijo + CCD step limiting (`max_step_size`): wall and collision both use sampled bisection to keep the accepted step strictly on the feasible side ($d>2\tau$ for collision, $\mathrm{sdf}>d_{\rm wall}$ for the wall), and $c_d$ box uses the closed-form max step (affine) as a seed. The barrier is finite at every $u>0$, but at the $u=10^{-12}$ clamp it is only $O(10)$ in value
+while $b'\sim-10^{12}$ and $b''\sim10^{24}$ (§2.3): an iterate that reaches the clamp corrupts the
+Newton direction instead of being rejected, so the bisection's job is to keep the iterate **off
+the clamp**, not merely to improve conditioning. The wall is the weak point here: the energy
+integrates the per-span grid of §2.3 while CCD certifies `traj_init.wall_nodes()` (300 uniform),
+so a state can be certified feasible and still hit the clamp on an energy node — see §5. Newton
+optionally uses PSD regularization (`newton_reg_weight_min`, etc.).
 
 Step-size failure modes:
 - there is no step-size floor: an arbitrarily small cap is a stall signal and is reported as such, never raised to $10^{-10}$ and called a step;
@@ -690,7 +716,7 @@ Stated explicitly, because several of these are easy to over-claim.
 | 1 length | $\sum_m\\|\gamma(s_{m+1})-\gamma(s_m)\\|^2$ (squared-chord **regularizer**, not arc length) | `energy_length` | `ana_grad_length` | `ana_hess_length` | all $s$; quadratic in $c_g$ | `len_n_samples`=300 | `checks/test_deriv_terms.py` |
 | 2 target | $\\|\gamma(1)-p^*\\|^2$ | `energy_target` | `ana_grad_target` | `ana_hess_target` | $s=1$ only; $c_g$ only | single point | `checks/test_arclen_start.py` (T07) |
 | 3 wall | $b(\mathrm{sdf}(\gamma(s))-d_{\rm wall},\,x_0)$, IPC barrier (§2.3) on the spline SDF $d$ (§2.3.1), $d_{\rm wall}=0.4$, $x_0=0.06$ | `energy_wall` | `ana_grad_wall` | `ana_hess_wall` | $0$ for $\mathrm{sdf}-d_{\rm wall}\ge x_0$; smooth bowl on $(0,x_0)$; $+\infty$ as $u\to0^+$, no constant branch | `wall_nodes()`=300 | `checks/test_barrier_domain.py` |
-| 4 collision | $b(d_{kl}-2\tau,\,x_0)$ official IPC barrier, **strict** form, over the clique, $\tau=0.3$ (contact $d=0.6$), $x_0=0.06$ | `energy_collision` | `ana_grad_collision` | `ana_hess_collision` | $0$ for $d\ge2\tau+x_0$; smooth bowl on $(2\tau,2\tau+x_0)$; $+\infty$ as $d\to2\tau^+$ (no $10^9$ cliff) | `t_coll`=141 on $[0,10]$ s | `test_barrier_domain`, `test_coll_barrier`, `test_ccd_contact` |
+| 4 collision | $b(d_{kl}-2\tau,\,x_0)$ official IPC barrier, **normalised** form ($\kappa=1/x_0^2$), over the clique, $\tau=0.3$ (contact $d=0.6$), $x_0=0.06$ | `energy_collision` | `ana_grad_collision` | `ana_hess_collision` | $0$ for $d\ge2\tau+x_0$; smooth bowl on $(2\tau,2\tau+x_0)$; $+\infty$ as $d\to2\tau^+$ (no $10^9$ cliff) | `t_coll`=141 on $[0,10]$ s | `test_barrier_domain`, `test_coll_barrier`, `test_ccd_contact` |
 | 5 attraction | pseudo-Huber on the excess $e=\max(d_{kl}-\sigma,0)$: $\sigma^2(\sqrt{1+e^2/\sigma^2}-1)$, $\sigma=1.2$; all pairs in each `attraction_constraints` group, over that group's window; **MEAN** form (÷$\sum w$ ÷$G$) | `energy_attraction` | `ana_grad_attraction` | `ana_hess_attraction` | exactly 0 for $d\le\sigma$ (value and gradient); $\sim\sigma e$ outside, gradient saturates at $\sigma$ (bounded) | `attr_n_t`=40 per window | `test_deriv_terms`, `checks/diag_attraction.py` |
 | 6 $c_d$ box | $b(c_d[j],x_0^{\rm box})+b(1-c_d[j],x_0^{\rm box})$ (IPC, §2.3), $j\ge1$, $x_0^{\rm box}=10^{-4}$ | `energy_cd_penalty` | `ana_grad_cd_penalty` | `ana_hess_cd_penalty` | $c_d[1:]$ only — the pinned $c_d[0]$ is excluded | none (affine; closed-form step cap) | `test_arclen_start` (T07), `test_deriv_terms` |
 | 7 mono | $\mathrm{relu}(-u)^2$, $u=T\dot x(t)$, active where $u<-\varepsilon_{\rm mono}$, $\varepsilon_{\rm mono}=10^{-9}$ | `energy_xdot_mono` | `ana_grad_xdot_mono` | `ana_hess_xdot_mono` | hard switch $\Rightarrow C^1$, **not** $C^2$ at $u=-\varepsilon$; PSD on the active set | `viz_n_t`=40 | `test_deriv_terms` |

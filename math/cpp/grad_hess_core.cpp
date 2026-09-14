@@ -180,15 +180,21 @@ void hess_d2norm_J(const std::vector<double>& J, int nc, std::vector<double>& H)
 }
 
 void clog_bowl_derivs(double x, double x0, double& d1, double& d2) {
-  const double lr = std::log(x / x0);
-  d1 = (x - x0) * ((x - x0) * (lr - 1.0) - 2.0 * x * lr) / (x * x);
-  d2 = (-(x * x) - 2.0 * x * x0 + 3.0 * x0 * x0 - 2.0 * x0 * x0 * lr) / (x * x * x);
+  // Normalised IPC barrier b = -(t-1)² ln t, t = x/x0, r = (t-1)/t:
+  //   b'  = -(t-1)(2 ln t + r) / x0
+  //   b'' = -(2 ln t + 4r - r²) / x0²
+  const double t = (x > 0.0 ? x : 1e-12) / x0;
+  const double lr = std::log(t);
+  const double tm1 = t - 1.0;
+  const double r = tm1 / t;
+  d1 = -tm1 * (2.0 * lr + r) / x0;
+  d2 = -(2.0 * lr + 4.0 * r - r * r) / (x0 * x0);
 }
 
 void clog_and_derivs(double xi, double x0, double& d1, double& d2) {
   d1 = 0.0;
   d2 = 0.0;
-  if (xi > 0.0 && xi <= x0) clog_bowl_derivs(xi, x0, d1, d2);
+  if (xi < x0) clog_bowl_derivs(xi, x0, d1, d2);
 }
 
 std::vector<double> wall_nodes(int k_sp, int n_cp_sp, const std::vector<double>& U,
@@ -281,9 +287,25 @@ void Jv_Jd_dd2(const Vec2& gs, const std::vector<double>& dx, const Vec2& dd2, s
  */
 static inline double coll_gap(double d, double tau) { return d - 2.0 * tau; }
 
-/** Official IPC barrier b(d, d_hat) = -(d-d_hat)^2 log(d/d_hat) on signed gap d,
- *  active below d_hat and exactly zero for d >= d_hat. Penetration is clamped to a tiny
- *  positive gap only to keep log defined; there is no constant hard-wall branch. */
+/** IPC barrier on a signed gap u (constraint face at u=0), NORMALISED by the barrier width:
+
+ *      b(u) = -((u/d_hat) - 1)^2 log(u/d_hat)   for 0 < u < d_hat,   0 for u >= d_hat.
+ *
+ *  THE one barrier shape in the tree: collision (u = d - 2*tau), wall (u = sdf - d_wall) and the
+ *  c_d box (u = c_d, 1 - c_d) all use it, each with its own width x0 = d_hat.
+ *
+ *  The normalisation IS the IPC stiffness kappa, derived from the width rather than hand-tuned:
+ *  kappa * b_strict(u) = b(u) with kappa = 1/d_hat^2, because
+ *  b_strict(u) = -(u-d_hat)^2 log(u/d_hat) = d_hat^2 * b(u). Since b depends on u only through
+ *  t = u/d_hat, every term's magnitude is a pure number, INDEPENDENT of its width: at u = x0/10
+ *  all three read 1.865 whether x0 is 0.06 or 1e-4. Dropping kappa (evaluating b_strict) makes a
+ *  term's magnitude scale with x0^2 -- 3.6e-3 for the wall, 1e-8 for the box -- which silently
+ *  switches those constraints off. Do not switch forms without re-calibrating.
+ *
+ *  C^2 at u = d_hat (b = b' = b'' = 0) and divergent to +inf with a non-zero outward gradient as
+ *  u -> 0+, so there is no dead branch and no constant hard-wall face anywhere. Penetration is
+ *  clamped to a tiny positive gap only to keep log defined; the CCD step limit and the c_d box
+ *  step cap keep u > 0 at every accepted step. */
 static const double kIpcEps = 1e-12;
 
 double ipc_barrier_energy(double u, double x0) {
@@ -300,7 +322,9 @@ void ipc_barrier_derivs(double u, double x0, double& d1, double& d2) {
   const double lr = std::log(t);
   const double tm1 = t - 1.0;
   const double r = tm1 / t;
-  // b(t) = -(t-1)² ln t  ->  db/dt = -(t-1)(2 ln t + r),  d²b/dt² = -(2 ln t + 4r - r²)
+  // NORMALISED form b(t) = -(t-1)² ln t with t = u/x0:
+  //   db/du   = -(t-1)(2 ln t + r) / x0
+  //   d²b/du² = -(2 ln t + 4r - r²) / x0²
   d1 = -tm1 * (2.0 * lr + r) / x0;                    // db/du
   d2 = -(2.0 * lr + 4.0 * r - r * r) / (x0 * x0);     // d²b/du²
 }
@@ -360,15 +384,8 @@ double softplus(double z) {
   return (z > 0.0 ? z : 0.0) + std::log1p(std::exp(-std::fabs(z)));
 }
 
-/** Wall / c_d-box barrier: the interior-point clog form -(x-x0)²/x·log(x/x0), with a constant
- *  1e9 below the face. NOT the IPC barrier: here the argument is an SDF-derived clearance or an
- *  interval slack, not a contact distance between bodies, and the 1/x is what makes the face
- *  actually diverge. */
 double clog_energy(double x, double x0) {
-  if (x > x0) return 0.0;
-  if (x <= 0.0) return 1e9;
-  const double lr = std::log(x / x0);
-  return -(x - x0) * (x - x0) / x * lr;
+  return ipc_barrier_energy(x, x0);
 }
 
 double softplus_sq(double z) {

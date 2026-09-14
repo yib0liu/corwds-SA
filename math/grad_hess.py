@@ -48,22 +48,27 @@ def _mono_xdot_eps() -> float:
 
 
 def ipc_barrier(u: Tensor, x0: float) -> Tensor:
-    """Official IPC barrier, NORMALISED form, on a contact gap u (contact at u=0):
+    """IPC barrier on a signed gap u (constraint face at u=0), NORMALISED by the barrier width:
 
         b(u) = -((u/x0) - 1)² ln(u/x0)   for 0 < u < x0,     0 for u >= x0.
 
-    Collision only. For a pair the gap is u = ‖p_i − p_j‖ − 2τ and x0 = coll_x0; both agents
-    contribute a body half-width τ so contact is at d = 2τ.
+    THE one barrier shape in the tree. Used by all three inequality terms, each with its own
+    width x0 and its own gap:
+        collision  u = ‖p_i − p_j‖ − 2τ   x0 = coll_x0    (both agents carry a half-width τ)
+        wall       u = sdf(γ(s)) − d_wall  x0 = wall_x0
+        c_d box    u = c_d[j] and 1−c_d[j] x0 = cd_box_x0
+
+    The normalisation IS the IPC stiffness κ, derived from the width instead of hand-tuned:
+    κ·b_strict(u) = b(u) with κ = 1/x0², since b_strict(u) = -(u-x0)² ln(u/x0) = x0²·b(u).
+    Because b depends on u only through t = u/x0, every term's magnitude is a pure number and
+    is INDEPENDENT of its width: at u = x0/10 all three read 1.865, whether x0 is 0.06 or 1e-4.
+    Dropping κ (evaluating b_strict) makes a term's magnitude scale with x0², i.e. 3.6e-3 for
+    the wall and 1e-8 for the box, which silently switches those constraints off.
 
     C² at u = x0 (b = b' = b'' = 0, so the term switches on smoothly at the edge of its band) and
-    it diverges to +∞ as u→0⁺, unlike the clog wall (§2.3) which has a constant 1e9 face.
-    u <= 0 (penetration) is clamped to a tiny positive gap so log stays defined; CCD keeps u > 0
-    at every accepted node, so that branch is never reached in practice.
-
-    The *strict* form -(u-x0)² ln(u/x0) = x0²·b(u) differs only by the constant x0², but that
-    constant is NOT free: the attraction/collision balance of changelog 0013 was calibrated
-    against THIS normalisation, and shrinking the term by x0² = 3.6e-3 was measured to stall the
-    block solve (a10 attraction: 15 s → 325 s). Do not switch forms without re-calibrating.
+    diverges to +∞ as u→0⁺ with a non-zero outward gradient, so there is no dead branch and no
+    constant hard-wall face anywhere. u <= 0 is clamped to a tiny positive gap only to keep log
+    defined; the CCD step limit and the c_d box step cap keep u > 0 at every accepted step.
     """
     safe_u = torch.clamp(u, min=1e-12)
     t = safe_u / x0
@@ -210,37 +215,37 @@ class AnalyticSDF(Protocol):
 
 
 def clog(x: Tensor, x0: float) -> Tensor:
-    """Interior-point clog barrier on a signed gap x:
+    """Alias of `ipc_barrier` kept for the wall / c_d-box call sites (and `loss.py`'s naming).
 
-        x >  x0 : 0
-    0 < x <= x0 : -(x-x0)²/x · ln(x/x0)
-        x <= 0  : 1e9
-
-    Used by the wall and by the c_d box. Deliberately **not** the IPC barrier: the argument is
-    an SDF-derived clearance / an interval slack, not a contact distance between bodies, and the
-    1/x is what makes the face actually diverge instead of only logarithmically.
+    There is ONE barrier shape in the tree: the normalised IPC barrier. No 1e9 branch, no dead
+    zone, no second functional form.
     """
-    x0_t = x.new_tensor(x0)
-    safe = x.clamp_min(1e-12)
-    bowl = -(safe - x0_t).square() / safe * torch.log(safe / x0_t)
-    return torch.where(x > x0_t, torch.zeros_like(x),
-                       torch.where(x > 0.0, bowl, torch.full_like(x, 1e9)))
+    return ipc_barrier(x, x0)
 
 
 def _clog_bowl_derivs(x: Tensor, x0: float) -> tuple[Tensor, Tensor, Tensor]:
-    """(value, d/dx, d²/dx²) of the clog bowl of §2.3, valid on 0 < x <= x0."""
-    x0_t = x.new_tensor(x0)
-    lr = torch.log(x / x0_t)
-    val = -(x - x0_t) ** 2 / x * lr
-    d1 = (x - x0_t) * ((x - x0_t) * (lr - 1.0) - 2.0 * x * lr) / (x * x)
-    d2 = (-(x * x) - 2.0 * x * x0_t + 3.0 * x0_t * x0_t - 2.0 * x0_t * x0_t * lr) / (x ** 3)
+    """(value, db/dx, d²b/dx²) of the normalised IPC barrier on 0 < x < x0.
+
+    With t = x/x0 and r = (t-1)/t:
+        b   = -(t-1)² ln t
+        b'  = -(t-1)(2 ln t + r) / x0
+        b'' = -(2 ln t + 4r - r²) / x0²
+    """
+    safe_x = x.clamp_min(1e-12)
+    t = safe_x / x0
+    lr = torch.log(t)
+    tm1 = t - 1.0
+    r = tm1 / t
+    val = -(tm1.square() * lr)
+    d1 = -tm1 * (2.0 * lr + r) / x0
+    d2 = -(2.0 * lr + 4.0 * r - r.square()) / (x0 * x0)
     return val, d1, d2
 
 
 def clog_and_derivs(xi: Tensor, x0: float) -> tuple[Tensor, Tensor, Tensor]:
-    """clog value and derivatives; derivatives are 0 outside the active band (0, x0]."""
+    """Barrier value and derivatives; all three are exactly 0 at and beyond the width x0."""
     val = clog(xi, x0)
-    active = (xi > 0.0) & (xi <= x0)
+    active = xi < x0
     d1 = xi.new_zeros(xi.shape)
     d2 = xi.new_zeros(xi.shape)
     if active.any():
