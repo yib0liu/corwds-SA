@@ -95,7 +95,7 @@ max_iter_block: 1000
 max_iter_full: 1000
 
 ls_max_step_size_iter: 30           # /line_search/max_step_size_iter — PAIRED with newton_reg_weight_min=1e-2; combo 3489s vs 4371s baseline (-20%). Alone (12) is a no-op.
-newton_reg_weight_min: 0         # /Newton/reg_weight_min — round-2 stall fix; MUST pair w/ ls_max_step_size_iter=12 (reg alone=4846s, slower than baseline)
+newton_reg_weight_min: 1.0e-2         # round-2 Newton PSD reg: breaks the period-2 limit cycle (a10 attr 607s max_iterations -> 15s converged)
 newton_reg_weight_min_full: 0     # round-3 GLOBAL Newton reg (0 = off); OPEN-12 round-3 plateau fix
 
 tol_solo: 1.0e-6
