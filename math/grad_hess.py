@@ -48,25 +48,22 @@ def _mono_xdot_eps() -> float:
 
 
 def ipc_barrier(u: Tensor, x0: float) -> Tensor:
-    """Official IPC barrier b(d, d̂) = -(d-d̂)²·ln(d/d̂) on signed gap d (contact at d=0),
-    active for d < d̂ and exactly zero for d≥d̂. For a pair d = ‖p_i−p_j‖−2τ,
-    d̂ = coll_x0.
+    """Official IPC barrier, NORMALISED form, on a contact gap u (contact at u=0):
 
-    C² at d=d̂ (b=b'=b''=0); diverges to +∞ as d→0⁺, so there is NO hard 1e9 cliff like clog.
-    u<=0 (penetration) is clamped to a tiny positive so log stays defined — CCD keeps u>0 at
-    every accepted node, so this branch is never reached in practice.
-    """
-    safe_u = torch.clamp(u, min=1e-12)
-    t = safe_u / x0
-    return torch.where(u < x0, -((safe_u - x0).square() * torch.log(t)), torch.zeros_like(t))
+        b(u) = -((u/x0) - 1)² ln(u/x0)   for 0 < u < x0,     0 for u >= x0.
 
+    Collision only. For a pair the gap is u = ‖p_i − p_j‖ − 2τ and x0 = coll_x0; both agents
+    contribute a body half-width τ so contact is at d = 2τ.
 
-def ipc_barrier_norm(u: Tensor, x0: float) -> Tensor:
-    """NORMALISED IPC form b_norm(u) = -((u/d̂)-1)²·ln(u/d̂) = ipc_barrier(u, x0) / d̂².
+    C² at u = x0 (b = b' = b'' = 0, so the term switches on smoothly at the edge of its band) and
+    it diverges to +∞ as u→0⁺, unlike the clog wall (§2.3) which has a constant 1e9 face.
+    u <= 0 (penetration) is clamped to a tiny positive gap so log stays defined; CCD keeps u > 0
+    at every accepted node, so that branch is never reached in practice.
 
-    Collision-only. Its magnitude is a pure number, independent of the barrier width — which is
-    what the attraction/collision balance of changelog 0013 was calibrated against. The strict
-    form (used by the wall and the c_d box) is d̂² times smaller.
+    The *strict* form -(u-x0)² ln(u/x0) = x0²·b(u) differs only by the constant x0², but that
+    constant is NOT free: the attraction/collision balance of changelog 0013 was calibrated
+    against THIS normalisation, and shrinking the term by x0² = 3.6e-3 was measured to stall the
+    block solve (a10 attraction: 15 s → 325 s). Do not switch forms without re-calibrating.
     """
     safe_u = torch.clamp(u, min=1e-12)
     t = safe_u / x0
@@ -74,13 +71,8 @@ def ipc_barrier_norm(u: Tensor, x0: float) -> Tensor:
 
 
 def h_coll(d2: Tensor, tau: float) -> Tensor:
-    """Collision energy on d²=‖p_i−p_j‖²: official IPC barrier b(d−2τ, coll_x0).
-
-    Both agents contribute a body half-width τ, so contact is at d=2τ (the signed distance is
-    d−2τ, contact at 0); the barrier is 0 for d≥2τ+coll_x0 and rises smoothly to +∞ as d→2τ⁺.
-    Replaces the old clog barrier (which had a 1e9 dead branch at d≤2τ).
-    """
-    return ipc_barrier_norm(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
+    """Collision energy on d²=‖p_i−p_j‖²: the IPC barrier b(d−2τ, coll_x0) above."""
+    return ipc_barrier(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
 
 
 def softplus(z: Tensor) -> Tensor:
@@ -119,7 +111,7 @@ def _d2_softplus_sq(z: Tensor) -> Tensor:
 
 
 def _ipc_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
-    """(∂h/∂q, ∂²h/∂q²) for q=d² when h = ipc_barrier_norm(d−2τ, x0); d = sqrt(q), u = d−2τ.
+    """(∂h/∂q, ∂²h/∂q²) for q=d² when h = ipc_barrier(d−2τ, x0); d = sqrt(q), u = d−2τ.
 
     dh/dq   = b'(u) / (2d)
     d²h/dq² = b''(u) / (4d²) − b'(u) / (4d³)
@@ -130,10 +122,8 @@ def _ipc_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
     t = torch.clamp(u, min=1e-12) / x0
     log_t = torch.log(t)
     r = (t - 1.0) / t
-    # NORMALISED form b(t) = -(t-1)² ln t, t = u/x0:
-    #   db/du   = -(t-1)(2 ln t + r) / x0
-    #   d²b/du² = -(2 ln t + 4r - r²) / x0²
-    b1 = -(t - 1.0) * (2.0 * log_t + r) / x0           # db/du
+    # b(t) = -(t-1)² ln t  ->  db/dt = -(t-1)(2 ln t + r),  d²b/dt² = -(2 ln t + 4r - r²)
+    b1 = -(t - 1.0) * (2.0 * log_t + r) / x0                 # db/du
     b2 = -(2.0 * log_t + 4.0 * r - r.square()) / (x0 * x0)   # d²b/du²
     bowl = u < x0
     b1 = torch.where(bowl, b1, torch.zeros_like(b1))

@@ -288,44 +288,21 @@ static const double kIpcEps = 1e-12;
 
 double ipc_barrier_energy(double u, double x0) {
   if (u >= x0) return 0.0;
-  const double safe_u = (u > 0.0 ? u : kIpcEps);
-  const double t = safe_u / x0;
-  return -(safe_u - x0) * (safe_u - x0) * std::log(t);
+  const double t = (u > 0.0 ? u : kIpcEps) / x0;
+  return -(t - 1.0) * (t - 1.0) * std::log(t);
 }
 
 void ipc_barrier_derivs(double u, double x0, double& d1, double& d2) {
   d1 = 0.0;
   d2 = 0.0;
   if (u >= x0) return;
-  const double safe_u = (u > 0.0 ? u : kIpcEps);
-  const double t = safe_u / x0;
-  const double lr = std::log(t);
-  const double tm1 = t - 1.0;
-  const double r = tm1 / t;
-  // b = -(u-d_hat)^2 ln(u/d_hat), with db/du = -d_hat*(t-1)*(2 ln t + (t-1)/t).
-  d1 = -x0 * tm1 * (2.0 * lr + r);                  // db/du
-  d2 = -(2.0 * lr + 4.0 * r - r * r);               // d²b/du²
-}
-
-/** NORMALISED IPC form b_norm(u) = -((u/d_hat)-1)^2 ln(u/d_hat) = b_strict(u) / d_hat^2.
- *  Collision-only: its magnitude is a pure number, independent of the barrier width, which is
- *  what the attraction/collision balance of changelog 0013 was calibrated against. */
-double ipc_barrier_energy_norm(double u, double x0) {
-  if (u >= x0) return 0.0;
-  const double t = (u > 0.0 ? u : kIpcEps) / x0;
-  return -(t - 1.0) * (t - 1.0) * std::log(t);
-}
-
-void ipc_barrier_derivs_norm(double u, double x0, double& d1, double& d2) {
-  d1 = 0.0;
-  d2 = 0.0;
-  if (u >= x0) return;
   const double t = (u > 0.0 ? u : kIpcEps) / x0;
   const double lr = std::log(t);
   const double tm1 = t - 1.0;
   const double r = tm1 / t;
-  d1 = -tm1 * (2.0 * lr + r) / x0;                     // db/du
-  d2 = -(2.0 * lr + 4.0 * r - r * r) / (x0 * x0);      // db/du
+  // b(t) = -(t-1)² ln t  ->  db/dt = -(t-1)(2 ln t + r),  d²b/dt² = -(2 ln t + 4r - r²)
+  d1 = -tm1 * (2.0 * lr + r) / x0;                    // db/du
+  d2 = -(2.0 * lr + 4.0 * r - r * r) / (x0 * x0);     // d²b/du²
 }
 
 double dh_coll(double d2, double tau) {
@@ -334,7 +311,7 @@ double dh_coll(double d2, double tau) {
   const double d = std::sqrt(d2);
   if (d <= 0.0) return 0.0;  // exact coincidence: keep the flat branch (as for wall)
   double f1 = 0.0, f2 = 0.0;
-  ipc_barrier_derivs_norm(coll_gap(d, tau), g_coll_x0, f1, f2);
+  ipc_barrier_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
   (void)f2;
   return f1 / (2.0 * d);
 }
@@ -344,7 +321,7 @@ double d2h_coll(double d2, double tau) {
   const double d = std::sqrt(d2);
   if (d <= 0.0) return 0.0;
   double f1 = 0.0, f2 = 0.0;
-  ipc_barrier_derivs_norm(coll_gap(d, tau), g_coll_x0, f1, f2);
+  ipc_barrier_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
   return f2 / (4.0 * d2) - f1 / (4.0 * d2 * d);
 }
 
@@ -417,7 +394,7 @@ void vel_box_d1_d2(double speed, double v_max, double vel_beta, double& d1,
 }
 
 double h_coll_energy(double d2, double tau) {
-  return ipc_barrier_energy_norm(coll_gap(std::sqrt(d2), tau), g_coll_x0);
+  return ipc_barrier_energy(coll_gap(std::sqrt(d2), tau), g_coll_x0);
 }
 
 double h_attr_energy(double d2, double sigma, double beta) {
