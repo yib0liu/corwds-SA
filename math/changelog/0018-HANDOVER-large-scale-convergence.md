@@ -20,7 +20,7 @@ is, what was measured, which hypotheses were **falsified**, and what the remaini
 3. **Falsified hypotheses** (do not retry these): collision mean-form normalisation; raising
    `weights[4]`; blaming the attraction group choice; increasing start-point spacing.
 4. **The user's explicit constraint: do NOT fix this by widening the tolerance.** A relative
-   *reporting* fallback exists (`tol_full_rel`) but it only changes the label, never the solve.
+   *reporting* fallback (`tol_full_rel`, added 0016) existed but only changed the label, never the solve; **removed 2026-09-14**.
 5. Remaining open: 100 agents still plateaus (rel 1.6e-02) even with a looser body radius.
 
 ---
@@ -33,7 +33,7 @@ is, what was measured, which hypotheses were **falsified**, and what the remaini
 | 0012 | B1 `v_scale` removed (it was a redundant DOF, shipped at 1.0) | **in** | 0012 |
 | 0013 | attraction (idx 5): **mean form + pseudo-Huber** | **in** | 0013 |
 | 0014 | collision mean-form normalisation | **tried, REVERTED** | 0014 |
-| 0016 | `tol_full_rel` relative *reporting* fallback for round 3 | **in** | 0016 |
+| 0016 | `tol_full_rel` relative *reporting* fallback for round 3 | **removed 2026-09-14** | 0016 |
 | 0017 | attraction-group / density diagnosis | analysis only | 0017 |
 
 Both backends (`grad_hess.py` and `cpp/grad_hess_core.cpp`) are in lock-step; the C++ extension is
@@ -189,8 +189,8 @@ grows with N and Newton steps stop making progress. Evidence:
 converge for real). That is a *model* change, not an algorithmic fix, and it did **not** rescue 100
 agents (rel 1.6e-02).
 
-**Explicitly out of scope per the user: do not "solve" this by widening `tol_full`.** The existing
-`tol_full_rel` (default 1e-3) only relabels a capped run as `converged` when
+**Explicitly out of scope per the user: do not "solve" this by widening `tol_full`.** The former
+`tol_full_rel` (default 1e-3, added 0016, **removed 2026-09-14**) only relabeled a capped run as `converged` when
 `‖∇E‖/max(1,|E|) ≤ tol_full_rel`; the solver tolerance, iterations and solution are untouched. By
 design 20 agents (1.9e-04) pass and 50 agents at τ=0.3 (3.5e-03) and 100 agents (1.6e-02) do not.
 

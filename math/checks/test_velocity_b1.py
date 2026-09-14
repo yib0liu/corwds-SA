@@ -93,7 +93,7 @@ def _setup():
     tr = gh.make_trajectory(cgs[0], cds[0], T, k=k, reparam=CONFIG["reparam"])
     nc, nd = tr.cg.numel(), tr.cd.numel()
     z0 = gh.pack(tr.cg, tr.cd).detach().clone()
-    kw = dict(v_min=-0.1, v_max=V_MAX, vel_beta=float(CONFIG["vel_beta"]))
+    kw = dict(v_max=V_MAX, vel_beta=float(CONFIG["vel_beta"]))
 
     def energy_at(zz):
         cg, cd = gh.unpack(zz, nc, nd)

@@ -109,15 +109,13 @@ _d2p_dcd2 = r"\frac{\partial^2 " + _p + r"}{\partial c_{d}^{2}}"
 _d2p_dcg_cd = r"\frac{\partial^2 " + _p + r"}{\partial c_{g}\partial c_{d}}"
 
 # --- velocity soft box on v=||ṗ|| (world/test2 walk_speed); β = vel_beta ---
-# h(v) = (softplus(β(v_min−v))/β)² + (softplus(β(v−v_max))/β)²
+# h(v) = (softplus(β(v-v_max))/β)^2  (upper cap only)
 # ṗ = γ_s(x^{c_d}) ẋ^{c_d}
-v_min, v_max, beta_vel = sp.symbols(r"v_{\mathrm{min}} v_{\mathrm{max}} \beta_{\mathrm{vel}}")
+v_max, beta_vel = sp.symbols(r"v_{\mathrm{max}} \beta_{\mathrm{vel}}")
 _v_def = r"v(t)=\left\|\dot{p}(t)\right\|=\left\|" + _gs_x + r"\right\|\,\left|" + _dot_xcd + r"\right|"
 _h_vel = (
     r"h_{\mathrm{vel}}(v)"
-    r"=\left(\frac{\mathrm{softplus}\!\left(\beta_{\mathrm{vel}}(v_{\mathrm{min}}-v)\right)}"
-    r"{\beta_{\mathrm{vel}}}\right)^{2}"
-    r"+\left(\frac{\mathrm{softplus}\!\left(\beta_{\mathrm{vel}}(v-v_{\mathrm{max}})\right)}"
+    r"=\left(\frac{\mathrm{softplus}\!\left(\beta_{\mathrm{vel}}(v-v_{\mathrm{max}})\right)}"
     r"{\beta_{\mathrm{vel}}}\right)^{2}"
 )
 E_v = sp.Symbol(

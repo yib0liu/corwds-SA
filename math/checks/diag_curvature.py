@@ -65,7 +65,7 @@ def main() -> None:
     trajs = base._traj_from_flat(base._x_full)
     t = base.t
     print(f"run = {run}   agents = {na}   free DOF = {x.size}")
-    print(f"cfg = vel_beta={CONFIG['vel_beta']} v_min={CONFIG['v_min']} v_max={CONFIG['v_max']}"
+    print(f"cfg = vel_beta={CONFIG['vel_beta']} v_max={CONFIG['v_max']}"
           f" cd_mono_xdot_eps={CONFIG['cd_mono_xdot_eps']:g} tol_full={CONFIG['tol_full']:g}")
 
     def block_min_eig(weights):

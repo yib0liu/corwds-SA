@@ -160,7 +160,7 @@ def viz_state(out_dir: Path, cgs, cds, p_stars, ids, sdf, tag: str) -> None:
         d_wall=float(CONFIG["d_wall"]), wall_x0=float(CONFIG["wall_x0"]),
         coll_tau=float(CONFIG["coll_tau"]), pair_beta=float(CONFIG["pair_beta"]),
         attr_sigma=float(CONFIG["attr_sigma"]), duration=T,
-        vel_min=float(CONFIG["v_min"]), vel_max=float(CONFIG["v_max"]),
+        vel_max=float(CONFIG["v_max"]),
         vel_beta=float(CONFIG["vel_beta"]),
         agents=tuple(ids),
     )

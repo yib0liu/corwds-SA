@@ -171,13 +171,12 @@ $$
 ### 2.0 速度 soft-box（idx 0）
 
 $$
-E_{\rm vel}=\sum_{i} w_i\Big[\big(\tfrac{\operatorname{softplus}(\beta_{\rm vel}(v_{\min}-v_i))}{\beta_{\rm vel}}\big)^2
-+\big(\tfrac{\operatorname{softplus}(\beta_{\rm vel}(v_i-v_{\max}))}{\beta_{\rm vel}}\big)^2\Big],
+E_{\rm vel}=\sum_{i} w_i\big(\tfrac{\operatorname{softplus}(\beta_{\rm vel}(v_i-v_{\max}))}{\beta_{\rm vel}}\big)^2,
 \qquad v_i=\|\dot p(t_i)\|.
 $$
 
-- $\operatorname{softplus}(z)=\log(1+e^z)$，故 $h(z)=(\operatorname{softplus}(\beta z)/\beta)^2$ 在可行域（$v\in[v_{\min},v_{\max}]$）为 0，越界按软平方增长。
-- 参数：`v_min=-0.1, v_max=2.1, vel_beta=100.0`（`config.yml`）。
+- $\operatorname{softplus}(z)=\log(1+e^z)$，故 $h(z)=(\operatorname{softplus}(\beta z)/\beta)^2$ 在可行域（$v\le v_{\max}$）为 0，越界（$v>v_{\max}$）按软平方增长；只有上界，没有下界约束。
+- 参数：`v_max=2.1, vel_beta=100.0`（`config.yml`）。
 - 求积网格 $t$：默认 `viz_n_t=40` 个均匀节点（`Problem.t`）。
 - 导数对速度：$\partial h_{\rm vel}/\partial v$ 与 $\partial^2 h_{\rm vel}/\partial v^2$ 见 `grad_hess._vel_box_d1_d2`；再经 $\partial v/\partial c_g,\partial v/\partial c_d$（`grad_hess._velocity_node_speed`）用两因子链式法则得到 grad/Hess（实现 `grad_velocity`/`hess_velocity`）。
 
@@ -461,7 +460,7 @@ $$n_{\rm span}^{\rm(cd)}=\max\!\big(1,\ {\rm round}(L_{\rm poly}^{(a)}/{\rm cp\_
 
 - **Round 1 solo**：逐 agent 放开，其余冻成静态障碍（`w_coll` 保留，否则会穿模）；attraction 由 `solo_attraction` 决定是否参与。每 agent 一次 PardisoLDLT-Newton，容差 `tol_solo=1e-6`，上限 `max_iter_solo=100`。
 - **Round 2 block**：按碰撞耦合图分块（默认 `freeze_block_mode: coupling`，块内 DOF 上限 `freeze_max_block_dof=255`），每块各自 Newton（`max_iter_block=1000`），块间以颜色并行可关（当前 `block_parallel_enable:false`）。吸收块内残差。
-- **Round 3 full**：全 agent 同时放开，一次全局 Newton（`max_iter_full=1000`，`tol_full=1e-6`），把 Round 2 块切留下的耦合残差压到机器精度。由于障碍导致的梯度平台随 agent 数升高（实测：10 agent 5e-08、20 agent 2e-04、50 agent 3.5e-03，见 `changelog/0016`、`0018`），**绝对**阈值在大规模下不可达；因此在打满迭代时，状态改用**与尺度无关**的判据兜底：当 $\|\nabla E\|/\max(1,|E|)\le$ `tol_full_rel`（默认 `1e-3`，设 0 则关闭）时报 `converged`，否则 `max_iterations`。这**只改变标签**——求解器容差、迭代次数与解都不变；直接放宽 `tol_full` 会让大场景提前中止，也会让 10 agent 早停四个数量级。
+- **Round 3 full**：全 agent 同时放开，一次全局 Newton（`max_iter_full=1000`，`tol_full=1e-6`），把 Round 2 块切留下的耦合残差压到机器精度。打满迭代即报 `max_iterations`——障碍导致的梯度平台随 agent 数升高（实测：10 agent 5e-08、20 agent 2e-04、50 agent 3.5e-03，见 `changelog/0016`、`0018`），**绝对**阈值在大规模下不可达；`tol_full` 本身从不放宽，否则会让大场景提前中止，也会让 10 agent 早停四个数量级。标签不影响求解器容差、迭代次数与解。
 
 线搜索用 RobustArmijo + CCD 步长限制（`max_step_size`）：wall 仍用采样二分搜索以保证不踩进 clog 的 $10^9$ 死区；collision 由同一次二分保证远离穿透（$d>2\tau$）—— 其 IPC 障碍没有死区，只有平滑发散；$c_d$ box 用闭式最大步长（仿射）做种子。Newton 可选 PSD 正则（`newton_reg_weight_min` 等）。
 

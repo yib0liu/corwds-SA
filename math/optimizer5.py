@@ -134,7 +134,6 @@ class Problem(polysolve.Problem):
         # Always a parameter: main() reads config and passes it, other callers give their own.
         self.coll_horizon = min(float(coll_horizon), self.duration)
         self.reparam = CONFIG["reparam"]
-        self.v_min = CONFIG["v_min"]
         self.v_max = CONFIG["v_max"]
         self.vel_beta = CONFIG["vel_beta"]
         self.map_path = CONFIG["map_path"]
@@ -198,7 +197,7 @@ class Problem(polysolve.Problem):
         self._kw = {
             "t": self.t, "s": self.s, "sdf": self.sdf,
             "d_wall": self.d_wall, "wall_x0": self.wall_x0,
-            "v_min": self.v_min, "v_max": self.v_max, "vel_beta": self.vel_beta,
+            "v_max": self.v_max, "vel_beta": self.vel_beta,
             "t_coll": self.t_coll, "attr_n_t": self.attr_n_t,
             "coll_tau": self.coll_tau, "pair_beta": self.pair_beta,
             "attr_sigma": self.attr_sigma,
@@ -559,7 +558,7 @@ def verify_terms(problem: Problem) -> int:
                             k_tmp=tr0.temporal.k, reparam=problem.reparam
     )
     checks = [
-        check_velocity(tr0, problem.t, v_min=problem.v_min, v_max=problem.v_max,
+        check_velocity(tr0, problem.t, v_max=problem.v_max,
                        vel_beta=problem.vel_beta),
         check_length(tr0, problem.s),
         check_target(tr0, problem.p_stars[0]),
@@ -1027,21 +1026,8 @@ def optimize(
             x_full = full_prob.unmask(x_full_sol)
             log(f"  [full] done it={last.get('iterations')} "
                 f"‖∇‖={last.get('gradNorm')}  E={float(last.get('energy')):.6e}")
-            # Hitting the iteration cap is not by itself "failed": with active collision
-            # barriers the gradient plateaus at a level that grows with the problem scale
-            # (changelog 0016), so a big scene can be stationary yet above `tol_full`. Fall back
-            # to a SCALE-FREE test before calling it a failure.
             iters = int(last.get("iterations") or 0)
-            if iters < int(CONFIG["max_iter_full"]):
-                stage_status["round3"] = "converged"
-            else:
-                gnorm = float(last.get("gradNorm") or 0.0)
-                rel = gnorm / max(1.0, abs(float(last.get("energy") or 0.0)))
-                tol_rel = float(CONFIG.get("tol_full_rel", 0.0))
-                stage_status["round3"] = (
-                    "converged" if tol_rel > 0.0 and rel <= tol_rel else "max_iterations")
-                log(f"  [full] iteration cap hit: ‖∇E‖/max(1,|E|)={rel:.3e} "
-                    f"vs tol_full_rel={tol_rel:g} -> {stage_status['round3']}")
+            stage_status["round3"] = "converged" if iters < int(CONFIG["max_iter_full"]) else "max_iterations"
         except Exception as ex:
             stage_status["round3"] = "failed"
             log(f"  [full] FAILED: {ex!r}; keeping round-2 result")
@@ -1142,7 +1128,7 @@ def main() -> None:
             d_wall=problem.d_wall, wall_x0=problem.wall_x0,
             coll_tau=problem.coll_tau, pair_beta=problem.pair_beta,
             attr_sigma=problem.attr_sigma, duration=problem.duration,
-            vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
+            vel_max=problem.v_max, vel_beta=problem.vel_beta,
             agents=agents_viz,
         )
         if viz_ba and render:

@@ -70,14 +70,14 @@ def _verify_grad_hess(name, energy_line, auto_grad_fn, auto_hess_fn, ana_grad_fn
     return t1 - t0, t2 - t1, 0.0, ok
 
 
-def check_velocity(traj, t, *, v_min, v_max, vel_beta):
-    e = gh.energy_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta).item()
+def check_velocity(traj, t, *, v_max, vel_beta):
+    e = gh.energy_velocity(traj, t, v_max=v_max, vel_beta=vel_beta).item()
     return _verify_grad_hess(
-        f"velocity (box=[{v_min:g},{v_max:g}], β={vel_beta:g})", f"E_vel = {e:.4e}",
-        lambda: gh.auto_grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
-        lambda: gh.auto_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
-        lambda: gh.ana_grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
-        lambda: gh.ana_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta),
+        f"velocity (cap={v_max:g}, β={vel_beta:g})", f"E_vel = {e:.4e}",
+        lambda: gh.auto_grad_velocity(traj, t, v_max=v_max, vel_beta=vel_beta),
+        lambda: gh.auto_hess_velocity(traj, t, v_max=v_max, vel_beta=vel_beta),
+        lambda: gh.ana_grad_velocity(traj, t, v_max=v_max, vel_beta=vel_beta),
+        lambda: gh.ana_hess_velocity(traj, t, v_max=v_max, vel_beta=vel_beta),
         free=free_of([traj.spatial.cg.numel()], [traj.temporal.cd.numel()], traj.reparam),
     )
 

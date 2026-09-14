@@ -48,14 +48,28 @@ def _mono_xdot_eps() -> float:
 
 
 def ipc_barrier(u: Tensor, x0: float) -> Tensor:
-    """Official IPC barrier b(d) = -((d/d̂)-1)²·ln(d/d̂) on signed distance d (contact at d=0),
-    active on (0, d̂), 0 for d≥d̂. For a pair d = ‖p_i−p_j‖−2τ (contact at d=0), d̂ = coll_x0.
+    """Official IPC barrier b(d, d̂) = -(d-d̂)²·ln(d/d̂) on signed gap d (contact at d=0),
+    active for d < d̂ and exactly zero for d≥d̂. For a pair d = ‖p_i−p_j‖−2τ,
+    d̂ = coll_x0.
 
     C² at d=d̂ (b=b'=b''=0); diverges to +∞ as d→0⁺, so there is NO hard 1e9 cliff like clog.
     u<=0 (penetration) is clamped to a tiny positive so log stays defined — CCD keeps u>0 at
     every accepted node, so this branch is never reached in practice.
     """
-    t = torch.clamp(u, min=1e-12) / x0
+    safe_u = torch.clamp(u, min=1e-12)
+    t = safe_u / x0
+    return torch.where(u < x0, -((safe_u - x0).square() * torch.log(t)), torch.zeros_like(t))
+
+
+def ipc_barrier_norm(u: Tensor, x0: float) -> Tensor:
+    """NORMALISED IPC form b_norm(u) = -((u/d̂)-1)²·ln(u/d̂) = ipc_barrier(u, x0) / d̂².
+
+    Collision-only. Its magnitude is a pure number, independent of the barrier width — which is
+    what the attraction/collision balance of changelog 0013 was calibrated against. The strict
+    form (used by the wall and the c_d box) is d̂² times smaller.
+    """
+    safe_u = torch.clamp(u, min=1e-12)
+    t = safe_u / x0
     return torch.where(u < x0, -((t - 1.0).square() * torch.log(t)), torch.zeros_like(t))
 
 
@@ -66,7 +80,7 @@ def h_coll(d2: Tensor, tau: float) -> Tensor:
     d−2τ, contact at 0); the barrier is 0 for d≥2τ+coll_x0 and rises smoothly to +∞ as d→2τ⁺.
     Replaces the old clog barrier (which had a 1e9 dead branch at d≤2τ).
     """
-    return ipc_barrier(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
+    return ipc_barrier_norm(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
 
 
 def softplus(z: Tensor) -> Tensor:
@@ -105,7 +119,7 @@ def _d2_softplus_sq(z: Tensor) -> Tensor:
 
 
 def _ipc_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
-    """(∂h/∂q, ∂²h/∂q²) for q=d² when h = ipc_barrier(d−2τ, x0); d = sqrt(q), u = d−2τ.
+    """(∂h/∂q, ∂²h/∂q²) for q=d² when h = ipc_barrier_norm(d−2τ, x0); d = sqrt(q), u = d−2τ.
 
     dh/dq   = b'(u) / (2d)
     d²h/dq² = b''(u) / (4d²) − b'(u) / (4d³)
@@ -116,9 +130,11 @@ def _ipc_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
     t = torch.clamp(u, min=1e-12) / x0
     log_t = torch.log(t)
     r = (t - 1.0) / t
-    # b(t) = -(t-1)² ln t  ->  db/dt = -(t-1)(2 ln t + r),  d²b/dt² = -(2 ln t + 4r - r²)
-    b1 = -((t - 1.0) * (2.0 * log_t + r)) / x0          # db/du
-    b2 = -(2.0 * log_t + 4.0 * r - r.square()) / (x0 * x0)  # d²b/du²
+    # NORMALISED form b(t) = -(t-1)² ln t, t = u/x0:
+    #   db/du   = -(t-1)(2 ln t + r) / x0
+    #   d²b/du² = -(2 ln t + 4r - r²) / x0²
+    b1 = -(t - 1.0) * (2.0 * log_t + r) / x0           # db/du
+    b2 = -(2.0 * log_t + 4.0 * r - r.square()) / (x0 * x0)   # d²b/du²
     bowl = u < x0
     b1 = torch.where(bowl, b1, torch.zeros_like(b1))
     b2 = torch.where(bowl, b2, torch.zeros_like(b2))
@@ -204,35 +220,45 @@ class AnalyticSDF(Protocol):
 
 
 def clog(x: Tensor, x0: float) -> Tensor:
-    """Match trajopt/utils.py: bowl on (0, x0], 0 for x > x0, large penalty for x <= 0."""
-    safe_x = torch.where(x > 0, x, torch.ones_like(x) * x0)
-    raw_val = -(x - x0) ** 2 / safe_x * torch.log(safe_x / x0)
-    res = torch.where((x > 0) & (x <= x0), raw_val, torch.full_like(x, 1e9))
-    return torch.where(x > x0, torch.zeros_like(x), res)
+    """Interior-point clog barrier on a signed gap x:
+
+        x >  x0 : 0
+    0 < x <= x0 : -(x-x0)²/x · ln(x/x0)
+        x <= 0  : 1e9
+
+    Used by the wall and by the c_d box. Deliberately **not** the IPC barrier: the argument is
+    an SDF-derived clearance / an interval slack, not a contact distance between bodies, and the
+    1/x is what makes the face actually diverge instead of only logarithmically.
+    """
+    x0_t = x.new_tensor(x0)
+    safe = x.clamp_min(1e-12)
+    bowl = -(safe - x0_t).square() / safe * torch.log(safe / x0_t)
+    return torch.where(x > x0_t, torch.zeros_like(x),
+                       torch.where(x > 0.0, bowl, torch.full_like(x, 1e9)))
 
 
 def _clog_bowl_derivs(x: Tensor, x0: float) -> tuple[Tensor, Tensor, Tensor]:
-    """Analytical clog and derivatives on (0, x0] (loss.py bowl)."""
+    """(value, d/dx, d²/dx²) of the clog bowl of §2.3, valid on 0 < x <= x0."""
     x0_t = x.new_tensor(x0)
-    log_ratio = torch.log(x / x0_t)
-    val = -(x - x0_t) ** 2 / x * log_ratio
-    d1 = (x - x0_t) * ((x - x0_t) * (log_ratio - 1.0) - 2.0 * x * log_ratio) / x**2
-    d2 = (-(x**2) - 2.0 * x * x0_t + 3.0 * x0_t**2 - 2.0 * x0_t**2 * log_ratio) / x**3
+    lr = torch.log(x / x0_t)
+    val = -(x - x0_t) ** 2 / x * lr
+    d1 = (x - x0_t) * ((x - x0_t) * (lr - 1.0) - 2.0 * x * lr) / (x * x)
+    d2 = (-(x * x) - 2.0 * x * x0_t + 3.0 * x0_t * x0_t - 2.0 * x0_t * x0_t * lr) / (x ** 3)
     return val, d1, d2
 
 
 def clog_and_derivs(xi: Tensor, x0: float) -> tuple[Tensor, Tensor, Tensor]:
-    """Piecewise clog(xi, x0) and ∂clog/∂xi, ∂²clog/∂xi² (loss.py bowl on (0, x0])."""
+    """clog value and derivatives; derivatives are 0 outside the active band (0, x0]."""
     val = clog(xi, x0)
-    bowl = (xi > 0) & (xi <= x0)
+    active = (xi > 0.0) & (xi <= x0)
     d1 = xi.new_zeros(xi.shape)
     d2 = xi.new_zeros(xi.shape)
-    if bowl.any():
-        _, d1_b, d2_b = _clog_bowl_derivs(xi[bowl], x0)
+    if active.any():
+        _, d1_a, d2_a = _clog_bowl_derivs(xi[active], x0)
         d1 = d1.clone()
         d2 = d2.clone()
-        d1[bowl] = d1_b
-        d2[bowl] = d2_b
+        d1[active] = d1_a
+        d2[active] = d2_a
     return val, d1, d2
 
 
@@ -283,19 +309,18 @@ def _d_dcd_gscg_dn(
 # ---------------------------------------------------------------------------
 
 
-def energy_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
-    """Soft box on ‖ṗ‖ (default), or the B1 squared-speed candidate (`vel_model: squared`).
+def energy_velocity(traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+    """Soft upper box on ‖ṗ‖ (default), or the B1 squared-speed candidate (`vel_model: squared`).
 
     B1 penalises q = ṗᵀṗ instead of ‖ṗ‖, so no norm is taken, there is no `max(‖ṗ‖, ε)` and
-    there is no kink at a standstill. `v_min` and `vel_beta` are unused in that branch.
+    there is no kink at a standstill. `vel_beta` is unused in that branch.
     """
     w = quad_weights(t)
     if vel_model() == "squared":
         return (w * _vel_b1_density(traj.p_dot(t), v_max, _vel_beta_v())).sum()
     speed = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
-    lo = (softplus(vel_beta * (v_min - speed)) / vel_beta).square()
     hi = (softplus(vel_beta * (speed - v_max)) / vel_beta).square()
-    return (w * (lo + hi)).sum()
+    return (w * hi).sum()
 
 
 def _length_nodes(spatial: SpatialCurve) -> Tensor:
@@ -660,16 +685,14 @@ def hess_cd_penalty(
 # viz utils
 
 def quad_velocity(
-    traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12
+    traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12
 ) -> tuple[Tensor, Tensor, float]:
     if vel_model() == "squared":
         density = _vel_b1_density(traj.p_dot(t), v_max, _vel_beta_v())
         contrib = quad_weights(t) * density
         return density, contrib, contrib.sum().item()
     speed = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
-    lo = (softplus(vel_beta * (v_min - speed)) / vel_beta).square()
-    hi = (softplus(vel_beta * (speed - v_max)) / vel_beta).square()
-    density = lo + hi
+    density = (softplus(vel_beta * (speed - v_max)) / vel_beta).square()
     contrib = quad_weights(t) * density
     return density, contrib, contrib.sum().item()
 
@@ -746,13 +769,10 @@ def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tens
     return speed, grad_cg, grad_cd, flat
 
 
-def _vel_box_d1_d2(speed: Tensor, v_min: float, v_max: float, vel_beta: float) -> tuple[Tensor, Tensor]:
-    """∂e/∂speed and ∂²e/∂speed² for soft box density e = Σ (softplus(βu)/β)²."""
-    z_lo = vel_beta * (v_min - speed)
+def _vel_box_d1_d2(speed: Tensor, v_max: float, vel_beta: float) -> tuple[Tensor, Tensor]:
+    """∂e/∂speed and ∂²e/∂speed² for the upper soft barrier."""
     z_hi = vel_beta * (speed - v_max)
-    d1 = (_d_softplus_sq(z_hi) - _d_softplus_sq(z_lo)) / vel_beta
-    d2 = _d2_softplus_sq(z_lo) + _d2_softplus_sq(z_hi)
-    return d1, d2
+    return _d_softplus_sq(z_hi) / vel_beta, _d2_softplus_sq(z_hi)
 
 
 # ---------------------------------------------------------------- B1 squared-speed candidate
@@ -837,7 +857,7 @@ def _velocity_b1_node(traj: Trajectory, ti: Tensor, v_max: float, beta_v: float)
     return softplus(beta_v * r) / beta_v, g_cg, g_cd, H_cg_cg, H_cd_cd, H_cg_cd
 
 
-def grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> tuple[Tensor, Tensor]:
+def grad_velocity(traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12) -> tuple[Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     g_cg = torch.zeros(n_cg, dtype=traj.spatial.cg.dtype, device=traj.spatial.cg.device)
@@ -852,13 +872,13 @@ def grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, ve
             g_cd = g_cd + w[i] * gb_cd
             continue
         speed, gc, dc, _flat = _velocity_node_speed(traj, t[i], eps)
-        e_s, _ = _vel_box_d1_d2(speed, v_min, v_max, vel_beta)
+        e_s, _ = _vel_box_d1_d2(speed, v_max, vel_beta)
         g_cg = g_cg + w[i] * e_s * gc
         g_cd = g_cd + w[i] * e_s * dc
     return g_cg, g_cd
 
 
-def hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> tuple[Tensor, Tensor, Tensor, Tensor]:
+def hess_velocity(traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     dtype, device = traj.spatial.cg.dtype, traj.spatial.cg.device
@@ -898,7 +918,7 @@ def hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, ve
         h_cg_cd = torch.outer(g_cg, d_xdot2) + (xdot**2) * d_dcd
 
         speed, gc, dc, flat = _velocity_node_speed(traj, ti, eps)
-        e_s, e_ss = _vel_box_d1_d2(speed, v_min, v_max, vel_beta)
+        e_s, e_ss = _vel_box_d1_d2(speed, v_max, vel_beta)
         alpha = 0.0 if flat else e_s / (2.0 * speed)
         H_cg_cg = H_cg_cg + wi * (e_ss * torch.outer(gc, gc) + alpha * (h_cg_cg - 2.0 * torch.outer(gc, gc)))
         H_cd_cd = H_cd_cd + wi * (e_ss * torch.outer(dc, dc) + alpha * (h_cd_cd - 2.0 * torch.outer(dc, dc)))
@@ -1218,13 +1238,13 @@ def parse_attraction_item(item) -> tuple[list[int], float, float]:
 
 ### Analytical — packed grad/hess (x = [c_g, c_d]) ###
 
-def ana_grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
-    g_cg, g_cd = grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
+def ana_grad_velocity(traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+    g_cg, g_cd = grad_velocity(traj, t, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return pack(g_cg, g_cd)
 
 
-def ana_hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
-    Hcc, Hdd, Hcd, Hdc = hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
+def ana_hess_velocity(traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+    Hcc, Hdd, Hcd, Hdc = hess_velocity(traj, t, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return pack_hess(Hcc, Hdd, Hcd, Hdc)
 
 
@@ -1374,7 +1394,6 @@ def energy_full(
     sdf: AnalyticSDF,
     d_wall: float,
     wall_x0: float,
-    v_min: float,
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
@@ -1392,7 +1411,7 @@ def energy_full(
     e = trajs[0].cg.new_zeros(())
     for traj, p_star in zip(trajs, p_stars):
         if weights[0] > 0.0:
-            e = e + weights[0] * energy_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
+            e = e + weights[0] * energy_velocity(traj, t, v_max=v_max, vel_beta=vel_beta, eps=eps)
         if weights[1] > 0.0:
             e = e + weights[1] * energy_length(traj.spatial)
         if weights[2] > 0.0:
@@ -1430,7 +1449,6 @@ def ana_grad_full(
     sdf: AnalyticSDF,
     d_wall: float,
     wall_x0: float,
-    v_min: float,
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
@@ -1451,7 +1469,7 @@ def ana_grad_full(
     for traj, p_star, n in zip(trajs, p_stars, ns):
         gk = torch.zeros(n, dtype=g.dtype, device=g.device)
         if weights[0] > 0.0:
-            gk = gk + weights[0] * ana_grad_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
+            gk = gk + weights[0] * ana_grad_velocity(traj, t, v_max=v_max, vel_beta=vel_beta, eps=eps)
         if weights[1] > 0.0:
             gk = gk + weights[1] * ana_grad_length(traj, s)
         if weights[2] > 0.0:
@@ -1492,7 +1510,6 @@ def ana_hess_full(
     sdf: AnalyticSDF,
     d_wall: float,
     wall_x0: float,
-    v_min: float,
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
@@ -1514,7 +1531,7 @@ def ana_hess_full(
     for traj, p_star, n in zip(trajs, p_stars, ns):
         Hk = torch.zeros(n, n, dtype=H.dtype, device=H.device)
         if weights[0] > 0.0:
-            Hk = Hk + weights[0] * ana_hess_velocity(traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
+            Hk = Hk + weights[0] * ana_hess_velocity(traj, t, v_max=v_max, vel_beta=vel_beta, eps=eps)
         if weights[1] > 0.0:
             Hk = Hk + weights[1] * ana_hess_length(traj, s)
         if weights[2] > 0.0:
@@ -1551,12 +1568,12 @@ def ana_hess_full(
 # ---------------------------------------------------------------------------
 
 
-def auto_energy_velocity(z: Tensor, traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float) -> Tensor:
+def auto_energy_velocity(z: Tensor, traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float) -> Tensor:
     n_cg, n_cd = traj.cg.numel(), traj.temporal.cd.numel()
     cg, cd = unpack(z, n_cg, n_cd)
     return energy_velocity(
         make_trajectory(cg, cd, traj.duration, k=traj.spatial.k, reparam=traj.reparam),
-        t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
+        t, v_max=v_max, vel_beta=vel_beta, eps=eps,
     )
 
 
@@ -1610,7 +1627,6 @@ def auto_energy_full(
     sdf: AnalyticSDF,
     d_wall: float,
     wall_x0: float,
-    v_min: float,
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
@@ -1634,22 +1650,22 @@ def auto_energy_full(
     ]
     return energy_full(
         trajs_z, p_stars, t=t, s=s, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0,
-        v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
+        v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
         cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0, coll_groups=coll_groups,
     )
 
 
-def auto_grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+def auto_grad_velocity(traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
-    e = auto_energy_velocity(z, traj, t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
+    e = auto_energy_velocity(z, traj, t, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return torch.autograd.grad(e, z, create_graph=True)[0].detach()
 
 
-def auto_hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
+def auto_hess_velocity(traj: Trajectory, t: Tensor, *, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
     z = pack(traj.cg, traj.cd).detach().clone().requires_grad_(True)
-    e_fn = partial(auto_energy_velocity, traj=traj, t=t, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps)
+    e_fn = partial(auto_energy_velocity, traj=traj, t=t, v_max=v_max, vel_beta=vel_beta, eps=eps)
     return torch.autograd.functional.hessian(e_fn, z).detach()
 
 
@@ -1790,7 +1806,6 @@ def auto_grad_full(
     sdf: AnalyticSDF,
     d_wall: float,
     wall_x0: float,
-    v_min: float,
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
@@ -1808,7 +1823,7 @@ def auto_grad_full(
     z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
     e = auto_energy_full(
         z, trajs, p_stars, t=t, s=s, sdf=sdf, d_wall=d_wall, wall_x0=wall_x0,
-        v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
+        v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
         cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0, coll_groups=coll_groups,
@@ -1825,7 +1840,6 @@ def auto_hess_full(
     sdf: AnalyticSDF,
     d_wall: float,
     wall_x0: float,
-    v_min: float,
     v_max: float,
     vel_beta: float,
     eps: float = 1e-12,
@@ -1843,7 +1857,7 @@ def auto_hess_full(
     z = pack_batch([tr.cg for tr in trajs], [tr.cd for tr in trajs]).detach().clone().requires_grad_(True)
     e_fn = partial(
         auto_energy_full, trajs=trajs, p_stars=p_stars, t=t, s=s, sdf=sdf,
-        d_wall=d_wall, wall_x0=wall_x0, v_min=v_min, v_max=v_max, vel_beta=vel_beta, eps=eps,
+        d_wall=d_wall, wall_x0=wall_x0, v_max=v_max, vel_beta=vel_beta, eps=eps,
         t_coll=t_coll, attraction_constraints=attraction_constraints, attr_n_t=attr_n_t,
         coll_tau=coll_tau, pair_beta=pair_beta, attr_sigma=attr_sigma, weights=weights,
         cd_box_mode=cd_box_mode, cd_box_x0=cd_box_x0, coll_groups=coll_groups,

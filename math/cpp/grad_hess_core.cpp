@@ -281,18 +281,42 @@ void Jv_Jd_dd2(const Vec2& gs, const std::vector<double>& dx, const Vec2& dd2, s
  */
 static inline double coll_gap(double d, double tau) { return d - 2.0 * tau; }
 
-/** Official IPC barrier b(d) = -((d/d̂)-1)² ln(d/d̂) on signed distance d (contact at d=0),
- *  active on (0, d̂), b = 0 for d >= d̂. u <= 0 (penetration) is clamped to a tiny positive so
- *  log stays defined; CCD keeps u > 0 at every accepted node. kIpcEps matches the torch backend. */
+/** Official IPC barrier b(d, d_hat) = -(d-d_hat)^2 log(d/d_hat) on signed gap d,
+ *  active below d_hat and exactly zero for d >= d_hat. Penetration is clamped to a tiny
+ *  positive gap only to keep log defined; there is no constant hard-wall branch. */
 static const double kIpcEps = 1e-12;
 
 double ipc_barrier_energy(double u, double x0) {
+  if (u >= x0) return 0.0;
+  const double safe_u = (u > 0.0 ? u : kIpcEps);
+  const double t = safe_u / x0;
+  return -(safe_u - x0) * (safe_u - x0) * std::log(t);
+}
+
+void ipc_barrier_derivs(double u, double x0, double& d1, double& d2) {
+  d1 = 0.0;
+  d2 = 0.0;
+  if (u >= x0) return;
+  const double safe_u = (u > 0.0 ? u : kIpcEps);
+  const double t = safe_u / x0;
+  const double lr = std::log(t);
+  const double tm1 = t - 1.0;
+  const double r = tm1 / t;
+  // b = -(u-d_hat)^2 ln(u/d_hat), with db/du = -d_hat*(t-1)*(2 ln t + (t-1)/t).
+  d1 = -x0 * tm1 * (2.0 * lr + r);                  // db/du
+  d2 = -(2.0 * lr + 4.0 * r - r * r);               // d²b/du²
+}
+
+/** NORMALISED IPC form b_norm(u) = -((u/d_hat)-1)^2 ln(u/d_hat) = b_strict(u) / d_hat^2.
+ *  Collision-only: its magnitude is a pure number, independent of the barrier width, which is
+ *  what the attraction/collision balance of changelog 0013 was calibrated against. */
+double ipc_barrier_energy_norm(double u, double x0) {
   if (u >= x0) return 0.0;
   const double t = (u > 0.0 ? u : kIpcEps) / x0;
   return -(t - 1.0) * (t - 1.0) * std::log(t);
 }
 
-void ipc_barrier_derivs(double u, double x0, double& d1, double& d2) {
+void ipc_barrier_derivs_norm(double u, double x0, double& d1, double& d2) {
   d1 = 0.0;
   d2 = 0.0;
   if (u >= x0) return;
@@ -300,9 +324,8 @@ void ipc_barrier_derivs(double u, double x0, double& d1, double& d2) {
   const double lr = std::log(t);
   const double tm1 = t - 1.0;
   const double r = tm1 / t;
-  // b(t) = -(t-1)² ln t  ->  db/dt = -(t-1)(2 ln t + r),  d²b/dt² = -(2 ln t + 4r - r²)
-  d1 = -tm1 * (2.0 * lr + r) / x0;                  // db/du
-  d2 = -(2.0 * lr + 4.0 * r - r * r) / (x0 * x0);   // d²b/du²
+  d1 = -tm1 * (2.0 * lr + r) / x0;                     // db/du
+  d2 = -(2.0 * lr + 4.0 * r - r * r) / (x0 * x0);      // db/du
 }
 
 double dh_coll(double d2, double tau) {
@@ -311,7 +334,7 @@ double dh_coll(double d2, double tau) {
   const double d = std::sqrt(d2);
   if (d <= 0.0) return 0.0;  // exact coincidence: keep the flat branch (as for wall)
   double f1 = 0.0, f2 = 0.0;
-  ipc_barrier_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
+  ipc_barrier_derivs_norm(coll_gap(d, tau), g_coll_x0, f1, f2);
   (void)f2;
   return f1 / (2.0 * d);
 }
@@ -321,7 +344,7 @@ double d2h_coll(double d2, double tau) {
   const double d = std::sqrt(d2);
   if (d <= 0.0) return 0.0;
   double f1 = 0.0, f2 = 0.0;
-  ipc_barrier_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
+  ipc_barrier_derivs_norm(coll_gap(d, tau), g_coll_x0, f1, f2);
   return f2 / (4.0 * d2) - f1 / (4.0 * d2 * d);
 }
 
@@ -360,6 +383,10 @@ double softplus(double z) {
   return (z > 0.0 ? z : 0.0) + std::log1p(std::exp(-std::fabs(z)));
 }
 
+/** Wall / c_d-box barrier: the interior-point clog form -(x-x0)²/x·log(x/x0), with a constant
+ *  1e9 below the face. NOT the IPC barrier: here the argument is an SDF-derived clearance or an
+ *  interval slack, not a contact distance between bodies, and the 1/x is what makes the face
+ *  actually diverge. */
 double clog_energy(double x, double x0) {
   if (x > x0) return 0.0;
   if (x <= 0.0) return 1e9;
@@ -382,16 +409,15 @@ double d2_softplus_sq(double z) {
   return 2.0 * s * s + 2.0 * sp * s * (1.0 - s);
 }
 
-void vel_box_d1_d2(double speed, double v_min, double v_max, double vel_beta, double& d1,
+void vel_box_d1_d2(double speed, double v_max, double vel_beta, double& d1,
                    double& d2) {
-  const double z_lo = vel_beta * (v_min - speed);
   const double z_hi = vel_beta * (speed - v_max);
-  d1 = (d_softplus_sq(z_hi) - d_softplus_sq(z_lo)) / vel_beta;
-  d2 = d2_softplus_sq(z_lo) + d2_softplus_sq(z_hi);
+  d1 = d_softplus_sq(z_hi) / vel_beta;
+  d2 = d2_softplus_sq(z_hi);
 }
 
 double h_coll_energy(double d2, double tau) {
-  return ipc_barrier_energy(coll_gap(std::sqrt(d2), tau), g_coll_x0);
+  return ipc_barrier_energy_norm(coll_gap(std::sqrt(d2), tau), g_coll_x0);
 }
 
 double h_attr_energy(double d2, double sigma, double beta) {
@@ -620,8 +646,7 @@ VelB1 velocity_b1_node(const Ctx& ctx, const std::vector<double>& cg, const std:
 
 double energy_velocity(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
                        int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
-                       const std::vector<double>& t_nodes, ReparamMode reparam, double v_min,
-                       double v_max, double vel_beta, double eps) {
+                       const std::vector<double>& t_nodes, ReparamMode reparam, double v_max, double vel_beta, double eps) {
   if (g_vel_squared) {
     const Ctx c0 = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
     const auto wq = quad_weights(t_nodes);
@@ -643,9 +668,8 @@ double energy_velocity(const std::vector<double>& cg, const std::vector<double>&
     const Vec2 gs = gamma_at(ts.xi, cg, k_sp, n_cp_sp, ctx.Usp, 1);
     const Vec2 pd{gs.x * ts.xdot, gs.y * ts.xdot};
     const double speed = std::max(pd.norm(), eps);
-    const double lo = softplus(vel_beta * (v_min - speed)) / vel_beta;
     const double hi = softplus(vel_beta * (speed - v_max)) / vel_beta;
-    e += w[qi] * (lo * lo + hi * hi);
+    e += w[qi] * (hi * hi);
   }
   return e;
 }
@@ -783,8 +807,7 @@ double energy_cd_penalty(const std::vector<double>& cd, double box_weight,
 
 std::vector<double> grad_velocity(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
                                   int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
-                                  const std::vector<double>& t_nodes, ReparamMode reparam, double v_min,
-                                  double v_max, double vel_beta, double eps) {
+                                  const std::vector<double>& t_nodes, ReparamMode reparam, double v_max, double vel_beta, double eps) {
   // Matches Python grad_velocity: only first-order accumulation.
   const Ctx ctx = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
   const auto w = quad_weights(t_nodes);
@@ -803,7 +826,7 @@ std::vector<double> grad_velocity(const std::vector<double>& cg, const std::vect
     std::vector<double> gc, dc;
     velocity_node(ctx, cg, cd, t_nodes[qi], eps, speed, gc, dc, flat);
     double e_s = 0.0, e_ss = 0.0;
-    vel_box_d1_d2(speed, v_min, v_max, vel_beta, e_s, e_ss);
+    vel_box_d1_d2(speed, v_max, vel_beta, e_s, e_ss);
     (void)e_ss;
     axpy(g_cg, gc, w[qi] * e_s);
     axpy(g_cd, dc, w[qi] * e_s);
@@ -815,8 +838,7 @@ std::vector<double> grad_velocity(const std::vector<double>& cg, const std::vect
 
 std::vector<double> hess_velocity(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
                                   int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
-                                  const std::vector<double>& t_nodes, ReparamMode reparam, double v_min,
-                                  double v_max, double vel_beta, double eps) {
+                                  const std::vector<double>& t_nodes, ReparamMode reparam, double v_max, double vel_beta, double eps) {
   // Matches Python hess_velocity: only second-order accumulation (no grad vector).
   const Ctx ctx = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
   const auto w = quad_weights(t_nodes);
@@ -872,7 +894,7 @@ std::vector<double> hess_velocity(const std::vector<double>& cg, const std::vect
       std::vector<double> gc, dc;
       velocity_node(ctx, cg, cd, ti, eps, speed, gc, dc, flat);
     double e_s = 0.0, e_ss = 0.0;
-    vel_box_d1_d2(speed, v_min, v_max, vel_beta, e_s, e_ss);
+    vel_box_d1_d2(speed, v_max, vel_beta, e_s, e_ss);
     const double alpha = flat ? 0.0 : e_s / (2.0 * speed);
 
     outer_add(Hcc, nc, gc, gc, wi * e_ss);
@@ -1415,8 +1437,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
                    const std::vector<std::vector<double>>& cds, int k_sp, int k_tmp, double duration,
                    ReparamMode reparam, const std::vector<double>& p_stars_xy,
                    const std::vector<double>& t_nodes, const std::vector<double>& s_len,
-                   const GridSDF& sdf, double d_wall, double wall_x0, int wall_n_samples, double v_min,
-                   double v_max, double vel_beta, double eps, const std::vector<double>& t_coll,
+                   const GridSDF& sdf, double d_wall, double wall_x0, int wall_n_samples, double v_max, double vel_beta, double eps, const std::vector<double>& t_coll,
                    const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                    double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
                    double cd_box_x0, const std::vector<std::vector<int>>& coll_groups, double coll_x0, double cd_mono_xdot_eps) {
@@ -1428,7 +1449,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
     const int n_tmp = static_cast<int>(cds[static_cast<size_t>(i)].size());
     if (weights[0] > 0.0)
       e += weights[0] * energy_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp,
-                                        k_tmp, n_tmp, duration, t_nodes, reparam, v_min, v_max, vel_beta,
+                                        k_tmp, n_tmp, duration, t_nodes, reparam, v_max, vel_beta,
                                         eps);
     if (weights[1] > 0.0)
       e += weights[1] * energy_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, s_len);
@@ -1494,7 +1515,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                               double duration, ReparamMode reparam,
                               const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
                               const std::vector<double>& s_len, const GridSDF& sdf, double d_wall,
-                              double wall_x0, int wall_n_samples, double v_min, double v_max,
+                              double wall_x0, int wall_n_samples, double v_max,
                               double vel_beta, double eps, const std::vector<double>& t_coll,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
@@ -1516,7 +1537,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
     };
     if (weights[0] > 0.0)
       add(grad_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp, k_tmp, n_tmp,
-                        duration, t_nodes, reparam, v_min, v_max, vel_beta, eps),
+                        duration, t_nodes, reparam, v_max, vel_beta, eps),
           weights[0]);
     if (weights[1] > 0.0)
       add(grad_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, s_len), weights[1]);
@@ -1585,7 +1606,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                               double duration, ReparamMode reparam,
                               const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
                               const std::vector<double>& s_len, const GridSDF& sdf, double d_wall,
-                              double wall_x0, int wall_n_samples, double v_min, double v_max,
+                              double wall_x0, int wall_n_samples, double v_max,
                               double vel_beta, double eps, const std::vector<double>& t_coll,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
@@ -1608,7 +1629,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
     };
     if (weights[0] > 0.0)
       add(hess_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp, k_tmp, n_tmp,
-                        duration, t_nodes, reparam, v_min, v_max, vel_beta, eps),
+                        duration, t_nodes, reparam, v_max, vel_beta, eps),
           weights[0]);
     if (weights[1] > 0.0)
       add(hess_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, s_len), weights[1]);
@@ -1813,7 +1834,7 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
                    int k_sp, int k_tmp, double duration, ReparamMode reparam,
                    const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
                    const std::vector<double>& s_len, const GridSDF& sdf, double d_wall, double wall_x0,
-                   int wall_n_samples, double v_min, double v_max, double vel_beta, double eps,
+                   int wall_n_samples, double v_max, double vel_beta, double eps,
                    const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                    double coll_tau, double pair_beta, double attr_sigma, const std::vector<double>& weights,
                    bool cd_box_clog, double cd_box_x0, const std::vector<std::vector<int>>& coll_groups,
@@ -1831,7 +1852,7 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
     const int n_tmp = static_cast<int>(cds[static_cast<size_t>(i)].size());
     if (weights[0] > 0.0)
       e += weights[0] * energy_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp,
-                                        k_tmp, n_tmp, duration, t_nodes, reparam, v_min, v_max, vel_beta, eps);
+                                        k_tmp, n_tmp, duration, t_nodes, reparam, v_max, vel_beta, eps);
     if (weights[1] > 0.0)
       e += weights[1] * energy_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, s_len);
     if (weights[2] > 0.0)
@@ -1911,7 +1932,7 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                               double duration, ReparamMode reparam,
                               const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
                               const std::vector<double>& s_len, const GridSDF& sdf, double d_wall,
-                              double wall_x0, int wall_n_samples, double v_min, double v_max,
+                              double wall_x0, int wall_n_samples, double v_max,
                               double vel_beta, double eps, const std::vector<double>& t_coll,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
@@ -1937,7 +1958,7 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
     };
     if (weights[0] > 0.0)
       add(grad_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp, k_tmp, n_tmp,
-                        duration, t_nodes, reparam, v_min, v_max, vel_beta, eps),
+                        duration, t_nodes, reparam, v_max, vel_beta, eps),
           weights[0]);
     if (weights[1] > 0.0)
       add(grad_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, s_len), weights[1]);
@@ -2051,7 +2072,7 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                           ReparamMode reparam, const std::vector<double>& p_stars_xy,
                           const std::vector<double>& t_nodes, const std::vector<double>& s_len,
                           const GridSDF& sdf, double d_wall, double wall_x0, int wall_n_samples,
-                          double v_min, double v_max, double vel_beta, double eps,
+                          double v_max, double vel_beta, double eps,
                           const std::vector<double>& t_coll, const std::vector<AttrConstraint>& attrs,
                           double coll_tau, double pair_beta, double attr_sigma,
                           const std::vector<double>& weights, bool cd_box_clog, double cd_box_x0,
@@ -2079,7 +2100,7 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
     };
     if (weights[0] > 0.0)
       add(hess_velocity(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp, n_sp, k_tmp, n_tmp,
-                        duration, t_nodes, reparam, v_min, v_max, vel_beta, eps),
+                        duration, t_nodes, reparam, v_max, vel_beta, eps),
           weights[0]);
     if (weights[1] > 0.0)
       add(hess_length(cgs[static_cast<size_t>(i)], k_sp, n_sp, n_tmp, s_len), weights[1]);
@@ -2204,7 +2225,7 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               double duration, ReparamMode reparam,
                               const std::vector<double>& p_stars_xy, const std::vector<double>& t_nodes,
                               const std::vector<double>& s_len, const GridSDF& sdf, double d_wall,
-                              double wall_x0, int wall_n_samples, double v_min, double v_max,
+                              double wall_x0, int wall_n_samples, double v_max,
                               double vel_beta, double eps, const std::vector<double>& t_coll,
                               const std::vector<AttrConstraint>& attrs, double coll_tau, double pair_beta,
                               double attr_sigma, const std::vector<double>& weights, bool cd_box_clog,
@@ -2212,7 +2233,7 @@ std::vector<double> hess_free(const std::vector<std::vector<double>>& cgs,
                               const std::vector<int>& free_agents, const PosCache* pos_cache,
                    double coll_x0, double cd_mono_xdot_eps) {
   const CooTriplets T = hess_free_coo(cgs, cds, k_sp, k_tmp, duration, reparam, p_stars_xy, t_nodes, s_len,
-                                      sdf, d_wall, wall_x0, wall_n_samples, v_min, v_max, vel_beta, eps,
+                                      sdf, d_wall, wall_x0, wall_n_samples, v_max, vel_beta, eps,
                                       t_coll, attrs, coll_tau, pair_beta, attr_sigma, weights, cd_box_clog,
                                       cd_box_x0, coll_groups, free_agents, pos_cache, coll_x0,
                                       cd_mono_xdot_eps);

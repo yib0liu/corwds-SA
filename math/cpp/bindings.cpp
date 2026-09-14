@@ -69,21 +69,21 @@ static std::vector<trajopt::AttrConstraint> unpack_attrs(const std::vector<AttrT
   const std::vector<py::array_t<double>>&cgs, const std::vector<py::array_t<double>>&cds, int k_sp,     \
       int k_tmp, double duration, const std::string &reparam, py::array_t<double> pxy,\
       py::array_t<double> t_nodes, py::array_t<double> s_len, double d_wall, double wall_x0,             \
-      int wall_n, double v_min, double v_max, double vel_beta, double eps,                              \
+      int wall_n, double v_max, double vel_beta, double eps,                              \
       py::array_t<double> t_coll, const std::vector<AttrTup> &attrs, double coll_tau,                   \
       double pair_beta, double attr_sigma, const std::vector<double> &weights, bool cd_box_clog,        \
       double cd_box_x0, const std::vector<std::vector<int>> &coll_groups,                                \
       double coll_x0, double cd_mono_xdot_eps, py::object sdf_obj
 
 #define ENTRY_FORWARD                                                                                  \
-  cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t_nodes, s_len, d_wall, wall_x0, wall_n, v_min,        \
-      v_max, vel_beta, eps, t_coll, attrs, coll_tau, pair_beta, attr_sigma, weights, cd_box_clog,       \
+  cgs, cds, k_sp, k_tmp, duration, reparam, pxy, t_nodes, s_len, d_wall, wall_x0, wall_n, v_max,        \
+      vel_beta, eps, t_coll, attrs, coll_tau, pair_beta, attr_sigma, weights, cd_box_clog,       \
       cd_box_x0, coll_groups, coll_x0, cd_mono_xdot_eps, sdf_obj
 
 #define ENTRY_ARGS\
   py::arg("cgs"), py::arg("cds"), py::arg("k_sp"), py::arg("k_tmp"), py::arg("duration"),               \
       py::arg("reparam"), py::arg("p_stars_xy"), py::arg("t_nodes"), py::arg("s_len"),                  \
-      py::arg("d_wall"), py::arg("wall_x0"), py::arg("wall_n_samples"), py::arg("v_min"),\
+      py::arg("d_wall"), py::arg("wall_x0"), py::arg("wall_n_samples"), \
       py::arg("v_max"), py::arg("vel_beta"), py::arg("eps"), py::arg("t_coll"), py::arg("attrs"),       \
       py::arg("coll_tau"), py::arg("pair_beta"), py::arg("attr_sigma"), py::arg("weights"),             \
       py::arg("cd_box_clog"), py::arg("cd_box_x0"), py::arg("coll_groups"),                              \
@@ -152,7 +152,7 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
     py::gil_scoped_release release;
     return fn(cg_v, cd_v, k_sp, k_tmp, duration, mode,
               pxy_v, t_nodes_v, s_len_v, *sdf, d_wall,
-              wall_x0, wall_n, v_min, v_max, vel_beta, eps, t_coll_v, attrs_v, coll_tau,
+              wall_x0, wall_n, v_max, vel_beta, eps, t_coll_v, attrs_v, coll_tau,
               pair_beta, attr_sigma, weights, cd_box_clog, cd_box_x0, coll_groups, tail...,
               coll_x0, cd_mono_xdot_eps);
   };

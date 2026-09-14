@@ -123,7 +123,6 @@ class LossLogProblem(Protocol):
     wall_x0: float
     cd_box_mode: str
     cd_box_x0: float
-    v_min: float
     v_max: float
     vel_beta: float
     t_coll: torch.Tensor

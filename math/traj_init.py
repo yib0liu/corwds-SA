@@ -359,17 +359,13 @@ def print_cert_drift(payload: dict, *, tag: str = "agents_init") -> bool:
 def feasibility(cgs, cds, *, sdf=None) -> dict:
     """Is this guess inside the feasible set of every INTERIOR-POINT term?
 
-    The wall barrier is still a clog: clog(x, x0) returns 1e9 with zero derivatives for x <= 0,
-    so an interior-point method that starts inside it can never recover. The collision barrier is
-    now the smooth official IPC barrier b(d-2τ), which diverges to +∞ as d→2τ⁺ (no hard cliff),
-    so it never traps the solver in a dead branch -- feasibility for collision is simply no
-    penetration (d - 2*coll_tau > 0). Terms in softplus mode are finite and differentiable
-    everywhere and impose nothing, which is why cd_box is checked only when it is actually a
-    barrier:
+    Wall, collision and c_d box use the smooth IPC barrier. It diverges at zero gap but has no
+    constant 1e9/zero-gradient branch, so wall and box violations are recoverable. Exact pair
+    coincidence remains a geometric-distance singularity and is kept as the only gate:
 
-      * collision  always IPC barrier  -> d - 2*coll_tau > 0   (no dead branch)
-      * wall       always clog         -> sdf - d_wall > 0
-      * cd box     clog only when cd_box_mode == "clog"  -> 0 < cd[j] < 1 for j >= 1
+      * collision  IPC barrier  -> d - 2*coll_tau > 0
+      * wall       IPC barrier  -> reported only; not a dead gate
+      * cd box     IPC barrier  -> reported only; not a dead gate
 
     band_pairs is reported for information: those sit inside the barrier's active band, which
     is legal (finite energy, non-zero gradient), just tight.
@@ -412,7 +408,7 @@ def feasibility(cgs, cds, *, sdf=None) -> dict:
         margin = dist - float(CONFIG["d_wall"])
         out["min_wall_margin"] = float(margin.min())
         out["dead_walls"] = torch.nonzero(margin.min(dim=1).values <= 0.0).ravel().tolist()
-    out["feasible"] = (not out["dead_pairs"]) and (not out["dead_walls"]) and (not out["dead_box"])
+    out["feasible"] = not out["dead_pairs"]
     return out
 
 

@@ -128,7 +128,7 @@ def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=Non
         list(cgs), list(cds), int(k_sp), int(k_tmp), float(duration), str(reparam), pxy,
         np.asarray(kw["t"], dtype=np.float64), _S_LEN,
         float(kw["d_wall"]), float(kw["wall_x0"]), _WALL_N,
-        float(kw["v_min"]), float(kw["v_max"]), float(kw["vel_beta"]), float(kw.get("eps", 1e-12)),
+        float(kw["v_max"]), float(kw["vel_beta"]), float(kw.get("eps", 1e-12)),
         np.asarray(kw["t_coll"], dtype=np.float64), attrs,
         float(kw.get("coll_tau", 0.0)), float(kw.get("pair_beta", 0.0)), float(kw.get("attr_sigma", 0.0)),
         [float(w) for w in kw["weights"]],

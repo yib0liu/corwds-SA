@@ -51,15 +51,14 @@ render: true                  # false = no mp4 / no per-agent figures (test entr
 coll_n_t: 0                   
 pair_beta: 25.0               # unused by attraction (pseudo-Huber width is attr_sigma); kept for plumbing
 attr_sigma: 1.2              
-v_min: -0.1
 v_max: 2.1
 vel_beta: 100.0
 vel_model: box              # box (A, default) | squared = B1 CANDIDATE, off by default.
                             #   B1 penalises q = ṗᵀṗ instead of ‖ṗ‖: no norm, hence no
                             #   max(‖ṗ‖,ε) and no kink at a standstill. It is a DIFFERENT
                             #   energy (single softplus, not a squared softplus box), so
-                            #   v_min and vel_beta do not apply and E values are not
-                            #   comparable with the box model.
+                            #   vel_beta does not apply and E values are not comparable with
+                            #   the box model.
 vel_beta_v: 100.0           # B1 only: β_v of softplus(β_v·(q−v_max²))/β_v. NOT the
                             #   same quantity as vel_beta (width on a speed vs on a squared
                             #   speed): 100 must not be assumed to mean the same thing.
@@ -102,9 +101,3 @@ newton_reg_weight_min_full: 0     # round-3 GLOBAL Newton reg (0 = off); OPEN-12
 tol_solo: 1.0e-6
 tol_block: 1.0e-6
 tol_full: 1.0e-6
-tol_full_rel: 1.0e-3         # round-3 only: if the iteration cap is hit, still report
-                             #   `converged` when ‖∇E‖/max(1,|E|) <= this. Scale-free fallback
-                             #   for the barrier-induced plateau (changelog 0016): 20 agents
-                             #   land ~1.9e-4 (pass) but 50 agents ~3.5e-3 (still max_iterations,
-                             #   and that is honest -- it really is a coarser stationary point).
-                             #   0 disables the relative test (cap always means max_iterations).

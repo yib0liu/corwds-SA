@@ -85,7 +85,7 @@ def main() -> int:
     print("\n--- A. init state (what check_cpp_full compares today) ---")
     t0 = trajs0[0]
     init_vals = {
-        "vel": float(gh.energy_velocity(t0, pb.t, v_min=pb.v_min, v_max=pb.v_max, vel_beta=pb.vel_beta)),
+        "vel": float(gh.energy_velocity(t0, pb.t, v_max=pb.v_max, vel_beta=pb.vel_beta)),
         "len": float(gh.energy_length(t0.spatial)),
         "tgt": float(gh.energy_target(t0.spatial, pb.p_stars[0])),
         "wall": float(gh.energy_wall(t0.spatial, pb.s, pb.sdf, pb.d_wall, pb.wall_x0)),
@@ -113,7 +113,7 @@ def main() -> int:
 
     v_max_a, e_vel = _first_active(
         [pb.v_max, 1.5, 1.0, 0.5, 0.2, 0.1, 0.05, 0.02],
-        lambda v: gh.energy_velocity(a0, pb.t, v_min=pb.v_min, v_max=v, vel_beta=pb.vel_beta))
+        lambda v: gh.energy_velocity(a0, pb.t, v_max=v, vel_beta=pb.vel_beta))
     # Wide sweeps: shifting c_g above changes the clearances, and contact distance has to
     # approach a pair from BELOW (2*tau just under some pair distance), so tau must be able
     # to go up as well as down.
