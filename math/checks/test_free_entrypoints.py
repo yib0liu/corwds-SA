@@ -47,7 +47,8 @@ def main() -> None:
           f"{'grad: no cache -> cache':^30} | check")
     for nfree in (1, 3, 13, 20, 50, 100):
         free_a = sorted(rng.choice(n, min(nfree, n), replace=False).tolist())
-        pb = o5.Problem(cgs0, cds0, p_stars, attrs, weights, free_agents=free_a)
+        pb = o5.Problem(cgs0, cds0, p_stars, attrs, weights,
+                        float(CONFIG["coll_horizon"]), free_agents=free_a)
         kw = pb._kw
         flat = pb.unmask(pb.mask(pb._x_full))
         trajs = pb._traj_from_flat(flat)
@@ -116,6 +117,7 @@ def main() -> None:
               f"rel={rel:.0e} |H|max={scale:.1e} {'OK' if ok else 'FAIL'}")
 
     print(f"\n{'ALL OK' if bad == 0 else f'{bad} MISMATCH'}")
+    assert bad == 0, f"{bad} of 6 free-agent counts mismatched"
 
 
 if __name__ == "__main__":

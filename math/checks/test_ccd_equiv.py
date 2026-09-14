@@ -52,7 +52,8 @@ def old_max_step_size(pb, x0, x1, free_a):
                     torch.as_tensor(flat[offs[ai]:offs[ai + 1]], dtype=pb.cgs[ai].dtype),
                     pb.n_cgs[ai], pb.n_cds[ai],
                 )
-                out[ai] = make_trajectory(cg, cd, pb.duration, k=pb.k, reparam=pb.reparam)
+                out[ai] = make_trajectory(cg, cd, pb.duration, k=pb.k_sp, k_tmp=pb.k_tmp,
+                                reparam=pb.reparam)
             return out
 
         alpha = gh.max_step_size_coll(
@@ -111,6 +112,7 @@ def main():
 
     print(f"\ncases={len(cases)} violations={bad}")
     print(f"old total {t_old:.3f}s  |  new total {t_new:.3f}s  |  speedup {t_old / max(t_new, 1e-12):.1f}x")
+    assert bad == 0, f"{bad} of {len(cases)} cases: new alpha is not conservative vs legacy"
 
 
 if __name__ == "__main__":

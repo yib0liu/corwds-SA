@@ -227,10 +227,17 @@ def make_trajectory(
     duration: float,
     *,
     k: int,
+    k_tmp: int | None = None,
     reparam: str = "spline",
 ) -> Trajectory:
+    """`k` is the SPATIAL order; `k_tmp` is the TEMPORAL one and defaults to `k`.
+
+    They are separate quantities (B3 wants k_g=5 with k_d=3) and the C++ backend already takes
+    `k_sp` and `k_tmp` separately -- Python was collapsing them, which is why raising the
+    spatial order would silently have raised the temporal one too.
+    """
     spatial = SpatialCurve(cg, k=k, n=cg.shape[0])
     if reparam != "spline":
         raise ValueError(f"only 'spline' temporal reparam is supported, got {reparam!r}")
-    temporal = TemporalReparam(cd, duration, k=k, n=cd.numel())
+    temporal = TemporalReparam(cd, duration, k=int(k if k_tmp is None else k_tmp), n=cd.numel())
     return Trajectory(spatial, temporal)

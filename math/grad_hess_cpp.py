@@ -99,10 +99,27 @@ _S_LEN = np.linspace(0.0, 1.0, int(CONFIG.get("len_n_samples", 300)), dtype=np.f
 _WALL_N = int(CONFIG.get("wall_n_samples", 300))
 
 
+def rebuild_sample_cache() -> None:
+    """Rebuild the module-level quadratures after CONFIG has changed.
+
+    They are built at import time, so a `--config` override applied later would leave the
+    energy integrating on the old node counts while `config.yml` (and the docs, and
+    `diag_effective_config`) said otherwise -- config and objective would disagree. Call this
+    right after any post-import CONFIG mutation.
+    """
+    global _S_LEN, _WALL_N
+    _S_LEN = np.linspace(0.0, 1.0, int(CONFIG.get("len_n_samples", 300)), dtype=np.float64)
+    _WALL_N = int(CONFIG.get("wall_n_samples", 300))
+
+
 def _call(fn, cgs, cds, pxy, k_sp, k_tmp, duration, reparam, kw, free_agents=None,
           pos_cache=None):
     """Positional call into a pybind entry point; the arg order is fixed by ENTRY_ARGS."""
     _require()
+    # B2/B1: candidate parameters travel as process-wide values, not positional arguments.
+    _cpp.set_mono_delta(float(CONFIG.get("mono_delta", 0.0)))
+    _cpp.set_vel_b1(str(CONFIG.get("vel_model", "box")).lower() == "squared",
+                    float(CONFIG.get("vel_beta_v", 100.0)))
     attrs = [
         (list(ids), float(t0), float(t1), int(kw["attr_n_t"]))
         for ids, t0, t1 in (gh.parse_attraction_item(it) for it in kw.get("attraction_constraints") or [])

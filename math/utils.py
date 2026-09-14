@@ -152,6 +152,28 @@ def rel_err(a: torch.Tensor, b: torch.Tensor, eps: float = 1e-12) -> float:
     return (a - b).norm().item() / (a.norm().item() + b.norm().item() + eps)
 
 
+####### pinned start
+def pin_mask(n_cgs, n_cds, reparam: str) -> np.ndarray:
+    """Which packed DOFs are FREE. Every agent pins c_g[0] and (when spline) c_d[0].
+
+    Lives here because both the optimizer and the derivative cross-checks need it: the
+    comparison must be made on the DOFs the solver actually moves. c_d[0] is pinned at 0,
+    which puts s(0) exactly on the boundary of the spline's parameter domain -- the energy
+    has a kink in that one direction (outside the domain the B-spline is extrapolated), so a
+    two-sided finite difference across it is meaningless and the pinned column must go.
+    """
+    import numpy as _np
+
+    mask = _np.ones(sum(int(a) + int(b) for a, b in zip(n_cgs, n_cds)), dtype=bool)
+    off = 0
+    for n_cg, n_cd in zip(n_cgs, n_cds):
+        mask[off:off + 2] = False
+        if reparam == "spline" and n_cd > 0:
+            mask[off + int(n_cg)] = False
+        off += int(n_cg) + int(n_cd)
+    return mask
+
+
 ####### bspline utils
 def n_spans2n_cp(n_spans: int, k: int) -> int:
     assert n_spans >= 1

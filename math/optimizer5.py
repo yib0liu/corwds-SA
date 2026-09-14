@@ -31,7 +31,8 @@ import viz
 import grid_sdf as gsdf
 from anim_traj import make_anim
 from utils import (
-    CONFIG, load_agents_init, pack_batch, tee_stdio, unpack, unpack_batch, unpack_batch_np,
+    CONFIG, load_agents_init, pack_batch, pin_mask, tee_stdio, unpack, unpack_batch,
+    unpack_batch_np,
 )
 from verify_grad_hess import (
     check_attraction,
@@ -46,16 +47,30 @@ from verify_grad_hess import (
 )
 
 
-def _pin_mask(n_cgs, n_cds, reparam: str) -> np.ndarray:
-    """Freeze every agent's c_g[0] (and c_d[0] when spline): the pinned start."""
-    mask = np.ones(sum(a + b for a, b in zip(n_cgs, n_cds)), dtype=bool)
-    off = 0
-    for n_cg, n_cd in zip(n_cgs, n_cds):
-        mask[off : off + 2] = False
-        if reparam == "spline" and n_cd > 0:
-            mask[off + n_cg] = False
-        off += n_cg + n_cd
-    return mask
+class InfeasibleState(RuntimeError):
+    """The iterate violates a constraint that carries a non-zero weight."""
+
+
+def ensure_feasible(problem, x_full, tag, log, repair: bool = True):
+    """Gate one stage's Newton on the ACTIVE constraint set. Returns (x_full, report).
+
+    The clog barriers return 1e9 with ZERO derivatives at and below contact, so a Newton
+    solve started from a violating point cannot recover -- the gradient is blind exactly
+    where the violation is. Every stage therefore re-checks the constraint set it is about
+    to carry (round 1's set differs, since `solo_attraction=false` drops attraction) and
+    only then starts. One repair attempt is made; if it fails the report comes back with
+    ``feasible=False`` and the caller must mark the stage ``initial_infeasible`` and NOT
+    call the normal derivatives.
+    """
+    cgs, cds = unpack_batch(torch.as_tensor(x_full, dtype=torch.float64),
+                            problem.n_cgs, problem.n_cds)
+    rep = traj_init.feasibility(cgs, cds, sdf=problem.sdf)
+    if not rep["feasible"] and repair:
+        cgs, cds, rep = traj_init.repair(cgs, cds, sdf=problem.sdf, verbose=False)
+        x_full = pack_batch(cgs, cds).detach().cpu().numpy()
+        log(f"  [{tag}] INFEASIBLE at entry -> repair attempted: "
+            f"{'now feasible' if rep['feasible'] else 'STILL infeasible'}")
+    return x_full, rep
 
 
 @functools.lru_cache(maxsize=None)
@@ -111,8 +126,10 @@ class Problem(polysolve.Problem):
     def __init__(self, cgs, cds, p_stars, attraction_constraints, weights, coll_horizon,
                  free_agents=None, profile=None, loss_history=None, term_history=None) -> None:
         super().__init__()
-        k = int(CONFIG["k"])
-        self.k = k
+        self.k_sp = int(CONFIG["k"])
+        # The temporal order is separate (B3). Defaults to the spatial one, and the C++ backend
+        # already takes k_sp and k_tmp separately -- Python was collapsing them.
+        self.k_tmp = int(CONFIG.get("k_tmp", self.k_sp))
         self.duration = float(CONFIG["traj_duration"])
         # Always a parameter: main() reads config and passes it, other callers give their own.
         self.coll_horizon = min(float(coll_horizon), self.duration)
@@ -166,7 +183,7 @@ class Problem(polysolve.Problem):
         # concatenated (C++ *_free output); solver = packed minus pinned starts (polysolve).
         na = len(self.cgs)
         self.free_agents = list(range(na)) if free_agents is None else sorted(free_agents)
-        pin = _pin_mask(self.n_cgs, self.n_cds, self.reparam)
+        pin = pin_mask(self.n_cgs, self.n_cds, self.reparam)
         sel = np.concatenate([np.arange(offs[ai], offs[ai + 1]) for ai in self.free_agents])
         self._mask = np.zeros_like(pin)
         self._mask[sel] = pin[sel]          # full -> solver
@@ -176,7 +193,8 @@ class Problem(polysolve.Problem):
         self._remap[self._pack_mask] = np.arange(self._n_free, dtype=np.int64)
 
         self._pxy = ghc.p_stars_xy(self.p_stars)
-        self._meta = dict(k_sp=k, k_tmp=k, duration=self.duration, reparam=self.reparam)
+        self._meta = dict(k_sp=self.k_sp, k_tmp=self.k_tmp, duration=self.duration,
+                          reparam=self.reparam)
         self._kw = {
             "t": self.t, "s": self.s, "sdf": self.sdf,
             "d_wall": self.d_wall, "wall_x0": self.wall_x0,
@@ -236,7 +254,8 @@ class Problem(polysolve.Problem):
                 self.n_cgs[i],
                 self.n_cds[i],
             )
-            trajs.append(make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam))
+            trajs.append(make_trajectory(cg, cd, self.duration, k=self.k_sp, k_tmp=self.k_tmp,
+                                    reparam=self.reparam))
         return trajs
 
     def _cd_box_alpha_cap(self, f0, f1) -> float:
@@ -254,7 +273,10 @@ class Problem(polysolve.Problem):
         eat a large slice of the barrier's active band.
 
         Components that already start outside are skipped: capping on them would return
-        <= 0 and veto every step; the barrier's own 1e9 is what pushes them back.
+        <= 0 and veto every step. They are NOT pushed back by the barrier -- at and below a
+        clog face the value is a constant 1e9 with zero derivatives, so nothing there can
+        move them. Such a state is infeasible and must be caught by `ensure_feasible`
+        before the stage starts, not handed to the line search.
         """
         w_box = float((list(self.weights) + [0.0] * 8)[6])
         if w_box <= 0.0 or self.cd_box_mode != "clog":
@@ -272,15 +294,19 @@ class Problem(polysolve.Problem):
                 m = (step > 0.0) & (room > 0.0)
                 if m.any():
                     cap = min(cap, float((room[m] / step[m]).min()))
-        return float(min(1.0, max(self.ccd_box_ftb * cap, 1e-10)))
+        # No floor: a tiny cap is a stall/failure signal, not a licence to raise the step.
+        # Flooring it at 1e-10 used to hand the line search a step ~1e-8 of the real cap and
+        # let it wander into the box barrier's dead branch while looking like progress.
+        return float(min(1.0, self.ccd_box_ftb * cap))
 
     def max_step_size(self, x0, x1):
         """CCD step limit over the moving agents only.
 
         The test is the barrier's own feasible boundary, not point coincidence: contact is
-        at d = 2*coll_tau for a pair and at sdf = d_wall for the wall, so any alpha we
-        return keeps every clog argument positive and the line search never lands in the
-        1e9 dead branch. `ccd_margin` is only a small safety offset above contact; it must
+        at d = 2*coll_tau for a pair (the collision barrier is the smooth official IPC
+        b(d-2τ), so the line search stays in its finite region) and at sdf = d_wall for the
+        wall (which still has a 1e9 dead branch), so any alpha we return keeps the wall's clog
+        argument positive. `ccd_margin` is only a small safety offset above contact; it must
         stay far below coll_x0/wall_x0, otherwise the whole active barrier band is
         forbidden and alpha collapses to zero.
 
@@ -331,7 +357,7 @@ class Problem(polysolve.Problem):
             if bool(CONFIG.get("diag_ccd", False)):
                 _a_wall = ghc.max_step_size_ccd(
                     cgs0, cds0, cgs1, cds1, self.sdf,
-                    k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
+                    k_sp=self.k_sp, k_tmp=self.k_tmp, duration=self.duration, reparam=self.reparam,
                     t_coll=self.t_coll, free_agents=free_a, do_coll=False,
                     coll_tau=float(self.coll_tau), d_wall=d_wall,
                     dist_tol=margin, num_checks=num_checks, num_iters=num_iters, alpha0=1.0,
@@ -339,7 +365,7 @@ class Problem(polysolve.Problem):
                 )
                 _a_wc = ghc.max_step_size_ccd(
                     cgs0, cds0, cgs1, cds1, self.sdf,
-                    k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
+                    k_sp=self.k_sp, k_tmp=self.k_tmp, duration=self.duration, reparam=self.reparam,
                     t_coll=self.t_coll, free_agents=free_a,
                     do_coll=(w_coll > 0.0 and n_ag >= 2),
                     coll_tau=float(self.coll_tau), d_wall=d_wall,
@@ -353,7 +379,7 @@ class Problem(polysolve.Problem):
                       f"wall+coll={_a_wc:.3e} -> binding={_tag}")
             alpha = ghc.max_step_size_ccd(
                 cgs0, cds0, cgs1, cds1, self.sdf,
-                k_sp=self.k, k_tmp=self.k, duration=self.duration, reparam=self.reparam,
+                k_sp=self.k_sp, k_tmp=self.k_tmp, duration=self.duration, reparam=self.reparam,
                 t_coll=self.t_coll, free_agents=free_a, do_coll=(w_coll > 0.0 and n_ag >= 2),
                 coll_tau=float(self.coll_tau), d_wall=d_wall,
                 dist_tol=margin, num_checks=num_checks, num_iters=num_iters, alpha0=alpha,
@@ -397,7 +423,7 @@ class Problem(polysolve.Problem):
                 else:
                     break
             else:
-                alpha = max(float(alpha), 1e-10)
+                alpha = 0.0   # budget exhausted: report failure, do not invent a step
 
         # All-to-all clique, but only pairs touching a free agent are checked.
         if w_coll > 0.0 and n_ag >= 2:
@@ -414,7 +440,8 @@ class Problem(polysolve.Problem):
                         self.n_cgs[ai],
                         self.n_cds[ai],
                     )
-                    out[ai] = make_trajectory(cg, cd, self.duration, k=self.k, reparam=self.reparam)
+                    out[ai] = make_trajectory(cg, cd, self.duration, k=self.k_sp, k_tmp=self.k_tmp,
+                                    reparam=self.reparam)
                 return out
 
             alpha = gh.max_step_size_coll(
@@ -507,11 +534,15 @@ class Problem(polysolve.Problem):
         return out
 
 
-def verify_terms(problem: Problem) -> None:
-    """Autograd vs analytic vs cpp on every energy term; run once, on the full problem."""
+def verify_terms(problem: Problem) -> int:
+    """Autograd vs analytic vs cpp on every energy term; run once, on the full problem.
+
+    Returns the number of terms that FAILED. A non-zero count is a hard error, not a note:
+    value/gradient/Hessian that do not agree are not three views of one objective.
+    """
     if not bool(CONFIG.get("verify_grad_hess", True)):
         print("verify_grad_hess: skipped (CONFIG verify_grad_hess=false)")
-        return
+        return 0
     trajs = problem._traj_from_flat(problem._x_full)
     tr0 = trajs[0]
     # cd = linspace sits in the flat region of both cd penalties, where every derivative is 0
@@ -524,7 +555,8 @@ def verify_terms(problem: Problem) -> None:
         if cd_chk.numel() >= 3:
             cd_chk[2] = max(min(float(cd_chk[1]) - 0.1, 0.2), 0.5 * x0b)
     tr0_cd = make_trajectory(
-        tr0.cg, cd_chk, tr0.duration, k=tr0.spatial.k, reparam=problem.reparam
+        tr0.cg, cd_chk, tr0.duration, k=tr0.spatial.k,
+                            k_tmp=tr0.temporal.k, reparam=problem.reparam
     )
     checks = [
         check_velocity(tr0, problem.t, v_min=problem.v_min, v_max=problem.v_max,
@@ -542,8 +574,12 @@ def verify_terms(problem: Problem) -> None:
     t_auto = sum(c[0] for c in checks)
     t_ana = sum(c[1] for c in checks)
     t_cpp = sum(c[2] for c in checks)
-    check_cpp_full(trajs, problem.p_stars, **problem._kw)
+    cpp_ok = check_cpp_full(trajs, problem.p_stars, **problem._kw)
+    bad = sum(0 if c[3] else 1 for c in checks) + (0 if cpp_ok else 1)
+    n = len(checks) + 1
     print(f"\nTotal time — autograd: {t_auto:.3f}s  |  analytical: {t_ana:.3f}s  |  cpp: {t_cpp:.3f}s")
+    print(f"term checks: {n - bad}/{n} passed" + ("" if bad == 0 else f"  -- {bad} FAILED"))
+    return bad
 
 
 def _parse_weights(s: str) -> list[float]:
@@ -802,6 +838,14 @@ def optimize(
     problem = Problem(cgs, cds, p_stars, attr, w_full, coll_horizon,
                       profile=profile, loss_history=history, term_history=term_history)
     x_full = problem._x_full.copy()   # the one mutable object in the pipeline
+
+    stage_status: dict[str, str] = {}
+    x_full, rep0 = ensure_feasible(problem, x_full, "round1", log)
+    stage_status["round1"] = "ok" if rep0["feasible"] else "initial_infeasible"
+    problem = Problem(*unpack_batch(torch.as_tensor(x_full, dtype=torch.float64),
+                                    problem.n_cgs, problem.n_cds),
+                      p_stars, attr, w_full, coll_horizon, profile=profile,
+                      loss_history=history, term_history=term_history)
     e_before = float(problem.value(problem.mask(x_full)))
     g_before = float(np.linalg.norm(problem.gradient(problem.mask(x_full))))
     t_opt0 = time.perf_counter()
@@ -810,7 +854,12 @@ def optimize(
     log(f"  attraction in solo: {'ON' if solo_attr_on else 'OFF'} "
         f"({len(attr_solo)} constraints, w_attr={w_solo[5]})")
     n_cgs, n_cds = problem.n_cgs, problem.n_cds
-    if CONFIG["stage_solo"]:
+    if stage_status["round1"] != "ok":
+        log(f"  SKIPPED: initial_infeasible ({len(rep0['dead_ids'])} dead pairs, "
+            f"{len(rep0['dead_walls'])} agents inside a wall, "
+            f"{len(rep0.get('dead_box', []))} agents with c_d outside (0,1)) "
+            f"-- the clog barriers have zero gradient there, so Newton cannot start")
+    elif CONFIG["stage_solo"]:
         for ai in range(n_agents):
             log(f"  [solo{ai}] ...")
             # All agents present, onlyai free: energy_free keeps the frozen ones as collision
@@ -848,6 +897,12 @@ def optimize(
     )
     problem = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
                       profile=profile, loss_history=history, term_history=term_history)
+    x_full, rep1 = ensure_feasible(problem, x_full, "round2", log)
+    stage_status["round2"] = "ok" if rep1["feasible"] else "initial_infeasible"
+    problem = Problem(*unpack_batch(torch.as_tensor(x_full, dtype=torch.float64),
+                                    problem.n_cgs, problem.n_cds),
+                      p_stars, attr, w_full, coll_horizon, profile=profile,
+                      loss_history=history, term_history=term_history)
     # ‖∇E‖ over ALL DOFs, not per block: after one solo sweep only the last agent is
     # stationary, since everybody optimised against the curves of whoever moved before
     # them. This is the number round 2 has to improve on; E alone cannot say whether it
@@ -862,7 +917,11 @@ def optimize(
     joint_log: list[dict] = []
     e_after_joint = e_solo
     g_after_joint = g_solo
-    if CONFIG["stage_block"]:
+    if stage_status["round2"] != "ok":
+        log(f"  SKIPPED: initial_infeasible ({len(rep1['dead_ids'])} dead pairs, "
+            f"{len(rep1['dead_walls'])} agents inside a wall, "
+            f"{len(rep1.get('dead_box', []))} agents with c_d outside (0,1))")
+    elif CONFIG["stage_block"]:
         blocks = _spatial_blocks(problem)
         log(f"  blocks={len(blocks)} sizes={[len(b) for b in blocks]}")
 
@@ -930,7 +989,13 @@ def optimize(
     # (vel/coll) that the inexact BCD sweeps of round 2 leave behind. From the
     # near-optimal round-2 start it drives ‖∇E‖ to machine precision in one shot.
     # ----------------------------------------------------------------------
-    if CONFIG["stage_full"]:
+    x_full, rep2 = ensure_feasible(problem, x_full, "round3", log)
+    stage_status["round3"] = "ok" if rep2["feasible"] else "initial_infeasible"
+    if stage_status["round3"] != "ok":
+        log(f"\n--- round 3: SKIPPED, initial_infeasible ({len(rep2['dead_ids'])} dead pairs, "
+            f"{len(rep2['dead_walls'])} agents inside a wall, "
+            f"{len(rep2.get('dead_box', []))} agents with c_d outside (0,1)) ---")
+    elif CONFIG["stage_full"]:
         cgs_now, cds_now = unpack_batch(
             torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
         )
@@ -961,8 +1026,24 @@ def optimize(
             )
             x_full = full_prob.unmask(x_full_sol)
             log(f"  [full] done it={last.get('iterations')} "
-                 f"‖∇‖={last.get('gradNorm')}  E={float(last.get('energy')):.6e}")
+                f"‖∇‖={last.get('gradNorm')}  E={float(last.get('energy')):.6e}")
+            # Hitting the iteration cap is not by itself "failed": with active collision
+            # barriers the gradient plateaus at a level that grows with the problem scale
+            # (changelog 0016), so a big scene can be stationary yet above `tol_full`. Fall back
+            # to a SCALE-FREE test before calling it a failure.
+            iters = int(last.get("iterations") or 0)
+            if iters < int(CONFIG["max_iter_full"]):
+                stage_status["round3"] = "converged"
+            else:
+                gnorm = float(last.get("gradNorm") or 0.0)
+                rel = gnorm / max(1.0, abs(float(last.get("energy") or 0.0)))
+                tol_rel = float(CONFIG.get("tol_full_rel", 0.0))
+                stage_status["round3"] = (
+                    "converged" if tol_rel > 0.0 and rel <= tol_rel else "max_iterations")
+                log(f"  [full] iteration cap hit: ‖∇E‖/max(1,|E|)={rel:.3e} "
+                    f"vs tol_full_rel={tol_rel:g} -> {stage_status['round3']}")
         except Exception as ex:
+            stage_status["round3"] = "failed"
             log(f"  [full] FAILED: {ex!r}; keeping round-2 result")
 
     # Global diagnostics over all DOFs (no extra solve).
@@ -983,6 +1064,7 @@ def optimize(
         "E_after_joint": e_after_joint, "gnorm_after_joint": g_after_joint,
         "E_after": e_after, "gnorm_after_full": gnorm,
         "wall_s": wall_s, "blocks": blocks, "joint_log": joint_log,
+        "stage_status": stage_status,
         "profile": profile, "loss_history": history, "term_history": term_history,
         "x_full": x_full, "problem": problem, "trajs": trajs,
     }
@@ -997,12 +1079,18 @@ def main() -> None:
     parser.add_argument("--weights", type=_parse_weights, default=None)
     parser.add_argument("--config", type=str, default=None,
                         help="optional per-run config override, merged over config.yml")
+    parser.add_argument("--no_render", action="store_true",
+                        help="skip the mp4 and the per-agent figures (config `render: false`)")
     args = parser.parse_args()
 
     if args.config is not None:
         import yaml
         with open(args.config) as _f:
             CONFIG.update(yaml.safe_load(_f) or {})
+    # The C++ glue builds its quadrature nodes at import time, i.e. BEFORE this override.
+    # Without the rebuild the energy would integrate on the old node counts while the
+    # effective config (and the docs) said otherwise.
+    ghc.rebuild_sample_cache()
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1011,6 +1099,9 @@ def main() -> None:
         print(f"logging stdout/stderr → {log_path.resolve()}")
         if args.weights is not None:
             CONFIG["weights"] = args.weights
+        if args.no_render:
+            CONFIG["render"] = False
+        t_run0 = time.perf_counter()
 
         cgs_all, cds_all, p_stars, attr_all = load_init_agents()
         n_agents = len(cgs_all)
@@ -1022,7 +1113,7 @@ def main() -> None:
         history = loss_log.new_history()
         problem = Problem(cgs_all, cds_all, p_stars, attr_all, w_full, coll_horizon,
                           profile=profile, loss_history=history)
-        verify_terms(problem)
+        assert verify_terms(problem) == 0, "energy derivatives failed their cross-check"
         print(
             f"reparam={problem.reparam}, backend={problem.backend}, "
             f"map={problem.map_path}, world_size={problem.world_size}, "
@@ -1033,6 +1124,8 @@ def main() -> None:
             f"free={int(problem._mask.sum())}, n_agents={n_agents}, "
             f"freeze_cell={CONFIG['freeze_cell']}, freeze_max_block={CONFIG['freeze_max_block']}"
         )
+        t_setup = time.perf_counter() - t_run0
+        print(f"[timing] init+setup: {t_setup:.1f}s")
 
         x_full = problem._x_full.copy()   # the one mutable object in the pipeline
         e_before = problem.value(problem.mask(x_full))
@@ -1040,6 +1133,7 @@ def main() -> None:
         print(f"free DOF={int(problem._mask.sum())}, E(x0)={e_before:.6e} ‖∇E‖={g_before:.6e}")
 
         viz_ba = bool(CONFIG.get("viz_before_after", False))
+        render = bool(CONFIG.get("render", True))
         agents_viz = tuple(range(min(10, n_agents)))
         trajs_before = problem._traj_from_flat(x_full)
         viz_kw = dict(
@@ -1051,7 +1145,7 @@ def main() -> None:
             vel_min=problem.v_min, vel_max=problem.v_max, vel_beta=problem.vel_beta,
             agents=agents_viz,
         )
-        if viz_ba:
+        if viz_ba and render:
             viz.viz_losses(
                 out_dir, trajs_before, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
                 structure=trajs_before, subdir="before", **viz_kw,
@@ -1095,7 +1189,9 @@ def main() -> None:
             loss_log.plot_term_summary(out_dir, info.get("term_history"), w_full)
         if log_steps and bool(CONFIG.get("log_per_agent", True)):
             loss_log.plot_term_agent_set(out_dir, info.get("term_history"), w_full)
-        if viz_ba:
+        print(f"[timing] optimize: {wall_s:.1f}s")
+
+        if viz_ba and render:
             viz.viz_losses(
                 out_dir, trajs_after, losses=("vel", "len", "tgt", "wall", "coll", "attr"),
                 structure=trajs_after, subdir="after", **viz_kw,
@@ -1109,16 +1205,23 @@ def main() -> None:
         (out_dir / "solo_once_summary.json").write_text(json.dumps({
             "E_before": e_before, "E_after_solo": e_solo,
             "E_after_joint": e_after_joint, "gnorm_after_joint": g_after_joint,
-            "E_after": e_after, "gnorm_after_full": gnorm, "hess_nnz": int(H0.nnz),
+            "E_after": e_after, "gnorm_after_full": gnorm,             "hess_nnz": int(H0.nnz),
             "wall_s": wall_s,
             "blocks": blocks,
             "joint_log": joint_log,
+            "stage_status": info["stage_status"],
         }, indent=2) + "\n")
+        print(f"stage_status: {info['stage_status']}")
 
-        print(f"[anim] rendering mp4 (before) ...")
-        make_anim(trajs_before, info["blocks"], attr_all, out_dir / "traj_anim_before.mp4")
-        print(f"[anim] rendering mp4 (after) ...")
-        make_anim(trajs_after, info["blocks"], attr_all,  out_dir / f"traj_anim.mp4")
+        t_render0 = time.perf_counter()
+        if render:
+            print(f"[anim] rendering mp4 (before) ...")
+            make_anim(trajs_before, info["blocks"], attr_all, out_dir / "traj_anim_before.mp4")
+            print(f"[anim] rendering mp4 (after) ...")
+            make_anim(trajs_after, info["blocks"], attr_all, out_dir / f"traj_anim.mp4")
+        else:
+            print("[render] skipped (render=false / --no_render)")
+        print(f"[timing] render: {time.perf_counter() - t_render0:.1f}s")
 
 if __name__ == "__main__":
     main()

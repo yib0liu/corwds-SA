@@ -3,7 +3,12 @@ map_path: maps/map2.txt
 agents_init_path: agents/a10_map2_feas_b0.json
 wp_seg: 5.0
 
-k: 3
+k: 4                          # SPATIAL spline order (degree k-1, interior continuity C^(k-2))
+k_tmp: 4                      # TEMPORAL spline order: its own knob (B3 wants k_g=5 / k_d=3).
+                              #   Defaults to `k`; the C++ backend already takes k_sp and k_tmp
+                              #   separately -- Python was collapsing them. Changing either one
+                              #   changes the function space and invalidates every baseline: a
+                              #   saved checkpoint must NOT be reinterpreted at a new order.
 cp_spacing_cg_m: 4.0          # c_g control-point spacing. Keep BELOW wp_seg: snapping in
                               # init_spatial_cg maps each waypoint to its nearest control point,
                               # so a coarser cg than wp_seg drops A* corners silently.
@@ -26,7 +31,13 @@ wall_x0: 0.06
 repair_wall_margin: 1.0       # traj_init.repair
 repair_shrink_steps: 10       # traj_init.repair
 cd_box_x0: 1.0e-4
-cd_mono_xdot_eps: 1.0e-9      # xdot only
+cd_mono_xdot_eps: 1.0e-9      # xdot only: active-set THRESHOLD (hard switch), not a width
+mono_delta: 0.0               # B2 CANDIDATE, off by default. >0 switches mono from relu(-u)^2
+                              # (gated by the eps above, C^1 with a kink at u=-eps) to the C^2
+                              # hinge psi_delta(-u), which has no active set and a PSD Hessian
+                              # everywhere. A SMOOTHING WIDTH in the same units as u=T*dx/dt
+                              # (dimensionless; u==1 is constant speed) -- do not reuse
+                              # cd_mono_xdot_eps as this value. Changes the energy shape.
 wall_n_samples: 300
 len_n_samples: 300
 
@@ -36,12 +47,22 @@ coll_tau: 0.3
 coll_x0: 0.06                
 ccd_margin: 1.0e-5            
 ccd_box_ftb: 0.995           
+render: true                  # false = no mp4 / no per-agent figures (test entry point)
 coll_n_t: 0                   
-pair_beta: 25.0               # attraction only (collision is clog, no beta)
+pair_beta: 25.0               # unused by attraction (pseudo-Huber width is attr_sigma); kept for plumbing
 attr_sigma: 1.2              
 v_min: -0.1
 v_max: 2.1
 vel_beta: 100.0
+vel_model: box              # box (A, default) | squared = B1 CANDIDATE, off by default.
+                            #   B1 penalises q = ṗᵀṗ instead of ‖ṗ‖: no norm, hence no
+                            #   max(‖ṗ‖,ε) and no kink at a standstill. It is a DIFFERENT
+                            #   energy (single softplus, not a squared softplus box), so
+                            #   v_min and vel_beta do not apply and E values are not
+                            #   comparable with the box model.
+vel_beta_v: 100.0           # B1 only: β_v of softplus(β_v·(q−v_max²))/β_v. NOT the
+                            #   same quantity as vel_beta (width on a speed vs on a squared
+                            #   speed): 100 must not be assumed to mean the same thing.
 
 dtype: float64
 device: cpu                   # cpu | mps | cuda               
@@ -81,3 +102,9 @@ newton_reg_weight_min_full: 0     # round-3 GLOBAL Newton reg (0 = off); OPEN-12
 tol_solo: 1.0e-6
 tol_block: 1.0e-6
 tol_full: 1.0e-6
+tol_full_rel: 1.0e-3         # round-3 only: if the iteration cap is hit, still report
+                             #   `converged` when ‖∇E‖/max(1,|E|) <= this. Scale-free fallback
+                             #   for the barrier-induced plateau (changelog 0016): 20 agents
+                             #   land ~1.9e-4 (pass) but 50 agents ~3.5e-3 (still max_iterations,
+                             #   and that is honest -- it really is a coarser stationary point).
+                             #   0 disables the relative test (cap always means max_iterations).

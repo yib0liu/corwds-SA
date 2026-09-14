@@ -1,0 +1,259 @@
+{
+  "map_path": "maps/map2.txt",
+  "agents": [
+    {
+      "start": [
+        3.0,
+        6.0
+      ],
+      "end": [
+        21.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        2.0,
+        6.0
+      ],
+      "end": [
+        3.0,
+        24.0
+      ]
+    },
+    {
+      "start": [
+        10.0,
+        27.0
+      ],
+      "end": [
+        26.0,
+        20.0
+      ]
+    },
+    {
+      "start": [
+        7.0,
+        9.0
+      ],
+      "end": [
+        24.0,
+        18.0
+      ]
+    },
+    {
+      "start": [
+        12.0,
+        21.0
+      ],
+      "end": [
+        14.0,
+        4.0
+      ]
+    },
+    {
+      "start": [
+        10.0,
+        13.0
+      ],
+      "end": [
+        22.0,
+        3.0
+      ]
+    },
+    {
+      "start": [
+        8.0,
+        27.0
+      ],
+      "end": [
+        3.0,
+        7.0
+      ]
+    },
+    {
+      "start": [
+        26.0,
+        12.0
+      ],
+      "end": [
+        6.0,
+        20.0
+      ]
+    },
+    {
+      "start": [
+        14.0,
+        5.0
+      ],
+      "end": [
+        27.0,
+        20.0
+      ]
+    },
+    {
+      "start": [
+        4.0,
+        14.0
+      ],
+      "end": [
+        27.0,
+        23.0
+      ]
+    },
+    {
+      "start": [
+        16.0,
+        26.0
+      ],
+      "end": [
+        2.0,
+        13.0
+      ]
+    },
+    {
+      "start": [
+        2.0,
+        2.0
+      ],
+      "end": [
+        22.0,
+        2.0
+      ]
+    },
+    {
+      "start": [
+        16.0,
+        6.0
+      ],
+      "end": [
+        23.0,
+        21.0
+      ]
+    },
+    {
+      "start": [
+        17.0,
+        27.0
+      ],
+      "end": [
+        24.0,
+        9.0
+      ]
+    },
+    {
+      "start": [
+        2.0,
+        26.0
+      ],
+      "end": [
+        27.0,
+        9.0
+      ]
+    },
+    {
+      "start": [
+        10.0,
+        3.0
+      ],
+      "end": [
+        26.0,
+        10.0
+      ]
+    },
+    {
+      "start": [
+        9.0,
+        27.0
+      ],
+      "end": [
+        8.0,
+        11.0
+      ]
+    },
+    {
+      "start": [
+        9.0,
+        3.0
+      ],
+      "end": [
+        27.0,
+        10.0
+      ]
+    },
+    {
+      "start": [
+        10.0,
+        2.0
+      ],
+      "end": [
+        26.0,
+        9.0
+      ]
+    },
+    {
+      "start": [
+        9.0,
+        2.0
+      ],
+      "end": [
+        26.0,
+        8.0
+      ]
+    }
+  ],
+  "attraction_constraints": [
+    [
+      [
+        15,
+        17,
+        18,
+        19
+      ],
+      5.0,
+      9.0
+    ],
+    [
+      [
+        6,
+        16
+      ],
+      1.0,
+      5.0
+    ]
+  ],
+  "note": "first 20 agents of a100_map2_rs_attr10.json, taken as 16 units (attraction groups kept whole). Pairs-per-agent 0.150 vs 0.360 in the source. Init curves are bitwise identical to the source's. Certified feasible WITHOUT traj_init.repair.",
+  "feasibility": {
+    "feasible": true,
+    "n_pairs": 190,
+    "dead_pairs": 0,
+    "band_pairs": 0,
+    "min_clearance": 0.7201917706550173,
+    "min_wall_margin": 1.253936149305161
+  },
+  "source": {
+    "file": "agents/a100_map2_rs_attr10.json",
+    "original_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      36,
+      62,
+      85,
+      86
+    ]
+  }
+}

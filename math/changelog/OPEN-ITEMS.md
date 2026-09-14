@@ -749,9 +749,16 @@ The two conflict; do not argue it, measure it. Cheapest decisive test: `cp_spaci
 micro-benchmark 1.03x → **3.33x** at 4 threads. It is *exact*, not an approximation: blocks of
 the same colour share no coupling edge, so they cannot observe each other's update and running
 them together **is** the same Gauss-Seidel sweep (attraction groups are never split, so they
-cannot couple two blocks either). `block_parallel_enable: true` / `block_parallel_workers: 4`
-are in `config.yml`, but `logs/a50_par` was interrupted mid-run and never produced a wall
-time — the switch is currently ON but UNVALIDATED. Re-run it with `nohup`.
+cannot couple two blocks either).
+
+**CORRECTION (2026-09-12): this item was written ahead of the code.** Verified against the
+current tree: `optimizer5.py` contains **no** `_block_colours` and no `ThreadPoolExecutor`, and
+`config.yml` contains **no** `block_parallel_enable` / `block_parallel_workers`. The only
+artefact that exists is the probe `checks/diag_block_parallel.py` (tracked). Likewise
+Round-2's effective `freeze_block_mode` is `grid`, not `coupling`. Treat the 3.33x figure as a
+micro-benchmark of the probe, not a shipped optimisation; the end-to-end run (`logs/a50_par`)
+was interrupted and never produced a wall time. Do not quote "block parallelism is on" until
+the code is actually there.
 
 Note the interaction: parallel makes round 2 cost `max(block time)` instead of `Σ`, which makes
 *finer* blocking free — that is the missing half of OPEN-10 item 2's untested

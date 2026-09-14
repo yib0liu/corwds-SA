@@ -17,6 +17,25 @@ python checks/<script>.py
 | `test_ccd_contact.py` | the α CCD returns is feasible for the **barrier**, not just non-coincident. E (added 2026-09-07, OPEN-4): with the frozen-row `PosCache` vs without → alpha must be **bit-identical**, with per-call timings printed | A: every checked pair/node has `gap = dist − contact > 0` or is no worse than at x0, on `pb.t_coll`. B: α ≤ α with `coll_tau = d_wall = 0`. C: α bit-identical with the triangle-inequality prune on/off. D: every `c_d[1:]` strictly inside (0,1) | 32/32: `infeasible=0 not_conservative=0 prune_differs=0 box_dead=0 cache_differs=0`; mean 5.28 halvings. Dead line-search trials in a real run 13.8% → 0% (changelog 0008). OPEN-4 cache: CCD `-4~5%` with **identical** call counts (end-to-end `a100coup255` 4371 → 4338s, `a50coup180` 663 → 623s); micro-bench at 100 agents 1/100 free = 1.31x, 10/100 free = 1.03x, all free = 1.00x |
 | `test_coll_barrier.py` | collision barrier shape vs the wall's, analytic derivatives vs finite differences, cpp vs torch on real agents | `clog(d − 2*coll_tau, coll_x0)` has the wall's structure: 0 above contact+x0, bowl in the band, 1e9 with zero derivatives at/below contact. FD 1e-8…1e-10 in the band (the 3.4e-5 next to the pole is FD truncation, → 1.2e-8 with a smaller step). cpp vs torch: E rel 0, grad 1.0e-17, hess 4.9e-17 |
 
+## Energy correctness (added 2026-09-12, spec: energy-math sync)
+
+These assert and exit non-zero on failure; a printed "OK" alone is not a pass. Run all of them
+after touching `grad_hess.py`, `cpp/grad_hess_core.cpp`, `traj_init.py` or `config.yml`.
+
+| script | asserts | last result |
+|--------|---------|-------------|
+| `test_deriv_terms.py` | every term: autograd vs analytical vs cpp, on the **free** DOFs (the pinned `c_d[0]` sits on the spline domain boundary, where the energy has a kink) | 8/8; rel 1e-21…1e-16 (grad), 1e-24…1e-16 (hess/cpp) |
+| `test_velocity_clamp.py` | the `max(\|\|ṗ\|\|,ε)` ball: `g=H=0` inside it, E locally constant for a step that stays inside but not one that leaves, scalar oracle vs FD, kink at ε | ALL OK. Regression proof: restoring the pre-fix formula gives `\|H\|=5.49e+03` where 0 is correct; `h'(ε)=-4.12202653e-11`, old spurious curvature `h'(ε)/ε=-41.22` |
+| `test_arclen_start.py` | `traj_init.inv_arclen`: the `S=[0,1,3], s=[0,.5,1], d=.5 → .25` counter-example (old code returned .375), degenerate/over-long/negative/zero-length tables, monotone sweep; `c_d[0]==0`, `p(0)==start`, box excludes `c_d[0]` (checked with the box **active**, `E_box=3.47e-05`) | ALL OK (12 arclen cases + 4 start cases) |
+| `test_barrier_domain.py` | clog's three branches incl. the `1e9` dead zone with zero derivatives; the stage gate: an infeasible start is detected, repaired if possible, else reported `initial_infeasible` | ALL OK; a start moved into an obstacle is unrepairable (endpoints are never moved) and the gate says so |
+| `diag_effective_config.py` | T01: config vs what the code actually built (wall/len/collision/viz nodes, pinned DOF count, backend); dumps HEAD, environment, extension hash, input hashes to `/apdcephfs_cq11/share_4502729/yiboliu/result/effective_config_<tag>.json` | ALL OK; `coll_n_t` 141 (auto), wall/len 300, pinned 30 = 3×10 |
+| `test_spline_order.py` | T05: `k_sp`/`k_tmp` independence, and continuity **in s** across the curve's own interior knots, judged by whether the two-sided jump shrinks with eps (continuous) or not (jumps) -- absolute thresholds do not work, the difference is eps x the next derivative. Then the same for `x(t)`: with `k_tmp=3` the reparam is `C^1` and `ẍ` JUMPS, so `k=5` must not be read as "`C^2` acceleration in physical time" | ALL OK: k=4 → γ,γ_s,γ_ss ratio 10.00 (continuous) while γ_sss ratio 1.00 (jumps, as expected); k=5 → γ_sss ratio 10.00 too. Temporal: `k_tmp=3` ẍ ratio 1.00 (jumps), `k_tmp=4` ratio 10.00. Two earlier criteria were wrong before this one: absolute thresholds, and sampling `u=0.5` which is not a knot |
+| `diag_task_metrics.py` | the cross-model comparison numbers: min pair gap (collision window **and** whole trajectory), wall margin, `s(T)`, `\|p(T)−goal\|`, speed max/mean, `u_min` and backwards-node count, plus E / ‖∇E‖ / round-3 status / wall. Runs one `optimize()`; dumps `task_metrics_<tag>.json` to the result dir | A vs B1 (10 agents): B1 lowers `speed_max` 2.280→2.218 but costs 8x wall (39.6 s → 319.2 s); at `v_max=1.0` 1.658→1.466 for 255 s → 312 s. Also quantified, at the shipped config: `min_pair_gap_full = −0.447` (trajectories DO overlap outside the `[0,10] s` collision window) and `min_wall_margin = 0.026` (feasible but inside the 0.06 barrier band) |
+| `diag_grad_x0.py` | per-term `E` and `‖grad‖` at the initial guess, plus each agent's `c_d[1:]` margin against the `c_d` box faces (`u = c_d/x0`). Answers "which term owns `‖∇E(x₀)‖`?" | found the `c_d` clamp floor sitting at `u = 0.01`, i.e. 100x inside `cd_box_x0`: the box term alone was `5.58e+04`, the entire initial gradient. `--config` selects the scene |
+| `diag_attraction.py` | attraction analytic vs autograd vs a **central-difference oracle** of `energy_attraction` alone, with a step sweep | isolates the pinned-`c_d[0]` endpoint kink from a genuine term bug |
+| `test_velocity_b1.py` | T03: the B1 squared-speed candidate -- scalar oracle (5 speeds x 4 directions), full gradient and HVP vs a central-difference oracle with a **step sweep** (error must fall then floor, not pass at one lucky step), cpp vs python, and a proof that dropping the `Σ_μ ∇²ṗ_μ` term breaks the Hessian. Forces `v_max=1.0`: at the shipped 2.1 the term is inactive and every check would be `0 == 0` | ALL OK. Oracle ≤1.3e-10; gradient 2.6e-2→3.5e-9 across the sweep; HVP 1.2e-7; cpp vs python 4.1e-15 / 1.2e-14; dropping `Σ_μ` → 4.7e-02 (FAIL, as it must) |
+| `test_mono_c2.py` | T04: the A-stage `relu(-u)²` gate is unchanged, and the B2 candidate `ψ_δ(-u)` is continuous in `ψ/ψ'/ψ''` at **both** `0` and `δ`, is exactly zero on the feasible side, matches autograd and the **C++ backend**, and has a PSD Hessian | ALL OK (δ=0.05, term active at `min u=-1.13`): knot continuity ~1e-18; `ψ',ψ''` vs FD 1.5e-11 / 2.7e-11; ana vs autograd 0; cpp vs python 1.5e-16; eigenvalues `[-1.4e-14, 2.75e+02]`. Guarded by an assert so an inactive term (all zeros) cannot pass |
+
 ## Feasibility
 
 | script | answers | last result |
@@ -69,3 +88,26 @@ shared goals post-sampling and lets `traj_init.repair` fix the `[0, coll_horizon
 the coincidence at the goal (t=T) is the scenario under test and is **NOT** a feasibility gate
 (the collision LOSS is inactive there, so the solver must resolve the convergence itself).
 `--min_path_len/--max_path_len` (default 8/75) give variable trajectory lengths.
+
+## Benchmark (`run_bench.py` family)
+
+End-to-end bench pipeline. Each stage writes its own `logs/<run>/config.yml` snapshot, so no
+stray configs are needed — run it, then read `logs/`.
+
+| script | does | notes |
+|--------|------|-------|
+| `run_bench.py` | fans out the 12 bench scenarios (from `gen_bench.py`) as parallel jobs into `logs/bench_*` | one-shot launcher |
+| `run_bench_extra.py` | fires the 3 leftover + re-aggregates | chains after `run_bench.py` |
+| `analyze_bench.py` | parses every `logs/bench_*/run.log` into a per-scenario table | speed/‖∇‖/wall summary |
+| `agg_summary.py` | rolls all runs into `logs/bench_SUMMARY` | final aggregate CSV |
+
+## Diagnostics / utilities
+
+| script | does |
+|--------|------|
+| `diag_curvature.py` | per-run Hessian negative-curvature / `xdot_eps` cost audit (`--run logs/X`) |
+| `diag_stage3.py` | attributes stage-3 residual to individual energy terms / constraints (`--run logs/X`) |
+| `diag_energy_active.py` | pushes every term into its active band then re-runs cpp-vs-python — covers `test_deriv_terms.py`'s flat-init blind spot |
+| `make_subset.py` | slices the first n agents out of an agents JSON and certifies feasibility — small-scene builder |
+| `viz_repair.py` | before/after comparison plots of `traj_init.repair` |
+| `diag_latex_balance.py` | checks the energy doc's `$$` blocks balance — doc-maintenance tool |

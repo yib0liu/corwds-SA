@@ -119,6 +119,30 @@ def spatial_arclen(cg: Tensor, k: int) -> float:
 
 # ------------------------------------------------------------------ c_d (temporal)
 
+def inv_arclen(S: Tensor, s_grid: Tensor, d: Tensor) -> Tensor:
+    """s = S^{-1}(d) on the monotone arc-length table S, by linear interpolation.
+
+    Bracketing takes the LAST index with ``S[idx] <= d``, so ``S[idx] <= d <= S[idx+1]``.
+    Searching for the first ``S >= d`` instead (``right=False``) lands one segment too far and
+    reads the wrong span whenever d falls strictly inside one: for S=[0,1,3], s=[0,.5,1],
+    d=.5 it returns .375 where the interpolant says .25.
+
+    Boundaries, all deterministic:
+      * ``d`` is clamped to ``[0, S[-1]]``. An over-long d is the goal plateau (handled by the
+        caller), not a licence to extrapolate the last segment without bound.
+      * ``d == S[-1]`` gives s = s_grid[-1] = 1 (the index is clamped to M-2, frac = 1).
+      * a repeated entry in S (a zero-length segment) resolves to the RIGHT end of the run, so
+        the degenerate span is skipped rather than dividing by ~0.
+      * ``S[-1] <= 0`` (zero-length path): every s is the same point; return 0.
+    """
+    if float(S[-1]) <= 0.0:
+        return torch.zeros_like(d)
+    d = d.clamp(0.0, float(S[-1]))
+    idx = (torch.searchsorted(S, d, right=True) - 1).clamp(0, S.numel() - 2)
+    frac = (d - S[idx]) / (S[idx + 1] - S[idx]).clamp_min(1e-12)
+    return s_grid[idx] + frac * (s_grid[idx + 1] - s_grid[idx])
+
+
 def init_temporal_cd(cg, n_cd, T, v, *, k):
     """cd for constant physical speed ~v_ref, then a plateau at the goal.
 
@@ -133,11 +157,8 @@ def init_temporal_cd(cg, n_cd, T, v, *, k):
     G = curve.gamma(s_grid)
     seg = torch.linalg.norm(G[1:] - G[:-1], dim=-1)
     S = torch.cat([seg.new_zeros(1), seg.cumsum(0)])     # arc length up to each s; S(1) = L
-    # invert S(s)=d  ->  s = S^{-1}(d) via linear interpolation on the monotone S table
     def sinv(d):
-        idx = torch.searchsorted(S, d, right=False).clamp(0, S.numel() - 2)
-        frac = (d - S[idx]) / (S[idx + 1] - S[idx]).clamp_min(1e-12)
-        return s_grid[idx] + frac * (s_grid[idx + 1] - s_grid[idx])
+        return inv_arclen(S, s_grid, d)
     # collocation points: endpoints + interior Greville abscissae (t/T in [0,1])
     U = make_open_uniform_knots(n_cd, k)
     interior = torch.stack([U[i + 1 : i + k].mean() for i in range(1, n_cd - 1)])
@@ -149,7 +170,19 @@ def init_temporal_cd(cg, n_cd, T, v, *, k):
     # cd_box is a clog barrier on (0,1); the spline lies in the hull of cd, so clamping the
     # control points keeps x(t) inside too. Clamp per point, never rescale: scaling by
     # (1-1e-3)/max drags the whole ramp down and the agent stops short of its goal.
-    cd = cd.clamp(min=1e-6, max=P)
+    # The floor is NOT a fixed 1e-6. The c_d box is a clog barrier of width `cd_box_x0`
+    # (1e-4 here) and clog is active on (0, x0] with curvature ~ 1/u^3, u = x/x0. A floor of
+    # 1e-6 put some agents 100x INSIDE that band -- measured: one agent at c_d = 1e-6 gave the
+    # box term a gradient of 5.58e+04 and made it the entirety of ‖∇E(x0)‖. Keep the free
+    # control points clear of the band (u = 10) instead; the upper face already is
+    # (P = 1-1e-3 ⇒ 1-c_d = 10*x0).
+    lo = 10.0 * float(CONFIG["cd_box_x0"])
+    cd = cd.clamp(min=lo, max=P)
+    # The clamp is an INTERIOR box bound. c_d[0] is the pinned start, and since B_0(0) = 1 and
+    # every other basis function vanishes at 0, s(0) == c_d[0] exactly -- so c_d[0] must be 0
+    # for p(0) = gamma(0) = start to hold. Leaving it at the box floor 1e-6 moves p(0) off the
+    # start by ~1e-6 * ||gamma_s(0)||.
+    cd[0] = 0.0
     return cd
 
 
@@ -167,7 +200,10 @@ def init_from_waypoints(waypoints_list):
     Keeping the temporal knob separate is what lets the speed profile stay coarse (few c_d, few
     temporal DOF) while the path stays fine enough to hug the A* corners.
     """
-    k = int(CONFIG["k"])
+    k_sp = int(CONFIG["k"])
+    # The temporal order is its own knob (B3 wants k_g=5 with k_d=3). It defaults to the
+    # spatial one so nothing changes until someone sets it.
+    k_tmp = int(CONFIG.get("k_tmp", k_sp))
     sp_cg = float(CONFIG["cp_spacing_cg_m"])
     sp_cd = float(CONFIG["cp_spacing_cd_m"])
     v_ref = float(CONFIG["v_ref"])
@@ -177,13 +213,13 @@ def init_from_waypoints(waypoints_list):
     for wp in waypoints_list:
         wp = torch.as_tensor(wp, dtype=torch.float64)
         L_poly = float((wp[1:] - wp[:-1]).norm(dim=-1).sum())
-        cg = init_spatial_cg(wp, n_spans=max(1, int(round(L_poly / sp_cg))), k=k)
+        cg = init_spatial_cg(wp, n_spans=max(1, int(round(L_poly / sp_cg))), k=k_sp)
         cgs.append(cg)
         if reparam != "spline":
             cds.append(torch.zeros(0, dtype=torch.float64))
             continue
-        n_cd = n_spans2n_cp(max(1, int(round(L_poly / sp_cd))), k)
-        cds.append(init_temporal_cd(cg, n_cd, T, v_ref, k=k))
+        n_cd = n_spans2n_cp(max(1, int(round(L_poly / sp_cd))), k_tmp)
+        cds.append(init_temporal_cd(cg, n_cd, T, v_ref, k=k_tmp))
     return cgs, cds
 
 
@@ -229,7 +265,7 @@ def init_feasible_from_start_end(
 # ------------------------------------------------------------------ feasibility
 
 def coll_n_t(horizon: float | None = None) -> int:
-    """Collision time samples, from the sampling condition rather than a hand-tuned constant.
+    """Collision time samples, from a RESOLUTION HEURISTIC -- not a safety theorem.
 
     A pair is only tested AT the nodes, so a crossing hides between two of them unless the
     fastest agent moves well under a body width per step. d(t) is Lipschitz with constant
@@ -238,16 +274,27 @@ def coll_n_t(horizon: float | None = None) -> int:
 
         n_t >= 1 + 2 * horizon * v_max / coll_tau
 
-    Config may raise it, never lower it -- otherwise changing coll_horizon silently coarsens dt
-    and the barrier stops seeing collisions (at coll_n_t=120, horizon=30 gave v_max*dt=0.53).
+    Two caveats that must not be papered over:
+      * it is a bound on a NOMINAL speed. `v_max` is a soft box (the velocity term is a
+        softplus penalty, not a hard constraint), so it is not a proven global speed bound;
+      * it only bounds ALIASING between nodes. It says nothing about what happens between
+        two nodes for a faster agent, and it is not continuous collision detection.
+
+    Config may raise it, never lower it -- otherwise changing coll_horizon silently coarsens
+    dt and the barrier stops seeing collisions.
     """
-    return 120   # TEMP A/B: pin to the old grid (derived is 141); revert this line
     T = float(CONFIG["traj_duration"])
     if horizon is None:
         horizon = float(CONFIG.get("coll_horizon", T))
     horizon = min(float(horizon), T)
     need = 1 + 2.0 * horizon * float(CONFIG["v_max"]) / float(CONFIG["coll_tau"])
     return max(int(CONFIG.get("coll_n_t", 0)), int(np.ceil(need)))
+
+
+def wall_nodes() -> Tensor:
+    """The wall term's quadrature grid in s: ONE definition, shared by the energy and by every
+    feasibility check (init / repair / restore). They used to disagree (300 vs 200)."""
+    return torch.linspace(0.0, 1.0, int(CONFIG["wall_n_samples"]), dtype=torch.float64)
 
 
 def coll_nodes(horizon: float | None = None) -> Tensor:
@@ -260,10 +307,12 @@ def coll_nodes(horizon: float | None = None) -> Tensor:
 
 
 def make_trajs(cgs, cds) -> list:
-    k = int(CONFIG["k"])
+    k_sp = int(CONFIG["k"])
+    k_tmp = int(CONFIG.get("k_tmp", k_sp))
     T = float(CONFIG["traj_duration"])
     reparam = str(CONFIG["reparam"])
-    return [make_trajectory(cg, cd, T, k=k, reparam=reparam) for cg, cd in zip(cgs, cds)]
+    return [make_trajectory(cg, cd, T, k=k_sp, k_tmp=k_tmp, reparam=reparam)
+            for cg, cd in zip(cgs, cds)]
 
 
 _CERT_KEYS = ("k", "reparam", "traj_duration", "v_ref", "cp_spacing_cg_m", "cp_spacing_cd_m",
@@ -310,13 +359,16 @@ def print_cert_drift(payload: dict, *, tag: str = "agents_init") -> bool:
 def feasibility(cgs, cds, *, sdf=None) -> dict:
     """Is this guess inside the feasible set of every INTERIOR-POINT term?
 
-    Only the clog barriers constrain the starting point: clog(x, x0) returns 1e9 with zero
-    derivatives for x <= 0, so an interior-point method that starts there can never recover.
-    Terms in softplus mode are finite and differentiable everywhere and impose nothing, which
-    is why cd_box is checked only when it is actually a barrier:
+    The wall barrier is still a clog: clog(x, x0) returns 1e9 with zero derivatives for x <= 0,
+    so an interior-point method that starts inside it can never recover. The collision barrier is
+    now the smooth official IPC barrier b(d-2τ), which diverges to +∞ as d→2τ⁺ (no hard cliff),
+    so it never traps the solver in a dead branch -- feasibility for collision is simply no
+    penetration (d - 2*coll_tau > 0). Terms in softplus mode are finite and differentiable
+    everywhere and impose nothing, which is why cd_box is checked only when it is actually a
+    barrier:
 
-      * collision  always clog  -> d - 2*coll_tau > 0
-      * wall       always clog  -> sdf - d_wall > 0
+      * collision  always IPC barrier  -> d - 2*coll_tau > 0   (no dead branch)
+      * wall       always clog         -> sdf - d_wall > 0
       * cd box     clog only when cd_box_mode == "clog"  -> 0 < cd[j] < 1 for j >= 1
 
     band_pairs is reported for information: those sit inside the barrier's active band, which
@@ -350,7 +402,10 @@ def feasibility(cgs, cds, *, sdf=None) -> dict:
                            if cd.numel() > 1 and (float(cd[1:].min()) <= 0.0
                                                   or float(cd[1:].max()) >= 1.0)]
     if sdf is not None:
-        s_nodes = torch.linspace(0.0, 1.0, 200, dtype=torch.float64)
+        # The SAME nodes the wall ENERGY integrates over. They used to be 200 here and 300 in
+        # the energy, so a state could be certified feasible on one grid and penalised on the
+        # other; every feasibility consumer (init, repair, restore) now shares this one.
+        s_nodes = wall_nodes()
         with torch.no_grad():
             G = torch.stack([tr.spatial.gamma(s_nodes) for tr in trajs])
             dist = sdf.distance(G.reshape(-1, 2)).reshape(na, -1)
@@ -436,7 +491,7 @@ def repair(cgs, cds, *, sdf=None, max_iter: int | None = None, verbose: bool = T
     report says what is left, and the caller decides.
     """
     contact = 2.0 * float(CONFIG["coll_tau"])
-    goal = contact + float(CONFIG.get("coll_x0", CONFIG["wall_x0"]))   # clear of the dead branch
+    goal = contact + float(CONFIG.get("coll_x0", CONFIG["wall_x0"]))   # clear of the barrier's active band
     # A bulge pushes the path toward walls, so a candidate must clear the wall barrier's ACTIVE
     # band, not just its dead branch: landing inside (0, wall_x0] is feasible on paper but hands
     # the solver a start where clog' is already large.
@@ -444,7 +499,7 @@ def repair(cgs, cds, *, sdf=None, max_iter: int | None = None, verbose: bool = T
     d_wall = float(CONFIG["d_wall"])
     wall_keep = d_wall + float(CONFIG.get("repair_wall_margin", 1.0)) * wall_x0
     t_coll = coll_nodes()
-    s_nodes = torch.linspace(0.0, 1.0, 200, dtype=torch.float64)
+    s_nodes = wall_nodes()
     if max_iter is None:
         max_iter = 40 * len(cgs)
     cgs = [cg.clone() for cg in cgs]

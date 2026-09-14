@@ -13,6 +13,45 @@ namespace trajopt {
 // points; the pair helpers read it instead of taking one more arg.
 static thread_local double g_coll_x0 = 0.06;
 
+// B2 smoothing width δ_m for the C² mono candidate. 0 = the A-stage relu(−u)² form.
+// Process-wide for the same reason g_coll_x0 is: the mono helpers are called from deep inside
+// the per-agent loops, so threading one more scalar through six entry signatures (and the
+// pybind ENTRY_* macros) is not worth it. Python sets it from CONFIG `mono_delta` on every
+// call, so the two backends cannot drift.
+//
+// This is NOT a renaming of cd_mono_xdot_eps: that one is an active-set THRESHOLD (a hard
+// switch), this one is a smoothing WIDTH.
+static thread_local double g_mono_delta = 0.0;
+
+void set_mono_delta(double delta) { g_mono_delta = delta; }
+
+// B1 squared-speed candidate: off by default. Same process-wide mechanism -- the mono
+// helpers are called from inside the per-agent loops and the entry-point signature is a long
+// positional list, so a setter keeps the ENTRY_* macros and six signatures untouched.
+static thread_local bool g_vel_squared = false;
+static thread_local double g_vel_beta_v = 100.0;
+
+void set_vel_b1(bool squared, double beta_v) {
+  g_vel_squared = squared;
+  g_vel_beta_v = beta_v;
+}
+
+/** ψ_δ and its first two derivatives at z = −u (z > 0 means the agent is moving backwards).
+
+      z ≤ 0 : 0          0 < z < δ : z³/(3δ)          z ≥ δ : z² − δz + δ²/3
+
+    Value, ψ′ and ψ″ are continuous at both 0 and δ, so the term is C² and its Hessian is PSD
+    everywhere -- unlike relu(−u)² gated by a hard epsilon, which is C¹ and kinks at u = −ε. */
+struct PsiC2 {
+  double v, d1, d2;
+};
+
+static inline PsiC2 psi_c2(double z, double delta) {
+  if (z <= 0.0) return {0.0, 0.0, 0.0};
+  if (z < delta) return {z * z * z / (3.0 * delta), z * z / delta, 2.0 * z / delta};
+  return {z * z - delta * z + delta * delta / 3.0, 2.0 * z - delta, 2.0};
+}
+
 /** Support boundary of the collision barrier in d² units: d > 2*tau + x0 -> no term. */
 static inline double coll_sup2(double tau) {
   const double s = 2.0 * tau + g_coll_x0;
@@ -191,7 +230,7 @@ Ctx make_ctx(int k_sp, int n_cp_sp, int k_tmp, int n_cp_tmp, double duration, Re
 
 void velocity_node(const Ctx& ctx, const std::vector<double>& cg, const std::vector<double>& cd,
                    double ti, double eps, double& speed, std::vector<double>& gc,
-                   std::vector<double>& dc) {
+                   std::vector<double>& dc, bool& flat) {
   const TempState ts = eval_temp(ctx.reparam, ti, ctx.duration, cd, ctx.k_tmp, ctx.n_cp_tmp, ctx.Utmp);
   const double xi = ts.xi, xdot = ts.xdot;
   const Vec2 gs = gamma_at(xi, cg, ctx.k_sp, ctx.n_cp_sp, ctx.Usp, 1);
@@ -200,8 +239,14 @@ void velocity_node(const Ctx& ctx, const std::vector<double>& cg, const std::vec
   std::vector<double> gscg;
   spatial_J(xi, ctx.k_sp, ctx.n_cp_sp, ctx.Usp, 1, gscg);
   const Vec2 pd{gs.x * xdot, gs.y * xdot};
-  speed = std::max(pd.norm(), eps);
-  const double inv = 1.0 / speed;
+  const double raw = pd.norm();
+  speed = std::max(raw, eps);
+  // The density is h(max(||p_dot||, eps)): on the open ball ||p_dot|| < eps it is the constant
+  // h(eps), so gradient and Hessian are identically zero there -- not h'(eps)/eps. At
+  // ||p_dot|| == eps the composite kinks; we take the flat side and claim no classical Hessian
+  // on that surface. Mirrors Python grad_hess._velocity_node_speed.
+  flat = (raw <= eps);
+  const double inv = flat ? 0.0 : 1.0 / speed;
   std::vector<double> jcg(static_cast<size_t>(2 * nc));
   for (int i = 0; i < 2 * nc; ++i) jcg[static_cast<size_t>(i)] = xdot * gscg[static_cast<size_t>(i)];
   Jv(jcg, nc, pd, gc);
@@ -232,40 +277,87 @@ void Jv_Jd_dd2(const Vec2& gs, const std::vector<double>& dx, const Vec2& dd2, s
 /**
  * Collision barrier gap: both agents contribute a body half-width, so contact is at
  * d = 2*tau (the wall term subtracts one, d_sdf - d_wall). Barrier width is g_coll_x0.
+ * The signed distance is u = d - 2*tau; contact is at u = 0.
  */
 static inline double coll_gap(double d, double tau) { return d - 2.0 * tau; }
 
+/** Official IPC barrier b(d) = -((d/d̂)-1)² ln(d/d̂) on signed distance d (contact at d=0),
+ *  active on (0, d̂), b = 0 for d >= d̂. u <= 0 (penetration) is clamped to a tiny positive so
+ *  log stays defined; CCD keeps u > 0 at every accepted node. kIpcEps matches the torch backend. */
+static const double kIpcEps = 1e-12;
+
+double ipc_barrier_energy(double u, double x0) {
+  if (u >= x0) return 0.0;
+  const double t = (u > 0.0 ? u : kIpcEps) / x0;
+  return -(t - 1.0) * (t - 1.0) * std::log(t);
+}
+
+void ipc_barrier_derivs(double u, double x0, double& d1, double& d2) {
+  d1 = 0.0;
+  d2 = 0.0;
+  if (u >= x0) return;
+  const double t = (u > 0.0 ? u : kIpcEps) / x0;
+  const double lr = std::log(t);
+  const double tm1 = t - 1.0;
+  const double r = tm1 / t;
+  // b(t) = -(t-1)² ln t  ->  db/dt = -(t-1)(2 ln t + r),  d²b/dt² = -(2 ln t + 4r - r²)
+  d1 = -tm1 * (2.0 * lr + r) / x0;                  // db/du
+  d2 = -(2.0 * lr + 4.0 * r - r * r) / (x0 * x0);   // d²b/du²
+}
+
 double dh_coll(double d2, double tau) {
   // The pair layers differentiate in q = d², so chain through d = sqrt(q):
-  //   dh/dq = f'(u) / (2d),   u = d - 2*tau
+  //   dh/dq = b'(u) / (2d),   u = d - 2*tau   (official IPC barrier b)
   const double d = std::sqrt(d2);
-  if (d <= 0.0) return 0.0;  // exact coincidence: dead branch, no gradient (as for wall)
+  if (d <= 0.0) return 0.0;  // exact coincidence: keep the flat branch (as for wall)
   double f1 = 0.0, f2 = 0.0;
-  clog_and_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
+  ipc_barrier_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
   (void)f2;
   return f1 / (2.0 * d);
 }
 
 double d2h_coll(double d2, double tau) {
-  //   d²h/dq² = f''(u) / (4d²) - f'(u) / (4d³)
+  //   d²h/dq² = b''(u) / (4d²) - b'(u) / (4d³)
   const double d = std::sqrt(d2);
   if (d <= 0.0) return 0.0;
   double f1 = 0.0, f2 = 0.0;
-  clog_and_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
+  ipc_barrier_derivs(coll_gap(d, tau), g_coll_x0, f1, f2);
   return f2 / (4.0 * d2) - f1 / (4.0 * d2 * d);
 }
 
-double dh_attr(double d2, double sigma, double beta) { return sigmoid(beta * (d2 - sigma * sigma)); }
+// Pseudo-Huber on the excess e = max(d - sigma, 0): h = sigma²(sqrt(1 + e²/sigma²) - 1).
+// Its gradient w.r.t. d saturates at sigma (bounded) instead of growing like 2d, so a far-away
+// pair is pulled with a bounded force and no longer slams into the collision barrier (while
+// still being pulled -- unlike the exponentially saturating form, whose pull vanishes).
+// `beta` is unused: this form's width IS sigma. It stays in the signature so the config
+// plumbing, every caller and the docs are untouched. Mirrors grad_hess.h_attr etc.
+double dh_attr(double d2, double sigma, double beta) {
+  (void)beta;
+  const double r = std::sqrt(d2);
+  if (r <= 0.0) return 0.0;
+  const double e = (r > sigma) ? (r - sigma) : 0.0;
+  if (e <= 0.0) return 0.0;
+  return (e / std::sqrt(1.0 + e * e / (sigma * sigma))) / (2.0 * r);
+}
 
 double d2h_attr(double d2, double sigma, double beta) {
-  const double s = sigmoid(beta * (d2 - sigma * sigma));
-  return beta * s * (1.0 - s);
+  (void)beta;
+  const double r = std::sqrt(d2);
+  if (r <= 0.0) return 0.0;
+  const double e = (r > sigma) ? (r - sigma) : 0.0;
+  if (e <= 0.0) return 0.0;
+  const double s2 = 1.0 + e * e / (sigma * sigma);
+  const double rs = std::sqrt(s2);
+  return 1.0 / (4.0 * d2 * s2 * rs) - e / (4.0 * r * r * r * rs);
 }
 
 double softplus(double z) {
-  if (z > 20.0) return z;
-  if (z < -20.0) return std::exp(z);
-  return std::log1p(std::exp(z));
+  // One identity for every z, matching Python grad_hess.softplus:
+  //   softplus(z) = max(z, 0) + log1p(exp(-|z|))
+  // The old form switched to z / exp(z) at |z| > 20 while derivatives used the FULL sigmoid,
+  // so the value and its derivative came from two different expressions near the switch.
+  // exp() is always of a non-positive argument, so this cannot overflow.
+  return (z > 0.0 ? z : 0.0) + std::log1p(std::exp(-std::fabs(z)));
 }
 
 double clog_energy(double x, double x0) {
@@ -299,11 +391,14 @@ void vel_box_d1_d2(double speed, double v_min, double v_max, double vel_beta, do
 }
 
 double h_coll_energy(double d2, double tau) {
-  return clog_energy(coll_gap(std::sqrt(d2), tau), g_coll_x0);
+  return ipc_barrier_energy(coll_gap(std::sqrt(d2), tau), g_coll_x0);
 }
 
 double h_attr_energy(double d2, double sigma, double beta) {
-  return softplus(beta * (d2 - sigma * sigma)) / beta;
+  (void)beta;
+  const double r = std::sqrt(d2);
+  const double e = (r > sigma) ? (r - sigma) : 0.0;
+  return sigma * sigma * (std::sqrt(1.0 + e * e / (sigma * sigma)) - 1.0);
 }
 
 void pack_flat(const std::vector<double>& g_cg, const std::vector<double>& g_cd, std::vector<double>& g) {
@@ -422,10 +517,124 @@ void accumulate_cross_coll_attr(const TrajState& sk, const TrajState& sl, double
   hess_JtJ_cross(nd_l, nd_k, sl.Jd, sk.Jd, H_cd_cd, wi * h1 * (-2.0));
 }
 
+// B1: q = ṗᵀṗ, r = q − v_max², η = σ(β_v r), ℓ = softplus(β_v r)/β_v
+//   ∇_ṗℓ = 2η ṗ
+//   H_ṗ   = 2η I₂ + 4β_v η(1−η) ṗṗᵀ
+//   H_z   = Jᵀ H_ṗ J + Σ_μ (∇_ṗℓ)_μ ∇²_z ṗ_μ
+// No norm is taken, so unlike the A-stage box there is no max(‖ṗ‖, ε) and no kink at a
+// standstill. The Σ_μ term is mandatory: dropping it leaves a Gauss–Newton approximation,
+// not the Hessian. Mirrors Python grad_hess._velocity_b1_node.
+struct VelB1 {
+  double ell;
+  std::vector<double> g_cg, g_cd, Hcc, Hdd, Hcd;
+};
+
+VelB1 velocity_b1_node(const Ctx& ctx, const std::vector<double>& cg, const std::vector<double>& cd,
+                       double ti, int k_sp, int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
+                       ReparamMode reparam, double v_max, double beta_v) {
+  const int nc = 2 * n_cp_sp, nd = n_cp_tmp;
+  const TempState ts = eval_temp(reparam, ti, duration, cd, k_tmp, n_cp_tmp, ctx.Utmp);
+  const double xi = ts.xi, xdot = ts.xdot;
+  const Vec2 gs = gamma_at(xi, cg, k_sp, n_cp_sp, ctx.Usp, 1);
+  const Vec2 gss = gamma_at(xi, cg, k_sp, n_cp_sp, ctx.Usp, 2);
+  const Vec2 gsss = gamma_at(xi, cg, k_sp, n_cp_sp, ctx.Usp, 3);
+  std::vector<double> gscg, gss_cg;
+  spatial_J(xi, k_sp, n_cp_sp, ctx.Usp, 1, gscg);
+  spatial_J(xi, k_sp, n_cp_sp, ctx.Usp, 2, gss_cg);
+  const std::vector<double>& dx = ts.dx;
+  const std::vector<double>& dxd = ts.dxd;
+
+  const Vec2 pd{gs.x * xdot, gs.y * xdot};
+  const double r = pd.sqnorm() - v_max * v_max;
+  const double eta = sigmoid(beta_v * r);
+  const double a1 = 2.0 * eta;
+  const double a2 = 4.0 * beta_v * eta * (1.0 - eta);
+  const Vec2 gp{a1 * pd.x, a1 * pd.y};
+  const double Hp[2][2] = {{a1 + a2 * pd.x * pd.x, a2 * pd.x * pd.y},
+                           {a2 * pd.x * pd.y, a1 + a2 * pd.y * pd.y}};
+
+  // J = ∂ṗ/∂z stored μ-major: Jcg[mu*nc + i], Jcd[mu*nd + j]
+  std::vector<double> Jcg(static_cast<size_t>(2 * nc), 0.0);
+  std::vector<double> Jcd(static_cast<size_t>(2 * nd), 0.0);
+  for (int i = 0; i < nc; ++i) {
+    Jcg[static_cast<size_t>(i)] = xdot * gscg[static_cast<size_t>(i)];
+    Jcg[static_cast<size_t>(nc + i)] = xdot * gscg[static_cast<size_t>(nc + i)];
+  }
+  for (int j = 0; j < nd; ++j) {
+    Jcd[static_cast<size_t>(j)] = gs.x * dxd[static_cast<size_t>(j)] + xdot * gss.x * dx[static_cast<size_t>(j)];
+    Jcd[static_cast<size_t>(nd + j)] = gs.y * dxd[static_cast<size_t>(j)] + xdot * gss.y * dx[static_cast<size_t>(j)];
+  }
+
+  VelB1 out;
+  out.ell = softplus(beta_v * r) / beta_v;
+  Jv(Jcg, nc, gp, out.g_cg);
+  Jv(Jcd, nd, gp, out.g_cd);
+  out.Hcc.assign(static_cast<size_t>(nc * nc), 0.0);
+  out.Hdd.assign(static_cast<size_t>(nd * nd), 0.0);
+  out.Hcd.assign(static_cast<size_t>(nc * nd), 0.0);
+  for (int i = 0; i < nc; ++i)
+    for (int j = 0; j < nc; ++j) {
+      double acc = 0.0;
+      for (int mu = 0; mu < 2; ++mu)
+        for (int nu = 0; nu < 2; ++nu)
+          acc += Jcg[static_cast<size_t>(mu * nc + i)] * Hp[mu][nu] * Jcg[static_cast<size_t>(nu * nc + j)];
+      out.Hcc[static_cast<size_t>(i * nc + j)] = acc;
+    }
+  for (int i = 0; i < nd; ++i)
+    for (int j = 0; j < nd; ++j) {
+      double acc = 0.0;
+      for (int mu = 0; mu < 2; ++mu)
+        for (int nu = 0; nu < 2; ++nu)
+          acc += Jcd[static_cast<size_t>(mu * nd + i)] * Hp[mu][nu] * Jcd[static_cast<size_t>(nu * nd + j)];
+      out.Hdd[static_cast<size_t>(i * nd + j)] = acc;
+    }
+  for (int i = 0; i < nc; ++i)
+    for (int j = 0; j < nd; ++j) {
+      double acc = 0.0;
+      for (int mu = 0; mu < 2; ++mu)
+        for (int nu = 0; nu < 2; ++nu)
+          acc += Jcg[static_cast<size_t>(mu * nc + i)] * Hp[mu][nu] * Jcd[static_cast<size_t>(nu * nd + j)];
+      out.Hcd[static_cast<size_t>(i * nd + j)] = acc;
+    }
+  // Σ_μ (∇_ṗℓ)_μ ∇²_z ṗ_μ:
+  //   cg-cg : 0
+  //   cd-cd : (gp·γsss)·ẋ·dx dxᵀ + (gp·γss)·(dx dxdᵀ + dxd dxᵀ)
+  //   cg-cd : ẋ·c₂ dxᵀ + c₁ dxdᵀ ,  c₁ = gscgᵀ gp , c₂ = gss_cgᵀ gp
+  std::vector<double> c1, c2;
+  Jv(gscg, nc, gp, c1);
+  Jv(gss_cg, nc, gp, c2);
+  const double gp_gsss = gp.dot(gsss), gp_gss = gp.dot(gss);
+  for (int i = 0; i < nd; ++i)
+    for (int j = 0; j < nd; ++j)
+      out.Hdd[static_cast<size_t>(i * nd + j)] +=
+          gp_gsss * xdot * dx[static_cast<size_t>(i)] * dx[static_cast<size_t>(j)] +
+          gp_gss * (dx[static_cast<size_t>(i)] * dxd[static_cast<size_t>(j)] +
+                    dxd[static_cast<size_t>(i)] * dx[static_cast<size_t>(j)]);
+  for (int i = 0; i < nc; ++i)
+    for (int j = 0; j < nd; ++j)
+      out.Hcd[static_cast<size_t>(i * nd + j)] +=
+          xdot * c2[static_cast<size_t>(i)] * dx[static_cast<size_t>(j)] +
+          c1[static_cast<size_t>(i)] * dxd[static_cast<size_t>(j)];
+  return out;
+}
+
 double energy_velocity(const std::vector<double>& cg, const std::vector<double>& cd, int k_sp,
                        int n_cp_sp, int k_tmp, int n_cp_tmp, double duration,
                        const std::vector<double>& t_nodes, ReparamMode reparam, double v_min,
                        double v_max, double vel_beta, double eps) {
+  if (g_vel_squared) {
+    const Ctx c0 = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
+    const auto wq = quad_weights(t_nodes);
+    double eb = 0.0;
+    for (size_t qi = 0; qi < t_nodes.size(); ++qi) {
+      const TempState ts = eval_temp(reparam, t_nodes[qi], duration, cd, k_tmp, n_cp_tmp, c0.Utmp);
+      const Vec2 gs = gamma_at(ts.xi, cg, k_sp, n_cp_sp, c0.Usp, 1);
+      const Vec2 pd{gs.x * ts.xdot, gs.y * ts.xdot};
+      const double r = pd.sqnorm() - v_max * v_max;
+      eb += wq[qi] * softplus(g_vel_beta_v * r) / g_vel_beta_v;
+    }
+    return eb;
+  }
   const Ctx ctx = make_ctx(k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration, reparam);
   const auto w = quad_weights(t_nodes);
   double e = 0.0;
@@ -490,7 +699,10 @@ double energy_xdot_mono(const std::vector<double>& cd, int k_tmp, int n_cp_tmp, 
   for (size_t qi = 0; qi < t_nodes.size(); ++qi) {
     const TempState ts = eval_temp(reparam, t_nodes[qi], duration, cd, k_tmp, n_cp_tmp, Utmp);
     const double u = duration * ts.xdot;
-    if (u < -xdot_eps) e += w[qi] * u * u;
+    if (g_mono_delta > 0.0)
+      e += w[qi] * psi_c2(-u, g_mono_delta).v;
+    else if (u < -xdot_eps)
+      e += w[qi] * u * u;
   }
   return e;
 }
@@ -504,9 +716,17 @@ void grad_xdot_mono_add(std::vector<double>& g, int n_cg, const std::vector<doub
   for (size_t qi = 0; qi < t_nodes.size(); ++qi) {
     const TempState ts = eval_temp(reparam, t_nodes[qi], duration, cd, k_tmp, n_cp_tmp, Utmp);
     const double u = duration * ts.xdot;
-    if (u >= -xdot_eps || ts.dxd.empty()) continue;
-    // dE/dcd = w * 2u * du/dcd, du/dcd = duration * dxdot/dcd
-    const double c = weight * w[qi] * 2.0 * u * duration;
+    if (ts.dxd.empty()) continue;
+    double d1;
+    if (g_mono_delta > 0.0) {
+      d1 = psi_c2(-u, g_mono_delta).d1;
+    } else {
+      if (u >= -xdot_eps) continue;
+      d1 = 2.0 * (-u);
+    }
+    if (d1 == 0.0) continue;
+    // dE/dcd = w * ψ′(−u) * d(−u)/dcd ; d(−u)/dcd = −duration * dxdot/dcd
+    const double c = -weight * w[qi] * d1 * duration;
     for (int j = 0; j < n_cp_tmp; ++j)
       g[static_cast<size_t>(n_cg + j)] += c * ts.dxd[static_cast<size_t>(j)];
   }
@@ -522,10 +742,19 @@ void hess_xdot_mono_add(std::vector<double>& H, int n, int n_cg, const std::vect
   for (size_t qi = 0; qi < t_nodes.size(); ++qi) {
     const TempState ts = eval_temp(reparam, t_nodes[qi], duration, cd, k_tmp, n_cp_tmp, Utmp);
     const double u = duration * ts.xdot;
-    if (u >= -xdot_eps || ts.dxd.empty()) continue;
-    // d2E/dcd2 = w * 2 * (du/dcd)(du/dcd)^T  (u is linear in cd: no second-order term).
-    // Same active set as energy_xdot_mono / grad_xdot_mono_add -- see cd_mono_xdot_eps.
-    const double c = weight * w[qi] * 2.0 * duration * duration;
+    if (ts.dxd.empty()) continue;
+    double d2;
+    if (g_mono_delta > 0.0) {
+      d2 = psi_c2(-u, g_mono_delta).d2;
+    } else {
+      if (u >= -xdot_eps) continue;
+      d2 = 2.0;
+    }
+    if (d2 == 0.0) continue;
+    // d2E/dcd2 = w * ψ″(−u) * (du/dcd)(du/dcd)^T  (u is linear in cd: no second-order term).
+    // With δ > 0 the curvature is ψ″(−u) instead of the active-set constant 2, and the
+    // energy/gradient/Hessian all read the same ψ -- there is no active set to disagree on.
+    const double c = weight * w[qi] * d2 * duration * duration;
     for (int a = 0; a < n_cp_tmp; ++a)
       for (int b = 0; b < n_cp_tmp; ++b)
         H[static_cast<size_t>(n_cg + a) * n + (n_cg + b)] +=
@@ -562,9 +791,17 @@ std::vector<double> grad_velocity(const std::vector<double>& cg, const std::vect
   const int nc = 2 * n_cp_sp, nd = n_cp_tmp;
   std::vector<double> g_cg(static_cast<size_t>(nc), 0.0), g_cd(static_cast<size_t>(nd), 0.0);
   for (size_t qi = 0; qi < t_nodes.size(); ++qi) {
+    if (g_vel_squared) {
+      const VelB1 b = velocity_b1_node(ctx, cg, cd, t_nodes[qi], k_sp, n_cp_sp, k_tmp, n_cp_tmp,
+                                       duration, reparam, v_max, g_vel_beta_v);
+      axpy(g_cg, b.g_cg, w[qi]);
+      axpy(g_cd, b.g_cd, w[qi]);
+      continue;
+    }
     double speed;
+    bool flat;
     std::vector<double> gc, dc;
-    velocity_node(ctx, cg, cd, t_nodes[qi], eps, speed, gc, dc);
+    velocity_node(ctx, cg, cd, t_nodes[qi], eps, speed, gc, dc, flat);
     double e_s = 0.0, e_ss = 0.0;
     vel_box_d1_d2(speed, v_min, v_max, vel_beta, e_s, e_ss);
     (void)e_ss;
@@ -588,6 +825,14 @@ std::vector<double> hess_velocity(const std::vector<double>& cg, const std::vect
       Hcd(static_cast<size_t>(nc * nd), 0.0);
   for (size_t qi = 0; qi < t_nodes.size(); ++qi) {
     const double ti = t_nodes[qi], wi = w[qi];
+    if (g_vel_squared) {
+      const VelB1 b = velocity_b1_node(ctx, cg, cd, ti, k_sp, n_cp_sp, k_tmp, n_cp_tmp, duration,
+                                       reparam, v_max, g_vel_beta_v);
+      for (size_t k = 0; k < b.Hcc.size(); ++k) Hcc[k] += wi * b.Hcc[k];
+      for (size_t k = 0; k < b.Hdd.size(); ++k) Hdd[k] += wi * b.Hdd[k];
+      for (size_t k = 0; k < b.Hcd.size(); ++k) Hcd[k] += wi * b.Hcd[k];
+      continue;
+    }
     const TempState ts = eval_temp(reparam, ti, duration, cd, k_tmp, n_cp_tmp, ctx.Utmp);
     const double xi = ts.xi, xdot = ts.xdot;
     const Vec2 gs = gamma_at(xi, cg, k_sp, n_cp_sp, ctx.Usp, 1);
@@ -623,11 +868,12 @@ std::vector<double> hess_velocity(const std::vector<double>& cg, const std::vect
     hess_d_dcd_gscg_dn(gscg, gss_cg, nc, dn, gss, dx, h_cg_cd, xdot2);
 
       double speed;
+      bool flat;
       std::vector<double> gc, dc;
-      velocity_node(ctx, cg, cd, ti, eps, speed, gc, dc);
+      velocity_node(ctx, cg, cd, ti, eps, speed, gc, dc, flat);
     double e_s = 0.0, e_ss = 0.0;
     vel_box_d1_d2(speed, v_min, v_max, vel_beta, e_s, e_ss);
-    const double alpha = e_s / (2.0 * speed);
+    const double alpha = flat ? 0.0 : e_s / (2.0 * speed);
 
     outer_add(Hcc, nc, gc, gc, wi * e_ss);
       for (int i = 0; i < nc; ++i)
@@ -1201,12 +1447,13 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
     }
   }
   if (weights[4] > 0.0 && na >= 2) {
+    const double w4 = weights[4];
     for_each_coll_clique_edge(na, coll_groups, [&](int i, int j) {
       const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
       const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
       const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
       const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
-      e += weights[4] * energy_collision(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
+      e += w4 * energy_collision(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
                                          n_sp_i, k_tmp, n_tmp_i, duration, reparam,
                                          cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                          n_sp_j, k_tmp, n_tmp_j, duration, reparam, t_coll, coll_tau,
@@ -1214,9 +1461,16 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
     });
   }
   if (weights[5] > 0.0) {
+    int ng = 0;
+    for (size_t q = 0; q < attrs.size(); ++q) if (attrs[q].ids.size() >= 2) ++ng;
+    if (ng < 1) ng = 1;
     for (const auto& ac : attrs) {
       if (ac.ids.size() < 2) continue;
       const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+    const auto wa = quad_weights(ta);
+    double wsum = 0.0;
+    for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
+    const double w_attr = weights[5] / (wsum * ng);
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1224,7 +1478,7 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
           const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
           const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
           const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
-          e += weights[5] * energy_attraction(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)],
+          e += w_attr * energy_attraction(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)],
                                               k_sp, n_sp_i, k_tmp, n_tmp_i, duration, reparam,
                                               cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)],
                                               k_sp, n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta,
@@ -1283,6 +1537,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
     for (int k = 0; k < n; ++k) g[static_cast<size_t>(off[static_cast<size_t>(i)] + k)] = gk[static_cast<size_t>(k)];
   }
   if (weights[4] > 0.0 && na >= 2) {
+    const double w4 = weights[4];
     for_each_coll_clique_edge(na, coll_groups, [&](int i, int j) {
       const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
       const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
@@ -1292,13 +1547,20 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                                  k_tmp, n_tmp_i, duration, reparam, cgs[static_cast<size_t>(j)],
                                  cds[static_cast<size_t>(j)], k_sp, n_sp_j, k_tmp, n_tmp_j, duration,
                                  reparam, t_coll, coll_tau, pair_beta);
-      embed_pair_g(g, pair, off, i, j, weights[4]);
+      embed_pair_g(g, pair, off, i, j, w4);
     });
   }
   if (weights[5] > 0.0) {
+    int ng = 0;
+    for (size_t q = 0; q < attrs.size(); ++q) if (attrs[q].ids.size() >= 2) ++ng;
+    if (ng < 1) ng = 1;
     for (const auto& ac : attrs) {
       if (ac.ids.size() < 2) continue;
       const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+    const auto wa = quad_weights(ta);
+    double wsum = 0.0;
+    for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
+    const double w_attr = weights[5] / (wsum * ng);
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1311,7 +1573,7 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
                                       cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                       n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
                                       pair_beta);
-          embed_pair_g(g, pair, off, i, j, weights[5]);
+          embed_pair_g(g, pair, off, i, j, w_attr);
         }
     }
   }
@@ -1369,6 +1631,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
         H[static_cast<size_t>(oi + a) * n_tot + (oi + b)] = Hk[static_cast<size_t>(a * n + b)];
   }
   if (weights[4] > 0.0 && na >= 2) {
+    const double w4 = weights[4];
     for_each_coll_clique_edge(na, coll_groups, [&](int i, int j) {
       const int n_sp_i = static_cast<int>(cgs[static_cast<size_t>(i)].size() / 2);
       const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
@@ -1378,13 +1641,20 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                                  k_tmp, n_tmp_i, duration, reparam, cgs[static_cast<size_t>(j)],
                                  cds[static_cast<size_t>(j)], k_sp, n_sp_j, k_tmp, n_tmp_j, duration,
                                  reparam, t_coll, coll_tau, pair_beta);
-      embed_pair_H(H, n_tot, pair, off, i, j, weights[4]);
+      embed_pair_H(H, n_tot, pair, off, i, j, w4);
     });
   }
   if (weights[5] > 0.0) {
+    int ng = 0;
+    for (size_t q = 0; q < attrs.size(); ++q) if (attrs[q].ids.size() >= 2) ++ng;
+    if (ng < 1) ng = 1;
     for (const auto& ac : attrs) {
       if (ac.ids.size() < 2) continue;
       const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+    const auto wa = quad_weights(ta);
+    double wsum = 0.0;
+    for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
+    const double w_attr = weights[5] / (wsum * ng);
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1397,7 +1667,7 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
                                       cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                       n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
                                       pair_beta);
-          embed_pair_H(H, n_tot, pair, off, i, j, weights[5]);
+          embed_pair_H(H, n_tot, pair, off, i, j, w_attr);
         }
     }
   }
@@ -1579,12 +1849,13 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
     }
   }
   if (weights[4] > 0.0 && na >= 2) {
+    const double w4 = weights[4];
     (void)coll_groups;  // free_* ignores pre-teams; all-to-all touching free
     std::vector<std::vector<double>> pts;
     coll_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, free_off, pos_cache, pts);
     const double tau2 = coll_sup2(coll_tau);
     const auto wq = quad_weights(t_coll);
-    const double w4 = weights[4];
+    // w4 is the mean-form factor, defined at the top of this block
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
       if (!clog_pair_active(pts[static_cast<size_t>(i)], pts[static_cast<size_t>(j)], tau2))
         return;
@@ -1598,6 +1869,9 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
     });
   }
   if (weights[5] > 0.0) {
+    int ng = 0;
+    for (size_t q = 0; q < attrs.size(); ++q) if (attrs[q].ids.size() >= 2) ++ng;
+    if (ng < 1) ng = 1;
     for (const auto& ac : attrs) {
       if (ac.ids.size() < 2) continue;
       bool touch = false;
@@ -1608,6 +1882,10 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
         }
       if (!touch) continue;
       const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+    const auto wa = quad_weights(ta);
+    double wsum = 0.0;
+    for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
+    const double w_attr = weights[5] / (wsum * ng);
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1617,7 +1895,7 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
           const int n_tmp_i = static_cast<int>(cds[static_cast<size_t>(i)].size());
           const int n_sp_j = static_cast<int>(cgs[static_cast<size_t>(j)].size() / 2);
           const int n_tmp_j = static_cast<int>(cds[static_cast<size_t>(j)].size());
-          e += weights[5] * energy_attraction(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
+          e += w_attr * energy_attraction(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
                                               n_sp_i, k_tmp, n_tmp_i, duration, reparam,
                                               cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                               n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
@@ -1680,11 +1958,12 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
     for (int k = 0; k < n; ++k) g[static_cast<size_t>(oi + k)] = gk[static_cast<size_t>(k)];
   }
   if (weights[4] > 0.0 && na >= 2) {
+    const double w4 = weights[4];
     (void)coll_groups;
     std::vector<std::vector<double>> pts;
     coll_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, free_off, pos_cache, pts);
     const double tau2 = coll_sup2(coll_tau);
-    const double w4 = weights[4];
+    // w4 is the mean-form factor, defined at the top of this block
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
       const int fi = free_off[static_cast<size_t>(i)];
       const int fj = free_off[static_cast<size_t>(j)];
@@ -1714,9 +1993,16 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
     });
   }
   if (weights[5] > 0.0) {
+    int ng = 0;
+    for (size_t q = 0; q < attrs.size(); ++q) if (attrs[q].ids.size() >= 2) ++ng;
+    if (ng < 1) ng = 1;
     for (const auto& ac : attrs) {
       if (ac.ids.size() < 2) continue;
       const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+    const auto wa = quad_weights(ta);
+    double wsum = 0.0;
+    for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
+    const double w_attr = weights[5] / (wsum * ng);
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1734,7 +2020,7 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
                                         cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                         n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
                                         pair_beta);
-            embed_pair_g_free(g, pair, off, free_off, i, j, weights[5]);
+            embed_pair_g_free(g, pair, off, free_off, i, j, w_attr);
           } else {
             // free vs frozen attr partner
             std::vector<std::vector<double>> pts_a;
@@ -1746,12 +2032,12 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
               auto gi = grad_pair_onesided(cgs[static_cast<size_t>(i)], cds[static_cast<size_t>(i)], k_sp,
                                            n_sp_i, k_tmp, n_tmp_i, duration, reparam, ta, pts_a[1], false,
                                            attr_sigma, pair_beta);
-              for (size_t k = 0; k < gi.size(); ++k) g[static_cast<size_t>(fi) + k] += weights[5] * gi[k];
+              for (size_t k = 0; k < gi.size(); ++k) g[static_cast<size_t>(fi) + k] += w_attr * gi[k];
             } else {
               auto gj = grad_pair_onesided(cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                            n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, pts_a[0], false,
                                            attr_sigma, pair_beta);
-              for (size_t k = 0; k < gj.size(); ++k) g[static_cast<size_t>(fj) + k] += weights[5] * gj[k];
+              for (size_t k = 0; k < gj.size(); ++k) g[static_cast<size_t>(fj) + k] += w_attr * gj[k];
             }
           }
         }
@@ -1818,11 +2104,12 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
       }
   }
   if (weights[4] > 0.0 && na >= 2) {
+    const double w4 = weights[4];
     (void)coll_groups;
     std::vector<std::vector<double>> pts;
     coll_positions(cgs, cds, k_sp, k_tmp, duration, reparam, t_coll, free_off, pos_cache, pts);
     const double tau2 = coll_sup2(coll_tau);
-    const double w4 = weights[4];
+    // w4 is the mean-form factor, defined at the top of this block
     for_each_free_alltoall_edge(na, free_off, [&](int i, int j) {
       const int fi = free_off[static_cast<size_t>(i)];
       const int fj = free_off[static_cast<size_t>(j)];
@@ -1856,9 +2143,16 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
     });
   }
   if (weights[5] > 0.0) {
+    int ng = 0;
+    for (size_t q = 0; q < attrs.size(); ++q) if (attrs[q].ids.size() >= 2) ++ng;
+    if (ng < 1) ng = 1;
     for (const auto& ac : attrs) {
       if (ac.ids.size() < 2) continue;
       const auto ta = linspace(ac.t0, ac.t1, ac.n_t);
+    const auto wa = quad_weights(ta);
+    double wsum = 0.0;
+    for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
+    const double w_attr = weights[5] / (wsum * ng);
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1876,7 +2170,7 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                                         cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp,
                                         n_sp_j, k_tmp, n_tmp_j, duration, reparam, ta, attr_sigma,
                                         pair_beta);
-            embed_pair_H_free(T, pair, off, free_off, i, j, weights[5]);
+            embed_pair_H_free(T, pair, off, free_off, i, j, w_attr);
           } else {
             std::vector<std::vector<double>> pts_a;
             precompute_agent_positions(
@@ -1889,14 +2183,14 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
                                  k_tmp, n_tmp_i, duration, reparam, ta, pts_a[1], false, attr_sigma,
                                  pair_beta, Hii);
               const int ni = off[static_cast<size_t>(i) + 1] - off[static_cast<size_t>(i)];
-              add_local_H(T, fi, ni, Hii, weights[5]);
+              add_local_H(T, fi, ni, Hii, w_attr);
             } else {
               std::vector<double> Hjj;
               hess_pair_onesided(cgs[static_cast<size_t>(j)], cds[static_cast<size_t>(j)], k_sp, n_sp_j,
                                  k_tmp, n_tmp_j, duration, reparam, ta, pts_a[0], false, attr_sigma,
                                  pair_beta, Hjj);
               const int nj = off[static_cast<size_t>(j) + 1] - off[static_cast<size_t>(j)];
-              add_local_H(T, fj, nj, Hjj, weights[5]);
+              add_local_H(T, fj, nj, Hjj, w_attr);
             }
           }
         }
@@ -2143,9 +2437,14 @@ double max_step_size_ccd(const std::vector<std::vector<double>>& cgs0,
     if (wall_hit(alpha) || coll_hit(alpha))
       alpha *= 0.5;
     else
-      return alpha;
+      return alpha;   // this alpha was just tested and passed
   }
-  return std::max(alpha, 1e-10);
+  // Detection budget exhausted: every alpha tried was rejected. Returning a step here would
+  // hand the line search an UNTESTED alpha (the old code floored it at 1e-10 and called it a
+  // step), so report failure instead -- 0.0 keeps the current, still-feasible iterate and lets
+  // the solver's own line_search_failed path fire, instead of silently moving to a point that
+  // may sit inside a 1e9 dead branch.
+  return 0.0;
 }
 
 }  // namespace trajopt

@@ -47,15 +47,40 @@ def _mono_xdot_eps() -> float:
     return float(CONFIG.get("cd_mono_xdot_eps", 1e-12))
 
 
-def h_coll(d2: Tensor, tau: float) -> Tensor:
-    """Collision density on d²=‖p_i−p_j‖²: clog(d−2τ, coll_x0).
+def ipc_barrier(u: Tensor, x0: float) -> Tensor:
+    """Official IPC barrier b(d) = -((d/d̂)-1)²·ln(d/d̂) on signed distance d (contact at d=0),
+    active on (0, d̂), 0 for d≥d̂. For a pair d = ‖p_i−p_j‖−2τ (contact at d=0), d̂ = coll_x0.
 
-    Mirrors the wall's clog(d_sdf−d_wall, wall_x0), but both agents contribute a body
-    half-width τ, so contact is at d=2τ: 0 for d>2τ+x0, bowl on (2τ, 2τ+x0], 1e9 dead
-    branch for d<=2τ. Being an interior-point barrier, it requires d>2τ at the guess
-    (traj_init.feasibility checks it, traj_init.repair fixes it).
+    C² at d=d̂ (b=b'=b''=0); diverges to +∞ as d→0⁺, so there is NO hard 1e9 cliff like clog.
+    u<=0 (penetration) is clamped to a tiny positive so log stays defined — CCD keeps u>0 at
+    every accepted node, so this branch is never reached in practice.
     """
-    return clog(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
+    t = torch.clamp(u, min=1e-12) / x0
+    return torch.where(u < x0, -((t - 1.0).square() * torch.log(t)), torch.zeros_like(t))
+
+
+def h_coll(d2: Tensor, tau: float) -> Tensor:
+    """Collision energy on d²=‖p_i−p_j‖²: official IPC barrier b(d−2τ, coll_x0).
+
+    Both agents contribute a body half-width τ, so contact is at d=2τ (the signed distance is
+    d−2τ, contact at 0); the barrier is 0 for d≥2τ+coll_x0 and rises smoothly to +∞ as d→2τ⁺.
+    Replaces the old clog barrier (which had a 1e9 dead branch at d≤2τ).
+    """
+    return ipc_barrier(d2.clamp_min(0.0).sqrt() - 2.0 * float(tau), _coll_x0())
+
+
+def softplus(z: Tensor) -> Tensor:
+    """log(1+e^z) from ONE identity, valid for every z:
+
+        softplus(z) = max(z, 0) + log1p(exp(-|z|)).
+
+    torch's `F.softplus` switches to a linear/exp approximation at |z| > 20 while the
+    derivative here uses the full sigmoid, so value and derivative used to come from two
+    different expressions near the switch. This form has no threshold, never overflows
+    (`exp` is always of a non-positive argument) and is exactly `sigmoid`'s antiderivative
+    everywhere. `sigmoid` is evaluated the same way, so the pair is consistent.
+    """
+    return torch.clamp(z, min=0.0) + torch.log1p(torch.exp(-torch.abs(z)))
 
 
 def _softplus_sigmoid(z: Tensor) -> Tensor:
@@ -64,34 +89,44 @@ def _softplus_sigmoid(z: Tensor) -> Tensor:
 
 
 def _softplus_sq(z: Tensor) -> Tensor:
-    return torch.nn.functional.softplus(z).square()
+    return softplus(z).square()
 
 
 def _d_softplus_sq(z: Tensor) -> Tensor:
     """∂ softplus(z)² / ∂z = 2 softplus(z) σ(z)."""
-    return 2.0 * torch.nn.functional.softplus(z) * _softplus_sigmoid(z)
+    return 2.0 * softplus(z) * _softplus_sigmoid(z)
 
 
 def _d2_softplus_sq(z: Tensor) -> Tensor:
     """∂² softplus(z)² / ∂z² = 2 σ² + 2 softplus σ(1−σ)."""
-    sp = torch.nn.functional.softplus(z)
+    sp = softplus(z)
     s = _softplus_sigmoid(z)
     return 2.0 * s.square() + 2.0 * sp * s * (1.0 - s)
 
 
-def _clog_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
-    """(∂h/∂q, ∂²h/∂q²) for q=d² when h = clog(d−2τ, x0); d = sqrt(q), u = d−2τ.
+def _ipc_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
+    """(∂h/∂q, ∂²h/∂q²) for q=d² when h = ipc_barrier(d−2τ, x0); d = sqrt(q), u = d−2τ.
 
-    dh/dq   = f'(u) / (2d)
-    d²h/dq² = f''(u) / (4d²) − f'(u) / (4d³)
+    dh/dq   = b'(u) / (2d)
+    d²h/dq² = b''(u) / (4d²) − b'(u) / (4d³)
     """
+    x0 = _coll_x0()
     d = d2.clamp_min(0.0).sqrt()
-    _, f1, f2 = clog_and_derivs(d - 2.0 * float(tau), _coll_x0())
+    u = d - 2.0 * float(tau)
+    t = torch.clamp(u, min=1e-12) / x0
+    log_t = torch.log(t)
+    r = (t - 1.0) / t
+    # b(t) = -(t-1)² ln t  ->  db/dt = -(t-1)(2 ln t + r),  d²b/dt² = -(2 ln t + 4r - r²)
+    b1 = -((t - 1.0) * (2.0 * log_t + r)) / x0          # db/du
+    b2 = -(2.0 * log_t + 4.0 * r - r.square()) / (x0 * x0)  # d²b/du²
+    bowl = u < x0
+    b1 = torch.where(bowl, b1, torch.zeros_like(b1))
+    b2 = torch.where(bowl, b2, torch.zeros_like(b2))
     safe_d = torch.where(d > 0, d, torch.ones_like(d))
-    h1 = torch.where(d > 0, f1 / (2.0 * safe_d), torch.zeros_like(d))
+    h1 = torch.where(d > 0, b1 / (2.0 * safe_d), torch.zeros_like(d))
     h2 = torch.where(
         d > 0,
-        f2 / (4.0 * safe_d**2) - f1 / (4.0 * safe_d**3),
+        b2 / (4.0 * safe_d**2) - b1 / (4.0 * safe_d**3),
         torch.zeros_like(d),
     )
     return h1, h2
@@ -99,28 +134,47 @@ def _clog_coll_chain(d2: Tensor, tau: float) -> tuple[Tensor, Tensor]:
 
 def dh_coll_dd2(d2: Tensor, tau: float) -> Tensor:
     """∂h_coll/∂d²."""
-    return _clog_coll_chain(d2, tau)[0]
+    return _ipc_coll_chain(d2, tau)[0]
 
 
 def d2h_coll_dd2(d2: Tensor, tau: float) -> Tensor:
     """∂²h_coll/∂(d²)²."""
-    return _clog_coll_chain(d2, tau)[1]
+    return _ipc_coll_chain(d2, tau)[1]
 
 
 def h_attr(d2: Tensor, sigma: float, beta: float) -> Tensor:
-    return torch.nn.functional.softplus(beta * (d2 - sigma**2)) / beta
+    """Pseudo-Huber on the excess e = max(d − σ, 0):  h = σ²(√(1 + e²/σ²) − 1).
+
+    Its gradient w.r.t. d saturates at σ (bounded) instead of growing like 2d, so a far-away
+    pair is pulled with a bounded force and no longer slams into the collision barrier, while
+    still being pulled (unlike the exponentially saturating form, whose pull vanishes).
+    `beta` is unused: this form's width IS sigma. It stays in the signature so the config
+    plumbing, every caller and the docs need no change.
+    """
+    e = (d2.clamp_min(0.0).sqrt() - sigma).clamp_min(0.0)
+    return sigma**2 * ((1.0 + e.square() / sigma**2).sqrt() - 1.0)
 
 
 def dh_attr_dd2(d2: Tensor, sigma: float, beta: float) -> Tensor:
-    """∂h_attr/∂d² = σ(β(d² − σ²))."""
-    z = beta * (d2 - sigma**2)
-    return _softplus_sigmoid(z)
+    """∂h_attr/∂d² = (e/√(1+e²/σ²)) / (2d),  e = max(d − σ, 0); 0 once d ≤ σ."""
+    r = d2.clamp_min(0.0).sqrt()
+    e = (r - sigma).clamp_min(0.0)
+    dh_de = e / (1.0 + e.square() / sigma**2).sqrt()
+    safe_r = torch.where(r > 0, r, torch.ones_like(r))
+    return torch.where(r > 0, dh_de / (2.0 * safe_r), torch.zeros_like(r))
 
 
 def d2h_attr_dd2(d2: Tensor, sigma: float, beta: float) -> Tensor:
-    z = beta * (d2 - sigma**2)
-    s = _softplus_sigmoid(z)
-    return beta * s * (1.0 - s)
+    """∂²h_attr/∂(d²)² = 1/(4q·s^{3/2}) − e/(4d³·√s),  s = 1+e²/σ²; 0 once d ≤ σ."""
+    r = d2.clamp_min(0.0).sqrt()
+    e = (r - sigma).clamp_min(0.0)
+    q = d2.clamp_min(0.0)
+    rs = (1.0 + e.square() / sigma**2).sqrt()
+    safe_r = torch.where(r > 0, r, torch.ones_like(r))
+    safe_q = torch.where(q > 0, q, torch.ones_like(q))
+    return torch.where((r > 0) & (e > 0),
+                       1.0 / (4.0 * safe_q * rs**3) - e / (4.0 * safe_r**3 * rs),
+                       torch.zeros_like(r))
 
 
 def d2kl_dp(p: Tensor, p_partner: Tensor) -> Tensor:
@@ -230,11 +284,17 @@ def _d_dcd_gscg_dn(
 
 
 def energy_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> Tensor:
-    """Soft box on ‖ṗ‖ like world/test2 walk_speed: (softplus(βu)/β)² outside [v_min, v_max]."""
+    """Soft box on ‖ṗ‖ (default), or the B1 squared-speed candidate (`vel_model: squared`).
+
+    B1 penalises q = ṗᵀṗ instead of ‖ṗ‖, so no norm is taken, there is no `max(‖ṗ‖, ε)` and
+    there is no kink at a standstill. `v_min` and `vel_beta` are unused in that branch.
+    """
     w = quad_weights(t)
+    if vel_model() == "squared":
+        return (w * _vel_b1_density(traj.p_dot(t), v_max, _vel_beta_v())).sum()
     speed = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
-    lo = (torch.nn.functional.softplus(vel_beta * (v_min - speed)) / vel_beta).square()
-    hi = (torch.nn.functional.softplus(vel_beta * (speed - v_max)) / vel_beta).square()
+    lo = (softplus(vel_beta * (v_min - speed)) / vel_beta).square()
+    hi = (softplus(vel_beta * (speed - v_max)) / vel_beta).square()
     return (w * (lo + hi)).sum()
 
 
@@ -414,6 +474,41 @@ def _xdot_mono_parts(traj: Trajectory, t: Tensor) -> tuple[Tensor, Tensor, Tenso
     return w, u, N1
 
 
+def _mono_delta() -> float:
+    """B2 smoothing width δ_m for the C² mono candidate. 0 = the A-stage relu(−u)² form.
+
+    Deliberately NOT a rename of `cd_mono_xdot_eps`: that one is an active-set *threshold*
+    (a hard switch), this one is a smoothing *width*. Conflating them is how a hard epsilon
+    ends up masquerading as a calibrated smoothing parameter.
+    """
+    return float(CONFIG.get("mono_delta", 0.0))
+
+
+def psi_c2(z: Tensor, delta: float) -> tuple[Tensor, Tensor, Tensor]:
+    """(ψ, ψ′, ψ″) of the C² hinge. Applied to z = −u, so z > 0 is a backwards step.
+
+        z ≤ 0     : 0                         (feasible side: exactly zero, no residual push)
+        0 < z < δ : z³ / (3δ)
+        z ≥ δ     : z² − δz + δ²/3
+
+    Value, first and second derivative are continuous at BOTH 0 and δ, so unlike
+    relu(z)² / the thresholded form this term is C² and its Hessian is PSD everywhere.
+    δ → 0 recovers z² for any fixed z; δ must be recorded in the effective config because it
+    sets how wide the "soft" band around ẋ = 0 is.
+    """
+    lo = z <= 0.0
+    mid = (~lo) & (z < delta)
+    hi = ~(lo | mid)
+    z3 = z * z * z
+    one_third_delta2 = delta * delta / 3.0
+    psi = torch.where(hi, z * z - delta * z + one_third_delta2,
+                      torch.where(mid, z3 / (3.0 * delta), torch.zeros_like(z)))
+    d1 = torch.where(hi, 2.0 * z - delta, torch.where(mid, z * z / delta, torch.zeros_like(z)))
+    d2 = torch.where(hi, torch.full_like(z, 2.0), torch.where(mid, 2.0 * z / delta,
+                                                              torch.zeros_like(z)))
+    return psi, d1, d2
+
+
 def _xdot_mono_active(u: Tensor) -> Tensor:
     """Boolean mask of genuinely-violating nodes (ẋ < 0 beyond round-off).
 
@@ -441,6 +536,10 @@ def energy_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
         squared backwards-motion and needs no per-scene weight tuning.
     """
     w, u, _ = _xdot_mono_parts(traj, t)
+    delta = _mono_delta()
+    if delta > 0.0:
+        psi, _, _ = psi_c2(-u, delta)
+        return (w * psi).sum()
     v = torch.where(_xdot_mono_active(u), -u, torch.zeros_like(u))
     return (w * v.square()).sum()
 
@@ -448,6 +547,10 @@ def energy_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
 def grad_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
     """∂E_xdot_mono/∂c_d → (n_cd,).  d/dc_d Σ w·relu(−u)² = Σ w·2·relu(−u)·(−J)."""
     w, u, J = _xdot_mono_parts(traj, t)
+    delta = _mono_delta()
+    if delta > 0.0:
+        _, d1, _ = psi_c2(-u, delta)
+        return -(w * d1) @ J
     v = torch.where(_xdot_mono_active(u), -u, torch.zeros_like(u))
     return (-2.0 * w * v) @ J
 
@@ -459,6 +562,10 @@ def hess_xdot_mono(traj: Trajectory, t: Tensor) -> Tensor:
     Hessian that disagree on which nodes are active is not a Newton step.
     """
     w, u, J = _xdot_mono_parts(traj, t)
+    delta = _mono_delta()
+    if delta > 0.0:
+        _, _, d2 = psi_c2(-u, delta)
+        return J.T @ ((w * d2).diag_embed()) @ J
     return J.T @ (2.0 * w * _xdot_mono_active(u).to(J.dtype)).diag_embed() @ J
 
 
@@ -555,9 +662,13 @@ def hess_cd_penalty(
 def quad_velocity(
     traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12
 ) -> tuple[Tensor, Tensor, float]:
+    if vel_model() == "squared":
+        density = _vel_b1_density(traj.p_dot(t), v_max, _vel_beta_v())
+        contrib = quad_weights(t) * density
+        return density, contrib, contrib.sum().item()
     speed = traj.p_dot(t).norm(dim=-1).clamp_min(eps)
-    lo = (torch.nn.functional.softplus(vel_beta * (v_min - speed)) / vel_beta).square()
-    hi = (torch.nn.functional.softplus(vel_beta * (speed - v_max)) / vel_beta).square()
+    lo = (softplus(vel_beta * (v_min - speed)) / vel_beta).square()
+    hi = (softplus(vel_beta * (speed - v_max)) / vel_beta).square()
     density = lo + hi
     contrib = quad_weights(t) * density
     return density, contrib, contrib.sum().item()
@@ -604,8 +715,16 @@ def quad_attraction(
 # ---------------------------------------------------------------------------
 
 
-def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tensor, Tensor, Tensor]:
-    """||p_dot|| and ∂||p_dot||/∂c_g, ∂||p_dot||/∂c_d at quadrature time ti."""
+def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tensor, Tensor, Tensor, bool]:
+    """||p_dot|| (clamped), ∂||p_dot||/∂c_g, ∂||p_dot||/∂c_d and the flat-ball flag, at node ti.
+
+    The density is ``h(max(||p_dot||, eps))``. On the OPEN BALL ``||p_dot|| < eps`` it is the
+    constant ``h(eps)``, so gradient and Hessian are identically zero there -- NOT
+    ``h'(eps)/eps`` times the Jacobian product, which is what a bare ``1/speed`` gives (with
+    the shipped defaults that spurious curvature is ~41 * J^T J per node). At
+    ``||p_dot|| == eps`` the composite has a kink; we take the flat side (zero derivatives)
+    and do not claim a classical Hessian on that surface.
+    """
     xi = traj.x(ti)
     xdot = traj.temporal.x_dot(ti)
     gs = traj.spatial.gamma_s(xi)
@@ -615,14 +734,16 @@ def _velocity_node_speed(traj: Trajectory, ti: Tensor, eps: float) -> tuple[Tens
     dx_dot = traj.temporal.dx_dot_dcd(ti)
 
     pd = gs * xdot
-    speed = pd.norm().clamp_min(eps)
-    inv_speed = 1.0 / speed
+    raw = pd.norm()
+    speed = raw.clamp_min(eps)
+    flat = bool(raw <= eps)
+    inv_speed = 0.0 if flat else 1.0 / speed
 
     j_cg = xdot * gscg
     j_cd = gs.unsqueeze(1) * dx_dot.unsqueeze(0) + xdot * gss.unsqueeze(1) * dx.unsqueeze(0)
     grad_cg = _Jv(j_cg, pd) * inv_speed
     grad_cd = _Jv(j_cd, pd) * inv_speed
-    return speed, grad_cg, grad_cd
+    return speed, grad_cg, grad_cd, flat
 
 
 def _vel_box_d1_d2(speed: Tensor, v_min: float, v_max: float, vel_beta: float) -> tuple[Tensor, Tensor]:
@@ -634,14 +755,103 @@ def _vel_box_d1_d2(speed: Tensor, v_min: float, v_max: float, vel_beta: float) -
     return d1, d2
 
 
+# ---------------------------------------------------------------- B1 squared-speed candidate
+
+def vel_model() -> str:
+    """`box` (default, the A-stage soft box on ‖ṗ‖) or `squared` (B1)."""
+    return str(CONFIG.get("vel_model", "box")).lower()
+
+
+def _vel_beta_v() -> float:
+    """B1's β_v -- NOT the same quantity as `vel_beta`.
+
+    `vel_beta` is the width of a soft box on a SPEED (units s/m); β_v is the width of a single
+    softplus on the squared-speed excess r = q − v_max² (units s²/m²). The old value 100
+    cannot be carried over.
+    """
+    return float(CONFIG.get("vel_beta_v", 100.0))
+
+
+def _vel_b1_density(pdot: Tensor, v_max: float, beta_v: float) -> Tensor:
+    """ℓ_v = softplus(β_v r)/β_v with q = ṗᵀṗ and r = q − v_max² (m²/s²: a physical excess)."""
+    q = pdot.square().sum(dim=-1)
+    return softplus(beta_v * (q - v_max * v_max)) / beta_v
+
+
+def _velocity_b1_node(traj: Trajectory, ti: Tensor, v_max: float, beta_v: float):
+    """B1 at one node: (ℓ, ∂/∂c_g, ∂/∂c_d, H_cg_cg, H_cd_cd, H_cg_cd).
+
+    With η = sigmoid(β_v r) and r = q − v_max² (units m²/s²):
+
+        ∇_ṗℓ = 2η ṗ
+        H_ṗ   = 2η I₂ + 4β_v η(1−η) ṗṗᵀ
+        H_z   = Jᵀ H_ṗ J + Σ_μ (∇_ṗℓ)_μ ∇²_z ṗ_μ
+
+    The Σ_μ term is mandatory: dropping it leaves a Gauss–Newton approximation, not the
+    Hessian, and it is not the same object as the A-stage `h_*` blocks (those are second
+    derivatives of ‖ṗ‖², these are of the VECTOR ṗ).
+
+    No norm is taken anywhere, so there is no `max(‖ṗ‖, ε)` and no kink: at ṗ = 0 the gradient
+    vanishes and H_ṗ = 2η · I₂ is finite and positive. That is genuine curvature of
+    THIS energy -- it does not contradict the A-stage result that the clamped box has zero
+    curvature inside the ball; the two are different functions.
+    """
+    xi = traj.x(ti)
+    xdot = traj.temporal.x_dot(ti)
+    gs = traj.spatial.gamma_s(xi)
+    gss = traj.spatial.gamma_ss(xi)
+    gsss = traj.spatial.gamma_sss(xi)
+    gscg = traj.spatial.dgamma_s_dcg(xi)
+    gss_cg = traj.spatial.dgamma_ss_dcg(xi)
+    B = traj.temporal.dx_dcd(ti)          # B_j(t)
+    dB = traj.temporal.dx_dot_dcd(ti)     # Ḃ_j(t)
+
+    pd = gs * xdot
+    q = pd.square().sum()
+    r = q - v_max * v_max
+    eta = torch.sigmoid(beta_v * r)
+
+    a1 = 2.0 * eta
+    a2 = 4.0 * beta_v * eta * (1.0 - eta)
+    grad_p = a1 * pd
+    H_p = a1 * torch.eye(2, dtype=pd.dtype, device=pd.device) + a2 * torch.outer(pd, pd)
+
+    J_cg = xdot * gscg                                                  # (2, n_cg)
+    J_cd = gs.unsqueeze(1) * dB.unsqueeze(0) + xdot * gss.unsqueeze(1) * B.unsqueeze(0)
+
+    g_cg = _Jv(J_cg, grad_p)
+    g_cd = _Jv(J_cd, grad_p)
+
+    H_cg_cg = J_cg.T @ H_p @ J_cg
+    H_cd_cd = J_cd.T @ H_p @ J_cd
+    H_cg_cd = J_cg.T @ H_p @ J_cd
+
+    # Σ_μ (∇_ṗℓ)_μ ∇²_z ṗ_μ:
+    #   c_g–c_g : 0                  (γ_s is linear in c_g)
+    #   c_d–c_d : (g_p·γ_sss)·ẋ·B Bᵀ + (g_p·γ_ss)·(B Ḃᵀ + Ḃ Bᵀ)
+    #   c_g–c_d : ẋ·c₂ Bᵀ + c₁ Ḃᵀ    with c₁ = gscgᵀ g_p, c₂ = gss_cgᵀ g_p
+    H_cd_cd = H_cd_cd + torch.dot(grad_p, gsss) * xdot * torch.outer(B, B) + torch.dot(
+        grad_p, gss) * (torch.outer(B, dB) + torch.outer(dB, B))
+    H_cg_cd = H_cg_cd + xdot * torch.outer(_Jv(gss_cg, grad_p), B) + torch.outer(
+        _Jv(gscg, grad_p), dB)
+    return softplus(beta_v * r) / beta_v, g_cg, g_cd, H_cg_cg, H_cd_cd, H_cg_cd
+
+
 def grad_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, vel_beta: float, eps: float = 1e-12) -> tuple[Tensor, Tensor]:
     w = quad_weights(t)
     n_cg, n_cd = traj.spatial.cg.numel(), traj.temporal.cd.numel()
     g_cg = torch.zeros(n_cg, dtype=traj.spatial.cg.dtype, device=traj.spatial.cg.device)
     g_cd = torch.zeros(n_cd, dtype=traj.temporal.cd.dtype, device=traj.temporal.cd.device)
+    squared = vel_model() == "squared"
+    beta_v = _vel_beta_v()
 
     for i in range(t.numel()):
-        speed, gc, dc = _velocity_node_speed(traj, t[i], eps)
+        if squared:
+            _, gb_cg, gb_cd = _velocity_b1_node(traj, t[i], v_max, beta_v)[:3]
+            g_cg = g_cg + w[i] * gb_cg
+            g_cd = g_cd + w[i] * gb_cd
+            continue
+        speed, gc, dc, _flat = _velocity_node_speed(traj, t[i], eps)
         e_s, _ = _vel_box_d1_d2(speed, v_min, v_max, vel_beta)
         g_cg = g_cg + w[i] * e_s * gc
         g_cd = g_cd + w[i] * e_s * dc
@@ -655,9 +865,17 @@ def hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, ve
     H_cg_cg = torch.zeros(n_cg, n_cg, dtype=dtype, device=device)
     H_cd_cd = torch.zeros(n_cd, n_cd, dtype=dtype, device=device)
     H_cg_cd = torch.zeros(n_cg, n_cd, dtype=dtype, device=device)
+    squared = vel_model() == "squared"
+    beta_v = _vel_beta_v()
 
     for i in range(t.numel()):
         ti, wi = t[i], w[i]
+        if squared:
+            _, _, _, Hb_cc, Hb_dd, Hb_cd = _velocity_b1_node(traj, ti, v_max, beta_v)
+            H_cg_cg = H_cg_cg + wi * Hb_cc
+            H_cd_cd = H_cd_cd + wi * Hb_dd
+            H_cg_cd = H_cg_cd + wi * Hb_cd
+            continue
         xi = traj.x(ti)
         xdot = traj.temporal.x_dot(ti)
         gs = traj.spatial.gamma_s(xi)
@@ -679,9 +897,9 @@ def hess_velocity(traj: Trajectory, t: Tensor, *, v_min: float, v_max: float, ve
         d_dcd = _d_dcd_gscg_dn(gscg, gss_cg, dn, d2n, gss, gsss, dx)
         h_cg_cd = torch.outer(g_cg, d_xdot2) + (xdot**2) * d_dcd
 
-        speed, gc, dc = _velocity_node_speed(traj, ti, eps)
+        speed, gc, dc, flat = _velocity_node_speed(traj, ti, eps)
         e_s, e_ss = _vel_box_d1_d2(speed, v_min, v_max, vel_beta)
-        alpha = e_s / (2.0 * speed)
+        alpha = 0.0 if flat else e_s / (2.0 * speed)
         H_cg_cg = H_cg_cg + wi * (e_ss * torch.outer(gc, gc) + alpha * (h_cg_cg - 2.0 * torch.outer(gc, gc)))
         H_cd_cd = H_cd_cd + wi * (e_ss * torch.outer(dc, dc) + alpha * (h_cd_cd - 2.0 * torch.outer(dc, dc)))
         mix = e_ss * torch.outer(gc, dc) + alpha * (h_cg_cd - 2.0 * torch.outer(gc, dc))
@@ -1191,12 +1409,15 @@ def energy_full(
     if weights[4] > 0.0 and len(trajs) >= 2:
         e = e + weights[4] * energy_collision(trajs, t_coll, coll_tau, pair_beta, coll_groups=coll_groups)
     if weights[5] > 0.0:
-        for item in attraction_constraints:
-            ids, t0, t1 = parse_attraction_item(item)
-            if len(ids) < 2:
-                continue
+        groups = [g for g in (parse_attraction_item(it) for it in attraction_constraints)
+                  if len(g[0]) >= 2]
+        ng = max(len(groups), 1)
+        for ids, t0, t1 in groups:
             ta = torch.linspace(t0, t1, attr_n_t, dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
-            e = e + weights[5] * energy_attraction(trajs, ta, attr_sigma, pair_beta, agent_indices=ids)
+            # MEAN form: divide by (sum of quadrature weights) x (number of groups) so the term
+            # is the time- and group-average of h_attr, independent of window length and of N.
+            w_attr = weights[5] / (quad_weights(ta).sum() * ng)
+            e = e + w_attr * energy_attraction(trajs, ta, attr_sigma, pair_beta, agent_indices=ids)
     return e
 
 
@@ -1248,16 +1469,17 @@ def ana_grad_full(
             pair = ana_grad_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
             embed_pair_grad(g, pair, ns, i, j, weights[4])
     if weights[5] > 0.0:
-        for item in attraction_constraints:
-            ids, t0, t1 = parse_attraction_item(item)
-            if len(ids) < 2:
-                continue
+        groups = [grp for grp in (parse_attraction_item(it) for it in attraction_constraints)
+                  if len(grp[0]) >= 2]
+        ng = max(len(groups), 1)
+        for ids, t0, t1 in groups:
             ta = torch.linspace(t0, t1, attr_n_t, dtype=g.dtype, device=g.device)
+            w_attr = weights[5] / (quad_weights(ta).sum() * ng)
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]
                     pair = ana_grad_attraction(trajs[i], trajs[j], ta, attr_sigma, pair_beta)
-                    embed_pair_grad(g, pair, ns, i, j, weights[5])
+                    embed_pair_grad(g, pair, ns, i, j, w_attr)
     return g
 
 
@@ -1310,16 +1532,17 @@ def ana_hess_full(
             pair = ana_hess_collision(trajs[i], trajs[j], t_coll, coll_tau, pair_beta)
             embed_pair_hess(H, pair, ns, i, j, weights[4])
     if weights[5] > 0.0:
-        for item in attraction_constraints:
-            ids, t0, t1 = parse_attraction_item(item)
-            if len(ids) < 2:
-                continue
+        groups = [grp for grp in (parse_attraction_item(it) for it in attraction_constraints)
+                  if len(grp[0]) >= 2]
+        ng = max(len(groups), 1)
+        for ids, t0, t1 in groups:
             ta = torch.linspace(t0, t1, attr_n_t, dtype=H.dtype, device=H.device)
+            w_attr = weights[5] / (quad_weights(ta).sum() * ng)
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]
                     pair = ana_hess_attraction(trajs[i], trajs[j], ta, attr_sigma, pair_beta)
-                    embed_pair_hess(H, pair, ns, i, j, weights[5])
+                    embed_pair_hess(H, pair, ns, i, j, w_attr)
     return H
 
 

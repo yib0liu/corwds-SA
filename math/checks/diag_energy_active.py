@@ -42,7 +42,8 @@ NAMES = ["vel", "len", "tgt", "wall", "coll", "attr", "box", "mono"]
 
 
 def _rebuild(pb, cgs, cds):
-    return [o5.make_trajectory(cg, cd, pb.duration, k=pb.k, reparam=pb.reparam)
+    return [o5.make_trajectory(cg, cd, pb.duration, k=pb.k_sp,
+                                       k_tmp=pb.k_tmp, reparam=pb.reparam)
             for cg, cd in zip(cgs, cds)]
 
 

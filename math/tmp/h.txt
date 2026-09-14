@@ -1,6 +1,0 @@
-coll_horizon= 10.0s (n_t=120, dt=0.0840s)  x(H): med=0.474 min=0.314 arrived=0/100   dead=77 band=10 min_d=0.0061
-                 CFL: v_max*dt=0.1765 vs coll_tau=0.30 -> OK
-coll_horizon= 20.0s (n_t=120, dt=0.1681s)  x(H): med=0.952 min=0.625 arrived=0/100   dead=287 band=23 min_d=0.0022
-                 CFL: v_max*dt=0.3529 vs coll_tau=0.30 -> TOO COARSE
-coll_horizon= 30.0s (n_t=120, dt=0.2521s)  x(H): med=0.996 min=0.972 arrived=0/100   dead=321 band=25 min_d=0.0006
-                 CFL: v_max*dt=0.5294 vs coll_tau=0.30 -> TOO COARSE

@@ -136,7 +136,7 @@ def _raw_ccd(pb, x0, x1, free_a, *, coll_tau, d_wall, prune, pos_cache=None):
     w_coll = float((list(pb.weights) + [0.0] * 8)[4])
     return ghc.max_step_size_ccd(
         cgs0, cds0, cgs1, cds1, pb.sdf,
-        k_sp=pb.k, k_tmp=pb.k, duration=pb.duration, reparam=pb.reparam,
+        k_sp=pb.k_sp, k_tmp=pb.k_tmp, duration=pb.duration, reparam=pb.reparam,
         t_coll=pb.t_coll, free_agents=free_a,
         do_coll=(w_coll > 0.0 and len(pb.n_cgs) >= 2),
         coll_tau=coll_tau, d_wall=d_wall,

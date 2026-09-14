@@ -1,7 +1,0 @@
-leftover dead: [(36, 72, 0.5396194901901078)]
-pair (36,72): spacetime d=0.5396  path-only d=0.0177  contact=0.6
-   start_i=[10.0, 11.0] end_i=[27.0, 2.0]
-   start_j=[6.0, 3.0] end_j=[23.0, 18.0]
-   |start_i-start_j|=8.944  |end_i-end_j|=16.492
-   d(t) min=0.540 at t=7.56s; nodes below contact: 4/120
-   wall margin i=+1.066 j=+1.588

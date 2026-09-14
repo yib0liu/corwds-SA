@@ -140,7 +140,8 @@ def main() -> None:
     def probe(uq, eps):
         CONFIG["cd_mono_xdot_eps"] = eps
         cd = cd0 + (uq - float(u0[q])) * step
-        t2 = make_trajectory(tr.cg.detach(), cd, base.duration, k=base.k, reparam=base.reparam)
+        t2 = make_trajectory(tr.cg.detach(), cd, base.duration, k=base.k_sp,
+                            k_tmp=base.k_tmp, reparam=base.reparam)
         return (float(gh.energy_xdot_mono(t2, t)),
                 float(torch.linalg.norm(gh.grad_xdot_mono(t2, t))))
 

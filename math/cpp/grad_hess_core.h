@@ -94,6 +94,16 @@ void hess_xdot_mono_add(std::vector<double>& H, int n, int n_cg, const std::vect
                         int k_tmp, int n_cp_tmp, double duration,
                         const std::vector<double>& t_nodes, ReparamMode reparam, double weight,
                         double xdot_eps = 1e-12);
+// B2 candidate: with delta > 0 the three functions above switch from relu(-u)^2 (gated by
+// `xdot_eps`) to the C^2 hinge psi_delta(-u), which has no active set at all. Set once per
+// call from CONFIG `mono_delta`; 0 (the default) is today's behaviour.
+void set_mono_delta(double delta);
+
+// B1 candidate: with squared=true the velocity functions below switch from the A-stage soft
+// box on ‖ṗ‖ to a softplus on r = q − v_max² (no norm ⇒ no ε kink; r is in m²/s²).
+// beta_v is NOT vel_beta (a width on a squared speed, s²/m², vs one on a speed, s/m).
+void set_vel_b1(bool squared, double beta_v);
+
 // Box penalty on c_d[1:] only. Monotonicity is energy_xdot_mono / grad/hess_xdot_mono_add;
 // the control-point-difference forms (softplus / C2 hinge) were removed.
 double energy_cd_penalty(const std::vector<double>& cd, double box_weight,

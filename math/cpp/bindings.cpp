@@ -111,6 +111,16 @@ PYBIND11_MODULE(trajopt_grad_hess, m) {
       },
       py::arg("cgs"), py::arg("cds"), py::arg("k_sp"), py::arg("k_tmp"), py::arg("duration"),
       py::arg("reparam"), py::arg("t_nodes"));
+  // B2: the C² mono smoothing width. A process-wide setter (like g_coll_x0) rather than a new
+  // positional entry-point argument, so the ENTRY_* macros and the six core signatures stay
+  // untouched. Python passes CONFIG `mono_delta` on every call; 0 = today's relu(−u)².
+  m.def("set_mono_delta", &trajopt::set_mono_delta, py::arg("delta"));
+
+  // B1: the squared-speed candidate. Same process-wide mechanism, so no entry-point
+  // signature changes. squared=false (the default) is today's soft box on ‖ṗ‖.
+  m.def("set_vel_b1", &trajopt::set_vel_b1, py::arg("squared"),
+        py::arg("beta_v"));
+
   m.def(
       "make_grid_sdf",
       [](py::array_t<double> vertex, py::array_t<double> xs, py::array_t<double> ys, double world_size,

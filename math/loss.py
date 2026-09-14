@@ -300,7 +300,8 @@ hess_cg_cd_wall = sp.Integer(0)
 hess_cd_cg_wall = sp.Integer(0)
 
 # --- mutual collision ---
-# clog(d − 2τ, coll_x0): the interior-point collision barrier (no softplus mode)
+# official IPC barrier b(d−2τ, coll_x0) = -((d−2τ)/d̂ − 1)²·ln((d−2τ)/d̂): the collision barrier
+# (contact at d=2τ, d̂=coll_x0). Replaced the old clog form: no softplus mode, no 1e9 cliff.
 t_coll = t
 beta_col = sp.Symbol(r"\beta")
 r_a = sp.Symbol(r"r_a")
