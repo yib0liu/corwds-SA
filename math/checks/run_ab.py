@@ -4,12 +4,12 @@ One VARIANT = one state of the tree (baseline, or after a code/config change). A
 identified by a `--tag`; every cell lands in `logs/<tag>_a<N>_<attr|noattr>/` with its own
 config.yml snapshot, so a variant is fully reproducible from its logs alone.
 
-  python checks/run_ab.py --tag base                      # run the 6 cells
+  python checks/run_ab.py --tag base --scales a10,a20     # run those 4 cells
   python checks/run_ab.py --tag base --report             # summarise (no solve)
   python checks/run_ab.py --tag novmin --vs base          # summarise + diff vs a variant
 
 Attraction is toggled by `weights[5]` (0 = off), nothing else changes between the two columns.
-`--set k=v` appends config overrides to the per-cell snapshot, which is how a variant that is a
+`--set 'k: v'` appends config overrides to the per-cell snapshot, which is how a variant that is a
 pure config change (e.g. a barrier mode) is run without editing config.yml.
 """
 from __future__ import annotations
@@ -30,7 +30,14 @@ RESULT_DIR = Path("/apdcephfs_cq11/share_4502729/yiboliu/result")
 # clog wall, so an infeasible set measures nothing. a20/a50 `_attr_gen` are certified at the
 # live k=4 (zero cert drift); the a*_map2_feas_* sets were certified at k=3 and land 2 agents
 # inside an obstacle here. a10_map2_feas_b0 drifts on k but re-checks feasible.
-SCALES = [("a10", "a10_map2_feas_b0"), ("a20", "a20_attr_gen"), ("a50", "a50_attr_gen")]
+#
+# ad0/ad1/ad2 exist for one reason: `make_attraction_groups` never reuses an agent, so a set of
+# 2-agent groups has pairing degree 1 everywhere and any per-degree weighting is a no-op on it.
+# The three carry 3- and 4-agent groups (degree 2 and 3) over the SAME 10 agents -- identical
+# geometry, identical feasibility certificate, only `attraction_constraints` differs -- so a
+# difference between them is attributable to the group structure alone.
+SCALES = [("a10", "a10_map2_feas_b0"), ("a20", "a20_attr_gen"), ("a50", "a50_attr_gen"),
+          ("ad0", "a10_attrdeg"), ("ad1", "a10_ad_1213"), ("ad2", "a10_ad_2213")]
 ATTR = [("attr", "1,1,1,1,1,1,1,1"), ("noattr", "1,1,1,1,1,0,1,1")]
 THREADS = 48
 PY = "/opt/conda/envs/crw/bin/python"   # the env that carries polysolve
@@ -38,11 +45,12 @@ PY = "/opt/conda/envs/crw/bin/python"   # the env that carries polysolve
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--tag", required=True, help="variant name, e.g. base / novmin / ipcwall")
 ap.add_argument("--scales", default=None,
-                help="comma-separated subset of a10,a20,a50 (default: all three)")
+                help="comma-separated subset of a10,a20,a50,ad0,ad1,ad2 (default: all of them)")
 ap.add_argument("--vs", default=None, help="baseline tag to diff against in the report")
 ap.add_argument("--report", action="store_true", help="only summarise existing logs")
-ap.add_argument("--set", action="append", default=[], metavar="K=V",
-                help="config override appended to every cell snapshot (repeatable)")
+ap.add_argument("--set", action="append", default=[], metavar="'K: V'",
+                help="YAML line appended verbatim to every cell snapshot, so it wins over the same "
+                     "key earlier in the file (repeatable). Quote it: --set 'tol_full: 1.0e-8'")
 args = ap.parse_args()
 
 _want = set(args.scales.split(",")) if args.scales else {sc for sc, _ in SCALES}

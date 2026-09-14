@@ -1485,7 +1485,10 @@ double energy_full(const std::vector<std::vector<double>>& cgs,
     const auto wa = quad_weights(ta);
     double wsum = 0.0;
     for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
-    const double w_attr = weights[5] / (wsum * ng);
+    // Degree normalisation: groups are disjoint (agent_init never reuses an agent), so every
+    // member of an m-agent group has pairing degree m-1; dividing by it makes one agent's
+    // total pull independent of how large its group is.
+    const double w_attr = weights[5] / (wsum * ng * static_cast<double>(ac.ids.size() - 1));
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1575,7 +1578,10 @@ std::vector<double> grad_full(const std::vector<std::vector<double>>& cgs,
     const auto wa = quad_weights(ta);
     double wsum = 0.0;
     for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
-    const double w_attr = weights[5] / (wsum * ng);
+    // Degree normalisation: groups are disjoint (agent_init never reuses an agent), so every
+    // member of an m-agent group has pairing degree m-1; dividing by it makes one agent's
+    // total pull independent of how large its group is.
+    const double w_attr = weights[5] / (wsum * ng * static_cast<double>(ac.ids.size() - 1));
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1669,7 +1675,10 @@ std::vector<double> hess_full(const std::vector<std::vector<double>>& cgs,
     const auto wa = quad_weights(ta);
     double wsum = 0.0;
     for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
-    const double w_attr = weights[5] / (wsum * ng);
+    // Degree normalisation: groups are disjoint (agent_init never reuses an agent), so every
+    // member of an m-agent group has pairing degree m-1; dividing by it makes one agent's
+    // total pull independent of how large its group is.
+    const double w_attr = weights[5] / (wsum * ng * static_cast<double>(ac.ids.size() - 1));
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -1900,7 +1909,10 @@ double energy_free(const std::vector<std::vector<double>>& cgs, const std::vecto
     const auto wa = quad_weights(ta);
     double wsum = 0.0;
     for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
-    const double w_attr = weights[5] / (wsum * ng);
+    // Degree normalisation: groups are disjoint (agent_init never reuses an agent), so every
+    // member of an m-agent group has pairing degree m-1; dividing by it makes one agent's
+    // total pull independent of how large its group is.
+    const double w_attr = weights[5] / (wsum * ng * static_cast<double>(ac.ids.size() - 1));
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -2017,7 +2029,10 @@ std::vector<double> grad_free(const std::vector<std::vector<double>>& cgs,
     const auto wa = quad_weights(ta);
     double wsum = 0.0;
     for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
-    const double w_attr = weights[5] / (wsum * ng);
+    // Degree normalisation: groups are disjoint (agent_init never reuses an agent), so every
+    // member of an m-agent group has pairing degree m-1; dividing by it makes one agent's
+    // total pull independent of how large its group is.
+    const double w_attr = weights[5] / (wsum * ng * static_cast<double>(ac.ids.size() - 1));
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];
@@ -2167,7 +2182,10 @@ CooTriplets hess_free_coo(const std::vector<std::vector<double>>& cgs,
     const auto wa = quad_weights(ta);
     double wsum = 0.0;
     for (size_t q = 0; q < wa.size(); ++q) wsum += wa[q];
-    const double w_attr = weights[5] / (wsum * ng);
+    // Degree normalisation: groups are disjoint (agent_init never reuses an agent), so every
+    // member of an m-agent group has pairing degree m-1; dividing by it makes one agent's
+    // total pull independent of how large its group is.
+    const double w_attr = weights[5] / (wsum * ng * static_cast<double>(ac.ids.size() - 1));
       for (size_t ii = 0; ii < ac.ids.size(); ++ii)
         for (size_t jj = ii + 1; jj < ac.ids.size(); ++jj) {
           const int i = ac.ids[ii], j = ac.ids[jj];

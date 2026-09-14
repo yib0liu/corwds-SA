@@ -1428,9 +1428,12 @@ def energy_full(
         ng = max(len(groups), 1)
         for ids, t0, t1 in groups:
             ta = torch.linspace(t0, t1, attr_n_t, dtype=trajs[0].cg.dtype, device=trajs[0].cg.device)
-            # MEAN form: divide by (sum of quadrature weights) x (number of groups) so the term
-            # is the time- and group-average of h_attr, independent of window length and of N.
-            w_attr = weights[5] / (quad_weights(ta).sum() * ng)
+            # MEAN form: divide by (sum of quadrature weights) x (number of groups) x (pairing
+            # degree) so the term is the time-, group- and per-agent average of h_attr, independent
+            # of window length, of N, and of group size. Groups are disjoint (agent_init never
+            # reuses an agent), so every member of an m-agent group has degree m-1; without that
+            # factor a member of a 4-agent group feels 3x the pull of one in a pair.
+            w_attr = weights[5] / (quad_weights(ta).sum() * ng * (len(ids) - 1))
             e = e + w_attr * energy_attraction(trajs, ta, attr_sigma, pair_beta, agent_indices=ids)
     return e
 
@@ -1487,7 +1490,7 @@ def ana_grad_full(
         ng = max(len(groups), 1)
         for ids, t0, t1 in groups:
             ta = torch.linspace(t0, t1, attr_n_t, dtype=g.dtype, device=g.device)
-            w_attr = weights[5] / (quad_weights(ta).sum() * ng)
+            w_attr = weights[5] / (quad_weights(ta).sum() * ng * (len(ids) - 1))
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]
@@ -1549,7 +1552,7 @@ def ana_hess_full(
         ng = max(len(groups), 1)
         for ids, t0, t1 in groups:
             ta = torch.linspace(t0, t1, attr_n_t, dtype=H.dtype, device=H.device)
-            w_attr = weights[5] / (quad_weights(ta).sum() * ng)
+            w_attr = weights[5] / (quad_weights(ta).sum() * ng * (len(ids) - 1))
             for ii in range(len(ids)):
                 for jj in range(ii + 1, len(ids)):
                     i, j = ids[ii], ids[jj]
