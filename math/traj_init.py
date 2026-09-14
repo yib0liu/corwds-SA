@@ -28,6 +28,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
+import grad_hess as gh
 import map_plan
 from bspline import Bspline, make_open_uniform_knots
 from trajectory import SpatialCurve, make_trajectory
@@ -291,12 +292,6 @@ def coll_n_t(horizon: float | None = None) -> int:
     return max(int(CONFIG.get("coll_n_t", 0)), int(np.ceil(need)))
 
 
-def wall_nodes() -> Tensor:
-    """The wall term's quadrature grid in s: ONE definition, shared by the energy and by every
-    feasibility check (init / repair / restore). They used to disagree (300 vs 200)."""
-    return torch.linspace(0.0, 1.0, int(CONFIG["wall_n_samples"]), dtype=torch.float64)
-
-
 def coll_nodes(horizon: float | None = None) -> Tensor:
     """The optimizer's collision quadrature grid on [0, coll_horizon]."""
     T = float(CONFIG["traj_duration"])
@@ -398,17 +393,19 @@ def feasibility(cgs, cds, *, sdf=None) -> dict:
                            if cd.numel() > 1 and (float(cd[1:].min()) <= 0.0
                                                   or float(cd[1:].max()) >= 1.0)]
     if sdf is not None:
-        # The SAME nodes the wall ENERGY integrates over. They used to be 200 here and 300 in
-        # the energy, so a state could be certified feasible on one grid and penalised on the
-        # other; every feasibility consumer (init, repair, restore) now shares this one.
-        s_nodes = wall_nodes()
+        # The wall energy integrates a PER-SPAN grid that depends on the agent's own order and
+        # control-point count (grad_hess._wall_nodes), so feasibility must be certified on that
+        # same per-agent grid. A global linspace and the per-span grid do not contain each other,
+        # and a state certified on one can still hit the barrier's penetration clamp on the other.
         with torch.no_grad():
-            G = torch.stack([tr.spatial.gamma(s_nodes) for tr in trajs])
-            dist = sdf.distance(G.reshape(-1, 2)).reshape(na, -1)
-        margin = dist - float(CONFIG["d_wall"])
-        out["min_wall_margin"] = float(margin.min())
-        out["dead_walls"] = torch.nonzero(margin.min(dim=1).values <= 0.0).ravel().tolist()
-    out["feasible"] = not out["dead_pairs"]
+            margins = [
+                sdf.distance(tr.spatial.gamma(gh._wall_nodes(tr.spatial)))
+                - float(CONFIG["d_wall"])
+                for tr in trajs
+            ]
+        out["min_wall_margin"] = min(float(m.min()) for m in margins)
+        out["dead_walls"] = [i for i, m in enumerate(margins) if float(m.min()) <= 0.0]
+    out["feasible"] = not (out["dead_pairs"] or out["dead_walls"] or out.get("dead_box"))
     return out
 
 
@@ -495,7 +492,6 @@ def repair(cgs, cds, *, sdf=None, max_iter: int | None = None, verbose: bool = T
     d_wall = float(CONFIG["d_wall"])
     wall_keep = d_wall + float(CONFIG.get("repair_wall_margin", 1.0)) * wall_x0
     t_coll = coll_nodes()
-    s_nodes = wall_nodes()
     if max_iter is None:
         max_iter = 40 * len(cgs)
     cgs = [cg.clone() for cg in cgs]
@@ -510,7 +506,8 @@ def repair(cgs, cds, *, sdf=None, max_iter: int | None = None, verbose: bool = T
         if sdf is None:
             return float("inf")
         with torch.no_grad():
-            return float(sdf.distance(make_trajs([cg], [cd])[0].spatial.gamma(s_nodes)).min())
+            sp = make_trajs([cg], [cd])[0].spatial
+            return float(sdf.distance(sp.gamma(gh._wall_nodes(sp))).min())
 
     def wall_ok(w: float, w_prev: float) -> bool:
         """Never spend wall margin to buy pair clearance.

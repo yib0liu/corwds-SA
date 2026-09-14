@@ -30,7 +30,7 @@ CLI override actually produces. It was verified against the tree below with
 | spline order | `k = 4` for **both** the spatial and the temporal spline (`k_sp = k_tmp = 4`) |
 | DOF (10 agents) | full 210, pinned 30 (= 3/agent), free 180 |
 | collision nodes | `t_coll` = 141 points on `[0, 10] s` (auto-derived, see §2.4) |
-| wall nodes | **energy** integrates the per-span grid of §2.3 ($n_{\rm span}\cdot\mathrm{per}$ ≈ 300); **init / repair / stage gate** certify on `traj_init.wall_nodes()` = 300 uniform `s∈[0,1]` — two different grids |
+| wall nodes | one per-span grid (§2.3), $n_{\rm span}\cdot\mathrm{per}$ ≈ 300 per agent — shared by the energy, init, repair and the stage gate |
 | length nodes | 300 uniform in `s ∈ [0,1]` |
 | viz / attraction nodes | `viz_n_t` = 40, `viz_n_s` = 30, `attr_n_t` = 40 |
 | inputs | `agents/a10_map2_feas_b0.json` (sha256[:16] `03cb35b4c6f665e9`), `maps/map2.txt` (`2bc9f7b494c7d92a`) |
@@ -266,8 +266,12 @@ where the $s_m$ are the **per-span** grid `grad_hess._wall_nodes` (C++
 `wall_nodes(k, n_{cp}, U, n_s)`): each of the $n_{\rm span}=n_a-k+1$ B-spline spans contributes
 `per = max(3, wall_n_samples // n_span)` uniform samples of that span, so
 $M=n_{\rm span}\cdot\mathrm{per}$ (≈ `wall_n_samples` = 300; exactly 300 only when it divides
-evenly). This is **not** `traj_init.wall_nodes()` (300 uniform on $[0,1]$), which is the grid the
-init / repair / stage-gate feasibility checks use (§3, §5).
+evenly). This grid is **per agent** (it depends on that agent's $k$ and $n_a$), and it is the
+**only** wall grid in the tree: the energy, the init / repair feasibility checks and the stage
+gate all call `grad_hess._wall_nodes`, and the C++ CCD uses the identical construction
+(`wall_nodes(k, n_cp, U, n_s)`). A uniform $[0,1]$ linspace and this per-span grid do not contain
+each other, so certifying on one while integrating the other would let a state be declared
+feasible and still hit the barrier's penetration clamp.
 
 **The barrier is the IPC barrier $b$** (Li et al. 2020) — the **same function** §2.4 uses for
 collision and §2.6 for the $c_d$ box. `grad_hess.ipc_barrier` implements it; the wall and the box
@@ -474,7 +478,7 @@ $[0,{\rm coll\_horizon}]$, `coll_horizon=10`. With `coll_n_t: 0` in `config.yml`
 auto-derived from the resolution heuristic $n_t\ge 1+2\,H\,v_{\max}/\tau$, which gives **141**
 for $H=10,\ v_{\max}=2.1,\ \tau=0.3$ (see §5 for why this is not a safety guarantee).
 
-### 2.5 Attraction (idx 5, pseudo-Huber bounded term, mean form)
+### 2.5 Attraction (idx 5, pseudo-Huber on the excess, mean form)
 
 **Note**: attraction and "shared end-point" are two independent concepts. Attraction is the grouping explicitly given by the `attraction_constraints` field in the JSON; a shared end-point means several agents have identical `end` coordinates (handled by the target term) and is unrelated to attraction.
 
@@ -507,9 +511,21 @@ h_{\rm attr}=0\ \text{ and }\ \frac{\partial h_{\rm attr}}{\partial d}=0\quad\te
 $$
 
 That is: **inside $\sigma$ the constraint is satisfied exactly** (value *and* gradient vanish, so a
-satisfied pair is never pushed around), and **far away the pull is bounded by $\sigma$** — it grows
-like $\sigma e$ rather than quadratically, so a distant pair is not accelerated into the collision
-barrier, yet the pull never decays to zero either.
+satisfied pair is never pushed around), and **far away the PULL is bounded by $\sigma$**, so a
+distant pair is not accelerated into the collision barrier, yet the pull never decays to zero
+either.
+
+**What is bounded is the force, not the energy.** $h_{\rm attr}$ itself is unbounded: it grows
+asymptotically like $\sigma e=\sigma(d-\sigma)$, i.e. **linearly** in the separation — measured
+$h=0.291$ at $d=2$, $9.22$ at $d=10$, $1197$ at $d=1000$. That is still a large improvement over
+a quadratic $d^2$ penalty, but a far-apart pair does carry a large energy, and calling this term
+"bounded" without qualification is wrong.
+
+**Only $C^1$ at $d=\sigma$, not $C^2$.** The truncation $e=\max(d-\sigma,0)$ makes the second
+derivative jump: $\partial^2 h_{\rm attr}/\partial d^2$ has left limit $0$ and right limit $1$ at
+$d=\sigma$ (measured $0$ at $d=\sigma-10^{-6}$, $1.000$ at $d=\sigma+10^{-6}$). Value and first
+derivative are continuous there; curvature is not. Newton therefore sees a kink in the curvature
+whenever a pair crosses the target separation, which no amount of $\sigma$ tuning removes.
 
 `pair_beta` does not enter this term; the width is $\sigma$ itself. It survives in the signatures
 only because the config and the call sites are shared with collision.
@@ -584,12 +600,19 @@ $$
 $$
 
 Energy, gradient and Hessian read the **same** $\mathcal A$ — a Newton step whose gradient and
-curvature disagree about which nodes are active is not a Newton step. Two consequences of the hard
-gate, both deliberate:
+curvature disagree about which nodes are active is not a Newton step. Consequences of the hard
+gate:
 
-- the term is $C^1$ but **not** $C^2$ at $u=-\varepsilon_{\rm mono}$ ($\varepsilon_{\rm mono}$ is a
-  threshold, not a smoothing width), so the Hessian above is the curvature of the active quadratic
-  piece rather than the second derivative of a globally $C^2$ function;
+- **the term is not even continuous at $u=-\varepsilon_{\rm mono}$.** The gate switches between
+  $u^2$ and $0$ at a point where $u^2=\varepsilon_{\rm mono}^2\ne0$, so the value jumps by
+  $\varepsilon_{\rm mono}^2=10^{-18}$ (and the gradient by $2\varepsilon_{\rm mono}=2\times10^{-9}$)
+  across that surface. The jump is far below float64's relative resolution on an $O(1)$ energy, so
+  it is numerically invisible here — but it is a genuine discontinuity, and the Hessian above is
+  the curvature of the active quadratic piece, not the second derivative of a smooth function.
+  The $C^2$ alternative that removes this is B2 (§7.1, `mono_delta > 0`), whose hinge
+  $\psi_\delta$ is continuous in value, slope **and** curvature at both knots and has no active
+  set at all; $\varepsilon_{\rm mono}$ is a threshold, $\delta$ is a smoothing width, and the two
+  must not be conflated;
 - $\dot x=0$ (an agent resting at its goal, which is exactly the plateau
   `traj_init.init_temporal_cd` builds) is a feasible boundary point with zero value **and** zero
   gradient, so a resting agent is never pushed off its goal.
@@ -653,7 +676,7 @@ $$n_{\rm span}^{\rm(cd)}=\max\!\big(1,\ {\rm round}(L_{\rm poly}^{(a)}/{\rm cp\_
    - The inversion is `traj_init.inv_arclen`, which brackets $S[j]\le d\le S[j+1]$ (search for the *last* index with $S[j]\le d$). Repeated entries in $S$ (zero-length segments) resolve to the right end of the run; $d$ is clamped to $[0,S[-1]]$ so an over-long distance becomes the goal plateau instead of extrapolating the last segment; a zero-length path returns $s=0$.
 4. **Feasibility check** `feasibility`: only the IPC-barrier constraints must be strictly inside the feasible region initially —
    - collision: $d_{kl}>2\tau$ (any $k,l$ over `t_coll`);
-   - wall: $d(\gamma(s))>d_{\rm wall}$ over `traj_init.wall_nodes()` — **300** $s$ samples, a **different** grid from the per-span grid the wall energy integrates on (§2.3), so a state certified here can still be penalised by the energy;
+   - wall: $d(\gamma(s))>d_{\rm wall}$ on the **same** per-span grid the wall energy integrates (`grad_hess._wall_nodes`, §2.3), so a certified state cannot be penalised by the energy on a node the check never saw;
    - box (clog mode only): $0<c_d[j]<1\;(j\ge1)$.
    - If any fails, `repair` (only rescaling $c_d$ or bulging $c_g$, **never moving start/end**) until feasible.
 5. **Output** $(c_g^{(a)},c_d^{(a)})_{a=1..N}$ as the solver initial value $x_0$; the feasibility certificate relies on a set of CONFIG keys (`cert_config`), and CONFIG drift warns at load (`print_cert_drift`).
@@ -671,9 +694,9 @@ $$n_{\rm span}^{\rm(cd)}=\max\!\big(1,\ {\rm round}(L_{\rm poly}^{(a)}/{\rm cp\_
 Line search uses RobustArmijo + CCD step limiting (`max_step_size`): wall and collision both use sampled bisection to keep the accepted step strictly on the feasible side ($d>2\tau$ for collision, $\mathrm{sdf}>d_{\rm wall}$ for the wall), and $c_d$ box uses the closed-form max step (affine) as a seed. The barrier is finite at every $u>0$, but at the $u=10^{-12}$ clamp it is only $O(10)$ in value
 while $b'\sim-10^{12}$ and $b''\sim10^{24}$ (§2.3): an iterate that reaches the clamp corrupts the
 Newton direction instead of being rejected, so the bisection's job is to keep the iterate **off
-the clamp**, not merely to improve conditioning. The wall is the weak point here: the energy
-integrates the per-span grid of §2.3 while CCD certifies `traj_init.wall_nodes()` (300 uniform),
-so a state can be certified feasible and still hit the clamp on an energy node — see §5. Newton
+the clamp**, not merely to improve conditioning. The wall energy, the CCD check and the
+feasibility certificate all use the same per-span grid (§2.3), so a state certified feasible
+cannot hit the clamp on a node the check never saw — see §5. Newton
 optionally uses PSD regularization (`newton_reg_weight_min`, etc.).
 
 Step-size failure modes:
@@ -689,11 +712,11 @@ Stated explicitly, because several of these are easy to over-claim.
 
 | claim | status |
 |---|---|
-| collision-free / wall-clear **on the sampled nodes** maintained by the accepted step | **Yes**, on `t_coll` (141 nodes over $[0,10]$ s) for collision and `traj_init.wall_nodes()` (300 uniform in $s$) for the wall — while the wall *energy* integrates a different, per-span grid (§2.3). |
+| collision-free / wall-clear **on the sampled nodes** maintained by the accepted step | **Yes**, on `t_coll` (141 nodes over $[0,10]$ s) for collision and on the per-span wall grid of §2.3 for the wall — the energy, the CCD check and the feasibility certificate share that one grid. |
 | collision-free **between** nodes, or outside the collision window $[0,\,10\,\mathrm s]$ of a $30\,\mathrm s$ trajectory | **No.** `coll_n_t` is a resolution heuristic ($n\ge1+2H v_{\max}/\tau$) on a *nominal* speed; `v_max` is a soft box, not a proven bound. The step limit is a sampled halving search (`max_step_size`), **not** continuous CCD. |
 | the wall term is a true metric signed distance | **No.** It is a bicubic ($C^2$) interpolating B-spline through a vertex field that is $-1$ inside obstacles, $0$ on the mixed-neighbourhood band, and $\ge 1$ outside — see §2.3.1 for the construction. `sdf − d_wall > 0` is **not** "0.4 m of geometric clearance". |
 | the agent reaches its goal, or that $s(T)=1$ | **No.** Nothing enforces $s(T)=1$; the target term pulls $c_g[-1]\to p^*$. Whether the agent arrives is measured, not guaranteed. |
-| monotonic time ($ \dot x\ge0$) strictly | **No.** It is a sampled soft penalty on $T\dot x$ at 40 nodes. |
+| monotonic time ($ \dot x\ge0$) strictly | **No.** It is a sampled soft penalty on $T\dot x$ at 40 nodes, and its active-set gate makes it discontinuous at $u=-\varepsilon_{\rm mono}$ (§2.7). |
 | convexity, or global optimality | **No.** The barriers are non-convex (their Hessian has negative tangent curvature near contact) and the composite is non-convex. |
 | Newton converges | **Only locally.** With `k=4` and attraction on, round 3 converges to $\|\nabla E\|=5.0\times10^{-7}$ in 78 iterations, and round 2 alone exits at $8.6\times10^{-7}$ (round 3 then takes 1 iteration). But the composite is still badly conditioned near contact: with the IPC barrier the $q$-chain of §2.4 leaves $-b'(u)/(4d^3)\sim x_0^2/(4d^3u)$, which diverges as $u\to0^+$. Conditioning, not smoothness, is what decides. |
 | infeasible start is recovered automatically | **Partly.** `repair` can rescale $c_d$ and bulge $c_g$ but **never moves start/end**; a start inside an obstacle is reported as `initial_infeasible` and its stage is skipped rather than optimised. |
@@ -715,11 +738,11 @@ Stated explicitly, because several of these are easy to over-claim.
 | 0 velocity | $h(\max(\\|\dot p\\|,\varepsilon))$, $h=(\mathrm{sp}(\beta(\cdot-v_{\max}))/\beta)^2$ — **one-sided upper**, no lower face — $\varepsilon=10^{-12}$, $v_{\max}=2.1$, $\beta=100$ | `energy_velocity` | `grad_velocity` | `hess_velocity` | 3 branches: $\\|\dot p\\|<\varepsilon$ const $\Rightarrow g=H=0$; $=\varepsilon$ kink (flat side, no classical Hessian); $>\varepsilon$ smooth | `viz_n_t`=40 | `checks/test_velocity_clamp.py` |
 | 1 length | $\sum_m\\|\gamma(s_{m+1})-\gamma(s_m)\\|^2$ (squared-chord **regularizer**, not arc length) | `energy_length` | `ana_grad_length` | `ana_hess_length` | all $s$; quadratic in $c_g$ | `len_n_samples`=300 | `checks/test_deriv_terms.py` |
 | 2 target | $\\|\gamma(1)-p^*\\|^2$ | `energy_target` | `ana_grad_target` | `ana_hess_target` | $s=1$ only; $c_g$ only | single point | `checks/test_arclen_start.py` (T07) |
-| 3 wall | $b(\mathrm{sdf}(\gamma(s))-d_{\rm wall},\,x_0)$, IPC barrier (§2.3) on the spline SDF $d$ (§2.3.1), $d_{\rm wall}=0.4$, $x_0=0.06$ | `energy_wall` | `ana_grad_wall` | `ana_hess_wall` | $0$ for $\mathrm{sdf}-d_{\rm wall}\ge x_0$; smooth bowl on $(0,x_0)$; $+\infty$ as $u\to0^+$, no constant branch | `wall_nodes()`=300 | `checks/test_barrier_domain.py` |
+| 3 wall | $b(\mathrm{sdf}(\gamma(s))-d_{\rm wall},\,x_0)$, IPC barrier (§2.3) on the spline SDF $d$ (§2.3.1), $d_{\rm wall}=0.4$, $x_0=0.06$ | `energy_wall` | `ana_grad_wall` | `ana_hess_wall` | $0$ for $\mathrm{sdf}-d_{\rm wall}\ge x_0$; smooth bowl on $(0,x_0)$; $+\infty$ as $u\to0^+$, no constant branch | per-span `_wall_nodes` ≈300 | `checks/test_barrier_domain.py` |
 | 4 collision | $b(d_{kl}-2\tau,\,x_0)$ official IPC barrier, **normalised** form ($\kappa=1/x_0^2$), over the clique, $\tau=0.3$ (contact $d=0.6$), $x_0=0.06$ | `energy_collision` | `ana_grad_collision` | `ana_hess_collision` | $0$ for $d\ge2\tau+x_0$; smooth bowl on $(2\tau,2\tau+x_0)$; $+\infty$ as $d\to2\tau^+$ (no $10^9$ cliff) | `t_coll`=141 on $[0,10]$ s | `test_barrier_domain`, `test_coll_barrier`, `test_ccd_contact` |
-| 5 attraction | pseudo-Huber on the excess $e=\max(d_{kl}-\sigma,0)$: $\sigma^2(\sqrt{1+e^2/\sigma^2}-1)$, $\sigma=1.2$; all pairs in each `attraction_constraints` group, over that group's window; **MEAN** form (÷$\sum w$ ÷$G$) | `energy_attraction` | `ana_grad_attraction` | `ana_hess_attraction` | exactly 0 for $d\le\sigma$ (value and gradient); $\sim\sigma e$ outside, gradient saturates at $\sigma$ (bounded) | `attr_n_t`=40 per window | `test_deriv_terms`, `checks/diag_attraction.py` |
+| 5 attraction | pseudo-Huber on the excess $e=\max(d_{kl}-\sigma,0)$: $\sigma^2(\sqrt{1+e^2/\sigma^2}-1)$, $\sigma=1.2$; all pairs in each `attraction_constraints` group, over that group's window; **MEAN** form (÷$\sum w$ ÷$G$) | `energy_attraction` | `ana_grad_attraction` | `ana_hess_attraction` | exactly 0 for $d\le\sigma$ (value and gradient); grows $\sim\sigma e$ (energy **unbounded**, linear in $d$) outside; **gradient** saturates at $\sigma$; only $C^1$ at $d=\sigma$ ($b''$ jumps $0\to1$) | `attr_n_t`=40 per window | `test_deriv_terms`, `checks/diag_attraction.py` |
 | 6 $c_d$ box | $b(c_d[j],x_0^{\rm box})+b(1-c_d[j],x_0^{\rm box})$ (IPC, §2.3), $j\ge1$, $x_0^{\rm box}=10^{-4}$ | `energy_cd_penalty` | `ana_grad_cd_penalty` | `ana_hess_cd_penalty` | $c_d[1:]$ only — the pinned $c_d[0]$ is excluded | none (affine; closed-form step cap) | `test_arclen_start` (T07), `test_deriv_terms` |
-| 7 mono | $\mathrm{relu}(-u)^2$, $u=T\dot x(t)$, active where $u<-\varepsilon_{\rm mono}$, $\varepsilon_{\rm mono}=10^{-9}$ | `energy_xdot_mono` | `ana_grad_xdot_mono` | `ana_hess_xdot_mono` | hard switch $\Rightarrow C^1$, **not** $C^2$ at $u=-\varepsilon$; PSD on the active set | `viz_n_t`=40 | `test_deriv_terms` |
+| 7 mono | $\mathrm{relu}(-u)^2$, $u=T\dot x(t)$, active where $u<-\varepsilon_{\rm mono}$, $\varepsilon_{\rm mono}=10^{-9}$ | `energy_xdot_mono` | `ana_grad_xdot_mono` | `ana_hess_xdot_mono` | hard switch at $u=-\varepsilon$ $\Rightarrow$ value jumps by $\varepsilon^2=10^{-18}$: **not continuous** there, let alone $C^1$; PSD on the active set | `viz_n_t`=40 | `test_deriv_terms` |
 
 Free-block assembly (what the solver actually calls): `grad_hess_cpp.{energy_free_flat, grad_free_flat, hess_free_coo_flat}` → C++ `energy_free` / `grad_free` / `hess_free_coo`; the COO triplets drop pinned indices, are summed into CSC, and handed to `polysolve.minimize`. Zero-weight terms are **skipped before evaluation** in both backends, so a disabled term can neither contribute nor block a step.
 
@@ -741,7 +764,8 @@ $\sim10^{-16}$.
 ### B2 — C² monotonicity (`mono_delta: δ > 0`, default `0`)
 
 With `mono_delta = 0` the term is the A-stage $\mathrm{relu}(-u)^2$ behind the hard gate
-$u<-\varepsilon$ ($\varepsilon$=`cd_mono_xdot_eps`): $C^1$, with a kink at $u=-\varepsilon$.
+$u<-\varepsilon$ ($\varepsilon$=`cd_mono_xdot_eps`), which is **discontinuous** at
+$u=-\varepsilon$: the value jumps by $\varepsilon^2$ there (§2.7).
 
 With `mono_delta = δ > 0` it becomes, with $z=-u$ and $u=T\dot x$,
 

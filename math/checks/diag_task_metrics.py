@@ -4,7 +4,7 @@ Total `E` is meaningless across models (different energies), so a candidate can 
 on geometry and task outcomes. This runs one optimize() under the given config and reports:
 
   min_pair_gap_window / _full   clearance over the collision window vs the whole trajectory
-  min_wall_margin               sdf − d_wall over wall_nodes (the PROXY field, not metres)
+  min_wall_margin               sdf − d_wall over the per-span wall grid (the PROXY field, not metres)
   s_T / p_T_err                 progress along the path at T, and |p(T) − goal|
   speed_max / _mean             and u_min = min T·ẋ (monotonicity; < 0 is backwards motion)
   E_final, ‖∇E‖_final, round-3 iterations, wall seconds
@@ -53,7 +53,7 @@ def metrics(cgs, cds, p_stars, pb, info) -> dict:
     t_win = torch.as_tensor(pb.t_coll, dtype=torch.float64)
     t_full = torch.linspace(0.0, T, t_win.numel(), dtype=torch.float64)
 
-    wall = min(float(sdf.distance(tr.spatial.gamma(traj_init.wall_nodes())).min()) for tr in trajs)
+    wall = min(float(sdf.distance(tr.spatial.gamma(gh._wall_nodes(tr.spatial))).min()) for tr in trajs)
     pT = torch.stack([tr.p(torch.tensor([T], dtype=torch.float64))[0] for tr in trajs])
     pT_err = float((pT - torch.stack([torch.as_tensor(p, dtype=torch.float64).reshape(-1)[:2]
                                       for p in p_stars])).norm(dim=-1).max())

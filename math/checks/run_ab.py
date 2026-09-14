@@ -37,13 +37,17 @@ PY = "/opt/conda/envs/crw/bin/python"   # the env that carries polysolve
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--tag", required=True, help="variant name, e.g. base / novmin / ipcwall")
+ap.add_argument("--scales", default=None,
+                help="comma-separated subset of a10,a20,a50 (default: all three)")
 ap.add_argument("--vs", default=None, help="baseline tag to diff against in the report")
 ap.add_argument("--report", action="store_true", help="only summarise existing logs")
 ap.add_argument("--set", action="append", default=[], metavar="K=V",
                 help="config override appended to every cell snapshot (repeatable)")
 args = ap.parse_args()
 
-CELLS = [(f"{args.tag}_{sc}_{an}", stem, w) for sc, stem in SCALES for an, w in ATTR]
+_want = set(args.scales.split(",")) if args.scales else {sc for sc, _ in SCALES}
+CELLS = [(f"{args.tag}_{sc}_{an}", stem, w)
+         for sc, stem in SCALES if sc in _want for an, w in ATTR]
 
 
 def run() -> None:
