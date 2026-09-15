@@ -26,6 +26,16 @@ LS = re.compile(r"^ls it: (\d+)", re.M)
 # norm it reached. This is the only per-iteration progress signal the log carries, and it is
 # what a stall detector has to work from (see changelog OPEN-10 item 5).
 PERITER = re.compile(r"\] iters=(\d+) .*?‖∇f‖=([0-9.e+-]+)")
+# The same summary line also carries the raw Newton step and the Newton decrement. Both are
+# reported for the UNSCALED direction p (‖Δx‖ here equals the `ls it: ... Δx:` norm, not α‖p‖),
+# and `linear solve residual` says p solves H p = −g to ~1e-14, so ½pᵀHp = −½gᵀp is forced:
+# the decrement IS half the decrease the quadratic model promises. Comparing it against the Δf
+# the line search actually delivers is therefore a direct read on how far the model can be
+# trusted. (`Δx⋅∇f(x)` on that line is NOT comparable to it -- that one is evaluated at the new
+# point, where a successful line search has driven p almost orthogonal to the gradient.)
+PERSTEP = re.compile(r"\] iters=(\d+) Δf=([0-9.e+-]+|nan|-?inf) .*?‖Δx‖=([0-9.e+-]+|nan|-?inf) "
+                     r".*?1/2Δx\^THΔx=([0-9.e+-]+|nan|-?inf) \(stopping")
+RESID = re.compile(r"linear solve residual ([0-9.e+-]+)")
 BINS = [(0, 1e-4, "<1e-4"), (1e-4, 1e-3, "1e-4~1e-3"), (1e-3, 1e-2, "1e-3~1e-2"),
         (1e-2, 0.1, "1e-2~0.1"), (0.1, 0.5, "0.1~0.5"), (0.5, 0.99, "0.5~1"), (0.99, 9, "=1 (0.995)")]
 
@@ -57,11 +67,13 @@ def parse(run: Path):
         else:
             phase, tag, dof = "full", "full", sum(bsz.values()) or None
         q = QUAD.findall(body)
+        step = [(float(df), float(dx), float(dc)) for _, df, dx, dc in PERSTEP.findall(body)]
         subs.append(dict(idx=i, phase=phase, tag=tag, dof=dof, solver=solver, reason=reason,
                          took=float(took), iters=int(iters), gnorm=float(gn),
                          alpha=[float(x) for x in STEP.findall(body)],
                          ccd=sum(1 for c, _, f in q if abs(float(f) - float(c)) < 1e-14) / len(q) if q else 0,
                          nd=len(ND.findall(body)), ls=len(LS.findall(body)),
+                         step=step, resid=[float(x) for x in RESID.findall(body)],
                          traj=[(int(i), float(g)) for i, g in PERITER.findall(body)]))
 
     def g1(p):
@@ -155,10 +167,34 @@ def render(d):
             f"{H[n][bi][0]} ({H[n][bi][0] / max(H[n][bi][1], 1):.0%})" for n, _ in cols) + " |")
     o += ["", "## 6. Profile 原文", "", "```", d["prof"] or "(缺失)", "```", ""]
 
+    # Newton step scale. ‖Δx‖ is the raw direction, and because the linear solve residual stays at
+    # ~1e-14 the decrement equals -½gᵀΔx, i.e. half the decrease the quadratic model promises.
+    # `模型可信度 = 2·decrement / Δf` is that promise divided by what the line search delivered:
+    # ~1 means the model holds, ≫1 means Newton is extrapolating off a near-singular Hessian
+    # (huge ‖Δx‖, α driven to the floor) and the iteration is spinning.
+    o += ["## 7. Newton 步长尺度与二次模型可信度", "",
+          "| 阶段 | 有数据的 iter | ‖Δx‖ med | ‖Δx‖ max | ½ΔxᵀHΔx med | ½ΔxᵀHΔx max | Δf med | 模型可信度 med | 线性解残差 max |",
+          "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for nm, g in groups:
+        st_ = [x for s in g for x in s["step"] if x[2] == x[2]]
+        if not st_:
+            o.append(f"| {nm} | 0 | — | — | — | — | — | — | — |")
+            continue
+        dxs = [dx for _, dx, _ in st_]
+        dcs = [dc for _, _, dc in st_]
+        trust = [2 * dc / df for df, _, dc in st_ if df == df and df > 0]
+        rs = [x for s in g for x in s["resid"]]
+        o.append(f"| {nm} | {len(st_)} | {st.median(dxs):.3e} | {max(dxs):.3e} | "
+                 f"{st.median(dcs):.3e} | {max(dcs):.3e} | "
+                 f"{st.median([df for df, _, _ in st_ if df == df]):.3e} | "
+                 f"{(f'{st.median(trust):.3e}' if trust else '—')} | "
+                 f"{(f'{max(rs):.2e}' if rs else '—')} |")
+    o += [""]
+
     S2 = sorted(S, key=lambda s: -s["took"])
     bad = [s for s in S if s["gnorm"] >= 1e-6]
     tot = sum(s["took"] for s in S)
-    o += ["## 7. Brief reading", ""]
+    o += ["## 8. Brief reading", ""]
     o.append(f"- **最贵的子问题**：`{S2[0]['tag']}` 花了 {S2[0]['took']:.0f}s（占求解总时 {S2[0]['took']/max(tot,1e-9):.0%}），"
              f"{S2[0]['iters']} iter，α median {astats(S2[0]['alpha'])['med']:.2e}。")
     if bad:
@@ -178,6 +214,13 @@ def render(d):
     o.append(f"- **solo 阶段的 α 偏高不代表快**：solo 有 {ph['solo']['full']:.0%} 的满步，但它解的是"
              f"「别人冻结」的简单子问题，出口 ‖∇E‖ 仍有 "
              f"{d['asolo'][1]:.2e}（全耦合口径），耦合代价整个留给了 round2/round3。")
+    f3 = [x for s in S if s["phase"] == "full" for x in s["step"] if x[2] == x[2]]
+    tr3 = [2 * dc / df for df, _, dc in f3 if df == df and df > 0]
+    if tr3:
+        o.append(f"- **round3 的二次模型不可信**：模型承诺的下降是实际 Δf 的 {st.median(tr3):.1e} 倍"
+                 f"（‖Δx‖ 中位 {st.median([dx for _, dx, _ in f3]):.2e}，最大 "
+                 f"{max(dx for _, dx, _ in f3):.2e}）。线性解是准的（残差见 §7），所以这是 Hessian 近奇异"
+                 f"导致的超长 Newton 步，被 line search 砍到步长地板——正则项而非迭代预算的问题。")
     o.append("")
     return "\n".join(o)
 
@@ -211,7 +254,7 @@ def compare(rows):
     # E(x0) leads the table on purpose: it is the one number that separates a healthy start from
     # one sitting in clog's dead zone (~1e8 vs ~1e2), and every downstream symptom -- iteration
     # counts, step sizes, even per-call CCD cost -- follows from which side of that line you start.
-    o = ["", "## 8. 跨规模对比", "",
+    o = ["", "## 9. 跨规模对比", "",
          "| run | agents | stage3 DOF | blocks | E(x0) | round2 出口 ‖∇E‖ | stage3 iter | stage3 上限 | stage3 收敛 | 终点 ‖∇E‖ | stage3 time | wall |",
          "|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|"]
     for r in rows:

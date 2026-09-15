@@ -124,7 +124,8 @@ class Problem(polysolve.Problem):
     """
 
     def __init__(self, cgs, cds, p_stars, attraction_constraints, weights, coll_horizon,
-                 free_agents=None, profile=None, loss_history=None, term_history=None) -> None:
+                 free_agents=None, frozen=(), profile=None, loss_history=None,
+                 term_history=None) -> None:
         super().__init__()
         self.k_sp = int(CONFIG["k"])
         # The temporal order is separate (B3). Defaults to the spatial one, and the C++ backend
@@ -183,6 +184,9 @@ class Problem(polysolve.Problem):
         na = len(self.cgs)
         self.free_agents = list(range(na)) if free_agents is None else sorted(free_agents)
         pin = pin_mask(self.n_cgs, self.n_cds, self.reparam)
+        # `frozen` holds full-DOF indices to hold fixed on top of the pinned starts. Same mechanism,
+        # same three-level mapping -- an empty default makes it a no-op without a branch.
+        pin[np.asarray(frozen, dtype=np.int64)] = False
         sel = np.concatenate([np.arange(offs[ai], offs[ai + 1]) for ai in self.free_agents])
         self._mask = np.zeros_like(pin)
         self._mask[sel] = pin[sel]          # full -> solver
@@ -770,6 +774,7 @@ def _solve_block(blk, x_g, lvl):
         block_params = {
             "solver": "Newton", "max_iterations": n,
             "allow_out_of_iterations": True, "grad_norm_tol": tol,
+            "newton_decrement_tol": float(CONFIG["newton_decrement_tol"]),
             "line_search": {
                 "max_step_size_iter": int(CONFIG["ls_max_step_size_iter"]),
             },
@@ -781,8 +786,11 @@ def _solve_block(blk, x_g, lvl):
         return x_new, last, time.perf_counter() - t0
 
     x_g, last, dt = _call(x_g, hard_cap)
-    return x_g, dict(last, t_s=dt, chunks=1,
-                     stop="converged" if float(last.get("gradNorm", 1)) <= tol else "cap")
+    g_end = float(last.get("gradNorm", 1))
+    it_end = int(last.get("iterations") or 0)
+    stop = ("converged" if g_end <= tol
+            else "stalled" if it_end < hard_cap else "cap")
+    return x_g, dict(last, t_s=dt, chunks=1, stop=stop)
 
 
 def optimize(
@@ -998,15 +1006,34 @@ def optimize(
         cgs_now, cds_now = unpack_batch(
             torch.as_tensor(x_full, dtype=torch.float64), problem.n_cgs, problem.n_cds
         )
+        # Round 3 is the first stage where every agent is free, and it is the one whose Hessian is
+        # singular. The reason is structural, not numerical: the only unconditional term is length,
+        # which covers every c_g but does not involve c_d at all. Every term that could reach a
+        # temporal control point is conditional -- the velocity bound is one-sided, collision and
+        # attraction are only sampled on [0, coll_horizon] while the trajectory runs to duration,
+        # the barriers vanish outside their bands -- so a c_d point whose support falls where
+        # nothing is active gets an all-zero Hessian ROW, and an all-zero gradient entry with it
+        # (measured max |g_i| = 8e-12 against ‖g‖, checks/diag_curvature.py §D). The energy does not
+        # determine those DOFs; keeping them only hands the linear solve a null direction, which is
+        # what forced the global regulariser in the first place.
+        # The test carries no tuned constant: a row is "absent" when its norm is at float64's
+        # relative precision against the largest row, i.e. indistinguishable from zero at the
+        # matrix's own scale. Measured on a20 the row norms leave a 7-decade gap there (85 rows at
+        # or below 1e-15, the next one at 5.5e-9), so the criterion is not sitting on a cliff.
+        probe = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon, free_agents=None)
+        H0 = probe.hessian(probe.mask(x_full))
+        rown = np.sqrt(np.asarray(H0.multiply(H0).sum(axis=1)).ravel())
+        frozen = np.where(probe._mask)[0][rown < np.finfo(np.float64).eps * rown.max()]
         full_prob = Problem(cgs_now, cds_now, p_stars, attr, w_full, coll_horizon,
-                            free_agents=None, profile=profile, loss_history=history,
-                            term_history=term_history)
+                            free_agents=None, frozen=frozen, profile=profile,
+                            loss_history=history, term_history=term_history)
         full_prob.log_steps = False
         x_full_init = full_prob.mask(x_full)
         e_full0 = float(full_prob.value(x_full_init))
         g_full0 = float(np.linalg.norm(full_prob.gradient(x_full_init)))
         log(f"\n--- round 3: full unblocked Newton (all {len(problem.n_cgs)} agents free) ---")
-        log(f"  before: E={e_full0:.6e}  ‖∇E‖={g_full0:.6e}  free={int(x_full_init.size)}")
+        log(f"  before: E={e_full0:.6e}  ‖∇E‖={g_full0:.6e}  free={int(x_full_init.size)}"
+            f"  (froze {frozen.size} c_d DOF the energy leaves undetermined)")
         try:
             x_full_sol, last = polysolve.minimize(
                 full_prob, 
@@ -1016,6 +1043,7 @@ def optimize(
                     "max_iterations": CONFIG["max_iter_full"],
                     "allow_out_of_iterations": True,
                     "grad_norm_tol": float(CONFIG["tol_full"]),
+                    "newton_decrement_tol": float(CONFIG["newton_decrement_tol"]),
                     "Newton": {"reg_weight_min": float(CONFIG["newton_reg_weight_min_full"])},
                 }, 
                 {
@@ -1027,7 +1055,18 @@ def optimize(
             log(f"  [full] done it={last.get('iterations')} "
                 f"‖∇‖={last.get('gradNorm')}  E={float(last.get('energy')):.6e}")
             iters = int(last.get("iterations") or 0)
-            stage_status["round3"] = "converged" if iters < int(CONFIG["max_iter_full"]) else "max_iterations"
+            # Three distinct outcomes, not two. Hitting the iteration cap used to be the only
+            # way to fail, so a solve that span for 1000 iterations at Δf = 0 and one that was
+            # still descending both reported `max_iterations`. The decrement criterion
+            # separates them: `stalled` means the step stopped buying anything, which is a
+            # result, while `max_iterations` now really means "ran out of budget".
+            g_end = float(last.get("gradNorm") or float("inf"))
+            if g_end <= float(CONFIG["tol_full"]):
+                stage_status["round3"] = "converged"
+            elif iters < int(CONFIG["max_iter_full"]):
+                stage_status["round3"] = "stalled"
+            else:
+                stage_status["round3"] = "max_iterations"
         except Exception as ex:
             stage_status["round3"] = "failed"
             log(f"  [full] FAILED: {ex!r}; keeping round-2 result")

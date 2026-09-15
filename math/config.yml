@@ -96,8 +96,26 @@ max_iter_full: 1000
 
 ls_max_step_size_iter: 30           # /line_search/max_step_size_iter — PAIRED with newton_reg_weight_min=1e-2; combo 3489s vs 4371s baseline (-20%). Alone (12) is a no-op.
 newton_reg_weight_min: 1.0e-2         # round-2 Newton PSD reg: breaks the period-2 limit cycle (a10 attr 607s max_iterations -> 15s converged)
-newton_reg_weight_min_full: 0     # round-3 GLOBAL Newton reg (0 = off); OPEN-12 round-3 plateau fix
+newton_reg_weight_min_full: 1.0e-2  # round-3 GLOBAL Newton reg. At 0 the round-3 Hessian is
+                                    # numerically singular -- 89 of 447 eigenvalues below 1e-8 and
+                                    # 5 negative at a20's exit point, so the unregularised solve
+                                    # overflows (diag_curvature.py §C) and the step is garbage the
+                                    # line search then contracts to nothing. 1e-2 turns every
+                                    # non-converging cell into a converged one: a20_attr 985s/1000
+                                    # it -> 140s/45 it, a50_attr 1638s/1000 it -> 862s/518 it,
+                                    # a50_noattr 1029s/1000 it -> 914s/720 it, |ΔE| <= 0.02%.
 
 tol_solo: 1.0e-6
 tol_block: 1.0e-6
 tol_full: 1.0e-6
+
+# Second stopping criterion, on the Newton decrement 1/2 Δxᵀ H Δx instead of on ‖∇E‖.
+# ‖∇E‖ alone cannot be compared across scales: measured at the round-3 exit it is 6.0e-07
+# (10 agents) but 5.2e-02 (50), and dividing by sqrt(DOF) does not close that gap (4.5e-08 vs
+# 1.5e-03) -- the plateau grows with the number of ACTIVE barrier pairs, not with the dimension.
+# The decrement answers the question the gradient norm cannot: is this step still buying
+# anything? Measured over round 3: a20_attr sits at |Δxᵀ∇E| ~ 1e-12..1e-9 with Δf at the float64
+# ulp (0 or 7.1e-15) for its last 1000 iterations -- pure spinning -- while a50_attr is still at
+# 1e-5..1e-2 and its Δf is a real 1e-8..1e-7. A threshold in between stops the first and leaves
+# the second alone. 0 = off.
+newton_decrement_tol: 1.0e-8

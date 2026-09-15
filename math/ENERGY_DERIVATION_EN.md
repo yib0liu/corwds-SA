@@ -22,10 +22,10 @@ CLI override actually produces. It was verified against the tree below with
 
 | item | value |
 |---|---|
-| git HEAD | `5088306019ef09efe0ade2cfab8594e8cadc7b03` (**working tree dirty** — 23 entries) |
+| git HEAD | `0a153a90ba91d2fd57d254751fb142f0e085faea` (**working tree dirty** — 7 entries; `config.yml` differs from HEAD) |
 | interpreter | `/opt/conda/envs/crw/bin/python`, 3.11.16 (the default `python` is 3.12 **without** polysolve) |
 | libraries | torch 2.14.0+cpu, numpy 2.4.6, scipy 1.17.1, polyfem-polysolve 0.0.1, pybind11 3.1.0 |
-| C++ extension | `cpp/trajopt_grad_hess.cpython-311-x86_64-linux-gnu.so`, built 2026-09-14T14:11:47Z, sha256[:16] `2b39d059574dc920` |
+| C++ extension | `cpp/trajopt_grad_hess.cpython-311-x86_64-linux-gnu.so`, built 2026-09-15T03:58:54Z, sha256[:16] `6c3f31f3d87400b4` |
 | `backend` / `dtype` / `device` | `cpp` / `float64` / `cpu` |
 | spline order | `k = 4` for **both** the spatial and the temporal spline (`k_sp = k_tmp = 4`) |
 | DOF (10 agents) | full 210, pinned 30 (= 3/agent), free 180 |
@@ -483,17 +483,24 @@ for $H=10,\ v_{\max}=2.1,\ \tau=0.3$ (see §5 for why this is not a safety guara
 **Note**: attraction and "shared end-point" are two independent concepts. Attraction is the grouping explicitly given by the `attraction_constraints` field in the JSON; a shared end-point means several agents have identical `end` coordinates (handled by the target term) and is unrelated to attraction.
 
 Each constraint is a tuple `([ids], t0, t1)` (`parse_attraction_item`). Let $G$ be the number of
-groups with $|{\rm ids}|\ge2$, and for a group let $t_i$ be its `attr_n_t`$=40$ window nodes with
-trapezoidal weights $w_i$. The term is the **time- and group-average**
+groups with $|{\rm ids}|\ge2$, write $m=|{\rm ids}|$ for a group's size, and let $t_i$ be its
+`attr_n_t`$=40$ window nodes with trapezoidal weights $w_i$. The term is the **time-, group- and
+per-agent average**
 
 $$
-E_{\rm attr}=\frac1G\sum_{\rm groups}\ \sum_{k<l\in{\rm ids}}\ \sum_i
+E_{\rm attr}=\frac1G\sum_{\rm groups}\ \frac{1}{m-1}\sum_{k<l\in{\rm ids}}\ \sum_i
 \frac{w_i}{\sum_j w_j}\,h_{\rm attr}\!\big(d^2_{kl}(t_i),\sigma\big),
 $$
 
-so the value does not scale with the window length or with how many groups the scene declares.
-In code this is one factor $\widetilde w_5=w_5/\big(G\sum_j w_j\big)$ applied to each group's raw
-pair sum, in `energy_full` / `ana_grad_full` / `ana_hess_full` and in the six matching C++ blocks.
+so the value does not scale with the window length, with how many groups the scene declares, or
+with how large a group is. The last factor is the **pairing degree**: `make_attraction_groups`
+never reuses an agent, so the groups are disjoint and each member of an $m$-agent group appears in
+exactly $m-1$ pair terms; dividing by $m-1$ is what makes one agent's total pull independent of its
+group size (without it a member of a 4-agent group is pulled $3\times$ as hard as one in a pair).
+It is derived from the grouping, not tuned, and equals $1$ for the 2-agent groups every shipped
+scene uses. In code this is one factor $\widetilde w_5=w_5/\big(G(m-1)\sum_j w_j\big)$ applied to
+each group's raw pair sum, in `energy_full` / `ana_grad_full` / `ana_hess_full` and in the six
+matching C++ blocks.
 
 The density is a **pseudo-Huber penalty on the excess over the target separation**. With
 $d=\sqrt q$, $e=\max(d-\sigma,0)$ and $s=1+e^2/\sigma^2$:
@@ -740,7 +747,7 @@ Stated explicitly, because several of these are easy to over-claim.
 | 2 target | $\\|\gamma(1)-p^*\\|^2$ | `energy_target` | `ana_grad_target` | `ana_hess_target` | $s=1$ only; $c_g$ only | single point | `checks/test_arclen_start.py` (T07) |
 | 3 wall | $b(\mathrm{sdf}(\gamma(s))-d_{\rm wall},\,x_0)$, IPC barrier (§2.3) on the spline SDF $d$ (§2.3.1), $d_{\rm wall}=0.4$, $x_0=0.06$ | `energy_wall` | `ana_grad_wall` | `ana_hess_wall` | $0$ for $\mathrm{sdf}-d_{\rm wall}\ge x_0$; smooth bowl on $(0,x_0)$; $+\infty$ as $u\to0^+$, no constant branch | per-span `_wall_nodes` ≈300 | `checks/test_barrier_domain.py` |
 | 4 collision | $b(d_{kl}-2\tau,\,x_0)$ official IPC barrier, **normalised** form ($\kappa=1/x_0^2$), over the clique, $\tau=0.3$ (contact $d=0.6$), $x_0=0.06$ | `energy_collision` | `ana_grad_collision` | `ana_hess_collision` | $0$ for $d\ge2\tau+x_0$; smooth bowl on $(2\tau,2\tau+x_0)$; $+\infty$ as $d\to2\tau^+$ (no $10^9$ cliff) | `t_coll`=141 on $[0,10]$ s | `test_barrier_domain`, `test_coll_barrier`, `test_ccd_contact` |
-| 5 attraction | pseudo-Huber on the excess $e=\max(d_{kl}-\sigma,0)$: $\sigma^2(\sqrt{1+e^2/\sigma^2}-1)$, $\sigma=1.2$; all pairs in each `attraction_constraints` group, over that group's window; **MEAN** form (÷$\sum w$ ÷$G$) | `energy_attraction` | `ana_grad_attraction` | `ana_hess_attraction` | exactly 0 for $d\le\sigma$ (value and gradient); grows $\sim\sigma e$ (energy **unbounded**, linear in $d$) outside; **gradient** saturates at $\sigma$; only $C^1$ at $d=\sigma$ ($b''$ jumps $0\to1$) | `attr_n_t`=40 per window | `test_deriv_terms`, `checks/diag_attraction.py` |
+| 5 attraction | pseudo-Huber on the excess $e=\max(d_{kl}-\sigma,0)$: $\sigma^2(\sqrt{1+e^2/\sigma^2}-1)$, $\sigma=1.2$; all pairs in each `attraction_constraints` group, over that group's window; **MEAN** form (÷$\sum w$ ÷$G$ ÷$(m-1)$) | `energy_attraction` | `ana_grad_attraction` | `ana_hess_attraction` | exactly 0 for $d\le\sigma$ (value and gradient); grows $\sim\sigma e$ (energy **unbounded**, linear in $d$) outside; **gradient** saturates at $\sigma$; only $C^1$ at $d=\sigma$ ($b''$ jumps $0\to1$) | `attr_n_t`=40 per window | `test_deriv_terms`, `checks/diag_attraction.py` |
 | 6 $c_d$ box | $b(c_d[j],x_0^{\rm box})+b(1-c_d[j],x_0^{\rm box})$ (IPC, §2.3), $j\ge1$, $x_0^{\rm box}=10^{-4}$ | `energy_cd_penalty` | `ana_grad_cd_penalty` | `ana_hess_cd_penalty` | $c_d[1:]$ only — the pinned $c_d[0]$ is excluded | none (affine; closed-form step cap) | `test_arclen_start` (T07), `test_deriv_terms` |
 | 7 mono | $\mathrm{relu}(-u)^2$, $u=T\dot x(t)$, active where $u<-\varepsilon_{\rm mono}$, $\varepsilon_{\rm mono}=10^{-9}$ | `energy_xdot_mono` | `ana_grad_xdot_mono` | `ana_hess_xdot_mono` | hard switch at $u=-\varepsilon$ $\Rightarrow$ value jumps by $\varepsilon^2=10^{-18}$: **not continuous** there, let alone $C^1$; PSD on the active set | `viz_n_t`=40 | `test_deriv_terms` |
 
