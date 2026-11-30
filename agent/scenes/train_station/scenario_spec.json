@@ -1,0 +1,95 @@
+{
+  "scene_name": "train_station",
+  "recommended_sim_time": 32.0,
+  "anchor_meta": {
+    "platform 1":      {"description": "Original Downtown Express boarding gate", "capacity": 6, "status": "open"},
+    "platform 2":      {"description": "Express and regional boarding gate", "capacity": 6, "status": "open"},
+    "departure board": {"description": "Central overhead live train status display", "capacity": 5, "status": "open"},
+    "ticket kiosk":    {"description": "Self-service fare machines and route maps", "capacity": 4, "status": "open"},
+    "coffee stand":    {"description": "Quick takeaway espresso and pastry kiosk", "capacity": 4, "status": "open"},
+    "waiting benches": {"description": "Central concourse seating area", "capacity": 6, "status": "open"},
+    "north entrance":  {"description": "Main street-level station doors", "capacity": 6, "status": "open"}
+  },
+  "world_events": [
+    {
+      "event_id": "we_train_gate_change",
+      "time": 10.0,
+      "description": "Departure Board Flash: Downtown Express moved from platform 1 to platform 2!",
+      "anchor": "platform 2",
+      "radius": 9.5
+    },
+    {
+      "event_id": "we_train_final_call",
+      "time": 21.0,
+      "description": "Station PA Announcement: Final boarding call for the Downtown Express at platform 2!",
+      "anchor": "platform 2",
+      "radius": -1.0
+    }
+  ],
+  "prior_social_graph": [
+    {"from": 4, "to": 5, "affinity": 0.85, "trust": 0.85, "familiarity": 0.90, "note": "Close friends traveling downtown together", "bidirectional": true},
+    {"from": 1, "to": 3, "affinity": 0.60, "trust": 0.72, "familiarity": 0.65, "note": "Take the same morning express train", "bidirectional": true}
+  ],
+  "agent_overrides": {
+    "0": {
+      "name": "Marcus", "role": "hurried_commuter", "initial_mood": "rushed", "initial_energy": 0.72, "initial_social_desire": 0.10,
+      "traits": {"openness": 0.25, "conscientiousness": 0.92, "extraversion": 0.12, "agreeableness": 0.28, "negative_emotionality": 0.78},
+      "values": ["punctuality", "speed"], "communication_style": "Curt and urgent",
+      "interests": {"platform 1": 0.92, "platform 2": 0.90}
+    },
+    "1": {
+      "name": "Chloe", "role": "hurried_commuter", "initial_mood": "anxious", "initial_energy": 0.65, "initial_social_desire": 0.28,
+      "traits": {"openness": 0.45, "conscientiousness": 0.85, "extraversion": 0.35, "agreeableness": 0.58, "negative_emotionality": 0.76},
+      "values": ["reliability", "calm"], "communication_style": "Quick and slightly tense",
+      "interests": {"platform 1": 0.90, "platform 2": 0.88, "departure board": 0.60}
+    },
+    "2": {
+      "name": "Victor", "role": "station_staff", "initial_mood": "helpful", "initial_energy": 0.84, "initial_social_desire": 0.88,
+      "traits": {"openness": 0.65, "conscientiousness": 0.88, "extraversion": 0.86, "agreeableness": 0.90, "negative_emotionality": 0.18},
+      "values": ["service", "clarity"], "communication_style": "Clear and reassuring",
+      "interests": {"departure board": 0.94, "platform 2": 0.80, "ticket kiosk": 0.70}
+    },
+    "3": {
+      "name": "Sofia", "role": "commuter", "initial_mood": "alert", "initial_energy": 0.78, "initial_social_desire": 0.68,
+      "traits": {"openness": 0.72, "conscientiousness": 0.82, "extraversion": 0.68, "agreeableness": 0.80, "negative_emotionality": 0.30},
+      "values": ["helpfulness", "organization"], "communication_style": "Friendly and informative",
+      "interests": {"departure board": 0.85, "platform 1": 0.80, "platform 2": 0.85, "coffee stand": 0.55}
+    },
+    "4": {
+      "name": "Liam", "role": "traveler", "initial_mood": "cheerful", "initial_energy": 0.82, "initial_social_desire": 0.84,
+      "traits": {"openness": 0.78, "conscientiousness": 0.58, "extraversion": 0.84, "agreeableness": 0.84, "negative_emotionality": 0.24},
+      "values": ["friendship", "enjoyment"], "communication_style": "Warm and relaxed",
+      "interests": {"coffee stand": 0.88, "waiting benches": 0.80, "platform 2": 0.78, "platform 1": 0.75}
+    },
+    "5": {
+      "name": "Maya", "role": "traveler", "initial_mood": "expectant", "initial_energy": 0.80, "initial_social_desire": 0.80,
+      "traits": {"openness": 0.75, "conscientiousness": 0.74, "extraversion": 0.76, "agreeableness": 0.82, "negative_emotionality": 0.28},
+      "values": ["friendship", "planning"], "communication_style": "Friendly and organized",
+      "interests": {"waiting benches": 0.86, "coffee stand": 0.72, "platform 2": 0.80, "platform 1": 0.78}
+    },
+    "6": {
+      "name": "Hiro", "role": "tourist", "initial_mood": "uncertain", "initial_energy": 0.74, "initial_social_desire": 0.72,
+      "traits": {"openness": 0.90, "conscientiousness": 0.55, "extraversion": 0.66, "agreeableness": 0.82, "negative_emotionality": 0.62},
+      "values": ["exploration", "politeness"], "communication_style": "Polite and inquisitive",
+      "interests": {"ticket kiosk": 0.90, "departure board": 0.82, "platform 2": 0.78}
+    },
+    "7": {
+      "name": "Aisha", "role": "commuter", "initial_mood": "composed", "initial_energy": 0.80, "initial_social_desire": 0.35,
+      "traits": {"openness": 0.55, "conscientiousness": 0.88, "extraversion": 0.34, "agreeableness": 0.66, "negative_emotionality": 0.22},
+      "values": ["efficiency", "balance"], "communication_style": "Calm and concise",
+      "interests": {"platform 2": 0.94, "coffee stand": 0.50}
+    },
+    "8": {
+      "name": "Gabe", "role": "tired_commuter", "initial_mood": "exhausted", "initial_energy": 0.25, "initial_social_desire": 0.16,
+      "traits": {"openness": 0.40, "conscientiousness": 0.62, "extraversion": 0.20, "agreeableness": 0.60, "negative_emotionality": 0.55},
+      "values": ["rest", "quiet"], "communication_style": "Low-key and brief",
+      "interests": {"waiting benches": 0.96, "coffee stand": 0.60}
+    },
+    "9": {
+      "name": "Zoe", "role": "traveler", "initial_mood": "relaxed", "initial_energy": 0.85, "initial_social_desire": 0.78,
+      "traits": {"openness": 0.88, "conscientiousness": 0.48, "extraversion": 0.80, "agreeableness": 0.78, "negative_emotionality": 0.20},
+      "values": ["spontaneity", "art"], "communication_style": "Easygoing and conversational",
+      "interests": {"platform 1": 0.82, "platform 2": 0.82, "coffee stand": 0.76, "departure board": 0.62}
+    }
+  }
+}

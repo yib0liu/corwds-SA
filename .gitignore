@@ -18,3 +18,5 @@ math/imgs/
 sim/logs/
 prince-15.1-linux-generic-x86_64
 math/tmp/
+slurms/
+llm/

@@ -1,0 +1,9 @@
+{
+  "platform 1":      [6.0, 21.5],
+  "platform 2":      [28.0, 21.5],
+  "departure board": [17.0, 17.5],
+  "ticket kiosk":    [6.5, 11.5],
+  "coffee stand":    [27.5, 11.5],
+  "waiting benches": [17.0, 9.5],
+  "north entrance":  [17.0, 4.0]
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "start": [6.5, 19.5],
+    "goal": "crowd sim poster",
+    "fixed": false,
+    "personality": "Mei is a PhD student presenting her crowd simulation paper and eager for technical feedback."
+  },
+  {
+    "start": [12.0, 14.0],
+    "goal": "crowd sim poster",
+    "fixed": false,
+    "personality": "Lucas is a graphics postdoc researching pedestrian trajectory optimization and social groups."
+  },
+  {
+    "start": [20.0, 17.5],
+    "goal": "llm agents poster",
+    "fixed": false,
+    "personality": "Nadia is a multi-agent systems researcher comparing decentralized LLM protocols and memory architectures."
+  },
+  {
+    "start": [25.0, 19.5],
+    "goal": "llm agents poster",
+    "fixed": false,
+    "personality": "Ben is an enthusiastic first-year PhD student presenting his LLM agent poster."
+  },
+  {
+    "start": [16.0, 19.0],
+    "goal": "gaussian splatting poster",
+    "fixed": false,
+    "personality": "Claire is a senior research scientist known for sharp, skeptical questions about evaluation methodology."
+  },
+  {
+    "start": [22.0, 11.5],
+    "goal": "espresso bar",
+    "fixed": false,
+    "personality": "Omar is an outgoing industry research recruiter looking to meet PhD students working on 3D vision and agents."
+  },
+  {
+    "start": [10.0, 9.5],
+    "goal": "robot manipulation poster",
+    "fixed": false,
+    "personality": "Kenji is a robotics researcher interested in sim-to-real transfer and embodied planning."
+  },
+  {
+    "start": [19.5, 8.0],
+    "goal": "gaussian splatting poster",
+    "fixed": false,
+    "personality": "Elena is a hurried area chair who must check one poster quickly before heading to the hall exit for a committee meeting."
+  },
+  {
+    "start": [13.0, 11.0],
+    "goal": "demo table",
+    "fixed": false,
+    "personality": "Sam is a creative technologist drawn to interactive real-time demos and cross-disciplinary chats."
+  },
+  {
+    "start": [24.0, 14.5],
+    "goal": "crowd sim poster",
+    "fixed": false,
+    "personality": "Rachel is a professor collaborating with Lucas on behavioral animation who wants to catch up at the crowd sim poster."
+  }
+]

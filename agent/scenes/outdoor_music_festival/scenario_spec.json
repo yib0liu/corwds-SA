@@ -1,0 +1,96 @@
+{
+  "scene_name": "outdoor_music_festival",
+  "recommended_sim_time": 36.0,
+  "anchor_meta": {
+    "main stage":      {"description": "Headliner amphitheater stage with full light rig", "capacity": 8, "status": "open"},
+    "indie tent":      {"description": "Shaded acoustic and indie-rock performance tent", "capacity": 6, "status": "open"},
+    "electronic dome": {"description": "360-degree synth and DJ projection dome", "capacity": 6, "status": "open"},
+    "food trucks":     {"description": "Tacos, cold brew, and festival street food row", "capacity": 5, "status": "open"},
+    "water refill":    {"description": "Free chilled hydration and misting station", "capacity": 5, "status": "open"},
+    "merch booth":     {"description": "Band vinyl, posters, and festival shirts", "capacity": 4, "status": "open"},
+    "chill lawn":      {"description": "Grassy shaded meadow with beanbags and ambient sound", "capacity": 6, "status": "open"}
+  },
+  "world_events": [
+    {
+      "event_id": "we_fest_secret_set",
+      "time": 12.0,
+      "description": "Stagehand whispers to nearby crowd: Surprise unannounced guest band just started at the indie tent!",
+      "anchor": "indie tent",
+      "radius": 10.5
+    },
+    {
+      "event_id": "we_fest_headliner",
+      "time": 23.0,
+      "description": "Festival PA Announcement: Headliner opening set begins right now at the main stage!",
+      "anchor": "main stage",
+      "radius": -1.0
+    }
+  ],
+  "prior_social_graph": [
+    {"from": 2, "to": 3, "affinity": 0.86, "trust": 0.84, "familiarity": 0.90, "note": "Came to the festival together for the headliner", "bidirectional": true},
+    {"from": 1, "to": 9, "affinity": 0.80, "trust": 0.78, "familiarity": 0.82, "note": "Festival crew mates who love live electronic sets", "bidirectional": true},
+    {"from": 0, "to": 5, "affinity": 0.72, "trust": 0.70, "familiarity": 0.68, "note": "Met at last summer's indie show", "bidirectional": true}
+  ],
+  "agent_overrides": {
+    "0": {
+      "name": "Maya", "role": "festival_goer", "initial_mood": "hyped", "initial_energy": 0.88, "initial_social_desire": 0.86,
+      "traits": {"openness": 0.92, "conscientiousness": 0.45, "extraversion": 0.86, "agreeableness": 0.78, "negative_emotionality": 0.22},
+      "values": ["discovery", "live music"], "communication_style": "Enthusiastic and expressive",
+      "interests": {"indie tent": 0.96, "main stage": 0.74, "merch booth": 0.65, "water refill": 0.50}
+    },
+    "1": {
+      "name": "Kai", "role": "festival_goer", "initial_mood": "pumped", "initial_energy": 0.90, "initial_social_desire": 0.82,
+      "traits": {"openness": 0.86, "conscientiousness": 0.55, "extraversion": 0.84, "agreeableness": 0.74, "negative_emotionality": 0.24},
+      "values": ["energy", "sound design"], "communication_style": "Upbeat and direct",
+      "interests": {"electronic dome": 0.96, "main stage": 0.72, "water refill": 0.55}
+    },
+    "2": {
+      "name": "Elena", "role": "festival_goer", "initial_mood": "excited", "initial_energy": 0.80, "initial_social_desire": 0.76,
+      "traits": {"openness": 0.74, "conscientiousness": 0.78, "extraversion": 0.74, "agreeableness": 0.80, "negative_emotionality": 0.30},
+      "values": ["friendship", "front-row experience"], "communication_style": "Warm and purposeful",
+      "interests": {"main stage": 0.95, "food trucks": 0.65, "water refill": 0.55}
+    },
+    "3": {
+      "name": "Jordan", "role": "festival_goer", "initial_mood": "hungry", "initial_energy": 0.70, "initial_social_desire": 0.78,
+      "traits": {"openness": 0.76, "conscientiousness": 0.52, "extraversion": 0.78, "agreeableness": 0.85, "negative_emotionality": 0.26},
+      "values": ["good food", "friendship"], "communication_style": "Casual and friendly",
+      "interests": {"food trucks": 0.92, "main stage": 0.86, "chill lawn": 0.62}
+    },
+    "4": {
+      "name": "Noah", "role": "tired_attendee", "initial_mood": "overheated", "initial_energy": 0.28, "initial_social_desire": 0.20,
+      "traits": {"openness": 0.55, "conscientiousness": 0.65, "extraversion": 0.22, "agreeableness": 0.58, "negative_emotionality": 0.74},
+      "values": ["hydration", "comfort"], "communication_style": "Brief and weary",
+      "interests": {"water refill": 0.96, "chill lawn": 0.92, "indie tent": 0.45}
+    },
+    "5": {
+      "name": "Tessa", "role": "photographer", "initial_mood": "curious", "initial_energy": 0.86, "initial_social_desire": 0.88,
+      "traits": {"openness": 0.94, "conscientiousness": 0.62, "extraversion": 0.88, "agreeableness": 0.82, "negative_emotionality": 0.20},
+      "values": ["storytelling", "spontaneity"], "communication_style": "Lively and observant",
+      "interests": {"indie tent": 0.88, "main stage": 0.85, "electronic dome": 0.78, "food trucks": 0.60}
+    },
+    "6": {
+      "name": "Dante", "role": "audiophile", "initial_mood": "selective", "initial_energy": 0.74, "initial_social_desire": 0.28,
+      "traits": {"openness": 0.82, "conscientiousness": 0.72, "extraversion": 0.26, "agreeableness": 0.22, "negative_emotionality": 0.52},
+      "values": ["acoustics", "independence"], "communication_style": "Dry and opinionated",
+      "interests": {"merch booth": 0.92, "indie tent": 0.84, "electronic dome": 0.60, "main stage": 0.20}
+    },
+    "7": {
+      "name": "Sora", "role": "festival_goer", "initial_mood": "relaxed", "initial_energy": 0.68, "initial_social_desire": 0.45,
+      "traits": {"openness": 0.78, "conscientiousness": 0.48, "extraversion": 0.36, "agreeableness": 0.80, "negative_emotionality": 0.20},
+      "values": ["peace", "atmosphere"], "communication_style": "Gentle and unhurried",
+      "interests": {"chill lawn": 0.95, "indie tent": 0.74, "food trucks": 0.65}
+    },
+    "8": {
+      "name": "Rico", "role": "festival_goer", "initial_mood": "ecstatic", "initial_energy": 0.94, "initial_social_desire": 0.95,
+      "traits": {"openness": 0.84, "conscientiousness": 0.38, "extraversion": 0.95, "agreeableness": 0.86, "negative_emotionality": 0.16},
+      "values": ["dancing", "crowd energy"], "communication_style": "High-energy and inviting",
+      "interests": {"main stage": 0.96, "electronic dome": 0.86, "food trucks": 0.60}
+    },
+    "9": {
+      "name": "Lina", "role": "festival_goer", "initial_mood": "curious", "initial_energy": 0.82, "initial_social_desire": 0.76,
+      "traits": {"openness": 0.90, "conscientiousness": 0.58, "extraversion": 0.74, "agreeableness": 0.80, "negative_emotionality": 0.25},
+      "values": ["exploration", "friendship"], "communication_style": "Friendly and open-minded",
+      "interests": {"electronic dome": 0.88, "indie tent": 0.86, "main stage": 0.75, "water refill": 0.55}
+    }
+  }
+}
