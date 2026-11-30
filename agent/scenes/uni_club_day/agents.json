@@ -1,0 +1,62 @@
+[
+  {
+    "start": [4.0, 14.5],
+    "goal": "photography club",
+    "fixed": false,
+    "personality": "Alex is an architecture sophomore who sketches campus buildings and shoots 35mm film."
+  },
+  {
+    "start": [8.5, 11.5],
+    "goal": "gaming club",
+    "fixed": false,
+    "personality": "Jamie is a computer science junior who builds custom mechanical keyboards and plays indie strategy games."
+  },
+  {
+    "start": [21.5, 11.5],
+    "goal": "gaming club",
+    "fixed": false,
+    "personality": "Leo is an outgoing economics exchange student who loves board games, live music, and meeting new people."
+  },
+  {
+    "start": [26.0, 16.5],
+    "goal": "outdoor club",
+    "fixed": false,
+    "personality": "Sarah is a hurried biology grad student with a lab meeting in twenty minutes; she only wants to grab an outdoor club schedule."
+  },
+  {
+    "start": [22.0, 19.5],
+    "goal": "photography club",
+    "fixed": false,
+    "personality": "Chris is a philosophy senior who hosts a retro cinema podcast and shoots black-and-white street photography."
+  },
+  {
+    "start": [11.5, 18.5],
+    "goal": "robotics club",
+    "fixed": false,
+    "personality": "Morgan is a focused mechanical engineering student interested in autonomous drones and embedded systems."
+  },
+  {
+    "start": [18.5, 18.5],
+    "goal": "music club",
+    "fixed": false,
+    "personality": "Priya is a cheerful music club booth host looking to recruit guitarists and vocalists for the afternoon jam."
+  },
+  {
+    "start": [11.5, 10.5],
+    "goal": "film society",
+    "fixed": false,
+    "personality": "Devon is a blunt, selective film major who dislikes crowds and only cares about experimental cinema."
+  },
+  {
+    "start": [18.5, 10.0],
+    "goal": "free coffee cart",
+    "fixed": false,
+    "personality": "Hannah is a tired literature freshman running on three hours of sleep who desperately wants espresso before browsing booths."
+  },
+  {
+    "start": [15.0, 19.5],
+    "goal": "robotics club",
+    "fixed": false,
+    "personality": "Tariq is an enthusiastic robotics club officer demoing a quadruped robot and chatting with passing students."
+  }
+]

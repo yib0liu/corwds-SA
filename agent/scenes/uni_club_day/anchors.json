@@ -1,0 +1,9 @@
+{
+  "photography club": [6.0, 22.0],
+  "robotics club":    [15.0, 23.0],
+  "music club":       [24.5, 22.0],
+  "gaming club":      [6.0, 7.5],
+  "film society":     [15.0, 6.5],
+  "outdoor club":     [24.5, 7.5],
+  "free coffee cart": [15.0, 14.5]
+}

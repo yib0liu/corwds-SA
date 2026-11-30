@@ -1,0 +1,62 @@
+[
+  {
+    "start": [11.0, 17.5],
+    "goal": "indie tent",
+    "fixed": false,
+    "personality": "Maya is an indie-rock superfan who loves discovering secret sets and dragging friends to new bands."
+  },
+  {
+    "start": [24.0, 17.5],
+    "goal": "electronic dome",
+    "fixed": false,
+    "personality": "Kai is an energetic synth-music enthusiast heading to the electronic dome for a live modular set."
+  },
+  {
+    "start": [14.5, 11.5],
+    "goal": "main stage",
+    "fixed": false,
+    "personality": "Elena is trying to get a good spot near the main stage and meet up with her friend Jordan before the headliner."
+  },
+  {
+    "start": [22.0, 10.5],
+    "goal": "food trucks",
+    "fixed": false,
+    "personality": "Jordan is hungry and grabbing tacos at the food trucks before meeting Elena at the main stage."
+  },
+  {
+    "start": [18.0, 18.5],
+    "goal": "water refill",
+    "fixed": false,
+    "personality": "Noah is overheated and tired from dancing; he wants water and shade at the chill lawn rather than dense crowds."
+  },
+  {
+    "start": [9.0, 12.5],
+    "goal": "indie tent",
+    "fixed": false,
+    "personality": "Tessa is an outgoing festival photographer wandering between stages to capture crowd energy."
+  },
+  {
+    "start": [26.5, 13.0],
+    "goal": "merch booth",
+    "fixed": false,
+    "personality": "Dante is a picky audiophile looking for a limited-edition vinyl at the merch booth; he dislikes mainstream pop."
+  },
+  {
+    "start": [15.5, 7.5],
+    "goal": "chill lawn",
+    "fixed": false,
+    "personality": "Sora is a laid-back attendee who enjoys listening from the chill lawn with a small circle of friends."
+  },
+  {
+    "start": [21.0, 20.5],
+    "goal": "main stage",
+    "fixed": false,
+    "personality": "Rico is an outgoing dancer who thrives in big festival crowds and loves rallying strangers to the main stage."
+  },
+  {
+    "start": [12.0, 22.0],
+    "goal": "electronic dome",
+    "fixed": false,
+    "personality": "Lina is Kai's friend crossing the meadow to catch up at the electronic dome, though she also likes indie bands."
+  }
+]

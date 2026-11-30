@@ -1,0 +1,96 @@
+{
+  "scene_name": "uni_club_day",
+  "recommended_sim_time": 35.0,
+  "anchor_meta": {
+    "photography club": {"description": "Darkroom sign-ups and 35mm print showcase", "capacity": 5, "status": "open"},
+    "robotics club":    {"description": "Autonomous rover and quadruped robot live demo", "capacity": 5, "status": "open"},
+    "music club":       {"description": "Acoustic instruments, band sign-ups, and jam corner", "capacity": 6, "status": "open"},
+    "gaming club":      {"description": "Board games, retro consoles, and esports sign-up", "capacity": 6, "status": "open"},
+    "film society":     {"description": "Indie screening calendar and 16mm camera display", "capacity": 4, "status": "open"},
+    "outdoor club":     {"description": "Weekend hiking, climbing, and biking trip board", "capacity": 5, "status": "open"},
+    "free coffee cart": {"description": "Campus student-union espresso and pastry cart", "capacity": 4, "status": "open"}
+  },
+  "world_events": [
+    {
+      "event_id": "we_club_pastries",
+      "time": 12.0,
+      "description": "Barista calls out: Fresh croissants and iced lattes just arrived at the free coffee cart!",
+      "anchor": "free coffee cart",
+      "radius": 8.5
+    },
+    {
+      "event_id": "we_club_jam",
+      "time": 22.0,
+      "description": "PA Announcement: Live acoustic jam and prize raffle starting now at music club!",
+      "anchor": "music club",
+      "radius": -1.0
+    }
+  ],
+  "prior_social_graph": [
+    {"from": 0, "to": 4, "affinity": 0.78, "trust": 0.72, "familiarity": 0.80, "note": "Both love film photography", "bidirectional": true},
+    {"from": 1, "to": 5, "affinity": 0.65, "trust": 0.70, "familiarity": 0.68, "note": "Hardware lab classmates", "bidirectional": true},
+    {"from": 2, "to": 6, "affinity": 0.70, "trust": 0.65, "familiarity": 0.60, "note": "Met at open-mic night", "bidirectional": true}
+  ],
+  "agent_overrides": {
+    "0": {
+      "name": "Alex", "role": "visitor", "initial_mood": "excited", "initial_energy": 0.80, "initial_social_desire": 0.78,
+      "traits": {"openness": 0.85, "conscientiousness": 0.65, "extraversion": 0.75, "agreeableness": 0.80, "negative_emotionality": 0.25},
+      "values": ["creativity", "community"], "communication_style": "Warm and curious",
+      "interests": {"photography club": 0.92, "film society": 0.72, "free coffee cart": 0.65, "music club": 0.55}
+    },
+    "1": {
+      "name": "Jamie", "role": "visitor", "initial_mood": "curious", "initial_energy": 0.75, "initial_social_desire": 0.70,
+      "traits": {"openness": 0.80, "conscientiousness": 0.70, "extraversion": 0.68, "agreeableness": 0.72, "negative_emotionality": 0.30},
+      "values": ["craftsmanship", "learning"], "communication_style": "Friendly and direct",
+      "interests": {"gaming club": 0.90, "robotics club": 0.75, "photography club": 0.50}
+    },
+    "2": {
+      "name": "Leo", "role": "visitor", "initial_mood": "cheerful", "initial_energy": 0.88, "initial_social_desire": 0.90,
+      "traits": {"openness": 0.85, "conscientiousness": 0.42, "extraversion": 0.92, "agreeableness": 0.85, "negative_emotionality": 0.18},
+      "values": ["socializing", "spontaneity"], "communication_style": "Upbeat and expressive",
+      "interests": {"gaming club": 0.82, "music club": 0.85, "free coffee cart": 0.70, "outdoor club": 0.60}
+    },
+    "3": {
+      "name": "Sarah", "role": "hurried_visitor", "initial_mood": "in a hurry", "initial_energy": 0.65, "initial_social_desire": 0.15,
+      "traits": {"openness": 0.30, "conscientiousness": 0.92, "extraversion": 0.15, "agreeableness": 0.40, "negative_emotionality": 0.60},
+      "values": ["punctuality", "efficiency"], "communication_style": "Brief and polite",
+      "interests": {"outdoor club": 0.95, "free coffee cart": 0.35}
+    },
+    "4": {
+      "name": "Chris", "role": "visitor", "initial_mood": "enthusiastic", "initial_energy": 0.82, "initial_social_desire": 0.82,
+      "traits": {"openness": 0.90, "conscientiousness": 0.50, "extraversion": 0.82, "agreeableness": 0.75, "negative_emotionality": 0.28},
+      "values": ["art", "conversation"], "communication_style": "Thoughtful and engaging",
+      "interests": {"photography club": 0.88, "film society": 0.84, "music club": 0.68}
+    },
+    "5": {
+      "name": "Morgan", "role": "visitor", "initial_mood": "focused", "initial_energy": 0.78, "initial_social_desire": 0.35,
+      "traits": {"openness": 0.72, "conscientiousness": 0.82, "extraversion": 0.32, "agreeableness": 0.62, "negative_emotionality": 0.35},
+      "values": ["engineering", "depth"], "communication_style": "Concise and analytical",
+      "interests": {"robotics club": 0.94, "gaming club": 0.55, "free coffee cart": 0.45}
+    },
+    "6": {
+      "name": "Priya", "role": "booth_host", "initial_mood": "energetic", "initial_energy": 0.86, "initial_social_desire": 0.92,
+      "traits": {"openness": 0.80, "conscientiousness": 0.72, "extraversion": 0.90, "agreeableness": 0.86, "negative_emotionality": 0.20},
+      "values": ["music", "welcoming others"], "communication_style": "Warm and inviting",
+      "interests": {"music club": 0.96, "free coffee cart": 0.60, "film society": 0.50}
+    },
+    "7": {
+      "name": "Devon", "role": "visitor", "initial_mood": "skeptical", "initial_energy": 0.68, "initial_social_desire": 0.22,
+      "traits": {"openness": 0.76, "conscientiousness": 0.60, "extraversion": 0.22, "agreeableness": 0.25, "negative_emotionality": 0.55},
+      "values": ["authenticity", "independence"], "communication_style": "Dry and blunt",
+      "interests": {"film society": 0.95, "photography club": 0.65, "music club": 0.20}
+    },
+    "8": {
+      "name": "Hannah", "role": "visitor", "initial_mood": "tired", "initial_energy": 0.35, "initial_social_desire": 0.42,
+      "traits": {"openness": 0.70, "conscientiousness": 0.55, "extraversion": 0.45, "agreeableness": 0.76, "negative_emotionality": 0.52},
+      "values": ["comfort", "curiosity"], "communication_style": "Soft-spoken and friendly",
+      "interests": {"free coffee cart": 0.95, "film society": 0.72, "music club": 0.60}
+    },
+    "9": {
+      "name": "Tariq", "role": "booth_host", "initial_mood": "enthusiastic", "initial_energy": 0.85, "initial_social_desire": 0.84,
+      "traits": {"openness": 0.82, "conscientiousness": 0.78, "extraversion": 0.84, "agreeableness": 0.80, "negative_emotionality": 0.22},
+      "values": ["innovation", "mentorship"], "communication_style": "Clear and enthusiastic",
+      "interests": {"robotics club": 0.96, "gaming club": 0.62, "free coffee cart": 0.55}
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "crowd sim poster":          [6.0, 22.5],
+  "gaussian splatting poster": [16.0, 23.0],
+  "llm agents poster":         [26.0, 22.5],
+  "robot manipulation poster": [6.0, 7.0],
+  "demo table":                [16.0, 14.5],
+  "espresso bar":              [26.0, 7.0],
+  "hall exit":                 [16.0, 3.5]
+}

@@ -1,0 +1,62 @@
+[
+  {
+    "start": [14.0, 5.5],
+    "goal": "platform 1",
+    "fixed": false,
+    "personality": "Marcus is a hurried financial analyst running late for the Downtown Express; he hates delays and ignores small talk."
+  },
+  {
+    "start": [19.5, 6.0],
+    "goal": "platform 1",
+    "fixed": false,
+    "personality": "Chloe is a stressed commuter trying to reach platform 1 before boarding closes."
+  },
+  {
+    "start": [15.5, 15.5],
+    "goal": "departure board",
+    "fixed": false,
+    "personality": "Victor is a friendly station attendant checking the departure board and helping confused passengers."
+  },
+  {
+    "start": [20.5, 15.0],
+    "goal": "departure board",
+    "fixed": false,
+    "personality": "Sofia is an attentive commuter checking the board for the Downtown Express before walking to her platform."
+  },
+  {
+    "start": [9.0, 8.5],
+    "goal": "coffee stand",
+    "fixed": false,
+    "personality": "Liam is meeting his friend Maya before they catch the express train together; he wants to grab two coffees."
+  },
+  {
+    "start": [25.0, 8.5],
+    "goal": "waiting benches",
+    "fixed": false,
+    "personality": "Maya arrived early and is heading to the waiting benches to spot her friend Liam before boarding."
+  },
+  {
+    "start": [9.5, 14.5],
+    "goal": "ticket kiosk",
+    "fixed": false,
+    "personality": "Hiro is a visiting tourist unsure which platform serves the Downtown Express and happy to ask locals for directions."
+  },
+  {
+    "start": [24.0, 17.0],
+    "goal": "platform 2",
+    "fixed": false,
+    "personality": "Aisha is an organized regional commuter heading smoothly toward platform 2."
+  },
+  {
+    "start": [12.5, 11.5],
+    "goal": "waiting benches",
+    "fixed": false,
+    "personality": "Gabe is an exhausted night-shift nurse with low energy who just wants a quiet seat until his local train arrives."
+  },
+  {
+    "start": [22.0, 11.0],
+    "goal": "platform 1",
+    "fixed": false,
+    "personality": "Zoe is an easygoing freelance photographer heading to platform 1 for a day trip downtown."
+  }
+]

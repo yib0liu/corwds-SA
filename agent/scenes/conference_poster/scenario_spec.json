@@ -1,0 +1,96 @@
+{
+  "scene_name": "conference_poster",
+  "recommended_sim_time": 35.0,
+  "anchor_meta": {
+    "crowd sim poster":          {"description": "Decentralized social-physical crowd simulation poster", "capacity": 5, "status": "open"},
+    "gaussian splatting poster": {"description": "Dynamic 4D Gaussian splatting for interactive scenes", "capacity": 5, "status": "open"},
+    "llm agents poster":         {"description": "Consent-gated multi-agent LLM coordination poster", "capacity": 5, "status": "open"},
+    "robot manipulation poster": {"description": "Dexterous bimanual manipulation from human video", "capacity": 5, "status": "open"},
+    "demo table":                {"description": "Live real-time GPU simulation and character demo", "capacity": 6, "status": "open"},
+    "espresso bar":              {"description": "Conference coffee break and networking counter", "capacity": 5, "status": "open"},
+    "hall exit":                 {"description": "Main auditorium doors for keynote and award talks", "capacity": 8, "status": "open"}
+  },
+  "world_events": [
+    {
+      "event_id": "we_conf_demo",
+      "time": 10.0,
+      "description": "Demo Chair announces nearby: Live real-time interactive crowd demo just started at the demo table!",
+      "anchor": "demo table",
+      "radius": 8.5
+    },
+    {
+      "event_id": "we_conf_keynote",
+      "time": 24.0,
+      "description": "Hall PA Announcement: Best Paper award session begins in 5 minutes—head toward hall exit when ready.",
+      "anchor": "hall exit",
+      "radius": -1.0
+    }
+  ],
+  "prior_social_graph": [
+    {"from": 1, "to": 9, "affinity": 0.82, "trust": 0.85, "familiarity": 0.88, "note": "Co-authors on crowd animation paper", "bidirectional": true},
+    {"from": 0, "to": 3, "affinity": 0.72, "trust": 0.70, "familiarity": 0.75, "note": "Same university lab", "bidirectional": true},
+    {"from": 2, "to": 4, "affinity": 0.55, "trust": 0.75, "familiarity": 0.65, "note": "Met on last year's workshop panel", "bidirectional": true}
+  ],
+  "agent_overrides": {
+    "0": {
+      "name": "Mei", "role": "presenter", "initial_mood": "eager", "initial_energy": 0.82, "initial_social_desire": 0.84,
+      "traits": {"openness": 0.86, "conscientiousness": 0.82, "extraversion": 0.74, "agreeableness": 0.82, "negative_emotionality": 0.30},
+      "values": ["rigor", "collaboration"], "communication_style": "Clear and enthusiastic",
+      "interests": {"crowd sim poster": 0.96, "llm agents poster": 0.80, "demo table": 0.75}
+    },
+    "1": {
+      "name": "Lucas", "role": "researcher", "initial_mood": "curious", "initial_energy": 0.78, "initial_social_desire": 0.76,
+      "traits": {"openness": 0.88, "conscientiousness": 0.72, "extraversion": 0.72, "agreeableness": 0.78, "negative_emotionality": 0.25},
+      "values": ["discovery", "mentorship"], "communication_style": "Engaged and technical",
+      "interests": {"crowd sim poster": 0.92, "demo table": 0.82, "gaussian splatting poster": 0.70, "espresso bar": 0.55}
+    },
+    "2": {
+      "name": "Nadia", "role": "researcher", "initial_mood": "focused", "initial_energy": 0.76, "initial_social_desire": 0.62,
+      "traits": {"openness": 0.84, "conscientiousness": 0.80, "extraversion": 0.58, "agreeableness": 0.68, "negative_emotionality": 0.32},
+      "values": ["precision", "interdisciplinary work"], "communication_style": "Sharp and concise",
+      "interests": {"llm agents poster": 0.94, "crowd sim poster": 0.78, "demo table": 0.65}
+    },
+    "3": {
+      "name": "Ben", "role": "presenter", "initial_mood": "excited", "initial_energy": 0.88, "initial_social_desire": 0.88,
+      "traits": {"openness": 0.85, "conscientiousness": 0.68, "extraversion": 0.86, "agreeableness": 0.84, "negative_emotionality": 0.26},
+      "values": ["openness", "networking"], "communication_style": "Energetic and approachable",
+      "interests": {"llm agents poster": 0.96, "demo table": 0.78, "espresso bar": 0.65}
+    },
+    "4": {
+      "name": "Claire", "role": "senior_critic", "initial_mood": "analytical", "initial_energy": 0.72, "initial_social_desire": 0.38,
+      "traits": {"openness": 0.80, "conscientiousness": 0.85, "extraversion": 0.36, "agreeableness": 0.24, "negative_emotionality": 0.42},
+      "values": ["scientific rigor", "skepticism"], "communication_style": "Blunt and probing",
+      "interests": {"gaussian splatting poster": 0.90, "crowd sim poster": 0.72, "llm agents poster": 0.65}
+    },
+    "5": {
+      "name": "Omar", "role": "recruiter", "initial_mood": "upbeat", "initial_energy": 0.85, "initial_social_desire": 0.92,
+      "traits": {"openness": 0.76, "conscientiousness": 0.65, "extraversion": 0.94, "agreeableness": 0.84, "negative_emotionality": 0.18},
+      "values": ["talent", "connection"], "communication_style": "Warm and outgoing",
+      "interests": {"espresso bar": 0.86, "demo table": 0.82, "llm agents poster": 0.78, "gaussian splatting poster": 0.74}
+    },
+    "6": {
+      "name": "Kenji", "role": "researcher", "initial_mood": "calm", "initial_energy": 0.74, "initial_social_desire": 0.30,
+      "traits": {"openness": 0.74, "conscientiousness": 0.82, "extraversion": 0.28, "agreeableness": 0.65, "negative_emotionality": 0.30},
+      "values": ["embodied AI", "focus"], "communication_style": "Quiet and thoughtful",
+      "interests": {"robot manipulation poster": 0.95, "demo table": 0.70, "espresso bar": 0.45}
+    },
+    "7": {
+      "name": "Elena", "role": "hurried_reviewer", "initial_mood": "in a hurry", "initial_energy": 0.60, "initial_social_desire": 0.18,
+      "traits": {"openness": 0.55, "conscientiousness": 0.94, "extraversion": 0.20, "agreeableness": 0.45, "negative_emotionality": 0.58},
+      "values": ["deadlines", "duty"], "communication_style": "Crisp and brief",
+      "interests": {"gaussian splatting poster": 0.88, "hall exit": 0.85}
+    },
+    "8": {
+      "name": "Sam", "role": "visitor", "initial_mood": "inspired", "initial_energy": 0.84, "initial_social_desire": 0.80,
+      "traits": {"openness": 0.94, "conscientiousness": 0.45, "extraversion": 0.82, "agreeableness": 0.80, "negative_emotionality": 0.22},
+      "values": ["demos", "exploration"], "communication_style": "Curious and lively",
+      "interests": {"demo table": 0.95, "crowd sim poster": 0.76, "gaussian splatting poster": 0.74, "espresso bar": 0.60}
+    },
+    "9": {
+      "name": "Rachel", "role": "professor", "initial_mood": "warm", "initial_energy": 0.75, "initial_social_desire": 0.72,
+      "traits": {"openness": 0.82, "conscientiousness": 0.84, "extraversion": 0.68, "agreeableness": 0.76, "negative_emotionality": 0.24},
+      "values": ["mentorship", "impact"], "communication_style": "Articulate and encouraging",
+      "interests": {"crowd sim poster": 0.92, "llm agents poster": 0.75, "hall exit": 0.70}
+    }
+  }
+}
