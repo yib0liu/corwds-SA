@@ -1,8 +1,8 @@
-# Time Reparameterization by Arc Length
+# Time Reparameterization by a Scalar B-Spline
 
 Spatial curve and basis functions: [Spatial B-Spline Formulation](SPATIAL_BSPLINE_FORMULATION_EN.md).
 
-## 1. Spatial curve and arc-length map
+## 1. Spatial curve and time-to-parameter map
 
 Let
 $$
@@ -11,33 +11,23 @@ $$
 \qquad \gamma\in C^2.
 $$
 
-Define the cumulative arc length and total length by
+The scalar spline $g$ maps physical time directly to the spatial spline parameter:
 $$
 \boxed{
-A(s;c_g)=\int_0^s\|\gamma'(\sigma;c_g)\|\,d\sigma,
-\qquad
-L(c_g)=A(1;c_g).
+g(\cdot;c_d):[0,t_1]\longrightarrow[0,1],
+\qquad s(t;c_d)=g(t;c_d).
+}
+$$
+The reparameterized curve is
+$$
+\boxed{
+\mathbf p(t;c_g,c_d)=\gamma(g(t;c_d);c_g).
 }
 $$
 
-Under the spatial regularity condition in Section 7.1, $A$ is strictly increasing and $A^{-1}(\ell;c_g)$ maps $\ell\in[0,L]$ to $s\in[0,1]$.
+Primes on $\gamma$ denote derivatives with respect to $s$; dots denote derivatives with respect to physical time $t$. The controls $c_g$ determine the spatial curve, and $c_d$ determine the time-to-parameter map.
 
-For physical time $t\in[0,t_1]$, let $g(t;c_d)\in[0,1]$ denote the normalized arc-length coordinate. Then
-$$
-A(s(t;c_g,c_d);c_g)=L(c_g)g(t;c_d),
-$$
-and
-$$
-\boxed{
-s(t;c_g,c_d)=A^{-1}\!\left(L(c_g)g(t;c_d);c_g\right),
-\qquad
-\mathbf p(t;c_g,c_d)=\gamma(s(t;c_g,c_d);c_g).
-}
-$$
-
-Primes on $\gamma$ denote derivatives with respect to $s$; dots denote derivatives with respect to physical time $t$. The formulas below use the exact inverse map; its numerical evaluation remains to be chosen.
-
-## 2. Time normalization and progress spline
+## 2. Time normalization and scalar spline
 
 ### 2.1 Normalized time
 
@@ -58,7 +48,7 @@ $$
 
 For example, $t_1=5\,\mathrm{s}$ assigns five seconds to the full normalized interval $[0,1]$.
 
-### 2.2 Progress spline in physical time
+### 2.2 Time-to-parameter spline
 
 Use the cubic basis from Section 4 of the spatial formulation:
 $$
@@ -69,7 +59,7 @@ U_d=[0,0,0,0,\tfrac14,\tfrac12,\tfrac34,1,1,1,1],
 \qquad N^d_{j,4}(\tau)=N^g_{j,4}(\tau).
 $$
 
-For scalar control values $c_d=(d_0,\ldots,d_6)^\top$, the normalized arc-length progress spline is
+For scalar control values $c_d=(d_0,\ldots,d_6)^\top$, the time-to-parameter spline is
 $$
 \boxed{
 g(t;c_d)=\sum_{j=0}^{6}N^d_{j,4}\!\left(\frac{t}{t_1}\right)d_j.
@@ -78,7 +68,7 @@ $$
 
 Constraints on $c_d$ are collected in Section 7.1.
 
-## 3. Explicit progress and time derivatives
+## 3. Explicit parameter map and time derivatives
 
 With $t_1$ and $c_d$ fixed, $d\tau/dt=1/t_1$. Primes on $N^d$ denote derivatives with respect to $\tau$, and dots denote derivatives with respect to $t$. Applying the chain rule gives
 $$
@@ -92,7 +82,7 @@ $$
 }
 $$
 
-### 3.1 Progress
+### 3.1 Spatial parameter
 
 $$
 \boxed{
@@ -201,45 +191,34 @@ $$
 
 ### 4.1 Position
 
-Hold $c_g,c_d$ fixed when taking time derivatives. Write $s(t)=s(t;c_g,c_d)$, so that
+Hold $c_g,c_d$ fixed when taking time derivatives. Then
 $$
 \boxed{
-\mathbf p(t)=\gamma(s(t);c_g).
+\mathbf p(t)=\gamma(g(t);c_g).
 }
 $$
 
 ### 4.2 Derivatives of the spatial parameter
 
-Write $L=L(c_g)$ and define
-$$
-q(s;c_g)=\|\gamma'(s;c_g)\|,
-\qquad
-q_s(s;c_g)=\frac{\gamma'(s;c_g)\cdot\gamma''(s;c_g)}{q(s;c_g)}.
-$$
-All unmarked spatial arguments below are $(s(t);c_g)$. Differentiating $A(s(t);c_g)=Lg(t)$ gives
-$$
-q\dot s=L\dot g,
-\qquad
-q\ddot s+q_s\dot s^2=L\ddot g.
-$$
-Hence
+Since $s(t)=g(t;c_d)$,
 $$
 \boxed{
 \begin{aligned}
-\dot s(t)&=\frac{L\dot g(t)}{q},\\
-\ddot s(t)&=\frac{L\ddot g(t)}{q}-\frac{L^2q_s\dot g(t)^2}{q^3}.
+\dot s(t)&=\dot g(t),\\
+\ddot s(t)&=\ddot g(t).
 \end{aligned}
 }
 $$
+The explicit expressions for $g,\dot g,\ddot g$ are given in Section 3.
 
 ### 4.3 Velocity and acceleration
 
-Evaluate $\gamma'$ and $\gamma''$ at $(s(t);c_g)$. The chain rule gives
+Evaluate $\gamma'$ and $\gamma''$ at $(g(t;c_d);c_g)$. The chain rule gives
 $$
 \boxed{
 \begin{aligned}
-\dot{\mathbf p}(t)&=\gamma'\dot s(t),\\
-\ddot{\mathbf p}(t)&=\gamma''\dot s(t)^2+\gamma'\ddot s(t).
+\dot{\mathbf p}(t)&=\gamma'\dot g(t),\\
+\ddot{\mathbf p}(t)&=\gamma''\dot g(t)^2+\gamma'\ddot g(t).
 \end{aligned}
 }
 $$
@@ -247,26 +226,32 @@ $$
 The physical speed is
 $$
 \boxed{
-v(t)=\|\dot{\mathbf p}(t)\|=q\,|\dot s(t)|=L|\dot g(t)|.
+v(t)=\|\dot{\mathbf p}(t)\|=\|\gamma'(g(t);c_g)\|\,|\dot g(t)|.
 }
 $$
 
-With nondecreasing progress as in Section 7.1, $v(t)=L\dot g(t)$ and the distance travelled from $t=0$ is $Lg(t)$. For time in seconds and spatial coordinates in metres, $v$ has units of metres per second.
+For time in seconds and spatial coordinates in metres, $v$ has units of metres per second. Since both $\gamma$ and $g$ are $C^2$, their composition $\mathbf p$ is $C^2$ on the time interval. Endpoint derivatives are one-sided.
 
-Since $A'=q>0$ and $A''=q_s$ is continuous, the exact inverse satisfies
+### 4.4 Distance along the curve
+
+The cumulative arc length and total length of the spatial curve are
 $$
-(A^{-1})'(\ell;c_g)=\frac1{q(s;c_g)},
-\qquad
-(A^{-1})''(\ell;c_g)=-\frac{q_s(s;c_g)}{q(s;c_g)^3},
-\qquad s=A^{-1}(\ell;c_g).
+A(s;c_g)=\int_0^s\|\gamma'(\sigma;c_g)\|\,d\sigma,
+\qquad L(c_g)=A(1;c_g).
 $$
-Thus $A^{-1}\in C^2$; with $g,\gamma\in C^2$, both $s(t)$ and $\mathbf p(t)$ are $C^2$. Endpoint derivatives are one-sided.
+For $g(0)=0$ and $\dot g(t)\ge0$, the distance travelled is
+$$
+\boxed{
+\ell(t)=A(g(t;c_d);c_g),
+\qquad \dot\ell(t)=v(t).
+}
+$$
 
 ## 5. Expanded reparameterized trajectory
 
 ### 5.1 Position
 
-With $s(t)=A^{-1}(L(c_g)g(t;c_d);c_g)$, the spatial pieces are selected by the value of $s(t)$.
+Throughout this section, $s(t)=g(t;c_d)$, $\dot s(t)=\dot g(t;c_d)$, and $\ddot s(t)=\ddot g(t;c_d)$. The spatial pieces are selected by the value of $s(t)$.
 
 Expanding $\mathbf p(t;c_g,c_d)=\gamma(s(t);c_g)$ gives
 $$
@@ -404,68 +389,61 @@ $$
 
 The pieces agree through second order at $s(t)\in\{\tfrac14,\tfrac12,\tfrac34\}$.
 
-## 6. Derivatives with respect to control variables
+## 6. Evaluation and derivatives in control variables
 
-Stack the spatial coordinates as $c_g=(\mathbf P_0^\top,\ldots,\mathbf P_6^\top)^\top\in\mathbb R^{14}$ and let $c_d\in\mathbb R^7$. Control derivatives hold $t$, $t_1$, and both knot vectors fixed. All displayed control and mixed derivatives are assumed to exist at the evaluation point.
+Write $c_g=(\mathbf P_0^\top,\ldots,\mathbf P_6^\top)^\top\in\mathbb R^{14}$ and $c_d=(d_0,\ldots,d_6)^\top\in\mathbb R^7$. Control derivatives hold $t$, $t_1$, and the knot vectors fixed.
 
-### 6.1 Sensitivities of the parameter map
+Both splines use the same basis, so in this section
+$$
+N_i(u):=N^g_{i,4}(u)=N^d_{i,4}(u),\qquad \tau=\frac{t}{t_1}.
+$$
+Primes on $N_i$ denote derivatives with respect to its argument. Their polynomial values are listed in Section 6.5.
 
-For $i,j=0,\ldots,6$, define
+### 6.1 Evaluation from the controls
+
+Substituting the scalar spline into the spatial spline gives
+$$
+\boxed{
+s=\sum_{j=0}^{6}N_j(\tau)d_j,\qquad
+\mathbf p(t;c_g,c_d)
+=\sum_{i=0}^{6}N_i\!\left(\sum_{j=0}^{6}N_j(\tau)d_j\right)\mathbf P_i.
+}
+$$
+Using $s$ for the displayed sum, all three evaluated quantities are
 $$
 \boxed{
 \begin{aligned}
-\mathbf S_i&=\nabla_{\mathbf P_i}s,&
-\mathbf U_i&=\nabla_{\mathbf P_i}\dot s,&
-\mathbf V_i&=\nabla_{\mathbf P_i}\ddot s,\\
-r_j&=\frac{\partial s}{\partial d_j},&
-\dot r_j&=\frac{\partial\dot s}{\partial d_j},&
-\ddot r_j&=\frac{\partial\ddot s}{\partial d_j}.
+\mathbf p
+&=\sum_{i=0}^{6}N_i(s)\mathbf P_i,\\
+\dot{\mathbf p}
+&=\frac1{t_1}\sum_{i=0}^{6}\mathbf P_i
+\left[N_i'(s)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)\right],\\
+\ddot{\mathbf p}
+&=\frac1{t_1^2}\sum_{i=0}^{6}\mathbf P_i
+\left[
+N_i''(s)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)^2
++N_i'(s)\left(\sum_{r=0}^{6}N_r''(\tau)d_r\right)
+\right].
 \end{aligned}
 }
 $$
 
-These are derivatives of the arc-length composition in Section 1, retained in chain-rule form below. The vectors $\mathbf S_i,\mathbf U_i,\mathbf V_i$ are two-dimensional columns; $r_j,\dot r_j,\ddot r_j$ are scalars. Dot notation uses equality of the corresponding mixed partial derivatives.
+### 6.2 First derivatives with respect to c_g
 
-### 6.2 Direct derivatives of the spline functions
-
-At fixed $s$, the spatial spline satisfies
-$$
-\boxed{
-\frac{\partial\gamma}{\partial\mathbf P_i}=N^g_{i,4}(s)I_2,\qquad
-\frac{\partial\gamma'}{\partial\mathbf P_i}={N^g_{i,4}}'(s)I_2,\qquad
-\frac{\partial\gamma''}{\partial\mathbf P_i}={N^g_{i,4}}''(s)I_2.
-}
-$$
-
-For the scalar spline,
-$$
-\boxed{
-\frac{\partial g}{\partial d_j}=N^d_{j,4}(t/t_1),\qquad
-\frac{\partial\dot g}{\partial d_j}=\frac{{N^d_{j,4}}'(t/t_1)}{t_1},\qquad
-\frac{\partial\ddot g}{\partial d_j}=\frac{{N^d_{j,4}}''(t/t_1)}{t_1^2}.
-}
-$$
-
-At fixed $s$, $\gamma$ is independent of $c_d$; $g$ is independent of $c_g$. The composed parameter $s(t;c_g,c_d)$ depends on both control vectors.
-
-### 6.3 Chain-rule derivatives with respect to c_g
-
-All spatial quantities below are evaluated at $(s(t;c_g,c_d);c_g)$. The $2\times2$ Jacobian blocks are
+Since $s$ depends only on $c_d$, the $2\times2$ blocks are
 $$
 \boxed{
 \begin{aligned}
-\frac{\partial\mathbf p}{\partial\mathbf P_i}(t;c_g,c_d)
-&=N^g_{i,4}(s)I_2+\gamma'\mathbf S_i^\top,\\
-\frac{\partial\dot{\mathbf p}}{\partial\mathbf P_i}(t;c_g,c_d)
-&={N^g_{i,4}}'(s)\dot s\,I_2
-+\gamma''\dot s\,\mathbf S_i^\top
-+\gamma'\mathbf U_i^\top,\\
-\frac{\partial\ddot{\mathbf p}}{\partial\mathbf P_i}(t;c_g,c_d)
-&=\left[{N^g_{i,4}}''(s)\dot s^2
-+{N^g_{i,4}}'(s)\ddot s\right]I_2\\
-&\quad+(\gamma'''\dot s^2+\gamma''\ddot s)\mathbf S_i^\top
-+2\gamma''\dot s\,\mathbf U_i^\top
-+\gamma'\mathbf V_i^\top.
+\frac{\partial\mathbf p}{\partial\mathbf P_i}
+&=N_i(s)I_2,\\
+\frac{\partial\dot{\mathbf p}}{\partial\mathbf P_i}
+&=\frac1{t_1}N_i'(s)
+\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)I_2,\\
+\frac{\partial\ddot{\mathbf p}}{\partial\mathbf P_i}
+&=\frac1{t_1^2}\left[
+N_i''(s)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)^2
++N_i'(s)\left(\sum_{r=0}^{6}N_r''(\tau)d_r\right)
+\right]I_2.
 \end{aligned}
 }
 $$
@@ -478,23 +456,35 @@ $$
 \end{bmatrix}\in\mathbb R^{2\times14}.
 $$
 
-### 6.4 Chain-rule derivatives with respect to c_d
+### 6.3 First derivatives with respect to c_d
 
-For $j=0,\ldots,6$,
+The scalar map gives
+$$
+\frac{\partial s}{\partial d_j}=N_j(\tau),\qquad
+\frac{\partial\dot s}{\partial d_j}=\frac{N_j'(\tau)}{t_1},\qquad
+\frac{\partial\ddot s}{\partial d_j}=\frac{N_j''(\tau)}{t_1^2}.
+$$
+For $j=0,\ldots,6$, the two-dimensional columns are
 $$
 \boxed{
 \begin{aligned}
 \frac{\partial\mathbf p}{\partial d_j}
-&=\gamma'r_j,\\
+&=\sum_{i=0}^{6}\mathbf P_i\left[N_i'(s)N_j(\tau)\right],\\
 \frac{\partial\dot{\mathbf p}}{\partial d_j}
-&=\gamma''\dot s\,r_j+\gamma'\dot r_j,\\
+&=\frac1{t_1}\sum_{i=0}^{6}\mathbf P_i\left[
+N_i''(s)N_j(\tau)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)
++N_i'(s)N_j'(\tau)
+\right],\\
 \frac{\partial\ddot{\mathbf p}}{\partial d_j}
-&=(\gamma'''\dot s^2+\gamma''\ddot s)r_j
-+2\gamma''\dot s\,\dot r_j+\gamma'\ddot r_j.
+&=\frac1{t_1^2}\sum_{i=0}^{6}\mathbf P_i\left[
+N_i'''(s)N_j(\tau)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)^2\right.\\
+&\quad+N_i''(s)N_j(\tau)\left(\sum_{r=0}^{6}N_r''(\tau)d_r\right)
++2N_i''(s)N_j'(\tau)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)\\
+&\quad\left.+N_i'(s)N_j''(\tau)\right].
 \end{aligned}
 }
 $$
-These are two-dimensional columns evaluated at $(t;c_g,c_d)$. For each $\mathbf f\in\{\mathbf p,\dot{\mathbf p},\ddot{\mathbf p}\}$,
+For each $\mathbf f\in\{\mathbf p,\dot{\mathbf p},\ddot{\mathbf p}\}$,
 $$
 \frac{\partial\mathbf f}{\partial c_d}
 =\begin{bmatrix}
@@ -503,45 +493,122 @@ $$
 \end{bmatrix}\in\mathbb R^{2\times7}.
 $$
 
-The acceleration Jacobians in Sections 6.3–6.4 involve $\gamma'''$ and apply inside each open spatial knot span. At a knot, they exist when the corresponding one-sided expressions agree.
+### 6.4 Second derivatives with respect to the controls
 
-### 6.5 Second control derivatives of position
-
-Define the second sensitivities of the parameter map:
-$$
-M_{ik,ab}=\frac{\partial^2s}{\partial P_{i,a}\partial P_{k,b}},\qquad
-\mathbf W_{ij}=\nabla_{\mathbf P_i}\!\left(\frac{\partial s}{\partial d_j}\right),\qquad
-h_{jk}=\frac{\partial^2s}{\partial d_j\partial d_k}.
-$$
-
-For coordinates $a,b\in\{1,2\}$, with coordinate unit vectors $\mathbf e_a,\mathbf e_b$, the spatial–spatial position derivative is
+**Spatial–spatial blocks.** Each evaluated quantity is linear in $c_g$. For $a,b\in\{1,2\}$ and $\mathbf f\in\{\mathbf p,\dot{\mathbf p},\ddot{\mathbf p}\}$,
 $$
 \boxed{
-\frac{\partial^2\mathbf p}{\partial P_{i,a}\partial P_{k,b}}
-={N^g_{i,4}}'(s)\mathbf e_a S_{k,b}
-+{N^g_{k,4}}'(s)\mathbf e_b S_{i,a}
-+\gamma''S_{i,a}S_{k,b}
-+\gamma'M_{ik,ab}.
+\frac{\partial^2\mathbf f}{\partial P_{i,a}\partial P_{h,b}}=\mathbf0.
 }
 $$
-Here $S_{i,a}$ denotes the $a$-th entry of $\mathbf S_i$.
 
-The spatial–temporal block, with spatial coordinates indexing columns, is
+**Spatial–temporal blocks.** With spatial coordinates indexing columns,
 $$
 \boxed{
+\begin{aligned}
 \frac{\partial}{\partial\mathbf P_i}
 \left(\frac{\partial\mathbf p}{\partial d_j}\right)
-=r_j\left[{N^g_{i,4}}'(s)I_2+\gamma''\mathbf S_i^\top\right]
-+\gamma'\mathbf W_{ij}^\top.
+&=N_i'(s)N_j(\tau)I_2,\\
+\frac{\partial}{\partial\mathbf P_i}
+\left(\frac{\partial\dot{\mathbf p}}{\partial d_j}\right)
+&=\frac1{t_1}\left[
+N_i''(s)N_j(\tau)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)
++N_i'(s)N_j'(\tau)
+\right]I_2,\\
+\frac{\partial}{\partial\mathbf P_i}
+\left(\frac{\partial\ddot{\mathbf p}}{\partial d_j}\right)
+&=\frac1{t_1^2}\left[
+N_i'''(s)N_j(\tau)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)^2\right.\\
+&\quad+N_i''(s)N_j(\tau)\left(\sum_{r=0}^{6}N_r''(\tau)d_r\right)
++2N_i''(s)N_j'(\tau)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)\\
+&\quad\left.+N_i'(s)N_j''(\tau)\right]I_2.
+\end{aligned}
 }
 $$
-The temporal–temporal derivative is
+
+**Temporal–temporal blocks.** Inside each cubic spatial span, $N_i''''(s)=0$, giving
 $$
 \boxed{
+\begin{aligned}
 \frac{\partial^2\mathbf p}{\partial d_j\partial d_k}
-=\gamma''r_jr_k+\gamma'h_{jk}.
+&=\sum_{i=0}^{6}\mathbf P_i\left[N_i''(s)N_j(\tau)N_k(\tau)\right],\\
+\frac{\partial^2\dot{\mathbf p}}{\partial d_j\partial d_k}
+&=\frac1{t_1}\sum_{i=0}^{6}\mathbf P_i\left[
+N_i'''(s)N_j(\tau)N_k(\tau)\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)\right.\\
+&\quad\left.+N_i''(s)\bigl(N_j'(\tau)N_k(\tau)+N_j(\tau)N_k'(\tau)\bigr)
+\right],\\
+\frac{\partial^2\ddot{\mathbf p}}{\partial d_j\partial d_k}
+&=\frac1{t_1^2}\sum_{i=0}^{6}\mathbf P_i\left[
+N_i'''(s)N_j(\tau)N_k(\tau)\left(\sum_{r=0}^{6}N_r''(\tau)d_r\right)\right.\\
+&\quad+2N_i'''(s)\bigl(N_j'(\tau)N_k(\tau)+N_j(\tau)N_k'(\tau)\bigr)
+\left(\sum_{r=0}^{6}N_r'(\tau)d_r\right)\\
+&\quad\left.+N_i''(s)\bigl(
+N_j''(\tau)N_k(\tau)+2N_j'(\tau)N_k'(\tau)+N_j(\tau)N_k''(\tau)
+\bigr)\right].
+\end{aligned}
 }
 $$
+
+Position has continuous second control derivatives. The velocity control Hessian and the acceleration control Jacobian and Hessian involve third spatial derivatives; at spatial knots, their existence requires the corresponding one-sided derivatives to match. The formulas above involving $N_i'''$ are classical derivatives inside open spatial spans. At domain endpoints, derivatives are understood from the admissible side.
+
+### 6.5 Polynomial values used in the formulas
+
+For either argument $u=s$ or $u=\tau$, select the interval containing $u$. Unlisted indices have zero basis values and derivatives on that interval.
+
+| Interval | $i$ | $N_i(u)$ | $N_i'(u)$ | $N_i''(u)$ | $N_i'''(u)$ |
+|---|---:|---|---|---|---:|
+| $[0,\tfrac14)$ | 0 | $-64u^3+48u^2-12u+1$ | $-192u^2+96u-12$ | $-384u+96$ | $-384$ |
+| $[0,\tfrac14)$ | 1 | $112u^3-72u^2+12u$ | $336u^2-144u+12$ | $672u-144$ | $672$ |
+| $[0,\tfrac14)$ | 2 | $-\tfrac{176}{3}u^3+24u^2$ | $-176u^2+48u$ | $-352u+48$ | $-352$ |
+| $[0,\tfrac14)$ | 3 | $\tfrac{32}{3}u^3$ | $32u^2$ | $64u$ | $64$ |
+| $[\tfrac14,\tfrac12)$ | 1 | $-16u^3+24u^2-12u+2$ | $-48u^2+48u-12$ | $-96u+48$ | $-96$ |
+| $[\tfrac14,\tfrac12)$ | 2 | $\tfrac{112}{3}u^3-48u^2+18u-\tfrac32$ | $112u^2-96u+18$ | $224u-96$ | $224$ |
+| $[\tfrac14,\tfrac12)$ | 3 | $-32u^3+32u^2-8u+\tfrac23$ | $-96u^2+64u-8$ | $-192u+64$ | $-192$ |
+| $[\tfrac14,\tfrac12)$ | 4 | $\tfrac{32}{3}u^3-8u^2+2u-\tfrac16$ | $32u^2-16u+2$ | $64u-16$ | $64$ |
+| $[\tfrac12,\tfrac34)$ | 2 | $-\tfrac{32}{3}u^3+24u^2-18u+\tfrac92$ | $-32u^2+48u-18$ | $-64u+48$ | $-64$ |
+| $[\tfrac12,\tfrac34)$ | 3 | $32u^3-64u^2+40u-\tfrac{22}{3}$ | $96u^2-128u+40$ | $192u-128$ | $192$ |
+| $[\tfrac12,\tfrac34)$ | 4 | $-\tfrac{112}{3}u^3+64u^2-34u+\tfrac{35}{6}$ | $-112u^2+128u-34$ | $-224u+128$ | $-224$ |
+| $[\tfrac12,\tfrac34)$ | 5 | $16u^3-24u^2+12u-2$ | $48u^2-48u+12$ | $96u-48$ | $96$ |
+| $[\tfrac34,1]$ | 3 | $-\tfrac{32}{3}u^3+32u^2-32u+\tfrac{32}{3}$ | $-32u^2+64u-32$ | $-64u+64$ | $-64$ |
+| $[\tfrac34,1]$ | 4 | $\tfrac{176}{3}u^3-152u^2+128u-\tfrac{104}{3}$ | $176u^2-304u+128$ | $352u-304$ | $352$ |
+| $[\tfrac34,1]$ | 5 | $-112u^3+264u^2-204u+52$ | $-336u^2+528u-204$ | $-672u+528$ | $-672$ |
+| $[\tfrac34,1]$ | 6 | $64u^3-144u^2+108u-27$ | $192u^2-288u+108$ | $384u-288$ | $384$ |
+
+At an interior knot, the third-derivative column gives the right-hand value; at $u=1$, it gives the left-hand value. The spatial interval is selected by $s=\sum_jN_j(\tau)d_j$ and the temporal interval by $\tau=t/t_1$.
+
+### 6.6 A fully polynomial control derivative
+
+For $0\le\tau<\tfrac14$ and $0\le s<\tfrac14$,
+$$
+s=(-64\tau^3+48\tau^2-12\tau+1)d_0
++(112\tau^3-72\tau^2+12\tau)d_1
++(-\tfrac{176}{3}\tau^3+24\tau^2)d_2
++\tfrac{32}{3}\tau^3d_3.
+$$
+The position and representative spatial and temporal control derivatives become
+$$
+\begin{aligned}
+\mathbf p
+&=(-64s^3+48s^2-12s+1)\mathbf P_0
++(112s^3-72s^2+12s)\mathbf P_1\\
+&\quad+(-\tfrac{176}{3}s^3+24s^2)\mathbf P_2
++\tfrac{32}{3}s^3\mathbf P_3,\\[4pt]
+\frac{\partial\mathbf p}{\partial\mathbf P_0}
+&=(-64s^3+48s^2-12s+1)I_2,\\[4pt]
+\frac{\partial\mathbf p}{\partial d_0}
+&=(-64\tau^3+48\tau^2-12\tau+1)\left[
+(-192s^2+96s-12)\mathbf P_0\right.\\
+&\quad\left.+(336s^2-144s+12)\mathbf P_1
++(-176s^2+48s)\mathbf P_2+32s^2\mathbf P_3\right],\\[4pt]
+\frac{\partial^2\mathbf p}{\partial d_0^2}
+&=(-64\tau^3+48\tau^2-12\tau+1)^2\left[
+(-384s+96)\mathbf P_0\right.\\
+&\quad\left.+(672s-144)\mathbf P_1
++(-352s+48)\mathbf P_2+64s\mathbf P_3\right].
+\end{aligned}
+$$
+
+### 6.7 Objective derivatives
 
 For an objective assembled at fixed time samples,
 $$
@@ -563,20 +630,19 @@ $$
 J_{u,m}^\top\nabla^2\Phi_m J_{v,m}
 +\sum_{r=1}^{6}\frac{\partial\Phi_m}{\partial z_{m,r}}
 \frac{\partial^2z_{m,r}}{\partial c_u\partial c_v}
-\right].
+\right],
 $$
-Within smooth spans, second control derivatives of velocity and acceleration are the first and second time derivatives of the position blocks above, assuming the required mixed derivatives exist and commute. These require additional regularity beyond $\mathbf p\in C^2$ in time.
+where the second derivatives of $\mathbf z_m$ are the blocks in Section 6.4 wherever those derivatives exist.
 
 ## 7. Constraints
 
-### 7.1 Regularity, range, and monotonicity
+### 7.1 Time horizon, range, and monotonicity
 
-Use a positive time horizon, a regular spatial curve, and nondecreasing progress controls:
+Use a positive time horizon and nondecreasing scalar control values:
 $$
 \boxed{
 \begin{aligned}
 t_1&>0,\\
-q(s;c_g)&=\|\gamma'(s;c_g)\|>0,\qquad s\in[0,1],\\
 0=d_0&\le d_1\le\cdots\le d_6\le1.
 \end{aligned}
 }
@@ -592,11 +658,11 @@ s(0)&=0,&0\le s(t)&\le1,&\dot s(t)&\ge0.
 }
 $$
 
-Spatial regularity gives $L>0$ and a $C^2$ inverse map. Equal progress control values are allowed; $\dot g(t)=0$ gives $\dot s(t)=0$ and zero physical speed.
+Equal scalar control values are allowed; $\dot g(t)=0$ gives zero physical speed. The $C^2$ composition remains valid when the spatial tangent vanishes.
 
-### 7.2 Progress endpoint conditions
+### 7.2 Parameter endpoint conditions
 
-Clamping gives
+The clamped knot vector gives
 $$
 \begin{aligned}
 g(0)&=d_0,&
@@ -606,7 +672,7 @@ g(t_1)&=d_6,\\
 \end{aligned}
 $$
 
-The final progress acceleration is
+The final parameter acceleration is
 $$
 \ddot g(t_1)=\frac{48d_4-144d_5+96d_6}{t_1^2}.
 $$
