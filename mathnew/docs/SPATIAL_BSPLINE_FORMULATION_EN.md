@@ -319,3 +319,5 @@ $$
 $$
 
 At $s=0$ and $s=1$, derivatives are defined by limits from within $[0,1]$.
+
+Time reparameterization: [Time Reparameterization by Arc Length](TIME_REPARAMETERIZATION_EN.md).
