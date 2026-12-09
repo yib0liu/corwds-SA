@@ -1,7 +1,7 @@
-"""CPU forward timings for (p, p_t, p_tt) with precomputed (s, s_t, s_tt).
+"""CPU forward timings for (p, p_t) with precomputed (s, s_t).
 
 Compare the new evaluator with two unchanged legacy public API paths:
-three SpatialCurve methods, and one shared basis_ders(s, 2) call.
+two SpatialCurve methods, and one shared basis_ders(s, 1) call.
 Sampling, object construction, temporal spline evaluation, and backward are excluded.
 This measures composition with supplied parameters; default evaluate also computes s(t).
 """
@@ -22,23 +22,18 @@ sys.path.pop(0)
 
 
 def legacy_separate(curve, s_values):
-    s, s_t, s_tt = s_values
+    s, s_t = s_values
     p = curve.gamma(s)
     gamma_s = curve.gamma_s(s)
     p_t = gamma_s * s_t.unsqueeze(-1)
-    p_tt = (
-        curve.gamma_ss(s) * s_t.unsqueeze(-1).square()
-        + gamma_s * s_tt.unsqueeze(-1)
-    )
-    return p, p_t, p_tt
+    return p, p_t
 
 
 def legacy_shared(curve, s_values):
-    s, s_t, s_tt = s_values
-    p, gamma_s, gamma_ss = curve.basis_ders(s, max_deriv=2) @ curve.cg
+    s, s_t = s_values
+    p, gamma_s = curve.basis_ders(s, max_deriv=1) @ curve.cg
     p_t = gamma_s * s_t.unsqueeze(-1)
-    p_tt = gamma_ss * s_t.unsqueeze(-1).square() + gamma_s * s_tt.unsqueeze(-1)
-    return p, p_t, p_tt
+    return p, p_t
 
 
 if __name__ == "__main__":
@@ -53,7 +48,7 @@ if __name__ == "__main__":
     curve = SpatialCurve(cg, k=4, n=7)
     print(
         f"PyTorch {torch.__version__}; CPU; float64; 1 thread; no_grad.\n"
-        "Median milliseconds per call; each call returns position, velocity, acceleration.\n"
+        "Median milliseconds per call; each call returns position, velocity.\n"
         "| Samples | New | Old separate | Old shared | Old shared / new | Max IQR/median |\n"
         "|---|---:|---:|---:|---:|---:|",
         flush=True,
@@ -72,7 +67,6 @@ if __name__ == "__main__":
             s_values = (
                 0.1 + 0.8*(t/t1).square(),
                 1.6*t/t1**2,
-                torch.full_like(t, 1.6/t1**2),
             )
             expected = legacy_shared(curve, s_values)
             for actual in (

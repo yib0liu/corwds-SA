@@ -2,8 +2,7 @@
 
 Both implementations use s(t) = sum_j N_j(t / t1) d_j.
 Check the default mapping and the optional supplied-parameter path.
-Position and velocity use legacy public methods; acceleration is obtained
-by differentiating the legacy velocity with respect to physical time.
+Position and velocity use legacy public methods.
 """
 
 import sys
@@ -44,39 +43,32 @@ class TestReparamCurveAgainstMath(unittest.TestCase):
         t = times.clone().requires_grad_(True)
         s = reference.x(t)
         s_t = reference.temporal.x_dot(t)
-        s_tt = torch.autograd.grad(s_t.sum(), t, retain_graph=True)[0]
 
         if supplied_parameters:
             actual = reparam_curve.evaluate(
-                t, self.cg, cd, duration, s_values=(s, s_t, s_tt),
+                t, self.cg, cd, duration, s_values=(s, s_t),
             )
         else:
             actual_parameters = reparam_curve.spatial_parameter(t, cd, duration)
             for name, value, target in zip(
-                ("s", "s_t", "s_tt"), actual_parameters, (s, s_t, s_tt),
+                ("s", "s_t"), actual_parameters, (s, s_t),
             ):
                 with self.subTest(output=name, duration=duration, shape=t.shape):
                     torch.testing.assert_close(value, target, rtol=1e-11, atol=1e-10)
             actual = reparam_curve.evaluate(t, self.cg, cd, duration)
         expected_p = reference.p(t)
         expected_p_t = reference.p_dot(t)
-        expected_p_tt = torch.stack([
-            torch.autograd.grad(
-                expected_p_t[..., axis].sum(), t, retain_graph=True,
-            )[0]
-            for axis in range(2)
-        ], dim=-1)
 
-        expected = (expected_p, expected_p_t, expected_p_tt)
+        expected = (expected_p, expected_p_t)
         errors = []
-        for name, value, target in zip(("p", "p_t", "p_tt"), actual, expected):
+        for name, value, target in zip(("p", "p_t"), actual, expected):
             with self.subTest(output=name, duration=duration, shape=t.shape):
                 torch.testing.assert_close(value, target, rtol=1e-11, atol=1e-10)
             errors.append((value - target).abs().max().item())
         print(
             f"\n{self._testMethodName}: {t.numel()} samples, T={duration:g}, "
             f"max errors p={errors[0]:.3e}, "
-            f"p_t={errors[1]:.3e}, p_tt={errors[2]:.3e}"
+            f"p_t={errors[1]:.3e}"
         )
         return actual
 
@@ -92,7 +84,7 @@ class TestReparamCurveAgainstMath(unittest.TestCase):
     def test_nonlinear_parameter_with_endpoint_stops(self):
         cd = torch.tensor([0.0, 0.0, 0.1, 0.35, 0.7, 1.0, 1.0])
         for duration in (2.5, 7.0):
-            p, p_t, _ = self.compare(
+            p, p_t = self.compare(
                 cd, duration, duration * torch.linspace(0, 1, 513),
             )
             torch.testing.assert_close(p[[0, -1]], self.cg[[0, -1]])
@@ -104,13 +96,13 @@ class TestReparamCurveAgainstMath(unittest.TestCase):
         duration = 3.0
         cd = torch.tensor([0.0, 0.5, 0.5, 0.5, 0.5, 0.8, 1.0])
         times = duration * torch.linspace(0, 1, 513)
-        p, p_t, p_tt = self.compare(cd, duration, times)
+        p, p_t = self.compare(cd, duration, times)
         stationary = (times >= duration/4) & (times <= duration/2)
         torch.testing.assert_close(
             p[stationary], p[stationary][0].expand_as(p[stationary]),
             rtol=0, atol=1e-11,
         )
-        for derivative in (p_t, p_tt):
+        for derivative in (p_t,):
             torch.testing.assert_close(
                 derivative[stationary], torch.zeros_like(derivative[stationary]),
                 rtol=0, atol=1e-11,
@@ -120,13 +112,13 @@ class TestReparamCurveAgainstMath(unittest.TestCase):
         duration = 2.5
         cd = torch.tensor([0.0, 0.0, 0.25, 1.0, 1.0, 1.0, 1.0])
         times = duration * torch.linspace(0, 1, 513)
-        p, p_t, p_tt = self.compare(cd, duration, times)
+        p, p_t = self.compare(cd, duration, times)
         stationary = times >= 3*duration/4
         torch.testing.assert_close(
             p[stationary], self.cg[-1].expand_as(p[stationary]),
             rtol=0, atol=1e-11,
         )
-        for derivative in (p_t, p_tt):
+        for derivative in (p_t,):
             torch.testing.assert_close(
                 derivative[stationary], torch.zeros_like(derivative[stationary]),
                 rtol=0, atol=1e-11,
@@ -149,9 +141,9 @@ class TestReparamCurveAgainstMath(unittest.TestCase):
         for parameter in (0.0, 0.5, 1.0):
             with self.subTest(parameter=parameter):
                 cd = torch.full((7,), parameter)
-                p, p_t, p_tt = self.compare(cd, duration, times)
+                p, p_t = self.compare(cd, duration, times)
                 torch.testing.assert_close(p, p[0].expand_as(p), rtol=0, atol=1e-11)
-                for derivative in (p_t, p_tt):
+                for derivative in (p_t,):
                     torch.testing.assert_close(
                         derivative, torch.zeros_like(derivative), rtol=0, atol=1e-11,
                     )

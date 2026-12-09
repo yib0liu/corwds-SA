@@ -6,12 +6,14 @@ The original module is imported without modifying it or calling its helpers.
 
 import importlib.util
 from pathlib import Path
+import sys
 import unittest
 
 import torch
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 
 
 def load_module(name, path):
@@ -40,7 +42,7 @@ class TestOriginalBSpline(unittest.TestCase):
 
     def test_knot_vector(self):
         torch.testing.assert_close(
-            self.spline.knots, torch.tensor(explicit.KNOTS), rtol=0, atol=0
+            self.spline.knots, torch.tensor(explicit.knots(n=7, k=4)), rtol=0, atol=0
         )
 
     def test_values_and_derivatives_over_domain(self):

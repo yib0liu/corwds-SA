@@ -1,0 +1,479 @@
+{
+  "date": "2026-12-09T02:26:13.868733+00:00",
+  "cpu": "Intel(R) Core(TM) i9-7980XE CPU @ 2.60GHz",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "python": "3.9.18 | packaged by conda-forge | (main, Aug 30 2023, 03:49:32) \n[GCC 12.3.0]",
+  "torch": "2.8.0+cu128",
+  "numpy": "1.24.4",
+  "scipy": "1.9.1",
+  "dtype": "float64",
+  "device": "cpu",
+  "threads": 1,
+  "grad_enabled": false,
+  "samples": [
+    1,
+    32,
+    256
+  ],
+  "min_run_time_seconds": 0.8,
+  "compiler_command": [
+    "/home/liuyibo/anaconda3/bin/x86_64-conda-linux-gnu-c++",
+    "-O3",
+    "-shared",
+    "-std=c++17",
+    "-fPIC",
+    "-I/home/liuyibo/anaconda3/envs/py39/lib/python3.9/site-packages/pybind11/include",
+    "-I/home/liuyibo/anaconda3/envs/py39/include/python3.9",
+    "-I/home/liuyibo/myrepo/crowds-llm/crowds-SA/math/cpp",
+    "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/tests/bspline_cpp_bench.cpp",
+    "/home/liuyibo/myrepo/crowds-llm/crowds-SA/math/cpp/bspline.cpp",
+    "-o",
+    "/tmp/mathnew_basis_bench_f89c0aa5d653d5a2/_bspline_cpp_bench.cpython-39-x86_64-linux-gnu.so"
+  ],
+  "source_sha256": {
+    "mathnew/tests/bspline_cpp_bench.cpp": "78a962438f216a2e9b495bd99d762b6e963d801978946a1908059f25b1aa4c6f",
+    "math/cpp/bspline.cpp": "d30e656528a8b62901d39524a8cabd9e85b4be9d8b178d32cfbc3bda4afbcf15",
+    "math/cpp/bspline.h": "b59fbebcdad001162254a0da2994c436cab57f2a6114c3dbb6f2e3cdbd2425e8",
+    "math/bspline.py": "729a63699e38a9e92d61b82d5cc872b910f238501beb64a65ab3aceb98bd467d",
+    "mathnew/src/bspline.py": "d1011124e42bdc5e7ea34f98bdc294cf137d8b6bd98a463aa600b1bbf3d45ea2",
+    "mathnew/cpp/bspline.cpp": "71c7fb28529e0b13a6618ebf41865b092758e7241ac3cbb94a65c97d7f144041",
+    "mathnew/cpp/bspline.h": "3045cc262c93d35f0c017f8cd1292f347c2a4e1befe534beba29d2ea3e2aa765",
+    "mathnew/cpp/bindings.cpp": "b96136def1cd7a039f5aec83137a1530b107f5a4be24007e1d6be230c37f5f39"
+  },
+  "production_cpp_library": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/_cpp.cpython-39-x86_64-linux-gnu.so",
+  "production_cpp_sha256": "e97d17f949dda7e2852d7387eeb462216913de46f500feb867df1ad21df6e47d",
+  "operation": "N, N_s, N_ss, N_sss together for seven cubic B-spline basis functions",
+  "sample_rule": "[0.43] for Q=1; linspace(0,1,Q) otherwise; all inputs contiguous",
+  "timing_scope": {
+    "included": "native public calls, validation/clamping, boundary overhead, kernel allocations, output allocations/copies",
+    "excluded": "compilation, object/knots setup, input conversions, output stacking/conversions, SciPy checks",
+    "new_python": "four public functions; tuple of four (Q,7) tensors; input validation in each call",
+    "new_cpp": "production mathnew._cpp.bspline; four boundary crossings; tuple of four (Q,7) arrays",
+    "legacy_python": "one public Bspline.basis_ders(s,3); one (4,Q,7) tensor; native clamping",
+    "legacy_cpp": "benchmark-only single batch binding; unchanged math/cpp/bspline.cpp; one (4,Q,7) array with per-sample row copies; native clamping"
+  },
+  "reference": "SciPy BSpline with identity controls; right side at interior knots, left at 1",
+  "tolerance": {
+    "atol": 1e-10,
+    "rtol": 1e-11
+  },
+  "correctness": [
+    {
+      "case": "endpoints",
+      "samples": 2,
+      "errors": {
+        "new_python": {
+          "max_abs": 7.105427357601002e-15,
+          "max_abs_by_derivative": [
+            7.105427357601002e-15,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 7.105427357601002e-15
+        },
+        "new_cpp": {
+          "max_abs": 0.0,
+          "max_abs_by_derivative": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 0.0
+        },
+        "legacy_python": {
+          "max_abs": 0.0,
+          "max_abs_by_derivative": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 0.0
+        },
+        "legacy_cpp": {
+          "max_abs": 0.0,
+          "max_abs_by_derivative": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 0.0
+        }
+      }
+    },
+    {
+      "case": "interior_knots",
+      "samples": 3,
+      "errors": {
+        "new_python": {
+          "max_abs": 2.4424906541753444e-15,
+          "max_abs_by_derivative": [
+            2.4424906541753444e-15,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 1.5426256763212702e-15
+        },
+        "new_cpp": {
+          "max_abs": 1.1102230246251565e-16,
+          "max_abs_by_derivative": [
+            1.1102230246251565e-16,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 7.01193489236941e-17
+        },
+        "legacy_python": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            0.0,
+            0.0,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 1.2631870857957337e-16
+        },
+        "legacy_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            0.0,
+            0.0,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 1.2631870857957337e-16
+        }
+      }
+    },
+    {
+      "case": "nextafter_knots_and_endpoints",
+      "samples": 8,
+      "errors": {
+        "new_python": {
+          "max_abs": 7.283063041541027e-14,
+          "max_abs_by_derivative": [
+            2.708944180085382e-14,
+            7.283063041541027e-14,
+            5.684341886080802e-14,
+            0.0
+          ],
+          "max_scaled": 3.375077994860458e-14
+        },
+        "new_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            3.885780586188048e-16,
+            1.7763568394002505e-15,
+            2.842170943040401e-14,
+            0.0
+          ],
+          "max_scaled": 3.552713678800463e-15
+        },
+        "legacy_python": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            2.220446049250313e-16,
+            2.842170943040401e-14,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 2.2204460492503091e-16
+        },
+        "legacy_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            2.220446049250313e-16,
+            2.842170943040401e-14,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 2.2204460492503091e-16
+        }
+      }
+    },
+    {
+      "case": "uniform_grid",
+      "samples": 257,
+      "errors": {
+        "new_python": {
+          "max_abs": 7.105427357601002e-15,
+          "max_abs_by_derivative": [
+            7.105427357601002e-15,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 7.105427357601002e-15
+        },
+        "new_cpp": {
+          "max_abs": 1.1102230246251565e-16,
+          "max_abs_by_derivative": [
+            1.1102230246251565e-16,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "max_scaled": 8.713443419990691e-17
+        },
+        "legacy_python": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            4.440892098500626e-16,
+            7.105427357601002e-15,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 1.578983857244667e-15
+        },
+        "legacy_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            4.440892098500626e-16,
+            7.105427357601002e-15,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 1.578983857244667e-15
+        }
+      }
+    },
+    {
+      "case": "timing_inputs",
+      "samples": 1,
+      "errors": {
+        "new_python": {
+          "max_abs": 5.329070518200751e-15,
+          "max_abs_by_derivative": [
+            7.216449660063518e-16,
+            4.440892098500626e-15,
+            5.329070518200751e-15,
+            0.0
+          ],
+          "max_scaled": 4.0371746350005735e-15
+        },
+        "new_cpp": {
+          "max_abs": 1.7763568394002505e-15,
+          "max_abs_by_derivative": [
+            0.0,
+            4.440892098500626e-16,
+            1.7763568394002505e-15,
+            0.0
+          ],
+          "max_scaled": 1.3457248783335246e-15
+        },
+        "legacy_python": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            2.220446049250313e-16,
+            3.552713678800501e-15,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 6.728624391667623e-16
+        },
+        "legacy_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            2.220446049250313e-16,
+            3.552713678800501e-15,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 6.728624391667623e-16
+        }
+      }
+    },
+    {
+      "case": "timing_inputs",
+      "samples": 32,
+      "errors": {
+        "new_python": {
+          "max_abs": 4.973799150320701e-14,
+          "max_abs_by_derivative": [
+            1.942890293094024e-14,
+            3.5083047578154947e-14,
+            4.973799150320701e-14,
+            0.0
+          ],
+          "max_scaled": 1.6583286457199688e-14
+        },
+        "new_cpp": {
+          "max_abs": 1.4210854715202004e-14,
+          "max_abs_by_derivative": [
+            2.220446049250313e-16,
+            1.7763568394002505e-15,
+            1.4210854715202004e-14,
+            0.0
+          ],
+          "max_scaled": 1.2191969451234196e-15
+        },
+        "legacy_python": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            8.881784197001252e-16,
+            1.4210854715202004e-14,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 4.960996578505203e-16
+        },
+        "legacy_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            8.881784197001252e-16,
+            1.4210854715202004e-14,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 4.960996578505203e-16
+        }
+      }
+    },
+    {
+      "case": "timing_inputs",
+      "samples": 256,
+      "errors": {
+        "new_python": {
+          "max_abs": 8.881784197001252e-14,
+          "max_abs_by_derivative": [
+            3.236300116782331e-14,
+            8.881784197001252e-14,
+            5.684341886080802e-14,
+            0.0
+          ],
+          "max_scaled": 2.590010035372491e-14
+        },
+        "new_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            3.885780586188048e-16,
+            2.220446049250313e-15,
+            2.842170943040401e-14,
+            0.0
+          ],
+          "max_scaled": 5.4905575036007535e-15
+        },
+        "legacy_python": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            1.7763568394002505e-15,
+            2.842170943040401e-14,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 2.0282283315540108e-15
+        },
+        "legacy_cpp": {
+          "max_abs": 2.842170943040401e-14,
+          "max_abs_by_derivative": [
+            0.0,
+            1.7763568394002505e-15,
+            2.842170943040401e-14,
+            2.842170943040401e-14
+          ],
+          "max_scaled": 2.0282283315540108e-15
+        }
+      }
+    }
+  ],
+  "timings": [
+    {
+      "samples": 1,
+      "new_python": {
+        "median_ms": 1.6159440128831193,
+        "iqr_ms": 0.07757100684102625,
+        "iqr_over_median": 0.04800352377470452,
+        "measurements": 493,
+        "calls_per_measurement": 1
+      },
+      "new_cpp": {
+        "median_ms": 0.0022362969975802116,
+        "iqr_ms": 8.138750854413966e-05,
+        "iqr_over_median": 0.03639387283183098,
+        "measurements": 362,
+        "calls_per_measurement": 1000
+      },
+      "legacy_python": {
+        "median_ms": 0.40856435007299297,
+        "iqr_ms": 0.01637007590034041,
+        "iqr_over_median": 0.04006731350255052,
+        "measurements": 196,
+        "calls_per_measurement": 10
+      },
+      "legacy_cpp": {
+        "median_ms": 0.0007333999965339899,
+        "iqr_ms": 4.2096751712961136e-05,
+        "iqr_over_median": 0.05739944356682327,
+        "measurements": 1096,
+        "calls_per_measurement": 1000
+      }
+    },
+    {
+      "samples": 32,
+      "new_python": {
+        "median_ms": 1.831274501455482,
+        "iqr_ms": 0.07772250319248997,
+        "iqr_over_median": 0.04244175470729088,
+        "measurements": 438,
+        "calls_per_measurement": 1
+      },
+      "new_cpp": {
+        "median_ms": 0.006505639503302517,
+        "iqr_ms": 0.00025657349760877034,
+        "iqr_over_median": 0.03943862820534762,
+        "measurements": 124,
+        "calls_per_measurement": 1000
+      },
+      "legacy_python": {
+        "median_ms": 10.892203994444571,
+        "iqr_ms": 0.37837775016669184,
+        "iqr_over_median": 0.03473840100310998,
+        "measurements": 72,
+        "calls_per_measurement": 1
+      },
+      "legacy_cpp": {
+        "median_ms": 0.008309630065923557,
+        "iqr_ms": 0.0004606600850820534,
+        "iqr_over_median": 0.0554368944739364,
+        "measurements": 929,
+        "calls_per_measurement": 100
+      }
+    },
+    {
+      "samples": 256,
+      "new_python": {
+        "median_ms": 1.9334674943820573,
+        "iqr_ms": 0.0687892606947571,
+        "iqr_over_median": 0.035578183183649734,
+        "measurements": 418,
+        "calls_per_measurement": 1
+      },
+      "new_cpp": {
+        "median_ms": 0.03696822503115982,
+        "iqr_ms": 0.0013167949146008985,
+        "iqr_over_median": 0.03561964128629375,
+        "measurements": 216,
+        "calls_per_measurement": 100
+      },
+      "legacy_python": {
+        "median_ms": 87.42717049608473,
+        "iqr_ms": 1.8758319893095177,
+        "iqr_over_median": 0.021455938453292658,
+        "measurements": 10,
+        "calls_per_measurement": 1
+      },
+      "legacy_cpp": {
+        "median_ms": 0.05859481505467557,
+        "iqr_ms": 0.001948324934346603,
+        "iqr_over_median": 0.033250807815138526,
+        "measurements": 136,
+        "calls_per_measurement": 100
+      }
+    }
+  ]
+}

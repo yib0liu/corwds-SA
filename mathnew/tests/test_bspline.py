@@ -5,6 +5,7 @@ Running this file saves plots/bspline_basis.png next to it.
 
 import importlib.util
 from pathlib import Path
+import sys
 import unittest
 
 import numpy as np
@@ -12,6 +13,7 @@ from scipy.interpolate import BSpline
 import torch
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 _SPEC = importlib.util.spec_from_file_location(
     "mathnew_bspline", Path(__file__).resolve().parents[1] / "src" / "bspline.py"
 )

@@ -1,11 +1,13 @@
-"""The seven cubic B-spline bases in docs/SPATIAL_BSPLINE_FORMULATION_EN.md §4.
+"""Explicit B-spline bases with clamped, uniform knots.
 
-Order k_g = 4, with the fixed clamped knot vector KNOTS below.
+Supported configurations: (n=7, k=4), or (5 <= n <= 15, k=5).
+The default (n=7, k=4) preserves the existing cubic time/spatial splines.
+Quartic evaluation uses the verified tables in spline_basis/coefficients.py.
 All derivatives are with respect to s. Interior knots use the right-hand
 polynomial; derivatives at 0 and 1 are the limits from within [0, 1].
 
 Each function accepts a scalar or a tensor of shape (...) and returns a
-tensor of shape (..., 7). Floating tensors retain their dtype, device, and
+tensor of shape (..., n). Floating tensors retain their dtype, device, and
 autograd connection. Other real inputs are converted to float64; float64
 is recommended for evaluating these expanded polynomials.
 """
@@ -15,12 +17,24 @@ from __future__ import annotations
 import torch
 from torch import Tensor
 
+from mathnew.src.spline_basis import basis as _quartic_basis
 
-KNOTS = (0.0, 0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0, 1.0)
+
+def _configuration(n: int, k: int) -> None:
+    if not ((k == 4 and n == 7) or (k == 5 and n in range(5, 16))):
+        raise ValueError(f"Supported: (n=7, k=4) or (n=5..15, k=5); got n={n}, k={k}")
 
 
-def _parameter(s: float | Tensor) -> Tensor:
+def knots(n: int, k: int) -> tuple[float, ...]:
+    """Return the knot vector for a supported explicit-polynomial configuration."""
+    _configuration(n, k)
+    spans = n - k + 1
+    return (0.0,)*k + tuple(i/spans for i in range(1, spans)) + (1.0,)*k
+
+
+def _parameter(s: float | Tensor, n: int, k: int) -> Tensor:
     """Convert real inputs and enforce the parameter domain without clamping."""
+    _configuration(n, k)
     if not isinstance(s, Tensor):
         s = torch.as_tensor(s, dtype=torch.float64)
     if s.is_complex():
@@ -32,9 +46,19 @@ def _parameter(s: float | Tensor) -> Tensor:
     return s
 
 
-def basis(s: float | Tensor) -> Tensor:
-    """Return N[..., i] = N^g_{i,4}(s), for i = 0, ..., 6."""
-    s = _parameter(s)
+def basis(s: float | Tensor, n: int = 7, k: int = 4, derivative: int = 0) -> Tensor:
+    """Return all n bases or their s derivatives (0 <= derivative < k).
+
+    Example: basis(s, n=15, k=5, derivative=2).
+    At knots, derivatives above the continuity order use the selected span.
+    """
+    s = _parameter(s, n, k)
+    if derivative not in range(k):
+        raise ValueError(f"Expected derivative in 0..{k-1}, got {derivative}")
+    if k == 5:
+        return _quartic_basis(s, n, derivative)
+    if derivative:
+        return (basis_s, basis_ss, basis_sss)[derivative-1](s, n, k)
     shape = s.shape
     s = s.reshape(-1)
     N = s.new_zeros((s.numel(), 7))
@@ -74,9 +98,11 @@ def basis(s: float | Tensor) -> Tensor:
     return N.reshape(shape + (7,))
 
 
-def basis_s(s: float | Tensor) -> Tensor:
-    """Return dN[..., i] = d N^g_{i,4}(s) / ds."""
-    s = _parameter(s)
+def basis_s(s: float | Tensor, n: int = 7, k: int = 4) -> Tensor:
+    """Return dN[..., i] = d N_{i,k}(s) / ds."""
+    s = _parameter(s, n, k)
+    if k == 5:
+        return _quartic_basis(s, n, derivative=1)
     shape = s.shape
     s = s.reshape(-1)
     dN = s.new_zeros((s.numel(), 7))
@@ -116,9 +142,11 @@ def basis_s(s: float | Tensor) -> Tensor:
     return dN.reshape(shape + (7,))
 
 
-def basis_ss(s: float | Tensor) -> Tensor:
-    """Return ddN[..., i] = d² N^g_{i,4}(s) / ds²."""
-    s = _parameter(s)
+def basis_ss(s: float | Tensor, n: int = 7, k: int = 4) -> Tensor:
+    """Return ddN[..., i] = d² N_{i,k}(s) / ds²."""
+    s = _parameter(s, n, k)
+    if k == 5:
+        return _quartic_basis(s, n, derivative=2)
     shape = s.shape
     s = s.reshape(-1)
     ddN = s.new_zeros((s.numel(), 7))
@@ -156,3 +184,23 @@ def basis_ss(s: float | Tensor) -> Tensor:
     ddN[mask, 6] = 384*s3 - 288
 
     return ddN.reshape(shape + (7,))
+
+
+def basis_sss(s: float | Tensor, n: int = 7, k: int = 4) -> Tensor:
+    """Return third derivatives on the selected polynomial span.
+
+    At internal knots these are right-hand values; at 1 they are left-hand
+    values. For k=4 the third derivative generally jumps at internal knots;
+    for k=5 it is continuous.
+    """
+    s = _parameter(s, n, k)
+    if k == 5:
+        return _quartic_basis(s, n, derivative=3)
+    values = s.new_tensor([
+        [-384, 672, -352, 64, 0, 0, 0],
+        [0, -96, 224, -192, 64, 0, 0],
+        [0, 0, -64, 192, -224, 96, 0],
+        [0, 0, 0, -64, 352, -672, 384],
+    ])
+    interval = torch.bucketize(s.contiguous(), s.new_tensor([.25, .5, .75]), right=True)
+    return values[interval]

@@ -22,14 +22,14 @@ DOCUMENT = (Path(__file__).resolve().parents[1] / "docs" /
             "TIME_REPARAMETERIZATION_EN.md").read_text(encoding="utf-8")
 t, s, tau, u = sp.symbols("t s tau u", real=True)
 t1 = sp.Symbol("t1", positive=True)
-st, stt, gt, gtt, a, b, c = sp.symbols("st stt gt gtt a b c", real=True)
+st, gt, a, b, c = sp.symbols("st gt a b c", real=True)
 Ni, Nis, Niss, Nj, Njs, Njss, Nk, delta = sp.symbols(
     "Ni Nis Niss Nj Njs Njss Nk delta", real=True,
 )
 d = sp.symbols("d0:7", real=True)
 P = sp.symbols("P0:7", real=True)
 SYMBOLS = {str(x): x for x in (
-    t, s, tau, u, t1, st, stt, gt, gtt, a, b, c,
+    t, s, tau, u, t1, st, gt, a, b, c,
     Ni, Nis, Niss, Nj, Njs, Njss, Nk, delta, *d, *P,
 )}
 
@@ -50,10 +50,10 @@ def math_expr(latex):
         r"N^d_{j,4}(t/t_1)": "Nj",
         r"N^d_{k,4}(t/t_1)": "Nk",
         "I_2": "delta", r"\mathbf0": "0",
-        r"\ddot s(t)": "stt", r"\dot s(t)": "st", "s(t)": "s",
-        r"\ddot s": "stt", r"\dot s": "st",
-        r"\ddot g(t)": "gtt", r"\dot g(t)": "gt",
-        r"\ddot g": "gtt", r"\dot g": "gt", "t_1": "t1",
+        r"\dot s(t)": "st", "s(t)": "s",
+        r"\dot s": "st",
+        r"\dot g(t)": "gt",
+        r"\dot g": "gt", "t_1": "t1",
         r"\tau": "tau",
         **{rf"\mathbf P_{i}": f"P{i}" for i in range(7)},
         **{f"d_{i}": f"d{i}" for i in range(7)},
@@ -93,8 +93,8 @@ def section(number, document=DOCUMENT):
     return match[1]
 
 
-def pieces(number, document=DOCUMENT):
-    """Read all four expressions, outer factors, and interval conditions."""
+def pieces(number, document=DOCUMENT, expected_pieces=4):
+    """Read the expressions, outer factors, and interval conditions."""
     blocks = [block for block in re.findall(r"\$\$(.*?)\$\$", section(number, document), re.S)
               if r"\begin{cases}" in block]
     assert len(blocks) == 1, f"Section {number}: expected one cases block, got {len(blocks)}"
@@ -103,7 +103,7 @@ def pieces(number, document=DOCUMENT):
     factor = math_expr(factor) if factor else sp.S.One
     body = body.split(r"\end{cases}")[0]
     rows = re.split(r"\\\\\[12pt\]", body)
-    assert len(rows) == 4, f"Section {number}: expected four pieces, got {len(rows)}"
+    assert len(rows) == expected_pieces, f"Section {number}: expected {expected_pieces} pieces, got {len(rows)}"
     result = []
     for row in rows:
         match = re.fullmatch(
@@ -125,8 +125,8 @@ def boxed_derivatives(number):
         section(number), re.S,
     )
     # A continuation row starts with '&', whereas a new equation has a left side.
-    equations = re.split(r"\\\\\s*(?=\\(?:dot|ddot))", block)
-    assert len(equations) == 2, f"Section {number}: expected two derivatives"
+    equations = re.split(r"\\\\\s*(?=\\(?:dot))", block)
+    assert len(equations) == 1, f"Section {number}: expected one derivative"
     return tuple(math_expr(equation.split("&=", 1)[1]) for equation in equations)
 
 
@@ -138,8 +138,8 @@ def control_formulas(number, document=DOCUMENT):
     )
     result = []
     for block in blocks:
-        rows = re.split(r"\\\\\s*(?=\\(?:frac|mathbf|dot|ddot))", block)
-        assert len(rows) == 3, f"Section {number}: expected three quantities"
+        rows = re.split(r"\\\\\s*(?=\\(?:frac|mathbf|dot))", block)
+        assert len(rows) == 2, f"Section {number}: expected two quantities"
         result.append(tuple(finite_sum_expr(row.split("&=", 1)[1]) for row in rows))
     return result
 
@@ -229,7 +229,7 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
 
     def test_document_intervals_and_time_scaling(self):
         self.assertEqual(breaks, tuple(sp.Rational(i, 4) for i in range(5)))
-        for number in ("3.1", "3.2", "3.3", "5.1", "5.2", "5.3"):
+        for number in ("3.1", "3.2", "5.1", "5.2"):
             variable, scale = (t, t1) if number.startswith("3") else (s, sp.S.One)
             for i, (_, interval) in enumerate(pieces(number)):
                 with self.subTest(section=number, piece=i):
@@ -239,7 +239,7 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
                     ))
 
     def test_progress_and_derivatives_from_bspline_definition(self):
-        for order, number in enumerate(("3.1", "3.2", "3.3")):
+        for order, number in enumerate(("3.1", "3.2")):
             for i, (actual, _) in enumerate(pieces(number)):
                 g = sum(N * control for N, control in zip(reference[i], d)).subs(s, t / t1)
                 with self.subTest(derivative=order, piece=i):
@@ -247,19 +247,18 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
 
     def test_position_and_derivatives_from_composition(self):
         S = sp.Function("s")(t)
-        for order, number in enumerate(("5.1", "5.2", "5.3")):
+        for order, number in enumerate(("5.1", "5.2")):
             for i, (actual, _) in enumerate(pieces(number)):
                 gamma = sum(N * control for N, control in zip(reference[i], P))
                 expected = sp.diff(gamma.subs(s, S), t, order).subs({
-                    sp.diff(S, t, 2): stt, sp.diff(S, t): st, S: s,
+                    sp.diff(S, t): st, S: s,
                 })
                 with self.subTest(derivative=order, piece=i):
                     self.assert_identity(actual, expected)
 
-    def test_C2_at_all_internal_knots(self):
-        # Check temporal and spatial pieces through second order. With s=g,
-        # these matching derivatives give a C2 composition.
-        for number in ("3.1", "3.2", "3.3", "5.1", "5.2", "5.3"):
+    def test_position_and_velocity_continuity_at_internal_knots(self):
+        # Check displayed temporal and spatial position/velocity pieces.
+        for number in ("3.1", "3.2", "5.1", "5.2"):
             expressions = [expr for expr, _ in pieces(number)]
             variable, scale = (t, t1) if number.startswith("3") else (s, sp.S.One)
             for i, knot in enumerate(breaks[1:-1]):
@@ -270,32 +269,30 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
                     )
 
     def test_direct_parameter_derivatives(self):
-        actual_st, actual_stt = boxed_derivatives("4.2")
+        actual_st, = boxed_derivatives("4.2")
         self.assert_identity(actual_st, gt)
-        self.assert_identity(actual_stt, gtt)
 
     def test_physical_speed_and_stop(self):
-        velocity, acceleration = boxed_derivatives("4.3")
+        velocity, = boxed_derivatives("4.3")
         ax, ay = sp.symbols("ax ay", real=True)
         speed_squared = sum(velocity.subs(a, coordinate) ** 2 for coordinate in (ax, ay))
         self.assert_identity(speed_squared, (ax ** 2 + ay ** 2) * gt ** 2)
         self.assert_identity(velocity.subs(gt, 0), 0)
-        self.assert_identity(acceleration.subs({gt: 0, gtt: 0}), 0)
 
     def test_physical_derivatives_from_chain_rule(self):
         G = sp.Function("g")(t)
         X, Y = sp.Function("x")(s), sp.Function("y")(s)
         gamma = sp.Matrix([X, Y])
-        gamma_s, gamma_ss = gamma.diff(s), gamma.diff(s, 2)
+        gamma_s = gamma.diff(s)
         documented_p = boxed_derivatives("4.3")
-        for order in (1, 2):
+        for order in (1,):
             derivative = gamma.subs(s, G).diff(t, order)
             for coordinate in range(2):
                 actual = documented_p[order - 1].subs({
-                    a: gamma_s[coordinate], b: gamma_ss[coordinate],
+                    a: gamma_s[coordinate],
                 })
                 expected = derivative[coordinate].subs({
-                    sp.diff(G, t, 2): gtt, sp.diff(G, t): gt, G: s,
+                    sp.diff(G, t): gt, G: s,
                 }).doit()
                 with self.subTest(quantity="p", derivative=order, coordinate=coordinate):
                     self.assert_identity(actual, expected)
@@ -305,11 +302,11 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
         # time increment; x and y independently perturb scalar controls j, k.
         h, x, y = sp.symbols("h x y")
         coefficients = sp.symbols("C0:4")
-        temporal_jets = sp.symbols("J0:3 K0:3")
-        J, K = temporal_jets[:3], temporal_jets[3:]
-        increment = gt*h + gtt*h**2/2
-        increment += x*(J[0] + J[1]*h/t1 + J[2]*h**2/(2*t1**2))
-        increment += y*(K[0] + K[1]*h/t1 + K[2]*h**2/(2*t1**2))
+        temporal_jets = sp.symbols("J0:2 K0:2")
+        J, K = temporal_jets[:2], temporal_jets[2:]
+        increment = gt*h
+        increment += x*(J[0] + J[1]*h/t1)
+        increment += y*(K[0] + K[1]*h/t1)
         polynomial = sp.Poly(sp.expand(sum(
             coefficient*increment**order/sp.factorial(order)
             for order, coefficient in enumerate(coefficients)
@@ -317,9 +314,8 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
         i, j, k = (indices[name] for name in "ijk")
         substitutions = {
             gt: sum(temporal_basis[r, 1]*temporal_controls[r] for r in range(7))/t1,
-            gtt: sum(temporal_basis[r, 2]*temporal_controls[r] for r in range(7))/t1**2,
-            **{J[q]: temporal_basis[j, q] for q in range(3)},
-            **{K[q]: temporal_basis[k, q] for q in range(3)},
+            **{J[q]: temporal_basis[j, q] for q in range(2)},
+            **{K[q]: temporal_basis[k, q] for q in range(2)},
         }
         curve = {
             coefficients[q]: sum(spatial_controls[r]*spatial_basis[r, q] for r in range(7))
@@ -348,7 +344,7 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
         jacobian_g, = control_formulas("6.2")
         jacobian_d, = control_formulas("6.3")
         hessian_gd, hessian_dd = control_formulas("6.4")
-        for order in range(3):
+        for order in range(2):
             with self.subTest(time_derivative=order):
                 self.assert_identity(evaluation[order], expected(order, 0, 0))
                 self.assert_identity(jacobian_g[order], delta*expected(order, 0, 0, spatial=True))
@@ -418,10 +414,9 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
 
     def test_control_formulas_detect_missing_terms_and_time_scaling(self):
         mutations = (
-            ("6.1", 0, 2, r"\frac1{t_1^2}", r"\frac1{t_1}"),
-            ("6.3", 0, 2, r"+2N_i''(s)", r"+N_i''(s)"),
-            ("6.4", 1, 2, r"+2N_i'''(s)", r"+N_i'''(s)"),
-            ("6.4", 1, 2, r"+2N_j'(\tau)N_k'(\tau)", r"+N_j'(\tau)N_k'(\tau)"),
+            ("6.1", 0, 1, r"\frac1{t_1}", r"\frac2{t_1}"),
+            ("6.3", 0, 1, r"+N_i'(s)N_j'(\tau)", r"+2N_i'(s)N_j'(\tau)"),
+            ("6.4", 1, 1, r"+N_j(\tau)N_k'(\tau)", r"+2N_j(\tau)N_k'(\tau)"),
         )
         for number, group, order, before, after in mutations:
             original = section(number)
@@ -447,33 +442,25 @@ class TestTimeReparameterizationSympy(unittest.TestCase):
             with self.subTest(endpoint=row.split("&=")[0].strip()):
                 actual = math_expr(row.split("&=", 1)[1])
                 self.assert_identity(actual, pieces(number)[piece][0].subs(t, time))
-        final_acceleration = re.search(r"\\ddot g\(t_1\)=(.*?)\$\$", section("7.2"), re.S)[1]
-        self.assert_identity(math_expr(final_acceleration), pieces("3.3")[-1][0].subs(t, t1))
 
     def test_stopping_and_stationary_interval(self):
         stopped_controls = {d[4]: 1, d[5]: 1, d[6]: 1}
         self.assert_identity(pieces("3.1")[-1][0].subs(stopped_controls).subs(t, t1), 1)
-        for number in ("3.2", "3.3"):
+        for number in ("3.2",):
             self.assert_identity(pieces(number)[-1][0].subs(stopped_controls).subs(t, t1), 0)
         hold_controls = {d[j]: 1 for j in range(3, 7)}
-        for number, value in (("3.1", 1), ("3.2", 0), ("3.3", 0)):
+        for number, value in (("3.1", 1), ("3.2", 0)):
             self.assert_identity(pieces(number)[-1][0].subs(hold_controls), value)
         self.assert_identity(pieces("5.1")[-1][0].subs(s, 1), P[-1])
         self.assert_identity(pieces("5.2")[-1][0].subs({s: 1, st: 0}), 0)
-        # A stationary continuation requires zero parameter acceleration too.
-        acceleration = pieces("5.3")[-1][0].subs({s: 1, st: 0})
-        self.assert_identity(acceleration, 12 * (P[-1] - P[-2]) * stt)
-        self.assert_identity(acceleration.subs(stt, 0), 0)
         for derivative in boxed_derivatives("4.3"):
-            self.assert_identity(derivative.subs({gt: 0, gtt: 0}), 0)
+            self.assert_identity(derivative.subs({gt: 0}), 0)
 
     def test_detects_changed_coefficients_and_missing_chain_factors(self):
         # Deliberately corrupt copies in memory; the Markdown file is untouched.
         mutations = (
             ("3.1", r"-64\frac{t^3}", r"-63\frac{t^3}"),
             ("3.2", r"\dot g(t;c_d)=\frac1{t_1}", r"\dot g(t;c_d)="),
-            ("3.3", r"\ddot g(t;c_d)=\frac1{t_1^2}", r"\ddot g(t;c_d)=\frac1{t_1}"),
-            ("5.3", r"(-384s(t)+96)\dot s(t)^2", r"(-384s(t)+96)\dot s(t)"),
         )
         for number, before, after in mutations:
             with self.subTest(section=number):
