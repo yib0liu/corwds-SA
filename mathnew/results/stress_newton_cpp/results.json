@@ -1,0 +1,193 @@
+{
+  "seed": 20261209,
+  "cpu": "Intel(R) Core(TM) i9-7980XE CPU @ 2.60GHz",
+  "numpy": "1.24.4",
+  "threads": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libopenblas",
+      "filepath": "/home/liuyibo/anaconda3/envs/py39/lib/python3.9/site-packages/numpy.libs/libopenblas64_p-r0-15028c96.3.21.so",
+      "version": "0.3.21",
+      "threading_layer": "pthreads",
+      "architecture": "SkylakeX"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libgomp",
+      "filepath": "/home/liuyibo/anaconda3/envs/py39/lib/libgomp.so.1.0.0",
+      "version": null
+    }
+  ],
+  "settings": {
+    "n_g": 15,
+    "n_d": 7,
+    "k": 5,
+    "samples": 257,
+    "length_weight": 1.0,
+    "target_weight": 10.0,
+    "fix_start": true,
+    "max_iterations": 200,
+    "gradient_tolerance": 1e-06,
+    "damping": 1e-06
+  },
+  "epsilon": 0.001,
+  "counts": [
+    1000,
+    10000
+  ],
+  "initialization": "Seeded wave, 1-2.5-turn spiral, noisy controls, interleaved equally; random translations and rotations; target distance 2..8.",
+  "timing": "Single-thread independent solves, shared Python Newton and C++ E/g/H. One complete pass per size. Alternating backend order. Total solve time is the sum of per-agent optimize() times, excludes compilation, fixtures, correctness checks, IO and plotting.",
+  "scope": "Only length + target; no interactions. New smoothed length; unchanged native old squared-chord length. Old target scaled by 0.5. c_d unchanged. 1000-agent set is a prefix of 10000, reoptimized in a separate run.",
+  "fixture_sha256": "5056f85eb810992f47a154c0a92714ee6f8c25665bdcc21121f95533ef839a65",
+  "source_sha256": {
+    "mathnew/tests/stress_newton_cpp.py": "6daacc196ea63f7817eaf3bbaf9e20b26319dc7d8aa10644f144f7f00d43f4da",
+    "mathnew/src/newton.py": "db9a938f5475ce100128f5c4d2153016ad842dd0f38f4014534b1b23efc02293",
+    "mathnew/tests/energy_cpp_bench.cpp": "c64221a1e8af958d20b101777b82843f829a943a383d77cff3f6d4603f3a43de",
+    "math/cpp/bspline.cpp": "d30e656528a8b62901d39524a8cabd9e85b4be9d8b178d32cfbc3bda4afbcf15",
+    "math/cpp/grid_sdf.cpp": "58a86d9318e790381ee19102d6fb9b04570fe653df9d583d2c01159d6254a2cc",
+    "math/cpp/grad_hess_core.cpp": "b38c76cf59cd91c805de863577f32bc3757c586472116055b5669aa4b1fe271f",
+    "math/cpp/grad_hess_core.h": "6fc0c42ea414df972ab2c953ac6e055ecc055e092b035c6189255e386df8c567",
+    "math/cpp/bspline.h": "b59fbebcdad001162254a0da2994c436cab57f2a6114c3dbb6f2e3cdbd2425e8",
+    "math/cpp/grid_sdf.h": "d5382e4c1673a195370657a37ade1074ef71a1331992b0ed68b460a068ca3d01",
+    "math/cpp/math_vec.h": "cc46e44a66087c98c449c7158febb15e83f9861e6db312a990ef5ec5f84db04d",
+    "mathnew/cpp/bindings.cpp": "ac61569937d3e59f18f273686b5c5f482074355d84eb13f65bb95a7686e99317",
+    "mathnew/cpp/reparam_curve.cpp": "fecd3845a4698954c664807253c9341408da56cddfc76d6be53583b16f063c6e",
+    "mathnew/cpp/energy.cpp": "e99af2ac15554b4260461d0c06f1f8125536d3a9682d642d6044dcd7407a4470",
+    "mathnew/cpp/bspline.cpp": "660a0e31cdb1029584b03852b001cdc5e7dda6fb68d87ffac78857a6fabdc19c",
+    "mathnew/cpp/energy.h": "18f7dfc9c408e11482839e51c1409a183a549cc8a4e6c643d9cab43c6e1f1846",
+    "mathnew/cpp/cubic_coefficients.h": "adf24b022f88c97744439e42ddc61f1c3455a45b38452d3f9076504d52bacac5",
+    "mathnew/cpp/quartic_coefficients.h": "cd0813ea5789412168a73a20a68b7050aef605de027e9a09bc81725f7c8cb382",
+    "mathnew/cpp/bspline.h": "2363b8eae2b7361976ffb07bdb7b0bfa4f73a291790bd7b61ec08141f38beeaa",
+    "mathnew/cpp/reparam_curve.h": "d47499557d44bad4a0c9bfc0c47ec35a1adb2b2890423e7c3ac0feb71095c2e2"
+  },
+  "results": {
+    "1000": {
+      "batch_wall_seconds": 25.64161872000841,
+      "backends": {
+        "new_cpp": {
+          "status_counts": {
+            "converged": 1000
+          },
+          "total_solve_seconds": 9.888342065140023,
+          "mean_ms": 9.888342065140023,
+          "median_ms": 9.63679249980487,
+          "p95_ms": 17.11357694148319,
+          "p99_ms": 20.359127488191003,
+          "max_ms": 39.879212010418996,
+          "mean_iterations": 30.315,
+          "total_objective_calls": 32777,
+          "correctness_failures": 0,
+          "max_value_error": 1.0658141036401503e-14,
+          "max_converged_energy_gap": 3.028671269333927e-08,
+          "statuses_by_family": {
+            "0": {
+              "converged": 334
+            },
+            "1": {
+              "converged": 333
+            },
+            "2": {
+              "converged": 333
+            }
+          }
+        },
+        "old_cpp": {
+          "status_counts": {
+            "converged": 1000
+          },
+          "total_solve_seconds": 15.42623168019054,
+          "mean_ms": 15.42623168019054,
+          "median_ms": 14.894100495439488,
+          "p95_ms": 26.148410543828504,
+          "p99_ms": 31.221707347867774,
+          "max_ms": 44.01872599555645,
+          "mean_iterations": 24.783,
+          "total_objective_calls": 25783,
+          "correctness_failures": 0,
+          "max_value_error": 2.220446049250313e-16,
+          "max_converged_energy_gap": 7.195377210722498e-10,
+          "statuses_by_family": {
+            "0": {
+              "converged": 334
+            },
+            "1": {
+              "converged": 333
+            },
+            "2": {
+              "converged": 333
+            }
+          }
+        }
+      }
+    },
+    "10000": {
+      "batch_wall_seconds": 255.70021168200765,
+      "backends": {
+        "new_cpp": {
+          "status_counts": {
+            "converged": 9999,
+            "max_iterations": 1
+          },
+          "total_solve_seconds": 98.32038909483526,
+          "mean_ms": 9.832038909483526,
+          "median_ms": 9.478451996983495,
+          "p95_ms": 17.022077348519815,
+          "p99_ms": 20.501154268567923,
+          "max_ms": 93.43698200245854,
+          "mean_iterations": 30.2125,
+          "total_objective_calls": 326526,
+          "correctness_failures": 0,
+          "max_value_error": 1.0658141036401503e-14,
+          "max_converged_energy_gap": 3.444714202771593e-08,
+          "statuses_by_family": {
+            "0": {
+              "converged": 3334
+            },
+            "1": {
+              "converged": 3332,
+              "max_iterations": 1
+            },
+            "2": {
+              "converged": 3333
+            }
+          }
+        },
+        "old_cpp": {
+          "status_counts": {
+            "converged": 10000
+          },
+          "total_solve_seconds": 154.11118822802382,
+          "mean_ms": 15.411118822802381,
+          "median_ms": 14.741775499715004,
+          "p95_ms": 26.183666955330406,
+          "p99_ms": 31.1373594745237,
+          "max_ms": 47.20746500242967,
+          "mean_iterations": 24.6301,
+          "total_objective_calls": 256301,
+          "correctness_failures": 0,
+          "max_value_error": 3.3306690738754696e-16,
+          "max_converged_energy_gap": 7.833265702750225e-10,
+          "statuses_by_family": {
+            "0": {
+              "converged": 3334
+            },
+            "1": {
+              "converged": 3333
+            },
+            "2": {
+              "converged": 3333
+            }
+          }
+        }
+      }
+    }
+  },
+  "pilot_statuses": {
+    "new_cpp:converged": 16,
+    "old_cpp:converged": 16
+  }
+}

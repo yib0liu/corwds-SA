@@ -4,7 +4,6 @@ Trajectory definitions and control derivatives: [Time Reparameterization](TIME_R
 
 ## 1. Controls and trajectory outputs
 
-Collect the spatial and temporal controls into
 $$
 \theta=
 \begin{bmatrix}c_g\\c_d\end{bmatrix}
@@ -12,6 +11,8 @@ $$
 \in\mathbb R^D.
 $$
 Here $n_g$ and $n_d$ are the spatial and temporal control counts, and $D=2n_g+n_d$.
+
+Use $k_g=5$, $k_d=4$, with user-selected $n_g,n_d\in\{5,\ldots,15\}$. Length uses the same spatial basis as the trajectory.
 
 The prescribed duration $t_1>0$ and both knot vectors are fixed during optimization.
 
@@ -41,7 +42,6 @@ Dots denote derivatives with respect to physical time $t$.
 | $t^{(q)}\in[0,t_1]$ | Physical time of sample $q$ |
 | $w_q$ | Quadrature weight of sample $q$ |
 
-At a fixed time, the trajectory derivatives are
 $$
 J_z(t;\theta)=\frac{\partial z}{\partial\theta}
 \in\mathbb R^{4\times D},
@@ -65,7 +65,6 @@ $$
 $$
 evaluated at $(z(t;\theta),t)$.
 
-The chain rule gives
 $$
 \boxed{
 \nabla_\theta F
@@ -73,7 +72,6 @@ $$
 =J_z^\top\nabla_z e.
 }
 $$
-Differentiating both the energy gradient and the trajectory Jacobian gives
 $$
 \boxed{
 \nabla_\theta^2 F
@@ -81,7 +79,6 @@ $$
 +\sum_{a=1}^{4}\frac{\partial e}{\partial z_a}H_{z_a}.
 }
 $$
-The first term propagates the curvature of $e$ through $J_z$. The second term accounts for the curvature of $z$ with respect to the controls. Both contribute to the exact Hessian.
 
 ## 3. Energy over time
 
@@ -95,7 +92,6 @@ E_Q(\theta)=\sum_{q=1}^{Q}w_q\,e(z(t^{(q)};\theta),t^{(q)})
 }
 $$
 The sample times $t^{(q)}$ and weights $w_q$ are fixed with respect to $\theta$.
-The exact derivatives of the discrete energy are
 $$
 \boxed{
 \nabla_\theta E_Q
@@ -113,13 +109,18 @@ J_z^\top(\nabla_z^2e)J_z
 \right]_{t=t^{(q)}}.
 }
 $$
-The sum over $a$ combines the four output components at one time. The sum over $q$ combines contributions from all sampled times.
 
 ## 4. Differentiability
 
-The formulas apply wherever the required derivatives of $e$ and $z$ exist. Within an open spatial spline span, the trajectory expressions are polynomial compositions and the control derivatives above are classical derivatives.
+Continuity below is with respect to controls, with fixed sample parameters and knot vectors.
 
-At spatial knots, second control derivatives of velocity can have different one-sided values. Their piecewise formulas use the selected polynomial; a classical derivative at the knot requires the relevant one-sided derivatives to agree.
+| Quantity | Regularity |
+|---|---|
+| Target energy | $C^\infty$ |
+| Sampled length energy | $C^\infty$ wherever every $\ell_j>0$ |
+| Smoothed sampled length, fixed $\varepsilon>0$ | $C^\infty$, including zero chords |
+| Velocity at fixed $t$, $k_g=4$ | Generally $C^1$ across spatial knots |
+| Velocity at fixed $t$, $k_g=5$ | $C^2$ across simple interior spatial knots; $k_d=4$ suffices |
 
 ## 5. Total path length
 
@@ -142,7 +143,6 @@ $$
 \ell_j=\|\Delta\mathbf x_j\|_2,
 \qquad j=1,\ldots,M.
 $$
-The length energy is the sum of the sampled segment lengths:
 $$
 \boxed{
 E_{\mathrm{length}}(c_g)=L_M(c_g)
@@ -150,7 +150,6 @@ E_{\mathrm{length}}(c_g)=L_M(c_g)
 \approx L(c_g)=\int_0^1\|\gamma_s(s;c_g)\|_2\,ds.
 }
 $$
-This measures the full spatial path. Its samples and basis weights are fixed independently of $c_d$.
 
 For $\ell_j>0$, let $\mathbf u_j=\Delta\mathbf x_j/\ell_j$. The control gradient and Hessian blocks are
 $$
@@ -171,7 +170,25 @@ $$
 $$
 All gradient entries and Hessian blocks involving $c_d$ are zero.
 
-At a zero-length sampled segment, the Euclidean norm is generally nondifferentiable; the derivative formulas above require $\ell_j>0$. The energy itself remains defined with that segment contributing zero.
+### Squared chord lengths (default)
+
+Using the same fixed samples and $b_{ji}$, define
+$$
+E_{\mathrm{squared\ length}}(c_g)
+=\sum_{j=1}^{M}\|\Delta\mathbf x_j\|_2^2,
+\qquad
+\nabla_{\mathbf P_i}E_{\mathrm{squared\ length}}
+=2\sum_{j=1}^{M}b_{ji}\Delta\mathbf x_j,
+$$
+$$
+\frac{\partial^2 E_{\mathrm{squared\ length}}}
+{\partial\mathbf P_i\,\partial\mathbf P_h^\top}
+=2\sum_{j=1}^{M}b_{ji}b_{jh}I_2.
+$$
+This quadratic energy has a constant Hessian and is $C^\infty$, including at zero-length chords.
+All derivatives involving $c_d$ are zero. It sums the squares of individual chord lengths:
+$E_{\mathrm{squared\ length}}=\sum_j\ell_j^2$, whereas $L_M^2=(\sum_j\ell_j)^2$.
+The sampling count is fixed throughout optimization; changing it changes the energy scale.
 
 ## 6. Target position
 
@@ -198,44 +215,95 @@ $$
 $$
 All other gradient entries and Hessian blocks are zero, including those involving $c_d$.
 
-This penalizes the spatial endpoint. Arrival at that endpoint at time $t_1$ is imposed separately by $g(t_1)=d_{n_d-1}=1$, giving $\mathbf p(t_1)=\mathbf P_{n_g-1}$. If $\mathbf P_{n_g-1}$ is fixed to the target as a hard constraint, this energy is identically zero on the feasible set.
-
 With fixed nonnegative weights, the two terms combine as
 $$
-E=\lambda_{\mathrm{length}}E_{\mathrm{length}}
+E=\lambda_{\mathrm{length}}E_{\mathrm{squared\ length}}
 +\lambda_{\mathrm{target}}E_{\mathrm{target}},
 $$
 with the same weighted sums for the control gradient and Hessian.
+The exact length and smoothed length remain separate alternatives.
 
-## 7. Boundary and degenerate cases
+## 7. Boundary conditions
 
-### 7.1 Sampling endpoints
+- Include both endpoints: $s_0=0$, $s_M=1$, $\mathbf x_0=\mathbf P_0$, $\mathbf x_M=\mathbf P_{n_g-1}$.
+- $L_M\le L$. With $M=1$, only the endpoint chord is measured; interior curvature requires more samples.
+- For $E_{\mathrm{length}}$, at $\ell_j=0$ the norm is generally nondifferentiable. Report undefined derivatives; do not silently regularize or assign zero derivatives. Small positive $\ell_j$ can produce large Hessian entries. The default squared-chord energy is smooth at zero.
+- A temporal stop, $\dot g(t)=0$, does not by itself create a zero spatial sampling segment.
+- Fix $\mathbf P_0=\mathbf p_{\mathrm{start}}$ for a prescribed start. Select gradient entries and Hessian blocks for free controls only.
+- Target is a soft penalty. Exact endpoint placement requires $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$; if fixed, its penalty contributes zero to the reduced derivatives.
+- For arrival with zero velocity, impose $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$ and $d_{n_d-2}=d_{n_d-1}=1$, together with the [time-map constraints](TIME_REPARAMETERIZATION_EN.md#7-constraints).
 
-Both endpoints are included exactly:
+## 8. Sampling and Newton minimization
+
+For $S\ge2$ sampling points, set
 $$
-s_0=0,\qquad s_M=1,\qquad
-\mathbf x_0=\mathbf P_0,\qquad \mathbf x_M=\mathbf P_{n_g-1}.
+s_j=\frac{j}{S-1},\qquad j=0,\ldots,S-1.
 $$
-At $s=1$, use the continuous endpoint value of the clamped spline. There are $M+1$ samples and $M$ segments; the first segment is $\mathbf x_1-\mathbf x_0$.
+The same grid is used at every optimization iterate and line-search trial.
+The length objective contains $S-1$ chords; the target objective uses only $\mathbf P_{n_g-1}$.
 
-For $M=1$, $L_M=\|\mathbf P_{n_g-1}-\mathbf P_0\|_2$, so interior curvature is unresolved. In general $L_M\le L$; coincident sampled positions can hide a nonzero-length portion of the curve. Sampling density controls this approximation. Fixed samples at spline knots remain linear functions of $c_g$.
-
-### 7.2 Zero and short segments
-
-When $\ell_j=0$, its energy contribution is zero. If $\Delta\mathbf x_j$ can vary with the free controls, the exact norm has no classical gradient or Hessian there. A derivative evaluation must report this undefined case. Replacing $\ell_j$ in the denominator, dropping the segment, or assigning zero derivatives would change the stated derivatives.
-
-For small positive $\ell_j$, the factor $1/\ell_j$ can make the Hessian ill-conditioned. Any smooth approximation requires a separately specified energy and its consistent derivatives.
-
-A stop caused by $\dot g(t)=0$ is valid and does not by itself create a zero spatial sampling segment: the samples in Section 5 are fixed in $s$.
-
-### 7.3 Fixed controls and target arrival
-
-For a prescribed start, fix $\mathbf P_0=\mathbf p_{\mathrm{start}}$. Assemble optimization derivatives only for free control coordinates, selecting the corresponding gradient entries and Hessian rows and columns from the full formulas.
-
-The target penalty is smooth even at $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$: its gradient is zero and its full $\mathbf P_{n_g-1}$ Hessian is $I_2$. A finite penalty weight allows a tradeoff with path length. Exact endpoint placement uses the constraint $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$; then those coordinates are fixed and this penalty contributes zero to the reduced derivatives.
-
-For the cubic time spline, sufficient conditions for reaching the exact target with zero velocity at $t_1$ are
+Fix $\mathbf P_0$ and let $q=(\mathbf P_1,\ldots,\mathbf P_{n_g-1})$ collect the free spatial coordinates.
+Both current energies are independent of $c_d$, which stays fixed.
+The following damping rule describes the standalone single-curve optimizer.
+The joint optimizer uses the legacy full-stage PolySolve settings.
+With $r=\nabla_q E$ and $H=\nabla_q^2E$, compute
 $$
-\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}},\qquad d_{n_d-2}=d_{n_d-1}=1,
+\mu=\max\{\mu_0,\|r\|_2,\mu_0-\lambda_{\min}(H)\},\qquad
+(H+\mu I)\Delta q=-r,\qquad \mu_0>0.
 $$
-together with the time-map range and monotonicity constraints in [Time Reparameterization, Section 7](TIME_REPARAMETERIZATION_EN.md#7-constraints).
+Starting at $\alpha=1$, halve $\alpha$ until the trial has defined derivatives and satisfies
+$$
+E(q+\alpha\Delta q)<E(q),\qquad
+E(q+\alpha\Delta q)\le E(q)+10^{-4}\alpha r^\top\Delta q.
+$$
+Convergence requires $\|r\|_\infty\le\varepsilon$.
+An iteration limit or failed line search is reported separately from convergence.
+The shift $\mu I$ changes the search direction; the objective remains the weighted sum in Section 6.
+
+## 9. Smoothed length (separate alternative)
+
+For a fixed spatial scale $\varepsilon>0$ per chord, define
+$$
+q_j=\sqrt{\|\Delta\mathbf x_j\|^2+\varepsilon^2},\qquad
+E_{\mathrm{smooth\ length}}(c_g)=\sum_{j=1}^{M}(q_j-\varepsilon).
+$$
+The control derivatives are
+$$
+\nabla_{\mathbf P_i}E_{\mathrm{smooth\ length}}
+=\sum_j b_{ji}\frac{\Delta\mathbf x_j}{q_j},
+$$
+$$
+\frac{\partial^2E_{\mathrm{smooth\ length}}}{\partial\mathbf P_i\partial\mathbf P_h^\top}
+=\sum_j b_{ji}b_{jh}\left(\frac{I_2}{q_j}
+-\frac{\Delta\mathbf x_j\Delta\mathbf x_j^\top}{q_j^3}\right).
+$$
+All derivatives involving $c_d$ are zero. At a zero chord, its energy and chord gradient are zero, and its chord Hessian is $I_2/\varepsilon$.
+
+For the same fixed $M$ chords,
+$$
+0\le E_{\mathrm{length}}-E_{\mathrm{smooth\ length}}\le M\varepsilon.
+$$
+Here $\varepsilon$ has spatial length units. Changing the sample count changes this error bound and the approximation. Smaller $\varepsilon$ increases the maximum chord curvature $1/\varepsilon$.
+The parameter is fixed during control differentiation. Temporal stops remain allowed: $\dot g(t)=0$ implies $\dot p(t)=0$.
+
+## 10. Energy and derivative slices
+
+For one chord $\Delta\mathbf x=(x,0)$, the signed scalar $x$ varies a spatial control coordinate. With target residual $(x,0)$:
+
+| Energy | Value | First derivative in $x$ | Second derivative in $x$ |
+|---|---|---|---|
+| Exact length, $x\ne0$ | $\lvert x\rvert$ | $\operatorname{sign}(x)$ | $0$ |
+| Smoothed length | $\sqrt{x^2+\varepsilon^2}-\varepsilon$ | $x/\sqrt{x^2+\varepsilon^2}$ | $\varepsilon^2/(x^2+\varepsilon^2)^{3/2}$ |
+| Target | $x^2/2$ | $x$ | $1$ |
+
+Exact length has value zero at $x=0$, with undefined classical first and second derivatives. For the full planar chord, transverse curvature at $(x,0)$ is
+$$
+H_{yy}^{\mathrm{length}}=\frac1{|x|}\quad(x\ne0),\qquad
+H_{yy}^{\mathrm{smooth}}=\frac1{\sqrt{x^2+\varepsilon^2}},\qquad
+H_{yy}^{\mathrm{target}}=1.
+$$
+Thus the longitudinal slice shows the cusp, while the transverse derivative shows the Hessian growth near a zero chord.
+
+![Energy and control derivative slices](../results/energy_slices/energy_derivatives.png)
+
+![Transverse control curvature](../results/energy_slices/transverse_curvature.png)

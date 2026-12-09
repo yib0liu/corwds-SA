@@ -1,4 +1,4 @@
-"""Time full (E, gradient[21], Hessian[21,21]) calls, CPU float64, one thread.
+"""Time full (E, gradient[D], Hessian[D,D]) calls, CPU float64, one thread.
 
 Native old length = sum ||edge||^2; new length = sum ||edge||.
 Matched old-basis length adapters are separately labeled, not legacy energies.
@@ -35,7 +35,7 @@ from trajectory import SpatialCurve
 sys.path.pop(0)
 
 
-def legacy_native(curve, target, term):
+def legacy_native(curve, target, term, ng, nd):
     if term == 'length':
         value = old_python.energy_length(curve)
         g = old_python.grad_length(curve)
@@ -44,13 +44,13 @@ def legacy_native(curve, target, term):
         value = .5*old_python.energy_target(curve, target)
         g = .5*old_python.grad_target(curve, target)
         H = .5*old_python.hess_target(curve, target)
-    gradient = g.new_zeros(21)
-    hessian = H.new_zeros((21,21))
-    gradient[:14], hessian[:14,:14] = g, H
+    gradient = g.new_zeros(2*ng+nd)
+    hessian = H.new_zeros((2*ng+nd,2*ng+nd))
+    gradient[:2*ng], hessian[:2*ng,:2*ng] = g, H
     return value, gradient, hessian
 
 
-def legacy_basis_length(curve, samples):
+def legacy_basis_length(curve, samples, ng, nd):
     s = torch.linspace(0.,1.,samples,dtype=curve.cg.dtype)
     N = curve.basis_ders(s,0)[0]
     b = N[1:]-N[:-1]
@@ -59,20 +59,20 @@ def legacy_basis_length(curve, samples):
     u = edges/lengths[:,None]
     v = torch.stack((-u[:,1],u[:,0]),dim=-1)
     C = v[:,:,None]*v[:,None,:]/lengths[:,None,None]
-    gradient = curve.cg.new_zeros(21)
-    hessian = curve.cg.new_zeros((21,21))
-    gradient[:14] = (b.T@u).reshape(14)
-    hessian[:14,:14] = torch.einsum('ji,jh,jac->iahc',b,b,C).reshape(14,14)
+    gradient = curve.cg.new_zeros(2*ng+nd)
+    hessian = curve.cg.new_zeros((2*ng+nd,2*ng+nd))
+    gradient[:2*ng] = (b.T@u).reshape(2*ng)
+    hessian[:2*ng,:2*ng] = torch.einsum('ji,jh,jac->iahc',b,b,C).reshape(2*ng,2*ng)
     return lengths.sum(), gradient, hessian
 
 
-def oracle(cg, cd, target, samples, objective):
+def oracle(cg, cd, target, samples, objective, ng, k):
     theta = torch.tensor(np.concatenate((cg.ravel(),cd)),requires_grad=True)
-    N = torch.tensor(BSpline([0,0,0,0,.25,.5,.75,1,1,1,1],np.eye(7),3)(np.linspace(0,1,samples)))
+    N = torch.tensor(BSpline([0.]*k+[i/(ng-k+1) for i in range(1,ng-k+1)]+[1.]*k,np.eye(ng),k-1)(np.linspace(0,1,samples)))
     def value(x):
         if objective == 'target_half_squared':
-            return .5*(x[12:14]-torch.tensor(target)).square().sum()
-        points = N@x[:14].reshape(7,2)
+            return .5*(x[2*ng-2:2*ng]-torch.tensor(target)).square().sum()
+        points = N@x[:2*ng].reshape(ng,2)
         edges = points[1:]-points[:-1]
         return edges.square().sum() if objective == 'length_squared' else edges.norm(dim=-1).sum()
     return (value(theta).detach().numpy(),
@@ -85,7 +85,10 @@ if __name__ == '__main__':
     parser.add_argument('--samples', nargs='+', type=int, default=[17,65,300])
     parser.add_argument('--min-run-time', type=float, default=.4)
     parser.add_argument('--json', type=Path, required=True)
+    for name, default in (("n-g",7),("n-d",7),("k",5)):
+        parser.add_argument("--"+name,type=int,default=default)
     args = parser.parse_args()
+    ng,nd,k = args.n_g,args.n_d,args.k
     torch.set_default_dtype(torch.float64)
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
@@ -107,11 +110,12 @@ if __name__ == '__main__':
     spec = importlib.util.spec_from_file_location('_energy_cpp_bench',library)
     old_cpp = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(old_cpp)
-    cg = np.array([[0.,0.],[.7,1.3],[1.4,-.4],[2.2,1.8],[3.1,.5],[4.,-.8],[5.,.9]])
-    cd = np.linspace(0.,1.,7)
+    x=np.linspace(0.,5.,ng)
+    cg=np.column_stack((x,np.sin(2*x)))
+    cd = np.linspace(0.,1.,nd)
     target = np.array([6.,2.])
     tcg,tcd,ttarget = map(torch.from_numpy,(cg,cd,target))
-    curve = SpatialCurve(tcg,k=4,n=7)
+    curve = SpatialCurve(tcg,k=k,n=ng)
     rows=[]
     cpu = next(line.split(':',1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
                if line.startswith('model name'))
@@ -121,15 +125,15 @@ if __name__ == '__main__':
         old_python.CONFIG['len_n_samples']=samples
         objective = 'length_norm' if term=='length' else 'target_half_squared'
         calls = {
-            'new_python': lambda: new_python.length_energy(tcg,tcd,samples) if term=='length' else new_python.target_energy(tcg,tcd,ttarget),
-            'new_cpp': lambda: new_cpp.length_energy(cg,cd,samples) if term=='length' else new_cpp.target_energy(cg,cd,target),
-            'old_python_native': lambda: legacy_native(curve,ttarget,term),
-            'old_cpp_native': lambda: old_cpp.length_native(cg,samples) if term=='length' else old_cpp.target_native_half(cg,target),
+            'new_python': lambda: new_python.length_energy(tcg,tcd,samples,n_g=ng,n_d=nd,k=k) if term=='length' else new_python.target_energy(tcg,tcd,ttarget,n_g=ng,n_d=nd),
+            'new_cpp': lambda: new_cpp.length_energy(cg,cd,samples,n_g=ng,n_d=nd,k=k) if term=='length' else new_cpp.target_energy(cg,cd,target,n_g=ng,n_d=nd),
+            'old_python_native': lambda: legacy_native(curve,ttarget,term,ng,nd),
+            'old_cpp_native': lambda: old_cpp.length_native(cg,samples,ng,nd,k) if term=='length' else old_cpp.target_native_half(cg,target,ng,nd,k),
         }
         if term=='length':
-            calls.update(old_python_basis_matched=lambda: legacy_basis_length(curve,samples),
-                         old_cpp_basis_matched=lambda: old_cpp.length_matched(cg,samples))
-        references={obj:oracle(cg,cd,target,samples,obj)
+            calls.update(old_python_basis_matched=lambda: legacy_basis_length(curve,samples,ng,nd),
+                         old_cpp_basis_matched=lambda: old_cpp.length_matched(cg,samples,ng,nd,k))
+        references={obj:oracle(cg,cd,target,samples,obj,ng,k)
                     for obj in ({objective,'length_squared'} if term=='length' else {objective})}
         for name, call in calls.items():
             obj='length_squared' if term=='length' and name in ('old_python_native','old_cpp_native') else objective
@@ -149,8 +153,8 @@ if __name__ == '__main__':
                      max_abs_errors=errors,energy=float(actual[0]),timing_blocks=len(measurement.raw_times))
             rows.append(row)
             print(f'| {term} | {samples if term=="length" else "—"} | {name} | {row["median_ms"]:.6f} | {row["iqr_ms"]:.6f} | {errors} |',flush=True)
-    report=dict(cpu=cpu,torch=torch.__version__,dtype='float64',threads=1,n=7,k=4,
-                timing_scope='E + full 21-gradient + 21x21 Hessian; analytic; no reused basis cache',
+    report=dict(cpu=cpu,torch=torch.__version__,dtype='float64',threads=1,n_g=ng,n_d=nd,k=k,
+                timing_scope='E + full D-gradient + DxD Hessian, D=2*n_g+n_d; analytic; no reused basis cache',
                 legacy_cpp='unchanged kernels, benchmark-only binding, -O3 without fast-math',
                 matched_length='legacy basis plus benchmark-only norm derivative assembly; not native old energy',
                 target='old E/gradient/Hessian scaled by 0.5 inside timed adapter',

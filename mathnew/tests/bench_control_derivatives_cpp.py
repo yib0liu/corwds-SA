@@ -43,34 +43,34 @@ using Array = py::array_t<double, py::array::c_style>;
 
 PYBIND11_MODULE(_mathnew_legacy_velocity_bench, m) {
   m.def("energy", [](Array theta, Array times, double duration, double vmax,
-                      double beta, double eps) {
+                      double beta, double eps, int ng, int nd, int kg, int kd) {
     const double* x = theta.data();
-    std::vector<double> cg(x, x + 14), cd(x + 14, x + 21);
+    std::vector<double> cg(x, x + 2*ng), cd(x + 2*ng, x + 2*ng+nd);
     std::vector<double> t(times.data(), times.data() + times.size());
-    return trajopt::energy_velocity(cg, cd, 4, 7, 4, 7, duration, t,
+    return trajopt::energy_velocity(cg, cd, kg, ng, kd, nd, duration, t,
                                    trajopt::ReparamSpline, vmax, beta, eps);
   });
   m.def("derivative", [](Array theta, Array times, double duration, double vmax,
-                          double beta, double eps, int order) {
+                          double beta, double eps, int order, int ng, int nd, int kg, int kd) {
     const double* x = theta.data();
-    std::vector<double> cg(x, x + 14), cd(x + 14, x + 21);
+    std::vector<double> cg(x, x + 2*ng), cd(x + 2*ng, x + 2*ng+nd);
     std::vector<double> t(times.data(), times.data() + times.size());
     auto result = order == 1
-        ? trajopt::grad_velocity(cg, cd, 4, 7, 4, 7, duration, t,
+        ? trajopt::grad_velocity(cg, cd, kg, ng, kd, nd, duration, t,
                                 trajopt::ReparamSpline, vmax, beta, eps)
-        : trajopt::hess_velocity(cg, cd, 4, 7, 4, 7, duration, t,
+        : trajopt::hess_velocity(cg, cd, kg, ng, kd, nd, duration, t,
                                 trajopt::ReparamSpline, vmax, beta, eps);
     py::array_t<double> out(result.size());
     std::copy(result.begin(), result.end(), out.mutable_data());
-    if (order == 2) out.resize({21, 21});
+    if (order == 2) out.resize({2*ng+nd, 2*ng+nd});
     return out;
   });
 }
 """
 
 
-def energy(theta, t, t1, vmax, beta, eps):
-    velocity = reparam_curve.evaluate(t, theta[:14].reshape(7, 2), theta[14:], t1)[1]
+def energy(theta, t, t1, vmax, beta, eps, config):
+    velocity = reparam_curve.evaluate(t, theta[:2*config["n_g"]].reshape(config["n_g"],2), theta[2*config["n_g"]:],t1,**config)[1]
     speed = torch.linalg.vector_norm(velocity, dim=-1)
     # Reproduce the legacy energy exactly; benchmark fixtures stay above eps.
     speed = torch.where(speed > eps, speed, speed.new_tensor(eps))
@@ -78,11 +78,11 @@ def energy(theta, t, t1, vmax, beta, eps):
     return torch.trapezoid(penalty.square(), t)
 
 
-def analytic_derivative(theta, t, t1, vmax, beta, eps, order):
+def analytic_derivative(theta, t, t1, vmax, beta, eps, order, config):
     """Contract the explicit curve derivatives using the scalar chain rule."""
-    cg, cd = theta[:14].reshape(7, 2), theta[14:]
-    velocity = reparam_curve.evaluate(t, cg, cd, t1)[1]
-    jv = reparam_curve.jacobian(t, cg, cd, t1)[1]
+    cg, cd = theta[:2*config["n_g"]].reshape(config["n_g"],2), theta[2*config["n_g"]:]
+    velocity = reparam_curve.evaluate(t,cg,cd,t1,**config)[1]
+    jv = reparam_curve.jacobian(t,cg,cd,t1,**config)[1]
     speed = torch.linalg.vector_norm(velocity, dim=-1)
     assert torch.all(speed > eps), f"Benchmark requires speed > {eps}, got {speed.min()}"
     direction = velocity / speed[:, None]
@@ -94,7 +94,7 @@ def analytic_derivative(theta, t, t1, vmax, beta, eps, order):
     if order == 1:
         return torch.trapezoid(e_s[:, None] * speed_j, t, dim=0)
 
-    hv = reparam_curve.hessian(t, cg, cd, t1)[1]
+    hv = reparam_curve.hessian(t,cg,cd,t1,**config)[1]
     e_ss = 2 * sig.square() + 2 * sp * sig * (1 - sig)
     outer_j = speed_j[:, :, None] * speed_j[:, None, :]
     speed_h = (
@@ -106,14 +106,12 @@ def analytic_derivative(theta, t, t1, vmax, beta, eps, order):
     )
 
 
-def fixture(samples, seed=0):
-    cg = torch.tensor([
-        [0.0, 0.0], [0.7, 1.3], [1.4, -0.4], [2.2, 1.8],
-        [3.1, 0.5], [4.0, -0.8], [5.0, 0.9],
-    ])
+def fixture(samples, config, seed=0):
+    x=torch.linspace(0.,5.,config["n_g"])
+    cg=torch.stack((x,torch.sin(2*x)),dim=-1)
     if seed:
         cg += 0.07 * torch.randn(cg.shape, generator=torch.Generator().manual_seed(seed))
-    cd = torch.tensor([.03, .11, .28, .43, .65, .84, .96])
+    cd = torch.linspace(.03,.96,config["n_d"])**1.1
     theta = torch.cat((cg.reshape(-1), cd))
     # Avoid domain boundaries and spatial knots for classical second derivatives.
     t = torch.linspace(.017, .983, samples) * 2.5
@@ -134,7 +132,11 @@ if __name__ == "__main__":
     parser.add_argument("--samples", nargs="+", type=int, default=[16, 64, 256, 1024])
     parser.add_argument("--min-run-time", type=float, default=.4)
     parser.add_argument("--json", type=Path)
+    for name,default in (("n-g",7),("n-d",7),("k-g",5),("k-d",4)):
+        parser.add_argument("--"+name,type=int,default=default)
     args = parser.parse_args()
+    config=dict(n_g=args.n_g,n_d=args.n_d,k_g=args.k_g,k_d=args.k_d)
+    cpp_config=(args.n_g,args.n_d,args.k_g,args.k_d)
     torch.set_default_dtype(torch.float64)
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
@@ -169,7 +171,7 @@ if __name__ == "__main__":
     )
     report = {
         "date": "2026-12-08", "cpu": cpu_model, "platform": platform.platform(),
-        "torch": torch.__version__, "dtype": "float64", "threads": 1,
+        "torch": torch.__version__, "dtype": "float64", "threads": 1, "configuration": config,
         "cpp_flags": "-O3 -ffast-math -std=c++17", "source_sha256": fingerprint.hexdigest(),
         "new_source_sha256": {
             name: hashlib.sha256((ROOT / "mathnew" / "src" / name).read_bytes()).hexdigest()
@@ -184,28 +186,28 @@ if __name__ == "__main__":
     }
     print(
         f"{cpu_model}; PyTorch {torch.__version__}; CPU float64; 1 thread.\n"
-        "Identical scalar velocity energy; gradient (21), Hessian (21,21).\n"
+        "Identical scalar velocity energy; gradient (D), Hessian (D,D), D=2*n_g+n_d.\n"
         "Median milliseconds per derivative call; analytic also computes unused position derivative blocks.\n"
         "| Samples | Derivative | Analytic | Autograd | Legacy C++ | AD/C++ | Max IQR/median |\n"
         "|---:|---|---:|---:|---:|---:|---:|", flush=True,
     )
     for samples in args.samples:
-        theta, t = fixture(samples)
-        objective = lambda x: energy(x, t, 2.5, 1.3, 4.0, 1e-12)
+        theta, t = fixture(samples,config)
+        objective = lambda x: energy(x,t,2.5,1.3,4.0,1e-12,config)
         theta_numpy, t_numpy = theta.numpy(), t.numpy()
         for seed in (0, 1, 2):
-            check_theta, _ = fixture(samples, seed)
+            check_theta, _ = fixture(samples,config,seed)
             expected_energy = objective(check_theta)
-            cpp_energy = legacy.energy(check_theta.numpy(), t_numpy, 2.5, 1.3, 4.0, 1e-12)
+            cpp_energy = legacy.energy(check_theta.numpy(),t_numpy,2.5,1.3,4.0,1e-12,*cpp_config)
             torch.testing.assert_close(torch.tensor(cpp_energy), expected_energy, atol=2e-10, rtol=2e-10)
             for order in (1, 2):
                 ad = (
                     torch.autograd.functional.jacobian(objective, check_theta)
                     if order == 1 else torch.autograd.functional.hessian(objective, check_theta, vectorize=True)
                 )
-                cpp = legacy.derivative(check_theta.numpy(), t_numpy, 2.5, 1.3, 4.0, 1e-12, order)
+                cpp = legacy.derivative(check_theta.numpy(), t_numpy, 2.5, 1.3, 4.0, 1e-12,order,*cpp_config)
                 with torch.no_grad():
-                    analytic = analytic_derivative(check_theta, t, 2.5, 1.3, 4.0, 1e-12, order)
+                    analytic = analytic_derivative(check_theta,t,2.5,1.3,4.0,1e-12,order,config)
                 torch.testing.assert_close(analytic, ad, atol=2e-8, rtol=2e-9)
                 torch.testing.assert_close(torch.from_numpy(cpp), ad, atol=2e-8, rtol=2e-9)
                 report["correctness"].append({
@@ -218,13 +220,13 @@ if __name__ == "__main__":
         for order in (1, 2):
             def analytic_call():
                 with torch.no_grad():
-                    return analytic_derivative(theta, t, 2.5, 1.3, 4.0, 1e-12, order)
+                    return analytic_derivative(theta,t,2.5,1.3,4.0,1e-12,order,config)
 
             if order == 1:
                 autograd_call = lambda: torch.autograd.functional.jacobian(objective, theta)
             else:
                 autograd_call = lambda: torch.autograd.functional.hessian(objective, theta, vectorize=True)
-            cpp_call = lambda: legacy.derivative(theta_numpy, t_numpy, 2.5, 1.3, 4.0, 1e-12, order)
+            cpp_call = lambda: legacy.derivative(theta_numpy, t_numpy, 2.5, 1.3, 4.0, 1e-12,order,*cpp_config)
             measurements = {}
             for name, call in (("analytic", analytic_call), ("autograd", autograd_call), ("legacy_cpp", cpp_call)):
                 timing = Timer("call()", globals={"call": call}, num_threads=1).blocked_autorange(min_run_time=args.min_run_time)

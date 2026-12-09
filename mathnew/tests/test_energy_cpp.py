@@ -42,7 +42,7 @@ class TestEnergyCpp(unittest.TestCase):
                 def reference(theta):
                     positions = weights @ theta[:14].reshape(7, 2)
                     return torch.linalg.vector_norm(positions[1:] - positions[:-1], dim=1).sum()
-                self.check_oracle(energy.length_energy(self.cg, self.cd, samples), reference)
+                self.check_oracle(energy.length_energy(self.cg, self.cd, samples, k=4), reference)
 
     def test_target_matches_autograd_and_exact_arrival(self):
         for target in (self.target, self.cg[-1].copy()):
@@ -58,7 +58,7 @@ class TestEnergyCpp(unittest.TestCase):
 
     def test_two_samples_use_only_endpoints(self):
         expected = np.linalg.norm(self.cg[-1] - self.cg[0])
-        value, gradient, hessian = energy.length_energy(self.cg, self.cd, 2)
+        value, gradient, hessian = energy.length_energy(self.cg, self.cd, 2, k=4)
         self.assertAlmostEqual(value, expected, places=14)
         np.testing.assert_array_equal(gradient[2:12], 0.)
         np.testing.assert_array_equal(hessian[2:12], 0.)
@@ -68,18 +68,18 @@ class TestEnergyCpp(unittest.TestCase):
         straight = np.column_stack((np.linspace(0., 3., 7), np.linspace(0., 4., 7)))
         lengths = []
         for samples in (2, 5, 17, 65):
-            self.assertAlmostEqual(energy.length_energy(straight, self.cd, samples)[0], 5.)
-            lengths.append(energy.length_energy(self.cg, self.cd, samples)[0])
+            self.assertAlmostEqual(energy.length_energy(straight, self.cd, samples, k=4)[0], 5.)
+            lengths.append(energy.length_energy(self.cg, self.cd, samples, k=4)[0])
         self.assertTrue(np.all(np.diff(lengths) >= 0.))
 
     def test_small_segments_scaling_and_translation(self):
-        value, gradient, hessian = energy.length_energy(self.cg, self.cd, 17)
+        value, gradient, hessian = energy.length_energy(self.cg, self.cd, 17, k=4)
         for scale in (1e-12, 3.):
-            actual = energy.length_energy(scale*self.cg, self.cd, 17)
+            actual = energy.length_energy(scale*self.cg, self.cd, 17, k=4)
             np.testing.assert_allclose(actual[0], scale*value, rtol=2e-12, atol=0.)
             np.testing.assert_allclose(actual[1], gradient, atol=2e-12)
             np.testing.assert_allclose(actual[2]*scale, hessian, atol=2e-11)
-        translated = energy.length_energy(self.cg + np.array([5., -8.]), self.cd, 17)
+        translated = energy.length_energy(self.cg + np.array([5., -8.]), self.cd, 17, k=4)
         for actual, expected in zip(translated, (value, gradient, hessian)):
             np.testing.assert_allclose(actual, expected, atol=2e-11)
 
@@ -98,14 +98,14 @@ class TestEnergyCpp(unittest.TestCase):
         closed[-1] = closed[0]
         for cg, samples in ((constant, 18), (flat_start, 9), (closed, 2)):
             with self.subTest(samples=samples), self.assertRaisesRegex(ValueError, 'segment 1'):
-                energy.length_energy(cg, self.cd, samples)
+                energy.length_energy(cg, self.cd, samples, k=4)
 
     def test_input_contracts(self):
         for samples in (-1, 0, 1):
             with self.assertRaisesRegex(ValueError, 'samples >= 2'):
-                energy.length_energy(self.cg, self.cd, samples)
+                energy.length_energy(self.cg, self.cd, samples, k=4)
         with self.assertRaises(TypeError):
-            energy.length_energy(self.cg, self.cd, 2.5)
+            energy.length_energy(self.cg, self.cd, 2.5, k=4)
         for call, argument in ((energy.length_energy, 17), (energy.target_energy, self.target)):
             with self.assertRaises(ValueError):
                 call(self.cg.ravel(), self.cd, argument)
@@ -122,7 +122,7 @@ class TestEnergyCpp(unittest.TestCase):
         invalid = self.cg.copy()
         invalid[3, 0] = np.inf
         with self.assertRaises(ValueError):
-            energy.length_energy(invalid, self.cd, 17)
+            energy.length_energy(invalid, self.cd, 17, k=4)
 
     def test_python_formulas_match_cpp_and_independent_oracles(self):
         cg, cd, target = map(torch.from_numpy, (self.cg, self.cd, self.target))
@@ -132,9 +132,9 @@ class TestEnergyCpp(unittest.TestCase):
             def reference(theta):
                 positions = weights @ theta[:14].reshape(7, 2)
                 return torch.linalg.vector_norm(positions[1:] - positions[:-1], dim=1).sum()
-            actual = python_energy.length_energy(cg, cd, samples)
+            actual = python_energy.length_energy(cg, cd, samples, k=4)
             self.check_oracle(actual, reference)
-            for a, b in zip(actual, energy.length_energy(self.cg, self.cd, samples)):
+            for a, b in zip(actual, energy.length_energy(self.cg, self.cd, samples, k=4)):
                 np.testing.assert_allclose(a, b, atol=2e-11, rtol=2e-10)
         for a, b in zip(python_energy.target_energy(cg, cd, target),
                         energy.target_energy(self.cg, self.cd, self.target)):
@@ -144,11 +144,11 @@ class TestEnergyCpp(unittest.TestCase):
         cg, cd = map(torch.from_numpy, (self.cg, self.cd))
         for samples in (0, 1):
             with self.assertRaises(ValueError):
-                python_energy.length_energy(cg, cd, samples)
+                python_energy.length_energy(cg, cd, samples, k=4)
         with self.assertRaisesRegex(ValueError, 'positive segment lengths'):
-            python_energy.length_energy(torch.full_like(cg, .1), cd, 18)
-        for a, b in zip(python_energy.length_energy(cg, cd, 18),
-                        python_energy.length_energy(cg, torch.zeros_like(cd), 18)):
+            python_energy.length_energy(torch.full_like(cg, .1), cd, 18, k=4)
+        for a, b in zip(python_energy.length_energy(cg, cd, 18, k=4),
+                        python_energy.length_energy(cg, torch.zeros_like(cd), 18, k=4)):
             torch.testing.assert_close(a, b, atol=0, rtol=0)
         value, gradient, hessian = python_energy.target_energy(cg, cd, cg[-1])
         self.assertEqual(value, 0.)
@@ -157,6 +157,53 @@ class TestEnergyCpp(unittest.TestCase):
 
 
 class TestVariableEnergyCpp(unittest.TestCase):
+    def test_squared_length_matches_scipy_autograd_and_constant_hessian(self):
+        for k in (4, 5):
+            for n in (5, 7, 10, 15):
+                nd = 3
+                cg = np.column_stack((np.linspace(-1., 3., n), np.sin(np.arange(n))))
+                cd = np.zeros(nd)
+                theta = torch.tensor(np.r_[cg.ravel(), cd], requires_grad=True)
+                knots = np.r_[np.zeros(k), np.arange(1, n-k+1)/(n-k+1), np.ones(k)]
+                for samples in (2, 33):
+                    N = torch.tensor(BSpline(knots, np.eye(n), k-1)(np.linspace(0., 1., samples)))
+                    def reference(z):
+                        positions = N @ z[:2*n].reshape(n, 2)
+                        return (positions[1:]-positions[:-1]).square().sum()
+                    expected = (reference(theta).detach(),
+                                torch.autograd.functional.jacobian(reference, theta),
+                                torch.autograd.functional.hessian(reference, theta))
+                    for backend in (energy, python_energy):
+                        with self.subTest(k=k, n=n, samples=samples, backend=backend.__name__):
+                            controls = (cg, cd) if backend is energy else tuple(map(torch.from_numpy, (cg, cd)))
+                            actual = backend.squared_length_energy(*controls, samples, n_g=n, n_d=nd, k=k)
+                            for a, b in zip(actual, expected):
+                                np.testing.assert_allclose(a, b, atol=2e-11, rtol=2e-11)
+                            constant = np.full_like(cg, .1)
+                            if backend is python_energy:
+                                constant = torch.from_numpy(constant)
+                            zero = backend.squared_length_energy(constant, controls[1], samples, n_g=n, n_d=nd, k=k)
+                            self.assertEqual(float(zero[0]), 0.)
+                            np.testing.assert_array_equal(zero[1], 0.)
+                            np.testing.assert_array_equal(zero[2], actual[2])
+                            np.testing.assert_array_equal(actual[1][2*n:], 0.)
+                            np.testing.assert_array_equal(actual[2][2*n:], 0.)
+                            np.testing.assert_array_equal(actual[2][:, 2*n:], 0.)
+
+    def test_squared_length_rejects_invalid_inputs(self):
+        for backend in (energy, python_energy):
+            cg, cd = np.zeros((7, 2)), np.zeros(7)
+            if backend is python_energy:
+                cg, cd = map(torch.from_numpy, (cg, cd))
+            with self.assertRaises(ValueError):
+                backend.squared_length_energy(cg, cd, 1)
+            cg[2, 0] = float('nan')
+            with self.assertRaises(ValueError):
+                backend.squared_length_energy(cg, cd, 17)
+            cg[2, 0] = 1e200
+            with self.assertRaises(OverflowError):
+                backend.squared_length_energy(cg, cd, 17)
+
     def test_quartic_basis_all_sizes_and_derivatives(self):
         for n in range(5, 16):
             breaks = np.arange(n-3)/(n-4)
@@ -197,8 +244,8 @@ class TestVariableEnergyCpp(unittest.TestCase):
                     for backend in (energy, python_energy):
                         controls = (cg, cd) if backend is energy else tuple(map(torch.from_numpy, (cg, cd)))
                         with self.subTest(n=n, nd=nd, term=name, backend=backend.__name__):
-                            actual = (backend.length_energy(*controls, samples, k=5) if name == 'length'
-                                      else backend.target_energy(*controls, target if backend is energy else torch.from_numpy(target)))
+                            actual = (backend.length_energy(*controls, samples, n_g=n, n_d=nd, k=5) if name == 'length'
+                                      else backend.target_energy(*controls, target if backend is energy else torch.from_numpy(target), n_g=n, n_d=nd))
                             self.assertEqual(actual[1].shape, (dimension,))
                             self.assertEqual(actual[2].shape, (dimension, dimension))
                             for a, b in zip(actual, reference):
@@ -212,7 +259,7 @@ class TestVariableEnergyCpp(unittest.TestCase):
             cg = np.column_stack((np.linspace(0., 3., n), np.linspace(0., 4., n)))
             for backend in (energy, python_energy):
                 controls = (cg, np.ones(3)) if backend is energy else tuple(map(torch.from_numpy, (cg, np.ones(3))))
-                value, gradient, hessian = backend.length_energy(*controls, samples=2, k=5)
+                value, gradient, hessian = backend.length_energy(*controls, samples=2, n_g=n, n_d=3, k=5)
                 self.assertAlmostEqual(float(value), 5.)
                 np.testing.assert_array_equal(gradient[2:2*n-2], 0.)
                 np.testing.assert_array_equal(hessian[2:2*n-2], 0.)
@@ -220,17 +267,17 @@ class TestVariableEnergyCpp(unittest.TestCase):
                 if backend is python_energy:
                     constant = torch.from_numpy(constant)
                 with self.assertRaises(ValueError):
-                    backend.length_energy(constant, controls[1], 17, k=5)
-        for n, k in ((4, 5), (16, 5), (8, 4), (7, 6)):
+                    backend.length_energy(constant, controls[1], 17, n_g=n, n_d=3, k=5)
+        for n, k in ((4, 5), (16, 5), (4, 4), (7, 6)):
             cg = np.arange(2*n, dtype=np.float64).reshape(n, 2)
             with self.assertRaises(ValueError):
-                energy.length_energy(cg, np.zeros(3), 9, k=k)
+                energy.length_energy(cg, np.zeros(3), 9, n_g=n, n_d=3, k=k)
             with self.assertRaises(ValueError):
                 cpp_basis.basis(np.empty(0), n=n, k=k)
         # Target only uses the endpoint; it does not require any basis configuration.
         for n in (1, 4, 17):
             cg = np.arange(2*n, dtype=np.float64).reshape(n, 2)
-            value, gradient, hessian = energy.target_energy(cg, np.zeros(3), cg[-1].copy())
+            value, gradient, hessian = energy.target_energy(cg, np.zeros(3), cg[-1].copy(), n_g=n, n_d=3)
             self.assertEqual(value, 0.)
             self.assertEqual(gradient.shape, (2*n+3,))
             np.testing.assert_array_equal(gradient, 0.)

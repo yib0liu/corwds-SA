@@ -31,7 +31,7 @@ class TestControlDerivatives(unittest.TestCase):
         self.t = torch.tensor([.17, .98, 1.84, 3.03], dtype=torch.float64)
 
     def evaluate_controls(self, theta, t):
-        return reparam_curve.evaluate(t, theta[:14].reshape(7, 2), theta[14:], self.t1)
+        return reparam_curve.evaluate(t, theta[:14].reshape(7, 2), theta[14:], self.t1, k_g=4)
 
     def scipy_evaluate(self, theta, t):
         spatial = BSpline(bspline.knots(n=7, k=4), theta[:14].reshape(7, 2), 3)
@@ -58,7 +58,7 @@ class TestControlDerivatives(unittest.TestCase):
     def test_jacobians_match_autograd_for_all_controls_and_spans(self):
         s = reparam_curve.spatial_parameter(self.t, self.cd, self.t1)[0]
         self.assertEqual(torch.floor(s * 4).tolist(), [0, 1, 2, 3])
-        actual = reparam_curve.jacobian(self.t, self.cg, self.cd, self.t1)
+        actual = reparam_curve.jacobian(self.t, self.cg, self.cd, self.t1, k_g=4)
         expected = torch.autograd.functional.jacobian(
             lambda theta: self.evaluate_controls(theta, self.t), self.theta,
             vectorize=True,
@@ -67,7 +67,7 @@ class TestControlDerivatives(unittest.TestCase):
             torch.testing.assert_close(value, reference, rtol=2e-11, atol=2e-11)
 
     def test_hessians_match_autograd_for_all_controls_and_spans(self):
-        actual = reparam_curve.hessian(self.t, self.cg, self.cd, self.t1)
+        actual = reparam_curve.hessian(self.t, self.cg, self.cd, self.t1, k_g=4)
         for sample, t in enumerate(self.t):
             for output in range(2):
                 for axis in range(2):
@@ -84,7 +84,7 @@ class TestControlDerivatives(unittest.TestCase):
     def test_jacobians_match_independent_scipy_finite_differences(self):
         t = torch.tensor(1.09, dtype=torch.float64)
         theta = self.theta.numpy()
-        actual = torch.stack(reparam_curve.jacobian(t, self.cg, self.cd, self.t1))
+        actual = torch.stack(reparam_curve.jacobian(t, self.cg, self.cd, self.t1, k_g=4))
         step = 1e-5
         for control in (2, 5, 6, 9, 13, 15, 16, 18):
             with self.subTest(control=control):
@@ -110,8 +110,8 @@ class TestControlDerivatives(unittest.TestCase):
             return weights @ density
 
         z = torch.cat(self.evaluate_controls(self.theta, self.t), dim=-1)
-        J = torch.cat(reparam_curve.jacobian(self.t, self.cg, self.cd, self.t1), dim=-2)
-        H = torch.cat(reparam_curve.hessian(self.t, self.cg, self.cd, self.t1), dim=-3)
+        J = torch.cat(reparam_curve.jacobian(self.t, self.cg, self.cd, self.t1, k_g=4), dim=-2)
+        H = torch.cat(reparam_curve.hessian(self.t, self.cg, self.cd, self.t1, k_g=4), dim=-3)
         e_z = z @ metric + .04 * z.pow(3)
         e_zz = metric + torch.diag_embed(.12 * z.square())
         gradient = torch.einsum('q,qai,qa->i', weights, J, e_z)
@@ -131,7 +131,7 @@ class TestControlDerivatives(unittest.TestCase):
     def test_hessians_match_independent_scipy_second_differences(self):
         t = torch.tensor(1.09, dtype=torch.float64)
         theta = self.theta.numpy()
-        actual = torch.stack(reparam_curve.hessian(t, self.cg, self.cd, self.t1))
+        actual = torch.stack(reparam_curve.hessian(t, self.cg, self.cd, self.t1, k_g=4))
         center = self.scipy_evaluate(theta, t.item())
         step = 1e-4
         # Include spatial-spatial, both spatial coordinates, mixed, and d-d blocks.
@@ -158,7 +158,7 @@ class TestControlDerivatives(unittest.TestCase):
                 )
 
     def test_full_hessians_are_symmetric_and_spatial_blocks_are_zero(self):
-        for value in reparam_curve.hessian(self.t, self.cg, self.cd, self.t1):
+        for value in reparam_curve.hessian(self.t, self.cg, self.cd, self.t1, k_g=4):
             torch.testing.assert_close(value, value.transpose(-1, -2), rtol=0, atol=1e-12)
             torch.testing.assert_close(
                 value[..., :14, :14], torch.zeros_like(value[..., :14, :14]),
@@ -198,27 +198,27 @@ class TestControlDerivatives(unittest.TestCase):
     def test_stopped_target_keeps_finite_control_sensitivities(self):
         cd = torch.tensor([0, .2, .6, 1, 1, 1, 1], dtype=torch.float64)
         t = torch.tensor(.9 * self.t1, dtype=torch.float64)
-        p, p_t = reparam_curve.evaluate(t, self.cg, cd, self.t1)
+        p, p_t = reparam_curve.evaluate(t, self.cg, cd, self.t1, k_g=4)
         torch.testing.assert_close(p, self.cg[-1])
         torch.testing.assert_close(p_t, torch.zeros(2, dtype=t.dtype), rtol=0, atol=0)
-        actual = reparam_curve.jacobian(t, self.cg, cd, self.t1)
+        actual = reparam_curve.jacobian(t, self.cg, cd, self.t1, k_g=4)
         expected = torch.autograd.functional.jacobian(
             lambda theta: self.evaluate_controls(theta, t),
             torch.cat((self.cg.flatten(), cd)), vectorize=True,
         )
         for value, reference in zip(actual, expected):
             torch.testing.assert_close(value, reference, atol=1e-10, rtol=1e-10)
-        for value in reparam_curve.hessian(t, self.cg, cd, self.t1):
+        for value in reparam_curve.hessian(t, self.cg, cd, self.t1, k_g=4):
             self.assertTrue(torch.isfinite(value).all())
         # A stopped path can start moving when its temporal controls change.
         self.assertGreater(actual[1][..., 14:].abs().max().item(), .01)
 
     def test_degenerate_geometry_does_not_divide_by_spatial_speed(self):
         cg = torch.zeros_like(self.cg)
-        for value in reparam_curve.jacobian(self.t, cg, self.cd, self.t1):
+        for value in reparam_curve.jacobian(self.t, cg, self.cd, self.t1, k_g=4):
             self.assertTrue(torch.isfinite(value).all())
             torch.testing.assert_close(value[..., 14:], torch.zeros_like(value[..., 14:]), rtol=0, atol=0)
-        for value in reparam_curve.hessian(self.t, cg, self.cd, self.t1):
+        for value in reparam_curve.hessian(self.t, cg, self.cd, self.t1, k_g=4):
             self.assertTrue(torch.isfinite(value).all())
             torch.testing.assert_close(
                 value[..., 14:, 14:], torch.zeros_like(value[..., 14:, 14:]),
@@ -231,9 +231,9 @@ class TestControlDerivatives(unittest.TestCase):
         t = torch.tensor(0., dtype=torch.float64)
         self.assertEqual(reparam_curve.spatial_parameter(t, cd, self.t1)[0].item(), .5)
         for function, discontinuous_output in ((reparam_curve.hessian, 1),):
-            center = function(t, self.cg, cd, self.t1)
-            left = function(t, self.cg, cd - 1e-8, self.t1)
-            right = function(t, self.cg, cd + 1e-8, self.t1)
+            center = function(t, self.cg, cd, self.t1, k_g=4)
+            left = function(t, self.cg, cd - 1e-8, self.t1, k_g=4)
+            right = function(t, self.cg, cd + 1e-8, self.t1, k_g=4)
             for value, reference in zip(center, right):
                 torch.testing.assert_close(value, reference, rtol=1e-5, atol=1e-4)
             # Position has continuous second control derivatives at this knot.

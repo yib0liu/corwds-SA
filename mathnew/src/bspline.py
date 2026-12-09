@@ -1,6 +1,6 @@
 """Explicit B-spline bases with clamped, uniform knots.
 
-Supported configurations: (n=7, k=4), or (5 <= n <= 15, k=5).
+Supported configurations: (5 <= n <= 15, k=4 or k=5).
 The default (n=7, k=4) preserves the existing cubic time/spatial splines.
 Quartic evaluation uses the verified tables in spline_basis/coefficients.py.
 All derivatives are with respect to s. Interior knots use the right-hand
@@ -17,12 +17,12 @@ from __future__ import annotations
 import torch
 from torch import Tensor
 
-from mathnew.src.spline_basis import basis as _quartic_basis
+from mathnew.src.spline_basis import basis as _table_basis
 
 
 def _configuration(n: int, k: int) -> None:
-    if not ((k == 4 and n == 7) or (k == 5 and n in range(5, 16))):
-        raise ValueError(f"Supported: (n=7, k=4) or (n=5..15, k=5); got n={n}, k={k}")
+    if not (k in (4, 5) and n in range(5, 16)):
+        raise ValueError(f"Supported: n=5..15, k=4 or 5; got n={n}, k={k}")
 
 
 def knots(n: int, k: int) -> tuple[float, ...]:
@@ -55,8 +55,8 @@ def basis(s: float | Tensor, n: int = 7, k: int = 4, derivative: int = 0) -> Ten
     s = _parameter(s, n, k)
     if derivative not in range(k):
         raise ValueError(f"Expected derivative in 0..{k-1}, got {derivative}")
-    if k == 5:
-        return _quartic_basis(s, n, derivative)
+    if k == 5 or n != 7:
+        return _table_basis(s, n, derivative, k=k)
     if derivative:
         return (basis_s, basis_ss, basis_sss)[derivative-1](s, n, k)
     shape = s.shape
@@ -101,8 +101,8 @@ def basis(s: float | Tensor, n: int = 7, k: int = 4, derivative: int = 0) -> Ten
 def basis_s(s: float | Tensor, n: int = 7, k: int = 4) -> Tensor:
     """Return dN[..., i] = d N_{i,k}(s) / ds."""
     s = _parameter(s, n, k)
-    if k == 5:
-        return _quartic_basis(s, n, derivative=1)
+    if k == 5 or n != 7:
+        return _table_basis(s, n, derivative=1, k=k)
     shape = s.shape
     s = s.reshape(-1)
     dN = s.new_zeros((s.numel(), 7))
@@ -145,8 +145,8 @@ def basis_s(s: float | Tensor, n: int = 7, k: int = 4) -> Tensor:
 def basis_ss(s: float | Tensor, n: int = 7, k: int = 4) -> Tensor:
     """Return ddN[..., i] = d² N_{i,k}(s) / ds²."""
     s = _parameter(s, n, k)
-    if k == 5:
-        return _quartic_basis(s, n, derivative=2)
+    if k == 5 or n != 7:
+        return _table_basis(s, n, derivative=2, k=k)
     shape = s.shape
     s = s.reshape(-1)
     ddN = s.new_zeros((s.numel(), 7))
@@ -194,8 +194,8 @@ def basis_sss(s: float | Tensor, n: int = 7, k: int = 4) -> Tensor:
     for k=5 it is continuous.
     """
     s = _parameter(s, n, k)
-    if k == 5:
-        return _quartic_basis(s, n, derivative=3)
+    if k == 5 or n != 7:
+        return _table_basis(s, n, derivative=3, k=k)
     values = s.new_tensor([
         [-384, 672, -352, 64, 0, 0, 0],
         [0, -96, 224, -192, 64, 0, 0],

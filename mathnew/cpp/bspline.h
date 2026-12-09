@@ -15,8 +15,10 @@ using BasisDerivatives = std::array<Basis, 4>;
 // max_deriv outside {0,1,2,3}. No argument is clamped.
 BasisDerivatives basis_ders(double s, int max_deriv = 3);
 
-// Same configurations as src/bspline.py: (n=7,k=4), (5<=n<=15,k=5).
+// Same configurations as src/bspline.py: 5<=n<=15, k=4 or k=5.
 // Evaluate one derivative (0<=derivative<k) from explicit polynomial tables.
 std::vector<double> basis_derivative(double s, int n, int k, int derivative = 0);
+
+std::vector<std::vector<double>> basis_ders(double s, int n, int k, int max_deriv);
 
 }  // namespace mathnew

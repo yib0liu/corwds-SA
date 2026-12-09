@@ -6,6 +6,7 @@ Sampling, object construction, temporal spline evaluation, and backward are excl
 This measures composition with supplied parameters; default evaluate also computes s(t).
 """
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -37,15 +38,19 @@ def legacy_shared(curve, s_values):
 
 
 if __name__ == "__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    for name,default in (("n-g",7),("n-d",7),("k-g",5),("k-d",4)):
+        parser.add_argument("--"+name,type=int,default=default)
+    parser.add_argument("--samples",nargs="+",type=int,default=[1,32,256,1024])
+    args=parser.parse_args()
+    config=dict(n_g=args.n_g,n_d=args.n_d,k_g=args.k_g,k_d=args.k_d)
     torch.set_default_dtype(torch.float64)
     torch.set_num_threads(1)
-    cg = torch.tensor([
-        [0.0, 0.0], [0.7, 1.3], [1.4, -0.4], [2.2, 1.8],
-        [3.1, 0.5], [4.0, -0.8], [5.0, 0.9],
-    ])
-    cd = torch.linspace(0, 1, 7)
+    x=torch.linspace(0.,5.,args.n_g)
+    cg=torch.stack((x,torch.sin(2*x)),dim=-1)
+    cd=torch.linspace(0.,1.,args.n_d)
     t1 = 2.5
-    curve = SpatialCurve(cg, k=4, n=7)
+    curve = SpatialCurve(cg,k=args.k_g,n=args.n_g)
     print(
         f"PyTorch {torch.__version__}; CPU; float64; 1 thread; no_grad.\n"
         "Median milliseconds per call; each call returns position, velocity.\n"
@@ -55,10 +60,7 @@ if __name__ == "__main__":
     )
 
     with torch.no_grad():
-        for label, shape in (
-            ("scalar", ()), ("batch 1", (1,)), ("batch 32", (32,)),
-            ("batch 256", (256,)), ("batch 1024", (1024,)),
-        ):
+        for label, shape in [("scalar",())]+[(f"batch {n}",(n,)) for n in args.samples]:
             t = (
                 torch.full(shape, 0.43*t1)
                 if label in ("scalar", "batch 1")
@@ -70,7 +72,7 @@ if __name__ == "__main__":
             )
             expected = legacy_shared(curve, s_values)
             for actual in (
-                reparam_curve.evaluate(t, cg, cd, t1, s_values=s_values),
+                reparam_curve.evaluate(t, cg, cd, t1, s_values=s_values,**config),
                 legacy_separate(curve, s_values),
             ):
                 for value, reference in zip(actual, expected):
@@ -78,7 +80,7 @@ if __name__ == "__main__":
 
             measurements = []
             for statement in (
-                "reparam_curve.evaluate(t, cg, cd, t1, s_values=s_values)",
+                "reparam_curve.evaluate(t, cg, cd, t1, s_values=s_values,**config)",
                 "legacy_separate(curve, s_values)",
                 "legacy_shared(curve, s_values)",
             ):

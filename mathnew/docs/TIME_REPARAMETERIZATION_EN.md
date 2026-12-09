@@ -6,12 +6,14 @@ Spatial curve and basis functions: [Spatial B-Spline Formulation](SPATIAL_BSPLIN
 
 Let
 $$
-\gamma(s;c_g)=\sum_{i=0}^{6}N^g_{i,k_g}(s)\mathbf P_i,\qquad k_g\in\{4,5\},
+\gamma(s;c_g)=\sum_{i=0}^{n_g-1}N^g_{i,k_g}(s)\mathbf P_i,\qquad k_g\in\{4,5\},
 \qquad s\in[0,1],
 \qquad \gamma\in C^2.
 $$
 
-The spatial knot vectors for $k_g=4$ and $k_g=5$ are given in Sections 4.1 and 4.2 of the spatial formulation. The temporal order remains $k_d=4$ in both cases.
+The trajectory configuration is $k_g=5$, $k_d=4$, with independently user-specified $n_g,n_d\in\{5,\ldots,15\}$. Both basis orders support every count from 5 to 15 with clamped uniform knots. The API defaults are $n_g=n_d=7$, $k_g=5$, $k_d=4$; explicit order overrides remain available for comparisons.
+
+Sections 2.2–7 give expanded seven-control examples with $k_d=4$. Section 8 gives the formulas for independent counts and orders. Complete explicit coefficient tables: [cubic, k=4](CUBIC_BSPLINE_COEFFICIENTS_EN.md) and [quartic, k=5](BSPLINE_COEFFICIENTS_EN.md).
 
 The scalar spline $g$ maps physical time directly to the spatial spline parameter:
 $$
@@ -50,7 +52,7 @@ $$
 
 For example, $t_1=5\,\mathrm{s}$ assigns five seconds to the full normalized interval $[0,1]$.
 
-### 2.2 Time-to-parameter spline
+### 2.2 Time-to-parameter spline: seven-control cubic example
 
 Use the cubic basis from Section 4.1 of the spatial formulation:
 $$
@@ -745,3 +747,68 @@ s(t)=1\quad\text{for }t\in[t_{\mathrm{stop}},t_1]
 $$
 
 For this knot vector, $d_3=d_4=d_5=d_6=1$ gives $g(t)=s(t)=1$ on $[3t_1/4,t_1]$.
+
+
+## 8. Independently specified control counts and orders
+
+Specify $n_g,n_d,k_g,k_d$. Let $D=2n_g+n_d$ and
+$$
+\theta=(\mathbf P_0^\top,\ldots,\mathbf P_{n_g-1}^\top,d_0,\ldots,d_{n_d-1})^\top.
+$$
+For each pair $(n,k)$, the knot vector has $k$ zeros, interior nodes
+$j/(n-k+1)$ for $j=1,\ldots,n-k$, and $k$ ones. Define
+$$
+T_j(t)=N^d_{j,k_d}(t/t_1),\qquad
+\dot T_j(t)=\frac1{t_1}{N^d_{j,k_d}}'(t/t_1),
+$$
+$$
+s(t)=\sum_{j=0}^{n_d-1}T_j(t)d_j,\qquad
+\dot s(t)=\sum_{j=0}^{n_d-1}\dot T_j(t)d_j.
+$$
+With $N_i=N^g_{i,k_g}(s(t))$ and primes denoting spatial-parameter derivatives,
+$$
+\mathbf p=\sum_{i=0}^{n_g-1}N_i\mathbf P_i,\qquad
+\dot{\mathbf p}=\dot s\sum_{i=0}^{n_g-1}N_i'\mathbf P_i.
+$$
+For $i=0,\ldots,n_g-1$ and $j=0,\ldots,n_d-1$, the control Jacobian blocks are
+$$
+\frac{\partial\mathbf p}{\partial\mathbf P_i}=N_i I_2,\qquad
+\frac{\partial\dot{\mathbf p}}{\partial\mathbf P_i}=N_i'\dot s I_2,
+$$
+$$
+\frac{\partial\mathbf p}{\partial d_j}=\gamma_s T_j,\qquad
+\frac{\partial\dot{\mathbf p}}{\partial d_j}=\gamma_{ss}\dot s T_j+\gamma_s\dot T_j.
+$$
+Pure spatial-control Hessian blocks vanish. The mixed blocks are
+$$
+\frac{\partial^2\mathbf p}{\partial\mathbf P_i\partial d_j}=N_i'T_j I_2,\qquad
+\frac{\partial^2\dot{\mathbf p}}{\partial\mathbf P_i\partial d_j}=(N_i''\dot sT_j+N_i'\dot T_j)I_2.
+$$
+For $j,h=0,\ldots,n_d-1$,
+$$
+\frac{\partial^2\mathbf p}{\partial d_j\partial d_h}=\gamma_{ss}T_jT_h,
+$$
+$$
+\frac{\partial^2\dot{\mathbf p}}{\partial d_j\partial d_h}
+=\gamma_{sss}\dot sT_jT_h+\gamma_{ss}(\dot T_jT_h+T_j\dot T_h).
+$$
+Each output has a $2\times D$ Jacobian and two $D\times D$ component Hessians.
+Here $\gamma_s=\sum_iN_i'\mathbf P_i$,
+$\gamma_{ss}=\sum_iN_i''\mathbf P_i$, and
+$\gamma_{sss}=\sum_iN_i'''\mathbf P_i$.
+
+The control constraints generalize to
+$$
+t_1>0,\qquad 0=d_0\le d_1\le\cdots\le d_{n_d-1}\le1.
+$$
+For clamped uniform temporal knots,
+$$
+g(0)=d_0,\quad g(t_1)=d_{n_d-1},\quad
+\dot g(0)=\frac{(k_d-1)(n_d-k_d+1)}{t_1}(d_1-d_0),
+$$
+$$
+\dot g(t_1)=\frac{(k_d-1)(n_d-k_d+1)}{t_1}(d_{n_d-1}-d_{n_d-2}).
+$$
+Thus $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$ and
+$d_{n_d-2}=d_{n_d-1}=1$ impose arrival with zero velocity.
+A constant temporal span occurs when its $k_d$ active scalar controls are equal.

@@ -99,7 +99,7 @@ class TestCppBackend(unittest.TestCase):
                 for value, reference in zip(actual, expected):
                     self.assert_numpy_output(value, self.t.shape + tail)
                     np.testing.assert_allclose(value, reference.numpy(), atol=2e-10, rtol=2e-11)
-        for value in reparam_curve.hessian(self.t, self.cg, self.cd, self.t1):
+        for value in reparam_curve.hessian(self.t, self.cg, self.cd, self.t1, k_g=4):
             np.testing.assert_allclose(value, np.swapaxes(value, -1, -2), atol=2e-12, rtol=0)
             np.testing.assert_array_equal(value[..., :14, :14], 0)
 
@@ -110,12 +110,13 @@ class TestCppBackend(unittest.TestCase):
         def values(controls):
             return torch.stack(py_curve.evaluate(
                 torch.from_numpy(t), controls[:14].reshape(7, 2), controls[14:], self.t1,
+                k_g=4,
             ))
 
         expected_j = torch.autograd.functional.jacobian(values, theta, vectorize=True)
-        actual_j = np.stack(reparam_curve.jacobian(t, self.cg, self.cd, self.t1))
+        actual_j = np.stack(reparam_curve.jacobian(t, self.cg, self.cd, self.t1, k_g=4))
         np.testing.assert_allclose(actual_j, expected_j.numpy(), atol=2e-10, rtol=2e-11)
-        actual_h = reparam_curve.hessian(t, self.cg, self.cd, self.t1)
+        actual_h = reparam_curve.hessian(t, self.cg, self.cd, self.t1, k_g=4)
         for output in range(2):
             for axis in range(2):
                 with self.subTest(output=output, axis=axis):
@@ -128,8 +129,8 @@ class TestCppBackend(unittest.TestCase):
 
     def test_selected_control_derivatives_match_independent_finite_differences(self):
         t = np.asarray(1.09)
-        jacobian = np.stack(reparam_curve.jacobian(t, self.cg, self.cd, self.t1))
-        hessian = np.stack(reparam_curve.hessian(t, self.cg, self.cd, self.t1))
+        jacobian = np.stack(reparam_curve.jacobian(t, self.cg, self.cd, self.t1, k_g=4))
+        hessian = np.stack(reparam_curve.hessian(t, self.cg, self.cd, self.t1, k_g=4))
         for control in (2, 5, 13, 15, 16, 18):
             offset = np.zeros(21)
             offset[control] = 1e-5
@@ -174,7 +175,7 @@ class TestCppBackend(unittest.TestCase):
     def test_terminal_stop_and_degenerate_geometry(self):
         t = np.array([3.5, 3.7, 4.])
         cd = np.array([0., .2, .6, 1., 1., 1., 1.])
-        p, p_t = reparam_curve.evaluate(t, self.cg, cd, 4.)
+        p, p_t = reparam_curve.evaluate(t, self.cg, cd, 4., k_g=4)
         np.testing.assert_allclose(p, np.broadcast_to(self.cg[-1], p.shape), atol=2e-12)
         np.testing.assert_array_equal(p_t, 0)
         for name in ("jacobian", "hessian"):
@@ -184,14 +185,14 @@ class TestCppBackend(unittest.TestCase):
             )
             for value, expected in zip(stopped, reference):
                 np.testing.assert_allclose(value, expected.numpy(), atol=2e-10, rtol=2e-11)
-        self.assertGreater(np.max(np.abs(reparam_curve.jacobian(t, self.cg, cd, 4.)[1][..., 14:])), .01)
+        self.assertGreater(np.max(np.abs(reparam_curve.jacobian(t, self.cg, cd, 4., k_g=4)[1][..., 14:])), .01)
         cg = np.zeros_like(self.cg)
-        for value in reparam_curve.evaluate(self.t, cg, self.cd, self.t1):
+        for value in reparam_curve.evaluate(self.t, cg, self.cd, self.t1, k_g=4):
             np.testing.assert_array_equal(value, 0)
-        for value in reparam_curve.jacobian(self.t, cg, self.cd, self.t1):
+        for value in reparam_curve.jacobian(self.t, cg, self.cd, self.t1, k_g=4):
             self.assertTrue(np.isfinite(value).all())
             np.testing.assert_array_equal(value[..., 14:], 0)
-        for value in reparam_curve.hessian(self.t, cg, self.cd, self.t1):
+        for value in reparam_curve.hessian(self.t, cg, self.cd, self.t1, k_g=4):
             self.assertTrue(np.isfinite(value).all())
             np.testing.assert_array_equal(value[..., 14:, 14:], 0)
             self.assertGreater(np.max(np.abs(value[..., :14, 14:])), .01)
@@ -208,7 +209,7 @@ class TestCppBackend(unittest.TestCase):
         t = self.t.reshape(2, 2)
         s = .1 + .8 * (t / self.t1)**2
         s_t = 1.6 * t / self.t1**2
-        actual = reparam_curve.evaluate(t, self.cg, self.cd, self.t1, s_values=(s, s_t))
+        actual = reparam_curve.evaluate(t, self.cg, self.cd, self.t1, s_values=(s, s_t), k_g=4)
         spatial = BSpline(py_bspline.knots(n=7, k=4), self.cg, 3)
         expected = (
             spatial(s), spatial(s, nu=1) * s_t[..., None],
@@ -222,9 +223,9 @@ class TestCppBackend(unittest.TestCase):
         cd = np.array([.5, .6, .7, .8, .85, .9, .95])
         self.assertEqual(reparam_curve.spatial_parameter(t, cd, self.t1)[0].item(), .5)
         for name, discontinuous_output in (("hessian", 1),):
-            center = getattr(reparam_curve, name)(t, self.cg, cd, self.t1)
-            left = getattr(reparam_curve, name)(t, self.cg, cd - 1e-8, self.t1)
-            right = getattr(reparam_curve, name)(t, self.cg, cd + 1e-8, self.t1)
+            center = getattr(reparam_curve, name)(t, self.cg, cd, self.t1, k_g=4)
+            left = getattr(reparam_curve, name)(t, self.cg, cd - 1e-8, self.t1, k_g=4)
+            right = getattr(reparam_curve, name)(t, self.cg, cd + 1e-8, self.t1, k_g=4)
             for value, reference in zip(center, right):
                 np.testing.assert_allclose(value, reference, rtol=1e-5, atol=1e-4)
             np.testing.assert_allclose(center[0], left[0], rtol=1e-5, atol=1e-4)
@@ -266,7 +267,7 @@ class TestCppBackend(unittest.TestCase):
             with self.assertRaises((TypeError, ValueError)):
                 reparam_curve.spatial_parameter(self.t, cd, self.t1)
             with self.assertRaises((TypeError, ValueError)):
-                reparam_curve.evaluate(self.t, self.cg, cd, self.t1)
+                reparam_curve.evaluate(self.t, self.cg, cd, self.t1, k_g=4)
 
     def test_external_parameters_validate_shape_and_domain(self):
         valid = (np.full_like(self.t, .5), np.ones_like(self.t))
@@ -277,17 +278,18 @@ class TestCppBackend(unittest.TestCase):
             (valid[0][::-1], valid[1]),
         ):
             with self.assertRaises((TypeError, ValueError)):
-                reparam_curve.evaluate(self.t, self.cg, self.cd, self.t1, s_values=bad)
+                reparam_curve.evaluate(self.t, self.cg, self.cd, self.t1, s_values=bad, k_g=4)
         with self.assertRaises(ValueError):
             reparam_curve.evaluate(
                 np.full_like(self.t, self.t1 + 1), self.cg, self.cd, self.t1, s_values=valid,
+                k_g=4,
             )
         for index in (1,):
             for bad in (np.nan, np.inf, -np.inf):
                 values = [value.copy() for value in valid]
                 values[index][0] = bad
                 with self.subTest(derivative=index, value=bad), self.assertRaisesRegex(ValueError, 'finite s_t'):
-                    reparam_curve.evaluate(self.t, self.cg, self.cd, self.t1, s_values=tuple(values))
+                    reparam_curve.evaluate(self.t, self.cg, self.cd, self.t1, s_values=tuple(values), k_g=4)
 
 
 if __name__ == "__main__":

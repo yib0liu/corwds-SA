@@ -1,5 +1,7 @@
 # Quartic B-spline coefficients for 5–15 control points
 
+This is the spatial ($k_g=5$) coefficient family. For the temporal ($k_d=4$) family with independently selected 5–15 controls, see [Cubic Coefficients](CUBIC_BSPLINE_COEFFICIENTS_EN.md).
+
 ## 1. Knots and local coordinates
 
 Let \(n\in\{5,\ldots,15\}\) be the number of control points,

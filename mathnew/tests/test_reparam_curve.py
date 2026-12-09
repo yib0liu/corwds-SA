@@ -53,6 +53,7 @@ class TestReparamCurve(unittest.TestCase):
         s, s_t = parameter_values(t, self.t1)
         p, p_t = reparam_curve.evaluate(
             t, self.cg, self.cd, self.t1, s_values=(s, s_t),
+            k_g=4,
         )
         expected_t = differentiate(p, t, create_graph=True)
         torch.testing.assert_close(p_t, expected_t, rtol=1e-11, atol=1e-11)
@@ -62,6 +63,7 @@ class TestReparamCurve(unittest.TestCase):
         s, s_t = parameter_values(t, self.t1)
         actual = reparam_curve.evaluate(
             t, self.line, self.cd, self.t1, s_values=(s, s_t),
+            k_g=4,
         )
         expected = (
             self.start + s[..., None] * self.direction,
@@ -75,6 +77,7 @@ class TestReparamCurve(unittest.TestCase):
         p, p_t = reparam_curve.evaluate(
             t, self.cg, self.cd, self.t1,
             s_values=(torch.ones_like(t), torch.zeros_like(t)),
+            k_g=4,
         )
         torch.testing.assert_close(
             p, self.cg[-1].expand(t.shape + (2,)), rtol=1e-12, atol=1e-12,
@@ -87,6 +90,7 @@ class TestReparamCurve(unittest.TestCase):
         self.assertTrue(torch.autograd.gradcheck(
             lambda controls: reparam_curve.evaluate(
                 t, controls, self.cd, self.t1, s_values=s_values,
+                k_g=4,
             ),
             (self.cg.clone().requires_grad_(True),),
             eps=1e-6, atol=1e-6, rtol=1e-5,
@@ -102,6 +106,7 @@ class TestReparamCurve(unittest.TestCase):
                     s_values=(
                         s, torch.full_like(s, 1/self.t1),
                     ),
+                    k_g=4,
                 )
                 for value in outputs:
                     self.assertEqual(value.shape, t.shape + (2,))
@@ -130,7 +135,7 @@ class TestReparamCurve(unittest.TestCase):
             spatial(s),
             spatial.derivative()(s) * s_t[:, None],
         )
-        actual = reparam_curve.evaluate(t, self.cg, self.cd, self.t1)
+        actual = reparam_curve.evaluate(t, self.cg, self.cd, self.t1, k_g=4)
         for value, reference in zip(actual, expected):
             torch.testing.assert_close(value, torch.from_numpy(reference), atol=1e-10, rtol=1e-10)
 
@@ -138,16 +143,17 @@ class TestReparamCurve(unittest.TestCase):
         t = torch.tensor([.17, .83, 1.61, 2.79], dtype=torch.float64)
         parameter = reparam_curve.spatial_parameter(t, self.cd, self.t1)
         for geometry in (self.cg, 2 * self.cg, torch.zeros_like(self.cg)):
-            actual = reparam_curve.evaluate(t, geometry, self.cd, self.t1)
+            actual = reparam_curve.evaluate(t, geometry, self.cd, self.t1, k_g=4)
             expected = reparam_curve.evaluate(
                 t, geometry, self.cd, self.t1, s_values=parameter,
+                k_g=4,
             )
             for value, reference in zip(actual, expected):
                 torch.testing.assert_close(value, reference, atol=0, rtol=0)
 
     def test_direct_map_time_derivatives_match_autograd(self):
         t = torch.tensor([[.371, .813], [1.419, 2.617]], dtype=torch.float64, requires_grad=True)
-        p, p_t = reparam_curve.evaluate(t, self.cg, self.cd, self.t1)
+        p, p_t = reparam_curve.evaluate(t, self.cg, self.cd, self.t1, k_g=4)
         expected_t = differentiate(p, t, create_graph=True)
         torch.testing.assert_close(p_t, expected_t, rtol=1e-10, atol=1e-10)
 
@@ -162,11 +168,11 @@ class TestReparamCurve(unittest.TestCase):
         for transition in transitions:
             with self.subTest(t=transition):
                 center = torch.tensor(transition, dtype=torch.float64)
-                expected = reparam_curve.evaluate(center, self.cg, self.cd, self.t1)
+                expected = reparam_curve.evaluate(center, self.cg, self.cd, self.t1, k_g=4)
                 previous_error = float('inf')
                 for epsilon in (1e-4, 1e-5, 1e-6, 1e-7):
                     neighbors = center + torch.tensor([-epsilon, epsilon], dtype=torch.float64)
-                    actual = reparam_curve.evaluate(neighbors, self.cg, self.cd, self.t1)
+                    actual = reparam_curve.evaluate(neighbors, self.cg, self.cd, self.t1, k_g=4)
                     error = max(
                         (value - reference).abs().max().item()
                         for value, reference in zip(actual, expected)
@@ -183,11 +189,12 @@ class TestReparamCurve(unittest.TestCase):
         self.assertTrue(torch.autograd.gradcheck(
             lambda geometry, progress: reparam_curve.evaluate(
                 t, geometry, progress, self.t1,
+                k_g=4,
             ), (cg, cd), eps=1e-6, atol=1e-5, rtol=1e-4,
         ))
 
         def energy(geometry, progress):
-            values = reparam_curve.evaluate(t, geometry, progress, self.t1)
+            values = reparam_curve.evaluate(t, geometry, progress, self.t1, k_g=4)
             return sum(value.square().sum() for value in values)
 
         self.assertTrue(torch.autograd.gradgradcheck(
@@ -205,24 +212,24 @@ class TestReparamCurve(unittest.TestCase):
         s, s_t = reparam_curve.spatial_parameter(t, cd, self.t1)
         torch.testing.assert_close(s, torch.ones_like(s), atol=0, rtol=0)
         torch.testing.assert_close(s_t, torch.zeros_like(s_t), atol=0, rtol=0)
-        p, p_t = reparam_curve.evaluate(t, self.cg, cd, self.t1)
+        p, p_t = reparam_curve.evaluate(t, self.cg, cd, self.t1, k_g=4)
         torch.testing.assert_close(p, self.cg[-1].expand_as(p), atol=1e-11, rtol=0)
         torch.testing.assert_close(p_t, torch.zeros_like(p_t), atol=0, rtol=0)
-        scalar = reparam_curve.evaluate(t[-1], self.cg, cd, self.t1)
+        scalar = reparam_curve.evaluate(t[-1], self.cg, cd, self.t1, k_g=4)
         for value in scalar:
             self.assertEqual(value.shape, (2,))
 
     def test_terminal_stop_has_zero_velocity(self):
         cd = torch.tensor([0, .1, .2, .4, 1, 1, 1], dtype=torch.float64)
         t = torch.tensor(self.t1, dtype=torch.float64)
-        p, p_t = reparam_curve.evaluate(t, self.cg, cd, self.t1)
+        p, p_t = reparam_curve.evaluate(t, self.cg, cd, self.t1, k_g=4)
         torch.testing.assert_close(p, self.cg[-1], atol=1e-11, rtol=0)
         torch.testing.assert_close(p_t, torch.zeros_like(p_t), atol=1e-11, rtol=0)
 
     def test_constant_geometry_is_valid(self):
         cg = torch.zeros_like(self.cg)
         t = torch.linspace(0, self.t1, 33, dtype=torch.float64)
-        for value in reparam_curve.evaluate(t, cg, self.cd, self.t1):
+        for value in reparam_curve.evaluate(t, cg, self.cd, self.t1, k_g=4):
             torch.testing.assert_close(value, torch.zeros_like(value), atol=0, rtol=0)
 
     def test_even_one_ulp_outside_parameter_range_raises(self):
@@ -235,6 +242,7 @@ class TestReparamCurve(unittest.TestCase):
             with self.subTest(value=value.item()), self.assertRaisesRegex(ValueError, 's = g'):
                 reparam_curve.evaluate(
                     t, self.cg, torch.full_like(self.cd, value.item()), self.t1,
+                    k_g=4,
                 )
 
     def test_invalid_time_is_rejected_even_with_supplied_parameter(self):
@@ -247,10 +255,11 @@ class TestReparamCurve(unittest.TestCase):
                 with self.subTest(t=value.item(), supplied=supplied), self.assertRaises(ValueError):
                     reparam_curve.evaluate(
                         value, self.cg, self.cd, self.t1, s_values=supplied,
+                        k_g=4,
                     )
         for duration in (0, -1, float('nan'), float('inf')):
             with self.subTest(t1=duration), self.assertRaises(ValueError):
-                reparam_curve.evaluate(zero, self.cg, self.cd, duration)
+                reparam_curve.evaluate(zero, self.cg, self.cd, duration, k_g=4)
 
     def test_invalid_supplied_spatial_parameter_is_rejected(self):
         zero = torch.tensor(0., dtype=torch.float64)
@@ -259,6 +268,7 @@ class TestReparamCurve(unittest.TestCase):
             with self.subTest(s=s.item()), self.assertRaises(ValueError):
                 reparam_curve.evaluate(
                     zero, self.cg, self.cd, self.t1, s_values=(s, zero),
+                    k_g=4,
                 )
 
     def test_supplied_parameter_shapes_must_match_time(self):
@@ -270,6 +280,7 @@ class TestReparamCurve(unittest.TestCase):
                     torch.tensor(0.5, dtype=torch.float64),
                     torch.ones_like(t),
                 ),
+                k_g=4,
             )
 
     def test_nonfinite_supplied_time_derivatives_are_rejected(self):
@@ -279,7 +290,7 @@ class TestReparamCurve(unittest.TestCase):
                 values = [torch.full_like(t, .5), torch.ones_like(t)]
                 values[index][0] = bad
                 with self.subTest(derivative=index, value=bad), self.assertRaisesRegex(ValueError, 'finite s_t'):
-                    reparam_curve.evaluate(t, self.cg, self.cd, self.t1, s_values=tuple(values))
+                    reparam_curve.evaluate(t, self.cg, self.cd, self.t1, s_values=tuple(values), k_g=4)
 
 
 if __name__ == "__main__":

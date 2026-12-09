@@ -1,0 +1,492 @@
+{
+  "curve": "wave",
+  "epsilon": null,
+  "cpu": "Intel(R) Core(TM) i9-7980XE CPU @ 2.60GHz",
+  "compiler": "/home/liuyibo/anaconda3/bin/x86_64-conda-linux-gnu-c++",
+  "numpy": "1.24.4",
+  "settings": {
+    "n_g": 7,
+    "n_d": 7,
+    "k": 5,
+    "samples": 65,
+    "length_weight": 1.0,
+    "target_weight": 10.0,
+    "fix_start": true,
+    "max_iterations": 200,
+    "gradient_tolerance": 1e-06,
+    "damping": 1e-06
+  },
+  "initial_controls": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      0.8,
+      1.7
+    ],
+    [
+      1.7,
+      -0.9
+    ],
+    [
+      2.8,
+      2.0
+    ],
+    [
+      3.7,
+      -0.6
+    ],
+    [
+      4.8,
+      1.8
+    ],
+    [
+      6.0,
+      0.2
+    ]
+  ],
+  "temporal_controls": [
+    0.0,
+    0.16666666666666666,
+    0.3333333333333333,
+    0.5,
+    0.6666666666666666,
+    0.8333333333333333,
+    1.0
+  ],
+  "target": [
+    5.0,
+    1.0
+  ],
+  "threads": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libopenblas",
+      "filepath": "/home/liuyibo/anaconda3/envs/py39/lib/python3.9/site-packages/numpy.libs/libopenblas64_p-r0-15028c96.3.21.so",
+      "version": "0.3.21",
+      "threading_layer": "pthreads",
+      "architecture": "SkylakeX"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libgomp",
+      "filepath": "/home/liuyibo/anaconda3/envs/py39/lib/libgomp.so.1.0.0",
+      "version": null
+    }
+  ],
+  "repeats": 31,
+  "scope": "Shared Python damped Newton + C++ E/gradient/Hessian; no energy cache; single thread",
+  "legacy_native": "Original squared-chord length, target scaled by 0.5; objectives match unless epsilon is supplied",
+  "results": {
+    "new_cpp": {
+      "status": "converged",
+      "iterations": 13,
+      "objective_calls": 14,
+      "initial_energy": 9.205922011939967,
+      "final_energy": 0.40498442367601256,
+      "free_gradient_inf": 2.3139507369334415e-09,
+      "endpoint": [
+        4.984423676014455,
+        0.9968847352307638
+      ],
+      "controls": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.41536864086922676,
+          0.0830737491229867
+        ],
+        [
+          1.2461059151454852,
+          0.24922111453118528
+        ],
+        [
+          2.4922118452421724,
+          0.4984424950453681
+        ],
+        [
+          3.7383177531441407,
+          0.7476634821491563
+        ],
+        [
+          4.569055037550179,
+          0.9138110284844604
+        ],
+        [
+          4.984423676014455,
+          0.9968847352307638
+        ]
+      ],
+      "history": [
+        {
+          "value": 9.205922011939967,
+          "gradient_norm": 10.337932555206672,
+          "step_size": 0.0
+        },
+        {
+          "value": 3.3823465510818465,
+          "gradient_norm": 5.8285479855239215,
+          "step_size": 1.0
+        },
+        {
+          "value": 1.1440611920154278,
+          "gradient_norm": 2.457673052374351,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.6690205893101837,
+          "gradient_norm": 0.5792959745929187,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.5832462226463884,
+          "gradient_norm": 0.17371200694401875,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4924990456317656,
+          "gradient_norm": 0.09761123202439202,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4489976113939684,
+          "gradient_norm": 0.04211418987816999,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4269846961719545,
+          "gradient_norm": 0.016557876127718356,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.41343017168903073,
+          "gradient_norm": 0.012244666150775118,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.40703308668352906,
+          "gradient_norm": 0.006434056407207103,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4051971982980229,
+          "gradient_norm": 0.002128629016563782,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.40498817448021235,
+          "gradient_norm": 0.00028563837073447877,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.40498442516402267,
+          "gradient_norm": 5.711478968338898e-06,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.40498442367601256,
+          "gradient_norm": 2.3139507369334415e-09,
+          "step_size": 1.0
+        }
+      ],
+      "min_sampled_chord": 0.07942397916981267,
+      "sampled_length": 5.083134717607785,
+      "optimal_value": 0.40498442367601256,
+      "optimality_gap": 0.0,
+      "optimization_ms": {
+        "median": 1.441644,
+        "iqr": 0.09444199999999991,
+        "measurements": [
+          1.435086,
+          1.521183,
+          1.443507,
+          1.55569,
+          1.411172,
+          1.462862,
+          1.448674,
+          1.489478,
+          1.441644,
+          1.602321,
+          1.444655,
+          1.485688,
+          1.434796,
+          1.69196,
+          1.633324,
+          1.55675,
+          1.417219,
+          1.549276,
+          1.540819,
+          1.336619,
+          1.410605,
+          1.424415,
+          1.339748,
+          1.425501,
+          1.354228,
+          1.396881,
+          1.392433,
+          1.433762,
+          1.388885,
+          1.446728,
+          1.296324
+        ]
+      },
+      "objective_ms": {
+        "median": 0.02190172,
+        "iqr": 0.0008217550000000004,
+        "measurements": [
+          0.02192795,
+          0.02299109,
+          0.0217269,
+          0.02210984,
+          0.02258214,
+          0.02176804,
+          0.02186634,
+          0.02203933,
+          0.02190172,
+          0.02187457,
+          0.02143817,
+          0.02196602,
+          0.02186505,
+          0.02509265,
+          0.02491574,
+          0.02191538,
+          0.02190011,
+          0.02331973,
+          0.02194554,
+          0.02221957,
+          0.02194656,
+          0.01995292,
+          0.02389108,
+          0.02063238,
+          0.02117583,
+          0.02075526,
+          0.02045661,
+          0.02066212,
+          0.02214767,
+          0.02003881,
+          0.02097226
+        ]
+      }
+    },
+    "old_cpp_native": {
+      "status": "converged",
+      "iterations": 13,
+      "objective_calls": 14,
+      "initial_energy": 9.205922011939967,
+      "final_energy": 0.4049844236760128,
+      "free_gradient_inf": 2.31395073398492e-09,
+      "endpoint": [
+        4.984423676014455,
+        0.9968847352307638
+      ],
+      "controls": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.41536864086922703,
+          0.08307374912298675
+        ],
+        [
+          1.2461059151454843,
+          0.24922111453118542
+        ],
+        [
+          2.4922118452421738,
+          0.498442495045368
+        ],
+        [
+          3.7383177531441425,
+          0.7476634821491568
+        ],
+        [
+          4.569055037550179,
+          0.9138110284844604
+        ],
+        [
+          4.984423676014455,
+          0.9968847352307638
+        ]
+      ],
+      "history": [
+        {
+          "value": 9.205922011939967,
+          "gradient_norm": 10.337932555206672,
+          "step_size": 0.0
+        },
+        {
+          "value": 3.382346551081847,
+          "gradient_norm": 5.828547985523922,
+          "step_size": 1.0
+        },
+        {
+          "value": 1.144061192015428,
+          "gradient_norm": 2.457673052374351,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.6690205893101836,
+          "gradient_norm": 0.5792959745929188,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.5832462226463886,
+          "gradient_norm": 0.1737120069440187,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.49249904563176544,
+          "gradient_norm": 0.09761123202439205,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.44899761139396843,
+          "gradient_norm": 0.04211418987817001,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4269846961719546,
+          "gradient_norm": 0.016557876127718377,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4134301716890306,
+          "gradient_norm": 0.012244666150775097,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4070330866835292,
+          "gradient_norm": 0.006434056407207114,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.40519719829802286,
+          "gradient_norm": 0.002128629016563795,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.40498817448021235,
+          "gradient_norm": 0.00028563837073446245,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.40498442516402283,
+          "gradient_norm": 5.711478968354585e-06,
+          "step_size": 1.0
+        },
+        {
+          "value": 0.4049844236760128,
+          "gradient_norm": 2.31395073398492e-09,
+          "step_size": 1.0
+        }
+      ],
+      "min_sampled_chord": 0.07942397916981267,
+      "sampled_length": 5.083134717607785,
+      "optimal_value": 0.40498442367601256,
+      "optimality_gap": 2.220446049250313e-16,
+      "optimization_ms": {
+        "median": 2.570959,
+        "iqr": 0.07555600000000062,
+        "measurements": [
+          2.596949,
+          2.612452,
+          5.9829,
+          2.558244,
+          2.971103,
+          2.952304,
+          2.572089,
+          2.619305,
+          2.619244,
+          2.640527,
+          2.566197,
+          2.599957,
+          2.570831,
+          2.63915,
+          2.803119,
+          2.578992,
+          2.570959,
+          2.553657,
+          2.507753,
+          2.544596,
+          2.48074,
+          2.63143,
+          2.586129,
+          2.459706,
+          2.564328,
+          2.525043,
+          2.367447,
+          2.470111,
+          2.54999,
+          2.542841,
+          2.344476
+        ]
+      },
+      "objective_ms": {
+        "median": 0.09635252,
+        "iqr": 0.004719744999999997,
+        "measurements": [
+          0.09786058,
+          0.09634704,
+          0.11809104,
+          0.09936282,
+          0.11074568,
+          0.10038155,
+          0.09635252,
+          0.10110074,
+          0.10114923,
+          0.09993125,
+          0.09608835,
+          0.09670757,
+          0.0973013,
+          0.11034264,
+          0.09878801,
+          0.09775021,
+          0.09676385,
+          0.09428144,
+          0.09376455,
+          0.09206467,
+          0.09426875,
+          0.09410042,
+          0.09275798,
+          0.0944299,
+          0.0955873,
+          0.09277407,
+          0.09555001,
+          0.09738832,
+          0.09497559,
+          0.09611428,
+          0.09422036
+        ]
+      }
+    }
+  },
+  "source_sha256": {
+    "mathnew/tests/energy_cpp_bench.cpp": "c64221a1e8af958d20b101777b82843f829a943a383d77cff3f6d4603f3a43de",
+    "math/cpp/bspline.cpp": "d30e656528a8b62901d39524a8cabd9e85b4be9d8b178d32cfbc3bda4afbcf15",
+    "math/cpp/grid_sdf.cpp": "58a86d9318e790381ee19102d6fb9b04570fe653df9d583d2c01159d6254a2cc",
+    "math/cpp/grad_hess_core.cpp": "b38c76cf59cd91c805de863577f32bc3757c586472116055b5669aa4b1fe271f",
+    "math/cpp/grad_hess_core.h": "6fc0c42ea414df972ab2c953ac6e055ecc055e092b035c6189255e386df8c567",
+    "math/cpp/bspline.h": "b59fbebcdad001162254a0da2994c436cab57f2a6114c3dbb6f2e3cdbd2425e8",
+    "math/cpp/grid_sdf.h": "d5382e4c1673a195370657a37ade1074ef71a1331992b0ed68b460a068ca3d01",
+    "math/cpp/math_vec.h": "cc46e44a66087c98c449c7158febb15e83f9861e6db312a990ef5ec5f84db04d",
+    "mathnew/tests/compare_newton_cpp.py": "794f8ffa0990dc63aff3799494ace2c1f23427cbc2eb6a33528e760cabfde147",
+    "mathnew/src/newton.py": "b69136cc3c4e09c2452e119bfc8c7b00ac2a9ae9ecfca7c56f0b28090d279ac8",
+    "mathnew/cpp/bindings.cpp": "e0c021b35c25d6b27c809c626d9fb9496fec16fcf1000e2bf8b8de652e882480",
+    "mathnew/cpp/reparam_curve.cpp": "fecd3845a4698954c664807253c9341408da56cddfc76d6be53583b16f063c6e",
+    "mathnew/cpp/energy.cpp": "c8192e3b46aa350e421df7b1bd49f9d44dbf61adb2b13d2c0ee7fe06b7bd07b3",
+    "mathnew/cpp/bspline.cpp": "660a0e31cdb1029584b03852b001cdc5e7dda6fb68d87ffac78857a6fabdc19c",
+    "mathnew/cpp/energy.h": "498300ba713581785d2ff067646a79505d5d1547aa84aca2cc961537aa260482",
+    "mathnew/cpp/cubic_coefficients.h": "adf24b022f88c97744439e42ddc61f1c3455a45b38452d3f9076504d52bacac5",
+    "mathnew/cpp/quartic_coefficients.h": "cd0813ea5789412168a73a20a68b7050aef605de027e9a09bc81725f7c8cb382",
+    "mathnew/cpp/bspline.h": "2363b8eae2b7361976ffb07bdb7b0bfa4f73a291790bd7b61ec08141f38beeaa",
+    "mathnew/cpp/reparam_curve.h": "d47499557d44bad4a0c9bfc0c47ec35a1adb2b2890423e7c3ac0feb71095c2e2"
+  }
+}

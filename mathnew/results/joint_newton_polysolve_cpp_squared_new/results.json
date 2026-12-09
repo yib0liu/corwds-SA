@@ -1,0 +1,494 @@
+{
+  "settings": {
+    "n_g": 15,
+    "n_d": 7,
+    "k": 5,
+    "samples": 257,
+    "length_weight": 1.0,
+    "target_weight": 10.0,
+    "fix_start": true,
+    "max_iterations": 1000,
+    "gradient_tolerance": 1e-06,
+    "newton_decrement_tol": 1e-08,
+    "reg_weight_min": 0.01
+  },
+  "epsilon": null,
+  "repeats": 3,
+  "fixture": "mathnew/results/stress_newton_cpp/fixtures.npz",
+  "fixture_sha256": "5056f85eb810992f47a154c0a92714ee6f8c25665bdcc21121f95533ef839a65",
+  "threads": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libopenblas",
+      "filepath": "/home/liuyibo/anaconda3/envs/py39/lib/python3.9/site-packages/numpy.libs/libopenblas64_p-r0-15028c96.3.21.so",
+      "version": "0.3.21",
+      "threading_layer": "pthreads",
+      "architecture": "SkylakeX"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 1,
+      "prefix": "libgomp",
+      "filepath": "/home/liuyibo/anaconda3/envs/py39/lib/libgomp.so.1.0.0",
+      "version": null
+    }
+  ],
+  "runs": [
+    {
+      "value": 11.619372825685906,
+      "status": "converged",
+      "iterations": 1,
+      "evaluations": 2,
+      "history": [
+        {
+          "value": 12464.347949351177,
+          "gradient_norm": 497.4405513053555,
+          "gradient_inf": 112.17596738634678
+        },
+        {
+          "value": 11.619372825685906,
+          "gradient_norm": 1.170301471308594e-13,
+          "gradient_inf": 2.971234369653075e-14
+        }
+      ],
+      "hessian_nnz": 30600,
+      "timings": {
+        "objective_seconds": 0.04091522598173469,
+        "solver_overhead_seconds": 0.07124082601512782
+      },
+      "solver_params": {
+        "solver": "Newton",
+        "max_iterations": 1000,
+        "allow_out_of_iterations": true,
+        "grad_norm_tol": 1e-06,
+        "newton_decrement_tol": 1e-08,
+        "Newton": {
+          "reg_weight_min": 0.01
+        }
+      },
+      "linear_solver_params": {
+        "solver": "Eigen::PardisoLDLT"
+      },
+      "solver_info": {
+        "energy": 11.619372825685906,
+        "fDelta": 12452.728576525491,
+        "gradNorm": 1.170301471308594e-13,
+        "internal_solver": [],
+        "iterations": 1,
+        "line_search": "RobustArmijo",
+        "line_search_iterations": 0,
+        "status": 5,
+        "time_assembly": 0.0,
+        "time_broad_phase_ccd": 7.043e-06,
+        "time_ccd": 2.832e-06,
+        "time_checking_for_nan_inf": 0.018839832,
+        "time_classical_line_search": 2.3407e-05,
+        "time_constraint_set_update": 1.7053e-05,
+        "time_grad": 5.153e-05,
+        "time_inverting": 0.0,
+        "time_line_search": 0.018950374,
+        "time_line_search_constraint_set_update": 1.613e-06,
+        "time_obj_fun": 1.8009e-05,
+        "total_time": 0.035024659,
+        "xDelta": NaN
+      },
+      "agents": 100,
+      "backend": "new_cpp",
+      "repeat": 1,
+      "seconds": 0.11217486299574375,
+      "cpp_seconds": 0.027705405052984133,
+      "assembly_dispatch_seconds": 0.01320982092875056,
+      "full_dimension": 3700,
+      "free_dimension": 2800,
+      "agents_meeting_gradient_tolerance": 100,
+      "gradient_inf": 2.962213807577996e-14,
+      "gradient_l2": 1.1708910131458116e-13,
+      "max_agent_energy_gap": 8.326672684688674e-17,
+      "total_energy_gap": 1.3183898417423734e-16,
+      "independent_value_error": 3.552713678800501e-15
+    },
+    {
+      "value": 11.619372825685906,
+      "status": "converged",
+      "iterations": 1,
+      "evaluations": 2,
+      "history": [
+        {
+          "value": 12464.347949351177,
+          "gradient_norm": 497.4405513053555,
+          "gradient_inf": 112.17596738634678
+        },
+        {
+          "value": 11.619372825685906,
+          "gradient_norm": 1.170301471308594e-13,
+          "gradient_inf": 2.971234369653075e-14
+        }
+      ],
+      "hessian_nnz": 30600,
+      "timings": {
+        "objective_seconds": 0.03337372999521904,
+        "solver_overhead_seconds": 0.049289711023448035
+      },
+      "solver_params": {
+        "solver": "Newton",
+        "max_iterations": 1000,
+        "allow_out_of_iterations": true,
+        "grad_norm_tol": 1e-06,
+        "newton_decrement_tol": 1e-08,
+        "Newton": {
+          "reg_weight_min": 0.01
+        }
+      },
+      "linear_solver_params": {
+        "solver": "Eigen::PardisoLDLT"
+      },
+      "solver_info": {
+        "energy": 11.619372825685906,
+        "fDelta": 12452.728576525491,
+        "gradNorm": 1.170301471308594e-13,
+        "internal_solver": [],
+        "iterations": 1,
+        "line_search": "RobustArmijo",
+        "line_search_iterations": 0,
+        "status": 5,
+        "time_assembly": 0.0,
+        "time_broad_phase_ccd": 4.938e-06,
+        "time_ccd": 1.357e-05,
+        "time_checking_for_nan_inf": 0.017124121,
+        "time_classical_line_search": 2.2581000000000003e-05,
+        "time_constraint_set_update": 7.235e-06,
+        "time_grad": 4.6704000000000005e-05,
+        "time_inverting": 0.0,
+        "time_line_search": 0.017227599,
+        "time_line_search_constraint_set_update": 1.047e-06,
+        "time_obj_fun": 1.7437999999999998e-05,
+        "total_time": 0.0230787,
+        "xDelta": NaN
+      },
+      "agents": 100,
+      "backend": "new_cpp",
+      "repeat": 2,
+      "seconds": 0.0826810349826701,
+      "cpp_seconds": 0.022610226384131238,
+      "assembly_dispatch_seconds": 0.010763503611087799,
+      "full_dimension": 3700,
+      "free_dimension": 2800,
+      "agents_meeting_gradient_tolerance": 100,
+      "gradient_inf": 2.962213807577996e-14,
+      "gradient_l2": 1.1708910131458116e-13,
+      "max_agent_energy_gap": 8.326672684688674e-17,
+      "total_energy_gap": 1.3183898417423734e-16,
+      "independent_value_error": 3.552713678800501e-15
+    },
+    {
+      "value": 11.619372825685906,
+      "status": "converged",
+      "iterations": 1,
+      "evaluations": 2,
+      "history": [
+        {
+          "value": 12464.347949351177,
+          "gradient_norm": 497.4405513053555,
+          "gradient_inf": 112.17596738634678
+        },
+        {
+          "value": 11.619372825685906,
+          "gradient_norm": 1.170301471308594e-13,
+          "gradient_inf": 2.971234369653075e-14
+        }
+      ],
+      "hessian_nnz": 30600,
+      "timings": {
+        "objective_seconds": 0.034805994015187025,
+        "solver_overhead_seconds": 0.0495372079894878
+      },
+      "solver_params": {
+        "solver": "Newton",
+        "max_iterations": 1000,
+        "allow_out_of_iterations": true,
+        "grad_norm_tol": 1e-06,
+        "newton_decrement_tol": 1e-08,
+        "Newton": {
+          "reg_weight_min": 0.01
+        }
+      },
+      "linear_solver_params": {
+        "solver": "Eigen::PardisoLDLT"
+      },
+      "solver_info": {
+        "energy": 11.619372825685906,
+        "fDelta": 12452.728576525491,
+        "gradNorm": 1.170301471308594e-13,
+        "internal_solver": [],
+        "iterations": 1,
+        "line_search": "RobustArmijo",
+        "line_search_iterations": 0,
+        "status": 5,
+        "time_assembly": 0.0,
+        "time_broad_phase_ccd": 4.59e-06,
+        "time_ccd": 3.166e-06,
+        "time_checking_for_nan_inf": 0.017519235,
+        "time_classical_line_search": 2.8697e-05,
+        "time_constraint_set_update": 7.79e-06,
+        "time_grad": 4.3462e-05,
+        "time_inverting": 0.0,
+        "time_line_search": 0.017613524,
+        "time_line_search_constraint_set_update": 8.84e-07,
+        "time_obj_fun": 1.7342e-05,
+        "total_time": 0.023322538,
+        "xDelta": NaN
+      },
+      "agents": 100,
+      "backend": "new_cpp",
+      "repeat": 3,
+      "seconds": 0.08435774897225201,
+      "cpp_seconds": 0.023548967175884172,
+      "assembly_dispatch_seconds": 0.011257026839302853,
+      "full_dimension": 3700,
+      "free_dimension": 2800,
+      "agents_meeting_gradient_tolerance": 100,
+      "gradient_inf": 2.962213807577996e-14,
+      "gradient_l2": 1.1708910131458116e-13,
+      "max_agent_energy_gap": 8.326672684688674e-17,
+      "total_energy_gap": 1.3183898417423734e-16,
+      "independent_value_error": 3.552713678800501e-15
+    },
+    {
+      "value": 108.23676492712342,
+      "status": "converged",
+      "iterations": 1,
+      "evaluations": 2,
+      "history": [
+        {
+          "value": 102125.63384804565,
+          "gradient_norm": 1420.9145127966224,
+          "gradient_inf": 156.04111808687327
+        },
+        {
+          "value": 108.23676492712342,
+          "gradient_norm": 3.149209997689295e-13,
+          "gradient_inf": 2.971234369653075e-14
+        }
+      ],
+      "hessian_nnz": 306000,
+      "timings": {
+        "objective_seconds": 0.35063743201317266,
+        "solver_overhead_seconds": 0.11967349596670829
+      },
+      "solver_params": {
+        "solver": "Newton",
+        "max_iterations": 1000,
+        "allow_out_of_iterations": true,
+        "grad_norm_tol": 1e-06,
+        "newton_decrement_tol": 1e-08,
+        "Newton": {
+          "reg_weight_min": 0.01
+        }
+      },
+      "linear_solver_params": {
+        "solver": "Eigen::PardisoLDLT"
+      },
+      "solver_info": {
+        "energy": 108.23676492712342,
+        "fDelta": 102017.39708311853,
+        "gradNorm": 3.149209997689295e-13,
+        "internal_solver": [],
+        "iterations": 1,
+        "line_search": "RobustArmijo",
+        "line_search_iterations": 0,
+        "status": 5,
+        "time_assembly": 0.0,
+        "time_broad_phase_ccd": 7.2286e-05,
+        "time_ccd": 1.8141e-05,
+        "time_checking_for_nan_inf": 0.180461379,
+        "time_classical_line_search": 0.000143107,
+        "time_constraint_set_update": 1.6414e-05,
+        "time_grad": 0.00032831799999999997,
+        "time_inverting": 0.0,
+        "time_line_search": 0.181030289,
+        "time_line_search_constraint_set_update": 2.699e-06,
+        "time_obj_fun": 9.1537e-05,
+        "total_time": 0.253891434,
+        "xDelta": NaN
+      },
+      "agents": 1000,
+      "backend": "new_cpp",
+      "repeat": 1,
+      "seconds": 0.47033477999502793,
+      "cpp_seconds": 0.23524934850865975,
+      "assembly_dispatch_seconds": 0.1153880835045129,
+      "full_dimension": 37000,
+      "free_dimension": 28000,
+      "agents_meeting_gradient_tolerance": 1000,
+      "gradient_inf": 2.962213807577996e-14,
+      "gradient_l2": 3.1510146322928535e-13,
+      "max_agent_energy_gap": 8.326672684688674e-17,
+      "total_energy_gap": 4.440892098500626e-16,
+      "independent_value_error": 4.263256414560601e-14
+    },
+    {
+      "value": 108.23676492712342,
+      "status": "converged",
+      "iterations": 1,
+      "evaluations": 2,
+      "history": [
+        {
+          "value": 102125.63384804565,
+          "gradient_norm": 1420.9145127966224,
+          "gradient_inf": 156.04111808687327
+        },
+        {
+          "value": 108.23676492712342,
+          "gradient_norm": 3.149209997689295e-13,
+          "gradient_inf": 2.971234369653075e-14
+        }
+      ],
+      "hessian_nnz": 306000,
+      "timings": {
+        "objective_seconds": 0.3712720440234989,
+        "solver_overhead_seconds": 0.110689511988312
+      },
+      "solver_params": {
+        "solver": "Newton",
+        "max_iterations": 1000,
+        "allow_out_of_iterations": true,
+        "grad_norm_tol": 1e-06,
+        "newton_decrement_tol": 1e-08,
+        "Newton": {
+          "reg_weight_min": 0.01
+        }
+      },
+      "linear_solver_params": {
+        "solver": "Eigen::PardisoLDLT"
+      },
+      "solver_info": {
+        "energy": 108.23676492712342,
+        "fDelta": 102017.39708311853,
+        "gradNorm": 3.149209997689295e-13,
+        "internal_solver": [],
+        "iterations": 1,
+        "line_search": "RobustArmijo",
+        "line_search_iterations": 0,
+        "status": 5,
+        "time_assembly": 0.0,
+        "time_broad_phase_ccd": 5.2269e-05,
+        "time_ccd": 1.3518e-05,
+        "time_checking_for_nan_inf": 0.193323222,
+        "time_classical_line_search": 0.000145286,
+        "time_constraint_set_update": 1.9453e-05,
+        "time_grad": 0.00031629,
+        "time_inverting": 0.0,
+        "time_line_search": 0.193881704,
+        "time_line_search_constraint_set_update": 1.976e-06,
+        "time_obj_fun": 8.6354e-05,
+        "total_time": 0.255548388,
+        "xDelta": NaN
+      },
+      "agents": 1000,
+      "backend": "new_cpp",
+      "repeat": 2,
+      "seconds": 0.484662457020022,
+      "cpp_seconds": 0.24778020163648762,
+      "assembly_dispatch_seconds": 0.12349184238701127,
+      "full_dimension": 37000,
+      "free_dimension": 28000,
+      "agents_meeting_gradient_tolerance": 1000,
+      "gradient_inf": 2.962213807577996e-14,
+      "gradient_l2": 3.1510146322928535e-13,
+      "max_agent_energy_gap": 8.326672684688674e-17,
+      "total_energy_gap": 4.440892098500626e-16,
+      "independent_value_error": 4.263256414560601e-14
+    },
+    {
+      "value": 108.23676492712342,
+      "status": "converged",
+      "iterations": 1,
+      "evaluations": 2,
+      "history": [
+        {
+          "value": 102125.63384804565,
+          "gradient_norm": 1420.9145127966224,
+          "gradient_inf": 156.04111808687327
+        },
+        {
+          "value": 108.23676492712342,
+          "gradient_norm": 3.149209997689295e-13,
+          "gradient_inf": 2.971234369653075e-14
+        }
+      ],
+      "hessian_nnz": 306000,
+      "timings": {
+        "objective_seconds": 0.3451129889872391,
+        "solver_overhead_seconds": 0.10634406702592969
+      },
+      "solver_params": {
+        "solver": "Newton",
+        "max_iterations": 1000,
+        "allow_out_of_iterations": true,
+        "grad_norm_tol": 1e-06,
+        "newton_decrement_tol": 1e-08,
+        "Newton": {
+          "reg_weight_min": 0.01
+        }
+      },
+      "linear_solver_params": {
+        "solver": "Eigen::PardisoLDLT"
+      },
+      "solver_info": {
+        "energy": 108.23676492712342,
+        "fDelta": 102017.39708311853,
+        "gradNorm": 3.149209997689295e-13,
+        "internal_solver": [],
+        "iterations": 1,
+        "line_search": "RobustArmijo",
+        "line_search_iterations": 0,
+        "status": 5,
+        "time_assembly": 0.0,
+        "time_broad_phase_ccd": 7.096e-05,
+        "time_ccd": 1.4036e-05,
+        "time_checking_for_nan_inf": 0.167804261,
+        "time_classical_line_search": 0.000152281,
+        "time_constraint_set_update": 1.3067e-05,
+        "time_grad": 0.00030870299999999996,
+        "time_inverting": 0.0,
+        "time_line_search": 0.168377755,
+        "time_line_search_constraint_set_update": 2.175e-06,
+        "time_obj_fun": 8.6299e-05,
+        "total_time": 0.230710325,
+        "xDelta": NaN
+      },
+      "agents": 1000,
+      "backend": "new_cpp",
+      "repeat": 3,
+      "seconds": 0.45292406898806803,
+      "cpp_seconds": 0.23406804230762646,
+      "assembly_dispatch_seconds": 0.11104494667961262,
+      "full_dimension": 37000,
+      "free_dimension": 28000,
+      "agents_meeting_gradient_tolerance": 1000,
+      "gradient_inf": 2.962213807577996e-14,
+      "gradient_l2": 3.1510146322928535e-13,
+      "max_agent_energy_gap": 8.326672684688674e-17,
+      "total_energy_gap": 4.440892098500626e-16,
+      "independent_value_error": 4.263256414560601e-14
+    }
+  ],
+  "method": "Full global COO scatter-add -> CSC; free-variable restriction; PolySolve Newton with Eigen::PardisoLDLT. Exact full-stage options read from math/config.yml as used by math/optimizer5.py. No manually added gradient-dependent damping.",
+  "scope": "New C++ squared-chord length plus weight-10 half-squared endpoint distance. Global PolySolve Newton/Pardiso, single thread. Start positions and time controls fixed; no collision or attraction. Only the new backend was run.",
+  "timing": "Three repeats per agent count; compilation, fixtures, checks and file IO excluded. Objective time includes C++ E/g/H, Python dispatch and global sparse assembly. Solver overhead includes free slicing, Python/native callback conversion, global Pardiso solve, PolySolve control flow and configuration loading; it is not a pure linear-solve timer.",
+  "cpu": "Intel(R) Core(TM) i9-7980XE CPU @ 2.60GHz",
+  "numpy": "1.24.4",
+  "source_sha256": {
+    "mathnew/tests/stress_newton_cpp.py": "3733a9e4fc3a648a34925a2b0379e58554740c8f7cc02febece21461658eaffd",
+    "mathnew/src/newton.py": "b69136cc3c4e09c2452e119bfc8c7b00ac2a9ae9ecfca7c56f0b28090d279ac8",
+    "mathnew/tests/energy_cpp_bench.cpp": "c64221a1e8af958d20b101777b82843f829a943a383d77cff3f6d4603f3a43de",
+    "mathnew/cpp/energy.cpp": "c8192e3b46aa350e421df7b1bd49f9d44dbf61adb2b13d2c0ee7fe06b7bd07b3",
+    "math/cpp/grad_hess_core.cpp": "b38c76cf59cd91c805de863577f32bc3757c586472116055b5669aa4b1fe271f"
+  },
+  "backends": [
+    "new_cpp"
+  ]
+}

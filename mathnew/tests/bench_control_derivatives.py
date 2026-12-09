@@ -1,7 +1,7 @@
 """Compare reparameterized curve values and control derivatives, without energy.
 
 All backends return (p, p_t), or their full Jacobians/Hessians with
-respect to the same 21 controls. The legacy baseline calls math/bspline.py's
+respect to the same configured controls. The legacy baseline calls math/bspline.py's
 public basis_ders API and combines its values by the time chain rule. Its
 complete curve Jacobian/Hessian comes from AD: the legacy trajectory module
 does not expose those complete derivatives. With --comparison cpp, the C++
@@ -40,15 +40,15 @@ sys.path.insert(0, str(ROOT))
 from mathnew.src import reparam_curve
 
 sys.path.insert(0, str(ROOT / "math"))
-from trajectory import Bspline, make_trajectory
+from trajectory import Bspline
 sys.path.pop(0)
 
 
 def legacy_values(theta, t, t1, temporal, spatial):
     """Shared public basis calls avoid repeated evaluation in separate methods."""
-    s, s_t = temporal.basis_ders(t / t1, 1) @ theta[14:]
+    s, s_t = temporal.basis_ders(t / t1, 1) @ theta[2*spatial.n:]
     s_t = s_t / t1
-    gamma, gamma_s = spatial.basis_ders(s, 1) @ theta[:14].reshape(7, 2)
+    gamma, gamma_s = spatial.basis_ders(s, 1) @ theta[:2*spatial.n].reshape(spatial.n, 2)
     return torch.stack((
         gamma,
         gamma_s * s_t[:, None],
@@ -59,19 +59,16 @@ def check_values(theta, t, t1, temporal, spatial):
     """Check the benchmark composition against independent and legacy APIs."""
     old = legacy_values(theta, t, t1, temporal, spatial)
     new = torch.stack(reparam_curve.evaluate(
-        t, theta[:14].reshape(7, 2), theta[14:], t1,
+        t, theta[:2*spatial.n].reshape(spatial.n, 2), theta[2*spatial.n:], t1, n_g=spatial.n,n_d=temporal.n,k_g=spatial.k,k_d=temporal.k,
     ), dim=1)
-    geometry = BSpline(spatial.knots.numpy(), theta[:14].reshape(7, 2).numpy(), 3)
-    progress = BSpline(temporal.knots.numpy(), theta[14:].numpy(), 3)
+    geometry = BSpline(spatial.knots.numpy(), theta[:2*spatial.n].reshape(spatial.n, 2).numpy(), spatial.k-1)
+    progress = BSpline(temporal.knots.numpy(), theta[2*spatial.n:].numpy(), temporal.k-1)
     s = progress(t.numpy() / t1)
     s_t = progress.derivative()(t.numpy() / t1) / t1
     scipy = torch.stack(tuple(torch.from_numpy(value) for value in (
         geometry(s),
         geometry.derivative()(s) * s_t[:, None],
     )), dim=1)
-    trajectory = make_trajectory(theta[:14].reshape(7, 2), theta[14:], t1, k=4)
-    torch.testing.assert_close(old[:, 0], trajectory.p(t), atol=2e-10, rtol=2e-10)
-    torch.testing.assert_close(old[:, 1], trajectory.p_dot(t), atol=2e-10, rtol=2e-10)
     for actual in (old, new):
         torch.testing.assert_close(actual, scipy, atol=2e-10, rtol=2e-10)
     return {
@@ -86,27 +83,29 @@ if __name__ == "__main__":
     parser.add_argument("--min-run-time", type=float, default=.6)
     parser.add_argument("--comparison", choices=("python", "cpp", "all"), default="python")
     parser.add_argument("--json", type=Path)
+    for name, default in (("n-g",7),("n-d",7),("k-g",5),("k-d",4)):
+        parser.add_argument("--"+name,type=int,default=default)
     args = parser.parse_args()
+    ng,nd,kg,kd = args.n_g,args.n_d,args.k_g,args.k_d
+    config = dict(n_g=ng,n_d=nd,k_g=kg,k_d=kd)
     torch.set_default_dtype(torch.float64)
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
 
-    cg = torch.tensor([
-        [0., 0.], [.7, 1.3], [1.4, -.4], [2.2, 1.8],
-        [3.1, .5], [4., -.8], [5., .9],
-    ])
-    cd = torch.tensor([.03, .11, .28, .43, .65, .84, .96])
+    x = torch.linspace(0.,5.,ng)
+    cg = torch.stack((x,torch.sin(2*x)),dim=-1)
+    cd = torch.linspace(.03,.96,nd)**1.1
     theta = torch.cat((cg.flatten(), cd))
-    temporal, spatial = Bspline(k=4, n=7), Bspline(k=4, n=7)
+    temporal, spatial = Bspline(k=kd,n=nd), Bspline(k=kg,n=ng)
     assert Path(sys.modules[Bspline.__module__].__file__).resolve() == ROOT / "math/bspline.py"
     cpu = next(line.split(":", 1)[1].strip()
                for line in Path("/proc/cpuinfo").read_text().splitlines()
                if line.startswith("model name"))
     report = {
         "date": datetime.now(timezone.utc).isoformat(), "cpu": cpu, "torch": torch.__version__,
-        "dtype": "float64", "threads": 1, "controls": 21,
+        "dtype": "float64", "threads": 1, "controls": 2*ng+nd, "configuration": config,
         "outputs": "(p, dp/dt), followed by control axes for derivatives",
-        "control_order": "P0x,P0y,...,P6x,P6y,d0,...,d6",
+        "control_order": "P0x,P0y,...,P_last_x,P_last_y,d0,...,d_last",
         "timing_scope": "complete call from t, controls, t1; includes time map and basis; excludes energy, setup and reused graph/cache",
         "output_layout": "native outputs timed; new formulas return tuple(p,pt), legacy/AD return stacked samples,2,2,...; comparison stacking/conversion excluded",
         "legacy_scope": "unchanged Python public basis_ders + benchmark chain rule; full control derivatives use AD, not a pre-existing legacy analytic Hessian",
@@ -157,20 +156,20 @@ if __name__ == "__main__":
     # at spatial knots can be one-sided, so derivative timing uses interior data.
     for name, controls in (
         ("nonlinear", cd),
-        ("linear_parameter", torch.tensor([0, 1/12, 1/4, 1/2, 3/4, 11/12, 1])),
-        ("terminal_stop", torch.tensor([0., 0., .25, 1., 1., 1., 1.])),
-        ("stationary", torch.full((7,), .5)),
+        ("linear_parameter", torch.stack([temporal.knots[j+1:j+kd].mean() for j in range(nd)])),
+        ("terminal_stop", torch.cat((torch.linspace(0.,.7,nd-kd),torch.ones(kd)))),
+        ("stationary", torch.full((nd,), .5)),
     ):
         times = torch.linspace(0, 2.5, 17)
         check = check_values(torch.cat((cg.flatten(), controls)), times, 2.5, temporal, spatial)
         if args.comparison in ("cpp", "all"):
-            actual = torch.from_numpy(cpp.curve(torch.cat((cg.flatten(), controls)).numpy(), times.numpy(), 2.5, 0))
-            expected = torch.stack(reparam_curve.evaluate(times, cg, controls, 2.5), dim=1)
+            actual = torch.from_numpy(cpp.curve(torch.cat((cg.flatten(), controls)).numpy(), times.numpy(), 2.5, 0,ng,nd,kg,kd))
+            expected = torch.stack(reparam_curve.evaluate(times,cg,controls,2.5,**config), dim=1)
             torch.testing.assert_close(actual, expected, atol=2e-10, rtol=2e-10)
             check["cpp_vs_new_max_abs"] = (actual - expected).abs().max().item()
         if args.comparison == "all":
             actual = torch.stack(tuple(torch.from_numpy(value) for value in new_cpp.evaluate(
-                times.numpy(), cg_numpy, controls.numpy(), 2.5,
+                times.numpy(), cg_numpy, controls.numpy(),2.5,**config,
             )), dim=1)
             torch.testing.assert_close(actual, expected, atol=2e-10, rtol=2e-10)
             check["new_cpp_vs_new_python_max_abs"] = (actual - expected).abs().max().item()
@@ -188,15 +187,16 @@ if __name__ == "__main__":
 
         def values(x):
             return torch.stack(reparam_curve.evaluate(
-                t, x[:14].reshape(7, 2), x[14:], 2.5,
+                t, x[:2*ng].reshape(ng,2),x[2*ng:],2.5,**config,
             ), dim=1)
 
         def old_values(x):
             return legacy_values(x, t, 2.5, temporal, spatial)
 
         check = check_values(theta, t, 2.5, temporal, spatial)
-        s = reparam_curve.spatial_parameter(t, cd, 2.5)[0]
-        margin = (s[:, None] - torch.tensor([.25, .5, .75])).abs().min().item()
+        s = reparam_curve.spatial_parameter(t,cd,2.5,n_d=nd,k_d=kd)[0]
+        interior = spatial.knots[kg:-kg]
+        margin = (s[:,None]-interior).abs().min().item() if interior.numel() else 1.
         assert margin > 1e-8, f"Control Hessian samples too close to a spatial knot: {margin}"
         check["minimum_spatial_knot_distance"] = margin
         report["correctness"].append({"samples": samples, **check})
@@ -206,7 +206,7 @@ if __name__ == "__main__":
         )):
             def analytic():
                 with torch.no_grad():
-                    return analytic_function(t, cg, cd, 2.5)
+                    return analytic_function(t,cg,cd,2.5,**config)
 
             methods = {"new_formula": analytic}
             if order == 0:
@@ -232,10 +232,10 @@ if __name__ == "__main__":
             methods.update({name: (lambda function=function: function(theta))
                             for name, function in ad_functions.items()})
             if args.comparison in ("cpp", "all"):
-                methods["legacy_cpp_basis_chain"] = lambda: cpp.curve(theta_numpy, t_numpy, 2.5, order)
+                methods["legacy_cpp_basis_chain"] = lambda: cpp.curve(theta_numpy, t_numpy,2.5,order,ng,nd,kg,kd)
             if args.comparison == "all":
                 cpp_function = (new_cpp.evaluate, new_cpp.jacobian, new_cpp.hessian)[order]
-                methods["new_cpp_formula"] = lambda: cpp_function(t_numpy, cg_numpy, cd_numpy, 2.5)
+                methods["new_cpp_formula"] = lambda: cpp_function(t_numpy, cg_numpy, cd_numpy,2.5,**config)
 
             if order:
                 reference = methods["new_autograd"]()

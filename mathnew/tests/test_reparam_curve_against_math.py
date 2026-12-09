@@ -47,6 +47,7 @@ class TestReparamCurveAgainstMath(unittest.TestCase):
         if supplied_parameters:
             actual = reparam_curve.evaluate(
                 t, self.cg, cd, duration, s_values=(s, s_t),
+                k_g=4,
             )
         else:
             actual_parameters = reparam_curve.spatial_parameter(t, cd, duration)
@@ -55,7 +56,7 @@ class TestReparamCurveAgainstMath(unittest.TestCase):
             ):
                 with self.subTest(output=name, duration=duration, shape=t.shape):
                     torch.testing.assert_close(value, target, rtol=1e-11, atol=1e-10)
-            actual = reparam_curve.evaluate(t, self.cg, cd, duration)
+            actual = reparam_curve.evaluate(t, self.cg, cd, duration, k_g=4)
         expected_p = reference.p(t)
         expected_p_t = reference.p_dot(t)
 

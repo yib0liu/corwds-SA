@@ -8,7 +8,7 @@ returning (4, Q, 7). The binding copies each sample's rows into that layout.
 Timings include public-call validation, Python/C++ boundary overhead, all kernel
 allocations, and fresh output allocations/copies. They exclude compilation, object
 construction, knot construction, input conversion, output stacking/conversion,
-and SciPy correctness checks. These are caller-visible timings, not isolated
+and SciPy correctness checks. Legacy C++ builds knots inside each call. These are caller-visible timings, not isolated
 kernel timings: the new C++ API crosses the boundary four times, the legacy once.
 Run in the py39 environment after building mathnew/cpp/setup.py build_ext --inplace.
 """
@@ -43,21 +43,21 @@ legacy_module = importlib.util.module_from_spec(legacy_spec)
 legacy_spec.loader.exec_module(legacy_module)
 
 
-def check_backends(samples, reference, legacy_python, legacy_cpp):
+def check_backends(samples, reference, legacy_python, legacy_cpp, n, k):
     tensor = torch.from_numpy(samples)
     actual = {
         "new_python": np.stack([
             value.numpy() for value in (
-                new_python.basis(tensor), new_python.basis_s(tensor),
-                new_python.basis_ss(tensor), new_python.basis_sss(tensor),
+                new_python.basis(tensor, n=n, k=k), new_python.basis_s(tensor, n=n, k=k),
+                new_python.basis_ss(tensor, n=n, k=k), new_python.basis_sss(tensor, n=n, k=k),
             )
         ]),
         "new_cpp": np.stack((
-            _cpp.bspline.basis(samples), _cpp.bspline.basis_s(samples),
-            _cpp.bspline.basis_ss(samples), _cpp.bspline.basis_sss(samples),
+            _cpp.bspline.basis(samples, n=n, k=k), _cpp.bspline.basis_s(samples, n=n, k=k),
+            _cpp.bspline.basis_ss(samples, n=n, k=k), _cpp.bspline.basis_sss(samples, n=n, k=k),
         )),
         "legacy_python": legacy_python.basis_ders(tensor, max_deriv=3).numpy(),
-        "legacy_cpp": legacy_cpp.basis_ders(samples),
+        "legacy_cpp": legacy_cpp.basis_ders(samples,n,k),
     }
     expected = np.stack([reference(samples, nu=order) for order in range(4)])
     errors = {}
@@ -78,7 +78,10 @@ if __name__ == "__main__":
     parser.add_argument("--min-run-time", type=float, default=.4)
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--json", type=Path)
+    parser.add_argument("--n", type=int, default=7)
+    parser.add_argument("--k", type=int, default=4)
     args = parser.parse_args()
+    n,k = args.n,args.k
     assert all(count > 0 for count in args.samples), f"Expected positive sample counts, got {args.samples}"
     assert args.min_run_time > 0, f"Expected min-run-time > 0, got {args.min_run_time}"
     torch.set_default_dtype(torch.float64)
@@ -116,8 +119,8 @@ if __name__ == "__main__":
     legacy_cpp = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(legacy_cpp)
 
-    legacy_python = legacy_module.Bspline(k=4, n=7)
-    reference = BSpline(new_python.knots(n=7, k=4), np.eye(7), 3, extrapolate=False)
+    legacy_python = legacy_module.Bspline(k=k, n=n)
+    reference = BSpline(new_python.knots(n=n, k=k), np.eye(n), k-1, extrapolate=False)
     cpu_model = next(
         line.split(":", 1)[1].strip()
         for line in Path("/proc/cpuinfo").read_text().splitlines()
@@ -128,25 +131,25 @@ if __name__ == "__main__":
         "cpu": cpu_model, "platform": platform.platform(), "python": sys.version,
         "torch": torch.__version__, "numpy": np.__version__, "scipy": scipy.__version__,
         "dtype": "float64", "device": "cpu", "threads": 1, "grad_enabled": False,
-        "samples": args.samples, "min_run_time_seconds": args.min_run_time,
+        "n": n, "k": k, "samples": args.samples, "min_run_time_seconds": args.min_run_time,
         "compiler_command": command, "source_sha256": source_hashes,
         "production_cpp_library": str(Path(_cpp.__file__).resolve()),
         "production_cpp_sha256": hashlib.sha256(Path(_cpp.__file__).read_bytes()).hexdigest(),
-        "operation": "N, N_s, N_ss, N_sss together for seven cubic B-spline basis functions",
+        "operation": "N, N_s, N_ss, N_sss together for configured B-spline basis functions",
         "sample_rule": "[0.43] for Q=1; linspace(0,1,Q) otherwise; all inputs contiguous",
         "timing_scope": {
             "included": "native public calls, validation/clamping, boundary overhead, kernel allocations, output allocations/copies",
-            "excluded": "compilation, object/knots setup, input conversions, output stacking/conversions, SciPy checks",
-            "new_python": "four public functions; tuple of four (Q,7) tensors; input validation in each call",
-            "new_cpp": "production mathnew._cpp.bspline; four boundary crossings; tuple of four (Q,7) arrays",
-            "legacy_python": "one public Bspline.basis_ders(s,3); one (4,Q,7) tensor; native clamping",
-            "legacy_cpp": "benchmark-only single batch binding; unchanged math/cpp/bspline.cpp; one (4,Q,7) array with per-sample row copies; native clamping",
+            "excluded": "compilation, object setup, input conversions, output stacking/conversions, SciPy checks",
+            "new_python": "four public functions; tuple of four (Q,n) tensors; input validation in each call",
+            "new_cpp": "production mathnew._cpp.bspline; four boundary crossings; tuple of four (Q,n) arrays",
+            "legacy_python": "one public Bspline.basis_ders(s,3); one (4,Q,n) tensor; native clamping",
+            "legacy_cpp": "benchmark-only single batch binding; unchanged math/cpp/bspline.cpp; one (4,Q,n) array with per-sample row copies; native clamping",
         },
         "reference": "SciPy BSpline with identity controls; right side at interior knots, left at 1",
         "tolerance": {"atol": 1e-10, "rtol": 1e-11},
         "correctness": [], "timings": [],
     }
-    knots = np.array([0., .25, .5, .75, 1.])
+    knots = np.unique(new_python.knots(n,k))
     neighbors = np.concatenate((np.nextafter(knots, -np.inf), np.nextafter(knots, np.inf)))
     checks = [
         ("endpoints", np.array([0., 1.])),
@@ -158,13 +161,13 @@ if __name__ == "__main__":
         for label, samples in checks:
             report["correctness"].append({
                 "case": label, "samples": samples.size,
-                "errors": check_backends(samples, reference, legacy_python, legacy_cpp),
+                "errors": check_backends(samples, reference, legacy_python, legacy_cpp,n,k),
             })
         print(
             f"{cpu_model}; PyTorch {torch.__version__}; CPU float64; 1 thread; no_grad.\n"
             "SciPy checks passed: endpoints, interior knots, nextafter neighbors, uniform grid.\n"
             "Caller-visible median milliseconds +/- IQR; all four derivatives together.\n"
-            "New: four public calls / four output arrays; legacy: one call / (4,Q,7) output.\n"
+            "New: four public calls / four output arrays; legacy: one call / (4,Q,n) output.\n"
             "Compilation, setup, conversions and output stacking excluded; fresh allocations included.\n"
             "| Samples | New Python | New C++ | Legacy Python | Legacy C++ |\n"
             "|---:|---:|---:|---:|---:|", flush=True,
@@ -174,24 +177,24 @@ if __name__ == "__main__":
             tensor = torch.from_numpy(samples)
             report["correctness"].append({
                 "case": "timing_inputs", "samples": count,
-                "errors": check_backends(samples, reference, legacy_python, legacy_cpp),
+                "errors": check_backends(samples, reference, legacy_python, legacy_cpp,n,k),
             })
             if args.check_only:
                 continue
             measurements = {}
             for name, statement, scope in (
-                ("new_python", "(basis(s), basis_s(s), basis_ss(s), basis_sss(s))", {
+                ("new_python", "(basis(s,n,k), basis_s(s,n,k), basis_ss(s,n,k), basis_sss(s,n,k))", {
                     "basis": new_python.basis, "basis_s": new_python.basis_s,
                     "basis_ss": new_python.basis_ss, "basis_sss": new_python.basis_sss, "s": tensor,
                 }),
-                ("new_cpp", "(basis(s), basis_s(s), basis_ss(s), basis_sss(s))", {
+                ("new_cpp", "(basis(s,n,k), basis_s(s,n,k), basis_ss(s,n,k), basis_sss(s,n,k))", {
                     "basis": _cpp.bspline.basis, "basis_s": _cpp.bspline.basis_s,
                     "basis_ss": _cpp.bspline.basis_ss, "basis_sss": _cpp.bspline.basis_sss, "s": samples,
                 }),
                 ("legacy_python", "curve.basis_ders(s, max_deriv=3)", {"curve": legacy_python, "s": tensor}),
-                ("legacy_cpp", "module.basis_ders(s)", {"module": legacy_cpp, "s": samples}),
+                ("legacy_cpp", "module.basis_ders(s,n,k)", {"module": legacy_cpp, "s": samples}),
             ):
-                timer = Timer(statement, globals=scope, num_threads=1)
+                timer = Timer(statement, globals=dict(scope,n=n,k=k), num_threads=1)
                 timing = timer.blocked_autorange(min_run_time=args.min_run_time)
                 # A large legacy batch may exceed the requested run time alone.
                 if len(timing.raw_times) < 5:

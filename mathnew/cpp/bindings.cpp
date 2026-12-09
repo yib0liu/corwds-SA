@@ -14,20 +14,16 @@
 namespace py = pybind11;
 using Array = py::array_t<double, py::array::c_style>;
 
-mathnew::SpatialControls geometry(Array cg) {
-  if (cg.ndim() != 2 || cg.shape(0) != 7 || cg.shape(1) != 2)
-    throw py::value_error("Expected c_g shape (7, 2), got " + py::str(cg.attr("shape")).cast<std::string>());
-  mathnew::SpatialControls values;
-  std::copy_n(cg.data(), values.size(), values.data());
-  return values;
+mathnew::SpatialControls geometry(Array cg, int n_g) {
+  if (cg.ndim() != 2 || n_g < 1 || cg.shape(0) != n_g || cg.shape(1) != 2)
+    throw py::value_error("Expected c_g shape (" + std::to_string(n_g) + ",2), got " + py::str(cg.attr("shape")).cast<std::string>());
+  return {cg.data(), cg.data()+cg.size()};
 }
 
-mathnew::TimeControls progress(Array cd) {
-  if (cd.ndim() != 1 || cd.shape(0) != 7)
-    throw py::value_error("Expected c_d shape (7,), got " + py::str(cd.attr("shape")).cast<std::string>());
-  mathnew::TimeControls values;
-  std::copy_n(cd.data(), values.size(), values.data());
-  return values;
+mathnew::TimeControls progress(Array cd, int n_d) {
+  if (cd.ndim() != 1 || cd.shape(0) != n_d)
+    throw py::value_error("Expected c_d shape (" + std::to_string(n_d) + ",), got " + py::str(cd.attr("shape")).cast<std::string>());
+  return {cd.data(), cd.data()+cd.size()};
 }
 
 void duration(double t1) {
@@ -48,24 +44,28 @@ Array basis_array(Array s, int derivative, int n, int k) {
   return result;
 }
 
-py::tuple parameter_arrays(Array t, Array cd, double t1) {
+py::tuple parameter_arrays(Array t, Array cd, double t1, int n_d, int k_d) {
   duration(t1);
-  const auto controls = progress(cd);
+  const auto controls = progress(cd, n_d);
+  mathnew::basis_derivative(0., n_d, k_d, 0);
   const std::vector<py::ssize_t> shape(t.shape(), t.shape() + t.ndim());
   std::array<Array, 2> result{Array(shape), Array(shape)};
   for (py::ssize_t q = 0; q < t.size(); ++q) {
-    const auto values = mathnew::spatial_parameter(t.data()[q], controls, t1);
+    const auto values = mathnew::spatial_parameter(t.data()[q], controls, t1, n_d, k_d);
     for (int k = 0; k < 2; ++k) result[k].mutable_data()[q] = values[k];
   }
   return py::make_tuple(result[0], result[1]);
 }
 
 py::tuple curve_arrays(Array t, Array cg, Array cd, double t1, int order,
-                       py::object s_values = py::none()) {
+                       py::object s_values, int n_g, int n_d, int k_g, int k_d) {
   duration(t1);
-  const auto spatial = geometry(cg);
-  const auto temporal = progress(cd);
+  const auto spatial = geometry(cg, n_g);
+  const auto temporal = progress(cd, n_d);
   const bool supplied = !s_values.is_none();
+  const int dimension = 2*n_g+n_d;
+  mathnew::basis_derivative(0., n_g, k_g, 0);
+  if (!supplied) mathnew::basis_derivative(0., n_d, k_d, 0);
   std::array<Array, 2> parameters;
   if (supplied) {
     const auto values = s_values.cast<py::tuple>();
@@ -86,8 +86,8 @@ py::tuple curve_arrays(Array t, Array cg, Array cd, double t1, int order,
   shape.push_back(2);
   py::ssize_t block = 2;
   for (int d = 0; d < order; ++d) {
-    shape.push_back(21);
-    block *= 21;
+    shape.push_back(dimension);
+    block *= dimension;
   }
   std::array<Array, 2> result{Array(shape), Array(shape)};
   auto store = [&](const auto& values, py::ssize_t q) {
@@ -99,18 +99,18 @@ py::tuple curve_arrays(Array t, Array cg, Array cd, double t1, int order,
       mathnew::Parameters values{};
       if (supplied)
         for (int k = 0; k < 2; ++k) values[k] = parameters[k].data()[q];
-      store(mathnew::evaluate(t.data()[q], spatial, temporal, t1, supplied ? &values : nullptr), q);
+      store(mathnew::evaluate(t.data()[q], spatial, temporal, t1, supplied ? &values : nullptr, n_g, n_d, k_g, k_d), q);
     } else if (order == 1) {
-      store(mathnew::jacobian(t.data()[q], spatial, temporal, t1), q);
+      store(mathnew::jacobian(t.data()[q], spatial, temporal, t1, n_g, n_d, k_g, k_d), q);
     } else {
-      store(mathnew::hessian(t.data()[q], spatial, temporal, t1), q);
+      store(mathnew::hessian(t.data()[q], spatial, temporal, t1, n_g, n_d, k_g, k_d), q);
     }
   }
   return py::make_tuple(result[0], result[1]);
 }
 
 PYBIND11_MODULE(_cpp, m) {
-  m.doc() = "Explicit cubic B-spline and directly reparameterized curve, CPU float64";
+  m.doc() = "Explicit cubic/quartic B-splines and directly reparameterized curve, CPU float64";
   auto basis = m.def_submodule("bspline");
   basis.attr("KNOTS") = py::make_tuple(0., 0., 0., 0., .25, .5, .75, 1., 1., 1., 1.);
   auto scalar_basis = [](double s, int n, int k, int derivative) {
@@ -136,17 +136,20 @@ PYBIND11_MODULE(_cpp, m) {
 
   auto curve = m.def_submodule("reparam_curve");
   curve.def("spatial_parameter", &parameter_arrays,
-            py::arg("t").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"));
-  curve.def("evaluate", [](Array t, Array cg, Array cd, double t1, py::object values) {
-    return curve_arrays(t, cg, cd, t1, 0, values);
+            py::arg("t").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"),
+            py::kw_only(), py::arg("n_d")=7, py::arg("k_d")=4);
+  curve.def("evaluate", [](Array t, Array cg, Array cd, double t1, py::object values, int n_g, int n_d, int k_g, int k_d) {
+    return curve_arrays(t, cg, cd, t1, 0, values, n_g, n_d, k_g, k_d);
   }, py::arg("t").noconvert(), py::arg("c_g").noconvert(), py::arg("c_d").noconvert(),
-     py::arg("t1"), py::kw_only(), py::arg("s_values") = py::none());
-  curve.def("jacobian", [](Array t, Array cg, Array cd, double t1) {
-    return curve_arrays(t, cg, cd, t1, 1);
-  }, py::arg("t").noconvert(), py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"));
-  curve.def("hessian", [](Array t, Array cg, Array cd, double t1) {
-    return curve_arrays(t, cg, cd, t1, 2);
-  }, py::arg("t").noconvert(), py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"));
+     py::arg("t1"), py::kw_only(), py::arg("s_values") = py::none(), py::arg("n_g")=7, py::arg("n_d")=7, py::arg("k_g")=5, py::arg("k_d")=4);
+  curve.def("jacobian", [](Array t, Array cg, Array cd, double t1, int n_g, int n_d, int k_g, int k_d) {
+    return curve_arrays(t, cg, cd, t1, 1, py::none(), n_g, n_d, k_g, k_d);
+  }, py::arg("t").noconvert(), py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"),
+     py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7, py::arg("k_g")=5, py::arg("k_d")=4);
+  curve.def("hessian", [](Array t, Array cg, Array cd, double t1, int n_g, int n_d, int k_g, int k_d) {
+    return curve_arrays(t, cg, cd, t1, 2, py::none(), n_g, n_d, k_g, k_d);
+  }, py::arg("t").noconvert(), py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"),
+     py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7, py::arg("k_g")=5, py::arg("k_d")=4);
 
   auto energy = m.def_submodule("energy");
   auto energy_arrays = [](const mathnew::EnergyResult& result) {
@@ -156,26 +159,40 @@ PYBIND11_MODULE(_cpp, m) {
     std::copy(result.hessian.begin(), result.hessian.end(), hessian.mutable_data());
     return py::make_tuple(result.value, gradient, hessian);
   };
-  auto energy_controls = [](Array cg, Array cd) {
-    if (cg.ndim() != 2 || cg.shape(0) < 1 || cg.shape(1) != 2)
-      throw py::value_error("Expected c_g shape (n_g,2), n_g>=1, got " + py::str(cg.attr("shape")).cast<std::string>());
-    if (cd.ndim() != 1)
-      throw py::value_error("Expected c_d shape (n_d,), got " + py::str(cd.attr("shape")).cast<std::string>());
+  auto energy_controls = [](Array cg, Array cd, int n_g, int n_d) {
+    if (cg.ndim() != 2 || n_g < 1 || cg.shape(0) != n_g || cg.shape(1) != 2)
+      throw py::value_error("Expected c_g shape (" + std::to_string(n_g) + ",2), got " + py::str(cg.attr("shape")).cast<std::string>());
+    if (cd.ndim() != 1 || cd.shape(0) != n_d)
+      throw py::value_error("Expected c_d shape (" + std::to_string(n_d) + ",), got " + py::str(cd.attr("shape")).cast<std::string>());
   };
-  energy.def("length_energy", [energy_arrays, energy_controls](Array cg, Array cd, int samples, int k) {
-    energy_controls(cg, cd);
-    return energy_arrays(mathnew::length_energy({cg.data(), cg.data()+cg.size()},
-                                                {cd.data(), cd.data()+cd.size()}, samples, k));
+  energy.def("squared_length_energy", [energy_arrays, energy_controls](Array cg, Array cd, int samples, int n_g, int n_d, int k) {
+    energy_controls(cg, cd, n_g, n_d);
+    return energy_arrays(mathnew::squared_length_energy({cg.data(), cg.data()+cg.size()},
+                         {cd.data(), cd.data()+cd.size()}, samples, n_g, n_d, k));
   }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("samples").noconvert(),
-     py::kw_only(), py::arg("k")=4,
-     "Return (E, gradient[D], Hessian[D,D]), D=c_g.size+c_d.size; samples includes both endpoints.");
-  energy.def("target_energy", [energy_arrays, energy_controls](Array cg, Array cd, Array target) {
-    energy_controls(cg, cd);
+     py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7, py::arg("k")=5,
+     "Return (E, gradient[D], Hessian[D,D]) for sum of squared chord lengths; zero chords allowed.");
+  energy.def("length_energy", [energy_arrays, energy_controls](Array cg, Array cd, int samples, int n_g, int n_d, int k) {
+    energy_controls(cg, cd, n_g, n_d);
+    return energy_arrays(mathnew::length_energy({cg.data(), cg.data()+cg.size()},
+                                                {cd.data(), cd.data()+cd.size()}, samples, n_g, n_d, k));
+  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("samples").noconvert(),
+     py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7, py::arg("k")=5,
+     "Return (E, gradient[D], Hessian[D,D]), D=2*n_g+n_d; samples includes both endpoints.");
+  energy.def("smooth_length_energy", [energy_arrays, energy_controls](Array cg, Array cd, int samples, double epsilon, int n_g, int n_d, int k) {
+    energy_controls(cg, cd, n_g, n_d);
+    return energy_arrays(mathnew::smooth_length_energy({cg.data(), cg.data()+cg.size()},
+                         {cd.data(), cd.data()+cd.size()}, samples, epsilon, n_g, n_d, k));
+  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("samples").noconvert(), py::arg("epsilon"),
+     py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7, py::arg("k")=5,
+     "Return (E, gradient[D], Hessian[D,D]) for smoothed chord lengths; epsilon > 0, zero chords allowed.");
+  energy.def("target_energy", [energy_arrays, energy_controls](Array cg, Array cd, Array target, int n_g, int n_d) {
+    energy_controls(cg, cd, n_g, n_d);
     if (target.ndim() != 1 || target.shape(0) != 2)
       throw py::value_error("Expected target shape (2,), got " + py::str(target.attr("shape")).cast<std::string>());
     return energy_arrays(mathnew::target_energy({cg.data(), cg.data()+cg.size()},
                                                 {cd.data(), cd.data()+cd.size()},
-                                                {target.data()[0], target.data()[1]}));
-  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("target").noconvert(),
-     "Return (E, gradient[D], Hessian[D,D]) for 0.5*||P_last-target||^2, D=c_g.size+c_d.size.");
+                                                {target.data()[0], target.data()[1]}, n_g, n_d));
+  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("target").noconvert(), py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7,
+     "Return (E, gradient[D], Hessian[D,D]) for 0.5*||P_last-target||^2, D=2*n_g+n_d.");
 }

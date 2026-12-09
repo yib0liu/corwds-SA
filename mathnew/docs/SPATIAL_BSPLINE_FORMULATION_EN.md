@@ -1,5 +1,7 @@
 # Spatial B-Spline Formulation
 
+Project spatial order: $k_g=5$; user-selected $n_g\in\{5,\ldots,15\}$. The time spline uses $k_d=4$ with independent $n_d\in\{5,\ldots,15\}$. Complete explicit tables: [cubic](CUBIC_BSPLINE_COEFFICIENTS_EN.md), [quartic](BSPLINE_COEFFICIENTS_EN.md). Seven-control formulas below are examples.
+
 $$
 \boxed{
 \gamma(s;c_g)=\sum_{i=0}^{n_g-1}N^g_{i,k_g}(s)\mathbf P_i,

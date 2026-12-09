@@ -12,7 +12,7 @@ from mathnew.src import bspline
 
 class TestSplineBasis(unittest.TestCase):
     def test_bspline_entry_point_and_knots(self):
-        for n, k in [(7, 4)] + [(n, 5) for n in range(5, 16)]:
+        for n, k in [(n, k) for k in (4,5) for n in range(5,16)]:
             with self.subTest(n=n, k=k):
                 knots = bspline.knots(n=n, k=k)
                 expected_knots = (0.,)*k + tuple(j/(n-k+1) for j in range(1, n-k+1)) + (1.,)*k
@@ -33,7 +33,7 @@ class TestSplineBasis(unittest.TestCase):
                                                rtol=3e-12, atol=2e-9)
                 self.assertEqual(bspline.basis(0.5, n=n, k=k).shape, (n,))
                 self.assertEqual(bspline.basis(0.5, n=n, k=k).dtype, torch.float64)
-        for n, k in [(8, 4), (4, 5), (16, 5), (7, 6)]:
+        for n, k in [(4, 4), (4, 5), (16, 5), (7, 6)]:
             with self.assertRaises(ValueError):
                 bspline.knots(n, k)
             with self.assertRaises(ValueError):
@@ -99,7 +99,7 @@ class TestSplineBasis(unittest.TestCase):
             with self.subTest(s=value), self.assertRaisesRegex(ValueError, 'finite values'):
                 basis(torch.tensor(value, dtype=torch.float64), 7)
         for n in (4, 16):
-            with self.assertRaisesRegex(ValueError, 'n must'):
+            with self.assertRaisesRegex(ValueError, 'Expected n=5..15'):
                 basis(torch.tensor(0.5), n)
         for derivative in (-1, 5):
             with self.assertRaisesRegex(ValueError, 'derivative must'):
