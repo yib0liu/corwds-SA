@@ -1,4 +1,4 @@
-"""Damped Newton minimization of the current length + target objective."""
+"""Joint PolySolve Newton for supplied energies; standalone length/target solver."""
 
 import numpy as np
 from scipy import sparse
@@ -40,77 +40,132 @@ def assemble_energy(terms, n_parameters):
 class _JointProblem(polysolve.Problem):
     """Expose the assembled global objective through PolySolve's native API."""
 
-    def __init__(self, parameters, objective, free):
+    def __init__(self, parameters, objective, free, validate=None, step_size=None, derivative_orders=False):
         super().__init__()
         self.parameters = parameters.copy()
         self.objective = objective
         self.free = free
+        self.validate = validate
+        self.step_size = step_size
+        self.derivative_orders = derivative_orders
+        self.last_x = parameters[free].copy()
+        self.last_info = {}
+        self.rejected_steps = 0
         self.cached_x = None
+        self.cached_order = -1
         self.evaluations = 0
+        self.order_evaluations = [0, 0, 0]
         self.objective_seconds = 0.0
         self.history = []
 
-    def evaluate(self, x):
+    def evaluate(self, x, derivative_order=2):
         # PolySolve requests value, gradient and Hessian separately at the same
         # iterate. Reuse that exact evaluation; never reuse at a changed iterate.
-        if self.cached_x is None or not np.array_equal(x, self.cached_x):
+        order = derivative_order if self.derivative_orders else 2
+        same_x = self.cached_x is not None and np.array_equal(x, self.cached_x)
+        if not same_x or self.cached_order < order:
             full = self.parameters.copy()
             full[self.free] = x
             before = perf_counter()
             self.evaluations += 1
             try:
-                result = self.objective(full)
+                if not same_x and self.validate is not None:
+                    self.validate(full)
+                self.order_evaluations[order] += 1
+                result = (self.objective(full, derivative_order=order) if self.derivative_orders
+                          else self.objective(full))
             finally:
                 self.objective_seconds += perf_counter()-before
             self.cached_x = x.copy()
+            self.cached_order = order
             self.cached_result = result
         return self.cached_result
 
     def value(self, x):
-        return self.evaluate(x)[0]
+        return self.evaluate(x, 0)[0]
 
     def gradient(self, x):
-        return self.evaluate(x)[1][self.free]
+        return self.evaluate(x, 1)[1][self.free]
 
     def hessian(self, x):
         return self.evaluate(x)[2][self.free, :][:, self.free].tocsc()
 
     def is_step_valid(self, x0, x1):
+        # The caller supplies the matching geometry/time validation.
+        # An invalid trial is rejected, never projected onto the boundary.
         try:
-            self.evaluate(x1)
+            self.value(x1)
         except (ValueError, OverflowError):
+            self.rejected_steps += 1
             return False
         return True
 
+    def max_step_size(self, x0, x1):
+        if self.step_size is None:
+            return 1.
+        full0, full1 = self.parameters.copy(), self.parameters.copy()
+        full0[self.free], full1[self.free] = x0, x1
+        alpha = float(self.step_size(full0, full1))
+        if not np.isfinite(alpha) or not 0 <= alpha <= 1:
+            raise ValueError(f"Expected feasible step fraction in [0,1], got {alpha}")
+        return alpha
+
     def post_step(self, iteration, info, x, gradient):
+        step_norm = float(np.linalg.norm(x-self.last_x))
+        self.last_x = x.copy()
+        self.last_info = dict(info)
         # The binding also calls post_step before initialization (status=-1).
         if info['status'] != -1:
             self.history.append(dict(value=float(info['energy']),
+                iteration=int(iteration), accepted_step_norm=step_norm,
+                line_search_iterations=int(info['line_search_iterations']),
+                rejected_steps=self.rejected_steps,
                 gradient_norm=float(np.linalg.norm(gradient)),
                 gradient_inf=float(np.max(np.abs(gradient), initial=0.0))))
 
 
-def optimize_joint(parameters, objective, free, *, solver_params=None):
+def optimize_joint(parameters, objective, free, *, solver_params=None, validate=None, step_size=None,
+                   derivative_orders=False):
     """Use the exact PolySolve Newton/Pardiso setup of optimizer5's full stage.
 
     Defaults are read from math/config.yml. Optional solver_params override the
     top-level PolySolve options for tests. No gradient-dependent diagonal shift
     is added here. Invalid initial inputs raise; invalid trials are rejected by
     PolySolve's step-validity hook without clamping the parameters.
+    Optional validate(full_parameters) runs before any objective evaluation;
+    use it for continuous-time constraints independent of energy sampling.
+    Optional step_size(full0, full1) supplies PolySolve's max_step_size hook;
+    use time_domain.time_map_step_size for the continuous time-map bounds.
+    Register feasibility checks only for enabled energy terms.
+    PolySolve performs its initial invalid-value backtracking before this hook.
+    With derivative_orders=True, objective(full, derivative_order=0/1/2) returns
+    only the requested E / (E,g) / (E,g,H), as a three-tuple with unused outputs
+    set to None or empty arrays. Higher-order results also satisfy lower requests.
     """
     started = perf_counter()
     config = yaml.safe_load((Path(__file__).resolve().parents[2]/'math/config.yml').read_text())
     options = dict(solver='Newton', max_iterations=config['max_iter_full'],
         allow_out_of_iterations=True, grad_norm_tol=float(config['tol_full']),
         newton_decrement_tol=float(config['newton_decrement_tol']),
+        rel_grad_norm_tol=1e-10,  # PolySolve's existing default, made explicit.
         Newton=dict(reg_weight_min=float(config['newton_reg_weight_min_full'])))
     if solver_params is not None:
         options.update(solver_params)
     linear_options = dict(solver='Eigen::PardisoLDLT')
-    problem = _JointProblem(parameters, objective, free)
+    problem = _JointProblem(parameters, objective, free, validate, step_size, derivative_orders)
     initial_value, initial_gradient, _ = problem.evaluate(parameters[free])
-    x, info = polysolve.minimize(problem, parameters[free], options, linear_options,
-                                 log_level=polysolve.LogLevel.off)
+    solver_error = None
+    try:
+        x, info = polysolve.minimize(problem, parameters[free], options, linear_options,
+                                     log_level=polysolve.LogLevel.off)
+    except RuntimeError as error:
+        if 'Line search failed on last strategy; stopping' not in str(error):
+            raise
+        # The native binding throws before returning info; retain the last
+        # accepted iterate rather than a cached, possibly invalid trial.
+        solver_error = str(error)
+        x, info = problem.last_x, dict(problem.last_info)
+        info['status'] = 11
     value, gradient, hessian = problem.evaluate(x)
     grad_norm = float(np.linalg.norm(gradient[free]))
     final = dict(value=float(value), gradient_norm=grad_norm,
@@ -120,16 +175,27 @@ def optimize_joint(parameters, objective, free, *, solver_params=None):
             gradient_norm=float(np.linalg.norm(initial_gradient[free])),
             gradient_inf=float(np.max(np.abs(initial_gradient[free]), initial=0.0))))
     problem.history.append(final)
+    termination_reason = {
+        -1: 'not_started', 0: 'continue', 1: 'max_iterations',
+        2: 'step_tolerance', 3: 'relative_step_tolerance',
+        4: 'energy_change_tolerance', 5: 'gradient_tolerance',
+        6: 'relative_gradient_tolerance', 7: 'newton_decrement_tolerance',
+        8: 'objective_stop', 9: 'nan_encountered', 10: 'not_descent_direction',
+        11: 'line_search_failed', 12: 'update_direction_failed',
+    }[info['status']]
     if grad_norm <= options['grad_norm_tol']:
         status = 'converged'
-    elif info['iterations'] >= options['max_iterations']:
-        status = 'max_iterations'
     else:
-        status = 'stalled'
+        status = termination_reason
     result = parameters.copy()
     result[free] = x
+    initial_grad_norm = float(np.linalg.norm(initial_gradient[free]))
     return dict(parameters=result, value=float(value), status=status,
+        termination_reason=termination_reason, initial_gradient_norm=initial_grad_norm,
+        solver_error=solver_error, rejected_steps=problem.rejected_steps,
+        relative_gradient_norm=grad_norm/initial_grad_norm if initial_grad_norm else None,
         iterations=int(info['iterations']), evaluations=problem.evaluations,
+        derivative_order_evaluations=problem.order_evaluations,
         history=problem.history, hessian_nnz=hessian.nnz,
         timings=dict(objective_seconds=problem.objective_seconds,
                      solver_overhead_seconds=perf_counter()-started-problem.objective_seconds),

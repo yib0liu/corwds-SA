@@ -1,0 +1,24 @@
+{
+  "extent": [
+    0.0,
+    30.0,
+    0.0,
+    30.0
+  ],
+  "circle_diameter": 1.0,
+  "circle_radius": 0.5,
+  "center_spacing": 0.5,
+  "beta": 30.0,
+  "circles": 357,
+  "perimeter_circles": 232,
+  "obstacle_circles": 125,
+  "central_center_bounds": [
+    14.0,
+    16.0,
+    9.0,
+    21.0
+  ],
+  "sdf_min": -0.5000000408686528,
+  "sdf_max": 6.301216844608893,
+  "cpp_max_error": 8.881784197001252e-16
+}

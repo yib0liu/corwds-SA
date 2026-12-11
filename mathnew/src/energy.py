@@ -1,7 +1,8 @@
 """Explicit (energy, control gradient, control Hessian), matching cpp/energy.cpp.
 
 Inputs: c_g (n_g,2), c_d (n_d,), target (2,), floating tensors with matching dtype/device.
-Control order: P0x,P0y,...,P_last_x,P_last_y,d0,...,d_last. All energies here are independent of c_d.
+Control order: P0x,P0y,...,P_last_x,P_last_y,d0,...,d_last.
+Length and target depend only on c_g; speed depends on both c_g and c_d.
 """
 
 import math
@@ -9,6 +10,158 @@ import math
 import torch
 
 from .bspline import basis
+from . import reparam_curve
+
+
+def circle_sdf(points, centers, *, circle_radius, beta):
+    """Section 13: equal-radius circles, softmin, explicit spatial derivatives."""
+    assert points.ndim == 2 and points.shape[1] == 2, f"Expected points (Q,2), got {points.shape}"
+    assert centers.ndim == 2 and centers.shape[1] == 2 and len(centers)>0, f"Expected centers (M,2), M>0, got {centers.shape}"
+    if not math.isfinite(circle_radius) or circle_radius<=0 or not math.isfinite(beta) or beta<=0:
+        raise ValueError(f"Expected positive finite circle_radius and beta, got {circle_radius}, {beta}")
+    delta=points[:,None,:]-centers[None,:,:]
+    rho=torch.linalg.vector_norm(delta,dim=-1)
+    if not torch.all(torch.isfinite(rho) & (rho>0)):
+        raise ValueError("Circle SDF derivatives require finite points away from circle centers")
+    distance=rho-circle_radius
+    # A log-sum-exp shift prevents underflow without changing the field.
+    minimum=distance.min(dim=1).values
+    weights=torch.exp(-beta*(distance-minimum[:,None]))
+    total=weights.sum(dim=1)
+    weights=weights/total[:,None]
+    value=minimum-torch.log(total)/beta
+    u=delta/rho[:,:,None]
+    gradient=(weights[:,:,None]*u).sum(dim=1)
+    outer=u[:,:,:,None]*u[:,:,None,:]
+    eye=torch.eye(2,dtype=points.dtype,device=points.device)
+    hessian=(weights[:,:,None,None]*(eye-outer)/rho[:,:,None,None]).sum(dim=1)
+    centered=u-gradient[:,None,:]
+    hessian-=beta*(weights[:,:,None,None]*centered[:,:,:,None]*centered[:,:,None,:]).sum(dim=1)
+    if not torch.all(torch.isfinite(value)) or not torch.all(torch.isfinite(hessian)):
+        raise OverflowError("Circle SDF or derivatives exceed floating-point range")
+    return value,gradient,hessian
+
+
+def wall_energy(c_g, c_d, sdf, *, radius, samples=65, activation_distance=.2,
+                n_g=15, n_d=7, k_g=5):
+    """Section 13: sampled SDF barrier and explicit control gradient/Hessian.
+
+    sdf(points) returns tensors (F, grad_F, Hess_F); geometry/CCD is separate.
+    """
+    assert c_g.shape == (n_g,2) and c_d.shape == (n_d,), f"Unexpected controls: {c_g.shape}, {c_d.shape}"
+    h=activation_distance
+    if samples<2 or not math.isfinite(radius) or radius<0 or not math.isfinite(h) or h<=0:
+        raise ValueError(f"Invalid samples, radius or activation distance: {samples}, {radius}, {h}")
+    s=torch.linspace(0.,1.,samples,dtype=c_g.dtype,device=c_g.device)
+    N=basis(s,n=n_g,k=k_g)
+    points=N@c_g
+    if not torch.all(torch.isfinite(points)):
+        raise ValueError("Nonfinite SDF query position")
+    F,F1,F2=sdf(points)
+    assert F.shape==(samples,) and F1.shape==(samples,2) and F2.shape==(samples,2,2), \
+        f"Unexpected SDF shapes: {F.shape}, {F1.shape}, {F2.shape}"
+    gap=F-radius
+    if not torch.all(torch.isfinite(gap) & (gap>0)):
+        raise ValueError(f"Wall barrier requires positive finite gaps, minimum={gap.min().item()}")
+    if not torch.all(torch.isfinite(F1)) or not torch.all(torch.isfinite(F2)):
+        raise ValueError("Nonfinite SDF derivatives")
+    active=gap<h
+    d=gap[active];delta=d-h;log=torch.log(d)-math.log(h)
+    b,b1,b2=(torch.zeros_like(gap) for _ in range(3))
+    b[active]=-delta.square()*log
+    b1[active]=-2*delta*log-delta.square()/d
+    b2[active]=-2*log-4*delta/d+(delta/d).square()
+    weights=torch.full_like(s,1/(samples-1));weights[[0,-1]]*=.5
+    D=2*n_g+n_d
+    gradient=c_g.new_zeros(D);hessian=c_g.new_zeros((D,D))
+    value=(weights*b).sum()
+    gradient[:2*n_g]=torch.einsum('qi,q,qa->ia',N,weights*b1,F1).reshape(-1)
+    local=b2[:,None,None]*F1[:,:,None]*F1[:,None,:]+b1[:,None,None]*F2
+    hessian[:2*n_g,:2*n_g]=torch.einsum('qi,qj,q,qab->iajb',N,N,weights,local).reshape(2*n_g,2*n_g)
+    if not (torch.isfinite(value) and torch.all(torch.isfinite(gradient)) and torch.all(torch.isfinite(hessian))):
+        raise OverflowError("SDF wall energy or derivatives exceed floating-point range")
+    return value,gradient,hessian
+
+
+def time_range_energy(c_g, c_d, t1, samples, *, activation_distance=1e-2, n_g=7, n_d=7):
+    """IPC Eq. (6) on gaps g and 1-g, cubic time spline.
+
+    Return E, explicit control gradient and Hessian. Fixed trapezoidal samples;
+    continuous feasibility is enforced separately by time_domain/line search.
+    """
+    assert c_g.shape == (n_g, 2) and c_d.shape == (n_d,), f"Unexpected controls: {c_g.shape}, {c_d.shape}"
+    if samples < 2 or not math.isfinite(t1) or t1 <= 0:
+        raise ValueError(f"Expected samples >= 2 and finite t1 > 0, got {samples}, {t1}")
+    h = activation_distance
+    if not math.isfinite(h) or h <= 0:
+        raise ValueError(f"Expected finite activation_distance > 0, got {h}")
+    tau = torch.linspace(0., 1., samples, dtype=c_d.dtype, device=c_d.device)
+    T = basis(tau, n=n_d, k=4)
+    # Partition of unity permits forming small boundary gaps directly.
+    gaps = torch.stack((T @ c_d, T @ (1-c_d)))
+    if not torch.all(torch.isfinite(gaps) & (gaps > 0)):
+        raise ValueError(f"Time-range barrier requires positive finite gaps, minimum={gaps.min().item()}")
+    values, first, second = (torch.zeros_like(gaps) for _ in range(3))
+    active = gaps < h
+    d = gaps[active]
+    delta = d-h
+    log_ratio = torch.log(d)-math.log(h)
+    values[active] = -delta.square()*log_ratio
+    first[active] = -2*delta*log_ratio-delta.square()/d
+    second[active] = -2*log_ratio-4*delta/d+(delta/d).square()
+    weights = torch.full_like(tau, t1/(samples-1))
+    weights[0] *= .5
+    weights[-1] *= .5
+    dimension = 2*n_g+n_d
+    gradient, hessian = c_g.new_zeros(dimension), c_g.new_zeros((dimension, dimension))
+    value = (weights*values.sum(0)).sum()
+    gradient[2*n_g:] = T.T @ (weights*(first[0]-first[1]))
+    hessian[2*n_g:, 2*n_g:] = T.T @ ((weights*second.sum(0))[:, None]*T)
+    if not (torch.isfinite(value) and torch.all(torch.isfinite(gradient)) and torch.all(torch.isfinite(hessian))):
+        raise OverflowError("Time-range barrier or derivatives exceed floating-point range")
+    return value, gradient, hessian
+
+
+def speed_energy(c_g, c_d, t1, samples, *, v_max=2., n_g=7, n_d=7, k_g=5, k_d=4):
+    """Trapezoidal integral of r**3/3 for r=|p_t|**2-v_max**2 > 0.
+
+    Return explicit (E, control gradient, control Hessian). Below the speed
+    limit all three are zero. samples includes both physical-time endpoints.
+    The C2 guarantee uses k_g=5. Invalid spatial parameters raise without clipping.
+    """
+    if samples < 2:
+        raise ValueError(f"Expected samples >= 2, got {samples}")
+    if not math.isfinite(v_max) or v_max <= 0:
+        raise ValueError(f"Expected finite v_max > 0, got {v_max}")
+    if not math.isfinite(v_max*v_max):
+        raise OverflowError("Squared speed limit exceeds floating-point range")
+    if not math.isfinite(t1) or t1 <= 0:
+        raise ValueError(f"Expected finite t1 > 0, got {t1}")
+    config = dict(n_g=n_g, n_d=n_d, k_g=k_g, k_d=k_d)
+    t = torch.linspace(0., t1, samples, dtype=c_g.dtype, device=c_g.device)
+    v = reparam_curve.evaluate(t, c_g, c_d, t1, **config)[1]
+    r = v.square().sum(-1) - v_max*v_max
+    if not torch.all(torch.isfinite(r)):
+        raise OverflowError("Squared speed residual is nonfinite")
+    active = r > 0
+    weights = torch.full_like(t, t1/(samples-1))
+    weights[0] *= .5
+    weights[-1] *= .5
+    dimension = 2*n_g+n_d
+    if not torch.any(active):
+        return c_g.new_zeros(()), c_g.new_zeros(dimension), c_g.new_zeros((dimension, dimension))
+    t, v, r, weights = t[active], v[active], r[active], weights[active]
+    J = reparam_curve.jacobian(t, c_g, c_d, t1, **config)[1]
+    H = reparam_curve.hessian(t, c_g, c_d, t1, **config)[1]
+    Jv = torch.einsum('qai,qa->qi', J, v)
+    value = (weights*r**3/3).sum()
+    gradient = torch.einsum('q,qi->i', 2*weights*r**2, Jv)
+    hessian = torch.einsum('q,qi,qj->ij', 8*weights*r, Jv, Jv)
+    hessian += torch.einsum('q,qai,qaj->ij', 2*weights*r**2, J, J)
+    hessian += torch.einsum('q,qa,qaij->ij', 2*weights*r**2, v, H)
+    if not (torch.isfinite(value) and torch.all(torch.isfinite(gradient)) and torch.all(torch.isfinite(hessian))):
+        raise OverflowError("Speed energy or derivatives exceed floating-point range")
+    return value, gradient, hessian
 
 
 def squared_length_energy(c_g, c_d, samples, *, n_g=7, n_d=7, k=5):

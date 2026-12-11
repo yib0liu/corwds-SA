@@ -1,0 +1,6 @@
+{
+  "reference": "SciPy BSpline and logsumexp; same 65 wall samples",
+  "min_wall_gap": 0.018634566180175838,
+  "velocity_max_absolute_error": 2.3144435362327848e-12,
+  "stop_go_speed_max_t1_to_1p5": 2.4973677785784523e-16
+}

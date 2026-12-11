@@ -13,6 +13,40 @@ from mathnew.src.newton import assemble_energy, optimize, optimize_joint
 
 
 class TestNewton(unittest.TestCase):
+    def test_domain_hook_runs_before_energy_and_reports_blocked_step(self):
+        evaluated = []
+        def validate(x):
+            if x[0] > 0:
+                raise ValueError(f'Expected x <= 0, got {x[0]}')
+        def objective(x):
+            evaluated.append(x[0])
+            return assemble_energy([(np.array([0]),
+                (.5*(x[0]-1)**2, np.array([x[0]-1]), np.ones((1, 1))))], 1)
+        result = optimize_joint(np.array([0.]), objective, np.array([0]), validate=validate,
+                                solver_params={'newton_decrement_tol': 0., 'rel_grad_norm_tol': 0.})
+        self.assertEqual(result['status'], 'line_search_failed')
+        self.assertGreater(result['rejected_steps'], 0)
+        np.testing.assert_array_equal(result['parameters'], [0.])
+        self.assertTrue(all(x <= 0 for x in evaluated))
+        with self.assertRaises(ValueError):
+            optimize_joint(np.array([1.]), objective, np.array([0]), validate=validate)
+
+    def test_relative_gradient_stop_is_not_reported_as_stagnation(self):
+        def objective(x):
+            return assemble_energy([(np.array([0]),
+                (x[0]**4, np.array([4*x[0]**3]), np.array([[12*x[0]**2]])))], 1)
+
+        result = optimize_joint(np.array([10.]), objective, np.array([0]),
+                                solver_params={'grad_norm_tol': 1e-12,
+                                               'rel_grad_norm_tol': .5,
+                                               'newton_decrement_tol': 0.})
+        self.assertEqual(result['solver_info']['status'], 6)
+        self.assertEqual(result['status'], 'relative_gradient_tolerance')
+        self.assertEqual(result['termination_reason'], 'relative_gradient_tolerance')
+        self.assertGreater(result['history'][-1]['gradient_norm'], 1e-12)
+        self.assertLess(result['relative_gradient_norm'], .5)
+        self.assertEqual(result['initial_gradient_norm'], 4000.)
+
     def test_global_scatter_coupling_and_sparse_newton(self):
         # Rows couple nonadjacent global variables and add duplicate Hessian
         # entries, as multi-agent pair terms do. Two variables remain fixed.

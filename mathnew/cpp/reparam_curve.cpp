@@ -23,6 +23,8 @@ void validate_parameter(double s) {
     throw std::invalid_argument("Expected finite s in [0,1], got " + std::to_string(s));
 }
 
+}  // namespace
+
 std::pair<Parameters, std::vector<std::vector<double>>> time_spline(double t, const TimeControls& cd, double t1, int n_d, int k_d) {
   validate_time(t, t1);
   const double tau = t / t1;
@@ -46,8 +48,6 @@ std::pair<Parameters, std::vector<std::vector<double>>> time_spline(double t, co
   validate_parameter(parameters[0]);
   return {parameters, T};
 }
-
-}  // namespace
 
 Parameters spatial_parameter(double t, const TimeControls& cd, double t1, int n_d, int k_d) {
   return time_spline(t, cd, t1, n_d, k_d).first;

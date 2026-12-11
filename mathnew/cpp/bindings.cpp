@@ -14,6 +14,23 @@
 namespace py = pybind11;
 using Array = py::array_t<double, py::array::c_style>;
 
+mathnew::SDF sdf_callback(py::function function) {
+  return [function](const std::vector<double>& points) {
+    py::gil_scoped_acquire acquire;
+    const py::ssize_t Q=points.size()/2;
+    Array x(std::vector<py::ssize_t>{Q,2});
+    std::copy(points.begin(),points.end(),x.mutable_data());
+    auto result=function(x).cast<py::tuple>();
+    if (result.size()!=3) throw py::value_error("SDF must return (F, gradient, Hessian)");
+    auto F=result[0].cast<Array>(), J=result[1].cast<Array>(), H=result[2].cast<Array>();
+    if (F.ndim()!=1 || F.shape(0)!=Q || J.ndim()!=2 || J.shape(0)!=Q || J.shape(1)!=2 ||
+        H.ndim()!=3 || H.shape(0)!=Q || H.shape(1)!=2 || H.shape(2)!=2)
+      throw py::value_error("SDF must return shapes (Q,), (Q,2), (Q,2,2)");
+    return mathnew::SDFSamples{{F.data(),F.data()+F.size()},
+                              {J.data(),J.data()+J.size()},{H.data(),H.data()+H.size()}};
+  };
+}
+
 mathnew::SpatialControls geometry(Array cg, int n_g) {
   if (cg.ndim() != 2 || n_g < 1 || cg.shape(0) != n_g || cg.shape(1) != 2)
     throw py::value_error("Expected c_g shape (" + std::to_string(n_g) + ",2), got " + py::str(cg.attr("shape")).cast<std::string>());
@@ -165,6 +182,144 @@ PYBIND11_MODULE(_cpp, m) {
     if (cd.ndim() != 1 || cd.shape(0) != n_d)
       throw py::value_error("Expected c_d shape (" + std::to_string(n_d) + ",), got " + py::str(cd.attr("shape")).cast<std::string>());
   };
+  energy.def("circle_sdf", [](Array points, Array centers, double circle_radius, double beta) {
+    if(points.ndim()!=2 || points.shape(1)!=2 || centers.ndim()!=2 || centers.shape(1)!=2)
+      throw py::value_error("Expected points (Q,2) and centers (M,2)");
+    const auto out=mathnew::circle_sdf({points.data(),points.data()+points.size()},
+        {centers.data(),centers.data()+centers.size()},circle_radius,beta);
+    const py::ssize_t Q=points.shape(0);
+    Array F(Q),J(std::vector<py::ssize_t>{Q,2}),H(std::vector<py::ssize_t>{Q,2,2});
+    std::copy(out.value.begin(),out.value.end(),F.mutable_data());
+    std::copy(out.gradient.begin(),out.gradient.end(),J.mutable_data());
+    std::copy(out.hessian.begin(),out.hessian.end(),H.mutable_data());
+    return py::make_tuple(F,J,H);
+  },py::arg("points").noconvert(),py::arg("centers").noconvert(),py::kw_only(),
+     py::arg("circle_radius"),py::arg("beta"));
+  energy.def("circle_wall_step_size", [](Array x0, Array x1, Array centers, double circle_radius,
+             double beta, double radius, int samples, int n_g, int n_d, int k_g, double fraction) {
+    if(x0.ndim()!=2 || x1.ndim()!=2 || x0.shape(1)!=2*n_g+n_d ||
+       x1.shape(0)!=x0.shape(0) || x1.shape(1)!=x0.shape(1) || centers.ndim()!=2 || centers.shape(1)!=2)
+      throw py::value_error("Expected matching controls (agents,2*n_g+n_d) and centers (M,2)");
+    py::gil_scoped_release release;
+    return mathnew::circle_wall_step_size({x0.data(),x0.data()+x0.size()},
+      {x1.data(),x1.data()+x1.size()},{centers.data(),centers.data()+centers.size()},
+      circle_radius,beta,radius,samples,n_g,n_d,k_g,fraction);
+  },py::arg("controls0").noconvert(),py::arg("controls1").noconvert(),py::arg("centers").noconvert(),
+     py::kw_only(),py::arg("circle_radius"),py::arg("beta"),py::arg("radius"),py::arg("samples")=65,
+     py::arg("n_g")=15,py::arg("n_d")=7,py::arg("k_g")=5,py::arg("fraction")=.99);
+  energy.def("wall_energy", [energy_arrays, energy_controls](Array cg, Array cd, py::function sdf,
+             double radius, int samples, double activation_distance, int n_g, int n_d, int k_g) {
+    energy_controls(cg, cd, n_g, n_d);
+    return energy_arrays(mathnew::wall_energy({cg.data(), cg.data()+cg.size()},
+      {cd.data(), cd.data()+cd.size()}, sdf_callback(sdf), radius, samples, activation_distance, n_g, n_d, k_g));
+  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("sdf"),
+     py::kw_only(), py::arg("radius"), py::arg("samples")=65, py::arg("activation_distance")=.2,
+     py::arg("n_g")=15, py::arg("n_d")=7, py::arg("k_g")=5);
+  energy.def("joint_energy", [](Array controls, Array targets, Array weights,
+             double t1, int length_samples, int time_samples, double v_max,
+             double activation_distance, int n_g, int n_d,
+             int k_g, int derivative_order, py::object sdf, double radius,
+             double wall_activation_distance, double wall_weight, int wall_samples) {
+    const py::ssize_t D = 2*n_g+n_d;
+    if (n_g < 5 || n_g > 15 || n_d < 5 || n_d > 15 || controls.ndim() != 2 || controls.shape(1) != D)
+      throw py::value_error("Expected controls (agents,2*n_g+n_d) with counts 5..15, got " +
+                            py::str(controls.attr("shape")).cast<std::string>());
+    const py::ssize_t agents = controls.shape(0), dimension = agents*D;
+    if (targets.ndim() != 2 || targets.shape(0) != agents || targets.shape(1) != 2 ||
+        weights.ndim() != 1 || weights.size() != 4)
+      throw py::value_error("Expected targets (agents,2) and weights (4,), got " +
+                            py::str(targets.attr("shape")).cast<std::string>() + ", " +
+                            py::str(weights.attr("shape")).cast<std::string>());
+    if (derivative_order < 0 || derivative_order > 2)
+      throw py::value_error("Expected derivative_order in 0..2, got " + std::to_string(derivative_order));
+    for (py::ssize_t i = 0; i < controls.size(); ++i)
+      if (!std::isfinite(controls.data()[i])) throw py::value_error("Nonfinite joint control at " + std::to_string(i));
+    for (int i = 0; i < 4; ++i)
+      if (!std::isfinite(weights.data()[i])) throw py::value_error("Nonfinite energy weight at " + std::to_string(i));
+    mathnew::SDF field;
+    if (!sdf.is_none()) field=sdf_callback(sdf.cast<py::function>());
+    if (!std::isfinite(wall_weight) || wall_weight < 0.) throw py::value_error("Expected finite wall_weight >= 0");
+    double value = 0.;
+    Array gradient(derivative_order >= 1 ? dimension : 0);
+    std::vector<double> entries;
+    std::vector<py::ssize_t> rows, pointers;
+    if (derivative_order >= 2) {
+      entries.reserve(agents*D*D); rows.reserve(agents*D*D);
+      pointers.reserve(dimension+1); pointers.push_back(0);
+    }
+    {
+      py::gil_scoped_release release;
+      for (py::ssize_t agent = 0; agent < agents; ++agent) {
+        const double* row = controls.data()+agent*D;
+        const std::vector<double> cg(row, row+2*n_g), cd(row+2*n_g, row+D);
+        const std::array<double, 2> target{targets.data()[2*agent], targets.data()[2*agent+1]};
+        // Reuse the scalar analytic kernels; assemble the full global CSC matrix here.
+        const double* w = weights.data();
+        std::array<mathnew::EnergyResult, 4> terms;
+        if (w[0] != 0.) terms[0] = mathnew::squared_length_energy(cg, cd, length_samples, n_g, n_d, k_g, derivative_order);
+        if (w[1] != 0.) terms[1] = mathnew::target_energy(cg, cd, target, n_g, n_d, derivative_order);
+        if (w[2] != 0.) terms[2] = mathnew::speed_energy(cg, cd, t1, time_samples, v_max, n_g, n_d, k_g, 4, derivative_order);
+        if (w[3] != 0.) terms[3] = mathnew::time_range_energy(cg, cd, t1, time_samples, activation_distance, n_g, n_d, derivative_order);
+        const mathnew::EnergyResult wall_term = !field ? mathnew::EnergyResult{} :
+          mathnew::wall_energy(cg, cd, field, radius, wall_samples, wall_activation_distance,
+                              n_g, n_d, k_g, derivative_order);
+        value += w[0]*terms[0].value+w[1]*terms[1].value+w[2]*terms[2].value+w[3]*terms[3].value;
+        value += wall_weight*wall_term.value;
+        if (derivative_order >= 1)
+          for (py::ssize_t j = 0; j < D; ++j) {
+            double v = 0.;
+            for (int term = 0; term < 4; ++term)
+              if (w[term] != 0.) v += w[term]*terms[term].gradient[j];
+            if (field) v += wall_weight*wall_term.gradient[j];
+            if (!std::isfinite(v)) throw std::overflow_error("Nonfinite joint gradient");
+            gradient.mutable_data()[agent*D+j] = v;
+          }
+        if (derivative_order >= 2)
+          for (py::ssize_t col = 0; col < D; ++col) {
+            for (py::ssize_t r = 0; r < D; ++r) {
+              const auto j = r*D+col;
+              double v = 0.;
+              for (int term = 0; term < 4; ++term)
+                if (w[term] != 0.) v += w[term]*terms[term].hessian[j];
+              if (field) v += wall_weight*wall_term.hessian[j];
+              if (!std::isfinite(v)) throw std::overflow_error("Nonfinite joint Hessian");
+              if (v != 0.) { entries.push_back(v); rows.push_back(agent*D+r); }
+            }
+            pointers.push_back(entries.size());
+          }
+      }
+    }
+    if (!std::isfinite(value)) throw std::overflow_error("Nonfinite joint energy");
+    Array data(entries.size());
+    py::array_t<py::ssize_t> indices(rows.size()), indptr(pointers.size());
+    std::copy(entries.begin(), entries.end(), data.mutable_data());
+    std::copy(rows.begin(), rows.end(), indices.mutable_data());
+    std::copy(pointers.begin(), pointers.end(), indptr.mutable_data());
+    return py::make_tuple(value, gradient, py::make_tuple(data, indices, indptr));
+  }, py::arg("controls").noconvert(), py::arg("targets").noconvert(), py::arg("weights").noconvert(),
+     py::kw_only(), py::arg("t1"), py::arg("length_samples")=65, py::arg("time_samples")=65,
+     py::arg("v_max")=2., py::arg("activation_distance")=1e-2,
+     py::arg("n_g")=15, py::arg("n_d")=7, py::arg("k_g")=5, py::arg("derivative_order")=2,
+     py::arg("sdf")=py::none(), py::arg("radius")=0., py::arg("wall_activation_distance")=.2,
+     py::arg("wall_weight")=1., py::arg("wall_samples")=65,
+     "Four energies and optional walls; return (E, gradient, CSC arrays). Orders 0/1 omit unrequested derivatives.");
+  energy.def("time_range_energy", [energy_arrays, energy_controls](Array cg, Array cd, double t1, int samples,
+             double activation_distance, int n_g, int n_d) {
+    energy_controls(cg, cd, n_g, n_d);
+    return energy_arrays(mathnew::time_range_energy({cg.data(), cg.data()+cg.size()},
+        {cd.data(), cd.data()+cd.size()}, t1, samples, activation_distance, n_g, n_d, 2));
+  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"), py::arg("samples").noconvert(),
+     py::kw_only(), py::arg("activation_distance")=1e-2,
+     py::arg("n_g")=7, py::arg("n_d")=7);
+  energy.def("speed_energy", [energy_arrays, energy_controls](Array cg, Array cd, double t1, int samples,
+             double v_max, int n_g, int n_d, int k_g, int k_d) {
+    energy_controls(cg, cd, n_g, n_d);
+    return energy_arrays(mathnew::speed_energy({cg.data(), cg.data()+cg.size()},
+        {cd.data(), cd.data()+cd.size()}, t1, samples, v_max, n_g, n_d, k_g, k_d));
+  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"), py::arg("samples").noconvert(),
+     py::kw_only(), py::arg("v_max")=2., py::arg("n_g")=7, py::arg("n_d")=7,
+     py::arg("k_g")=5, py::arg("k_d")=4,
+     "Trapezoidal speed penalty: return (E, gradient[D], Hessian[D,D]) in both control sets.");
   energy.def("squared_length_energy", [energy_arrays, energy_controls](Array cg, Array cd, int samples, int n_g, int n_d, int k) {
     energy_controls(cg, cd, n_g, n_d);
     return energy_arrays(mathnew::squared_length_energy({cg.data(), cg.data()+cg.size()},

@@ -1,0 +1,104 @@
+{
+  "agents": 100,
+  "seed": 20261210,
+  "settings": {
+    "t1": 2.0,
+    "n_g": 15,
+    "n_d": 7,
+    "k_g": 5,
+    "length_samples": 65,
+    "time_samples": 65,
+    "v_max": 2.0,
+    "activation_distance": 0.01,
+    "radius": 0.12,
+    "wall_activation_distance": 0.3,
+    "wall_weight": 1.0,
+    "wall_samples": 65
+  },
+  "geometry": {
+    "circle_radius": 0.18,
+    "beta": 30.0
+  },
+  "weights": [
+    1.0,
+    10.0,
+    1.0,
+    1.0
+  ],
+  "time_min": 0.005,
+  "time_max": 0.995,
+  "min_sampled_wall_gap": 0.13670087011906423,
+  "wall_active_agents": 47,
+  "speed_active_agents": 45,
+  "min_target_distance": 1.8514362690645156,
+  "straight_to_target_blocked": 100,
+  "sampled_peak_range": [
+    3.939739968261759e-15,
+    12.000000000000005
+  ],
+  "diagnostic_peak_range": [
+    0.0,
+    12.000000000000005
+  ],
+  "regimes": {
+    "stationary": {
+      "count": 10,
+      "sample_peak_min": 3.939739968261759e-15,
+      "sample_peak_max": 2.2185022051908428e-14
+    },
+    "near_zero": {
+      "count": 10,
+      "sample_peak_min": 9.99999999339877e-06,
+      "sample_peak_max": 1.0000000007560605e-05
+    },
+    "low": {
+      "count": 10,
+      "sample_peak_min": 0.49999999999999445,
+      "sample_peak_max": 0.500000000000004
+    },
+    "below_limit": {
+      "count": 10,
+      "sample_peak_min": 1.7999999999999914,
+      "sample_peak_max": 1.8000000000000191
+    },
+    "threshold_below": {
+      "count": 10,
+      "sample_peak_min": 1.9999989999999987,
+      "sample_peak_max": 1.999999000000007
+    },
+    "threshold": {
+      "count": 10,
+      "sample_peak_min": 1.9999999999999971,
+      "sample_peak_max": 2.0000000000000044
+    },
+    "threshold_above": {
+      "count": 10,
+      "sample_peak_min": 2.000000999999999,
+      "sample_peak_max": 2.0000010000000064
+    },
+    "moderate": {
+      "count": 10,
+      "sample_peak_min": 3.9999999999999947,
+      "sample_peak_max": 4.000000000000006
+    },
+    "severe": {
+      "count": 10,
+      "sample_peak_min": 11.999999999999995,
+      "sample_peak_max": 12.000000000000005
+    },
+    "stop_go": {
+      "count": 10,
+      "sample_peak_min": 5.999999999999979,
+      "sample_peak_max": 6.00000000000001
+    }
+  },
+  "independent_scipy_audit": {
+    "min_sampled_wall_gap": 0.13670087011906423,
+    "max_speed_stratum_error": 5.5067062021407764e-14,
+    "stop_go_time_derivative_max": 2.220446049250313e-16,
+    "stop_go_interval_seconds": [
+      1.0,
+      1.5
+    ]
+  }
+}

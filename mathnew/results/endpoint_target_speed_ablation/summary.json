@@ -1,0 +1,164 @@
+[
+  {
+    "case": "speed_0_10",
+    "agents": 10,
+    "speed_weight": 0.0,
+    "seconds": 0.09039148403098807,
+    "iterations": 5,
+    "status": "converged",
+    "termination_reason": "gradient_tolerance",
+    "gradient_norm": 9.320038775075843e-07,
+    "relative_gradient": 2.6604261638598754e-06,
+    "boundary_audit": {
+      "min_time": 0.005,
+      "max_time": 0.9902486019868104,
+      "min_lower_gap": "0.005000000000000000104",
+      "min_upper_gap": "0.00975139801318958277",
+      "min_wall_gap": 0.7554248523159559,
+      "counters": {
+        "wall_rejections": 0,
+        "time_rejections": 0,
+        "wall_limited_steps": 0,
+        "time_limited_steps": 0,
+        "min_wall_step": 1.0,
+        "min_time_step": 1.0
+      }
+    },
+    "free_parameters": 340
+  },
+  {
+    "case": "speed_0_50",
+    "agents": 50,
+    "speed_weight": 0.0,
+    "seconds": 0.12254175497218966,
+    "iterations": 6,
+    "status": "converged",
+    "termination_reason": "gradient_tolerance",
+    "gradient_norm": 5.256771339885676e-07,
+    "relative_gradient": 4.876406346789974e-07,
+    "boundary_audit": {
+      "min_time": 0.005,
+      "max_time": 0.9902445555574334,
+      "min_lower_gap": "0.005000000000000000104",
+      "min_upper_gap": "0.00975544444256665066",
+      "min_wall_gap": 0.020139243378986177,
+      "counters": {
+        "wall_rejections": 0,
+        "time_rejections": 0,
+        "wall_limited_steps": 0,
+        "time_limited_steps": 0,
+        "min_wall_step": 1.0,
+        "min_time_step": 1.0
+      }
+    },
+    "free_parameters": 1700
+  },
+  {
+    "case": "speed_0_100",
+    "agents": 100,
+    "speed_weight": 0.0,
+    "seconds": 0.18216239800676703,
+    "iterations": 6,
+    "status": "converged",
+    "termination_reason": "gradient_tolerance",
+    "gradient_norm": 7.432738155298206e-07,
+    "relative_gradient": 5.987091711660087e-07,
+    "boundary_audit": {
+      "min_time": 0.005,
+      "max_time": 0.9902445555574334,
+      "min_lower_gap": "0.005000000000000000104",
+      "min_upper_gap": "0.00975544444256665066",
+      "min_wall_gap": 0.020139243378986177,
+      "counters": {
+        "wall_rejections": 0,
+        "time_rejections": 0,
+        "wall_limited_steps": 0,
+        "time_limited_steps": 0,
+        "min_wall_step": 1.0,
+        "min_time_step": 1.0
+      }
+    },
+    "free_parameters": 3400
+  },
+  {
+    "case": "speed_1_10",
+    "agents": 10,
+    "speed_weight": 1.0,
+    "seconds": 0.22248261200729758,
+    "iterations": 27,
+    "status": "relative_gradient_tolerance",
+    "termination_reason": "relative_gradient_tolerance",
+    "gradient_norm": 6.057286068188931e-05,
+    "relative_gradient": 1.983359865163348e-11,
+    "boundary_audit": {
+      "min_time": 0.005,
+      "max_time": 0.9931658270055671,
+      "min_lower_gap": "0.005000000000000000104",
+      "min_upper_gap": "0.0068341729944328966084",
+      "min_wall_gap": 0.7554248523159559,
+      "counters": {
+        "wall_rejections": 0,
+        "time_rejections": 12,
+        "wall_limited_steps": 0,
+        "time_limited_steps": 0,
+        "min_wall_step": 1.0,
+        "min_time_step": 1.0
+      }
+    },
+    "free_parameters": 340
+  },
+  {
+    "case": "speed_1_50",
+    "agents": 50,
+    "speed_weight": 1.0,
+    "seconds": 10.536156021989882,
+    "iterations": 234,
+    "status": "relative_gradient_tolerance",
+    "termination_reason": "relative_gradient_tolerance",
+    "gradient_norm": 0.0005443955134202151,
+    "relative_gradient": 8.376750384937866e-11,
+    "boundary_audit": {
+      "min_time": 0.005,
+      "max_time": 0.9938089431250007,
+      "min_lower_gap": "0.005000000000000000104",
+      "min_upper_gap": "0.006191056874999323334",
+      "min_wall_gap": 0.020139243378986177,
+      "counters": {
+        "wall_rejections": 0,
+        "time_rejections": 3281,
+        "wall_limited_steps": 0,
+        "time_limited_steps": 0,
+        "min_wall_step": 1.0,
+        "min_time_step": 1.0
+      }
+    },
+    "free_parameters": 1700
+  },
+  {
+    "case": "speed_1_100",
+    "agents": 100,
+    "speed_weight": 1.0,
+    "seconds": 53.749919247988146,
+    "iterations": 538,
+    "status": "relative_gradient_tolerance",
+    "termination_reason": "relative_gradient_tolerance",
+    "gradient_norm": 0.00032843444138177527,
+    "relative_gradient": 4.5855530997089225e-11,
+    "boundary_audit": {
+      "min_time": 0.005,
+      "max_time": 0.99154454064416,
+      "min_lower_gap": "0.005000000000000000104",
+      "min_upper_gap": "0.0084554593558400517145",
+      "min_wall_gap": 0.020139243378986177,
+      "counters": {
+        "wall_rejections": 0,
+        "time_rejections": 11540,
+        "wall_limited_steps": 0,
+        "time_limited_steps": 0,
+        "min_wall_step": 1.0,
+        "min_time_step": 1.0
+      }
+    },
+    "free_parameters": 3400
+  }
+]

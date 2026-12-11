@@ -1,5 +1,39 @@
 # Explicit spline and reparameterized curve
 
+## Circle-softmin wall collision
+
+[Energy Section 13](../docs/ENERGY_FORMULATION_EN.md#13-circle-softmin-wall-collision-energy)
+is implemented by `energy.circle_sdf(points, centers, circle_radius=..., beta=...)`
+and `energy.wall_energy`. Both Python and C++ compute explicit first and second
+derivatives; autograd is used only as a test oracle. The SDF returns `(F, grad_F,
+Hess_F)` with shapes `(Q,)`, `(Q,2)`, `(Q,2,2)`. Circle centers have shape `(M,2)`.
+The Python functions in `src/energy.py` take Torch tensors; C++ takes contiguous
+float64 NumPy arrays. Nonpositive gaps raise; no clamp is applied.
+
+```python
+from functools import partial
+from mathnew._cpp import energy
+
+sdf = partial(energy.circle_sdf, centers=centers, circle_radius=.18, beta=30.)
+e, grad, hess = energy.wall_energy(c_g, c_d, sdf, radius=.12,
+    samples=65, activation_distance=.25, n_g=15, n_d=7)
+e, grad, csc = energy.joint_energy(controls, targets, weights, t1=2.,
+    n_g=15, n_d=7, sdf=sdf, radius=.12, wall_weight=1., wall_samples=65)
+alpha = energy.circle_wall_step_size(controls, trial_controls, centers,
+    circle_radius=.18, beta=30., radius=.12, samples=65, n_g=15, n_d=7)
+```
+
+`weights` is `[squared_length, target, speed, time_range]`; `wall_weight` is separate.
+Wall energy, validation and maxstep use the same field and fixed spatial samples.
+The sampled points move affinely along a control update; the 1-Lipschitz field
+provides conservative step bounds. Sample locations between these nodes are not
+constrained. The scalar field is C-infinity outside circle centers; the wall
+energy is C2 on positive sampled gaps. A callback remains accepted for isolated
+analytic tests, but the current scene uses circle-softmin.
+
+
+## Basis and reparameterized curve
+
 `bspline.cpp` evaluates explicit polynomial bases for `k=4` and `k=5`, each with `n=5..15`;
 matching `src/bspline.py`. Both C++ coefficient headers are generated at build time
 from the Python tables in `src/spline_basis/`. Order `k` means polynomial degree `k-1`.
@@ -93,7 +127,7 @@ formulas from [Energy Formulation, Sections 5–6](../docs/ENERGY_FORMULATION_EN
   `target.shape == (2,)`. Exact target arrival has zero gradient and identity
   Hessian on the last spatial control block.
 
-These functions are independent of `c_d`, whose gradient and Hessian blocks are
+These length and target functions are independent of `c_d`, whose gradient and Hessian blocks are
 exactly zero. They return full derivatives; the caller selects free coordinates
 when controls are fixed. Weights are applied by the caller to all three outputs.
 
@@ -102,6 +136,129 @@ derivatives: a zero segment raises `ValueError`, with its index. There is no
 epsilon, clipping, or skipped segment. Small positive lengths retain the exact
 formula; nonfinite segment lengths raise `ValueError`, and float64 overflow in
 the result raises `OverflowError`. Target energy remains valid at zero residual.
+
+`speed_energy(c_g,c_d,t1,samples,*,v_max=2.,n_g=7,n_d=7,k_g=5,k_d=4)`
+implements Section 11's speed penalty in Python and C++. It integrates
+`r**3/3` when `r = dot(p_t,p_t)-v_max**2 > 0` and zero otherwise, using
+uniform physical-time samples and trapezoidal weights. Both endpoints are included.
+It returns explicit derivatives in **both** control sets, including the velocity
+component Hessian terms. No autograd, square root, or parameter clipping is used.
+The default orders give C2 control derivatives at the speed threshold and spatial knots.
+`t1` and `v_max` must be finite and positive; `samples >= 2`. Invalid sampled
+`g(t)` values raise errors even when the speed penalty would be inactive.
+This is a sampled soft penalty; it does not certify a continuous-time speed bound.
+
+```python
+E_speed, grad_speed, H_speed = energy.speed_energy(
+    c_g, c_d, t1=2.5, samples=65, v_max=2., n_g=7, n_d=7)
+```
+
+The standalone optimizer's default objective remains squared length plus target.
+Add the weighted speed result when assembling an objective that optimizes temporal controls.
+
+`time_range_energy(c_g,c_d,t1,samples,*,activation_distance=1e-2,n_g=7,n_d=7)`
+implements Section 12's IPC barrier in both Python and C++. The two gaps are
+`g` and `1-g`, enforcing the strict bounds `(0,1)`. It returns the value and explicit full control
+gradient/Hessian; only the temporal block is nonzero.
+`activation_distance` sets where repulsion starts, and the caller's
+weight sets its strength. It uses a cubic time map (`k_d=4`).
+
+Nonpositive sampled gaps raise `ValueError`. For all-time feasibility, use
+`validate_time_map` and `time_map_step_size` together with `optimize_joint`.
+They check cubic span endpoints and derivative roots, including extrema between
+energy samples. The step-size function also covers the entire control-update
+segment, using the convexity of the feasible control set. No values are clamped.
+
+For a single agent with `theta = np.r_[c_g.ravel(), c_d]`, append the range
+term to the objective and pass the matching bounds to both hooks:
+
+```python
+from mathnew.src.newton import assemble_energy, optimize_joint
+from mathnew.src.time_domain import validate_time_map, time_map_step_size
+
+activation_distance, stiffness = 1e-2, 1.0
+domain = dict(n_d=n_d, lower=0., upper=1., strict=True)
+indices = np.arange(theta.size)
+
+def objective(theta):
+    cg, cd = theta[:2*n_g].reshape(n_g, 2), theta[2*n_g:]
+    terms = [
+        (1., energy.squared_length_energy(cg, cd, 65, n_g=n_g, n_d=n_d)),
+        (10., energy.target_energy(cg, cd, target, n_g=n_g, n_d=n_d)),
+        (1., energy.speed_energy(cg, cd, t1, 65, n_g=n_g, n_d=n_d)),
+        (stiffness, energy.time_range_energy(cg, cd, t1, 65,
+            activation_distance=activation_distance,
+            n_g=n_g, n_d=n_d)),
+    ]
+    return assemble_energy(
+        ((indices, tuple(weight*x for x in term)) for weight, term in terms), theta.size)
+
+result = optimize_joint(theta, objective, free,
+    validate=lambda x: validate_time_map(x[2*n_g:], **domain),
+    step_size=lambda x0, x1: time_map_step_size(x0[2*n_g:], x1[2*n_g:], **domain))
+```
+
+Supply an already feasible initial `c_d`. The driver
+`tests/compare_speed_newton_cpp.py` now enables the barrier for the new backend
+and constructs initial controls in `[m,1-m]`, where
+`m=activation_distance=0.01`. Its fixed time endpoint coefficients are
+`m` and `1-m`; both lie strictly inside `(0,1)`. The full initial
+map is validated before any optimization. Invalid supplied initial maps raise
+before objective evaluation, including violations between quadrature nodes.
+To use only the closed-domain check, omit the barrier and set
+`lower=0., upper=1., strict=False`.
+For multiple agents, pass the full `(...,n_d)` temporal-control array to the
+same hooks; one shared step fraction covers every agent.
+
+### Batched assembly and demand-driven derivatives
+
+`energy.joint_energy(controls, targets, weights, *, t1, length_samples=65,
+time_samples=65, v_max=2., activation_distance=1e-2,
+n_g=15, n_d=7, k_g=5, derivative_order=2)` evaluates the four terms together.
+Inputs are contiguous float64 arrays: `controls.shape=(agents,2*n_g+n_d)`,
+`targets.shape=(agents,2)`, and `weights.shape=(4,)` in squared-length, target,
+speed, range-barrier order. The time spline uses `k_d=4`.
+
+The call reuses the scalar analytic kernels and returns `(E, gradient, csc)`,
+where `csc=(data, indices, indptr)` describes the **full global Hessian**.
+It computes the agent loop, weighted sums and sparse assembly in C++, with
+the GIL released. PolySolve still solves one global system; the independent
+agent terms are diagonal blocks because the objective has no interactions yet.
+Additional interaction Hessians can be added to this global CSC matrix.
+The speed kernel shares temporal/spatial basis evaluation across its value and
+derivatives. It forms only the velocity Jacobian and contracts velocity-component
+Hessians directly into the energy Hessian, avoiding dense position-Hessian output.
+
+- `derivative_order=0`: energy only; gradient and CSC arrays are empty.
+- `derivative_order=1`: energy and gradient; CSC arrays are empty.
+- `derivative_order=2`: energy, gradient and Hessian.
+
+Pass `derivative_orders=True` to `optimize_joint` and use an objective accepting
+the keyword `derivative_order`. Return `(E,g,H)` with `H=None` when unrequested:
+
+```python
+def objective(x, derivative_order=2):
+    e, g, csc = energy.joint_energy(x.reshape(agents, D), targets, weights,
+        t1=t1, n_g=n_g, n_d=n_d, derivative_order=derivative_order)
+    H = scipy.sparse.csc_matrix(csc, shape=(x.size, x.size)) if derivative_order == 2 else None
+    return e, g, H
+```
+
+The optimizer caches each point's available derivative order; a value request
+can reuse a previous Hessian evaluation. Validity/energy checks request only
+the value. Gradient and Hessian requests compute their required order. The
+continuous domain validator runs before the first objective evaluation at a
+new point. Scalar APIs retain their original full-derivative behavior.
+
+The benchmark uses this batch path by default. `--scalar-assembly` selects
+the previous per-agent calls and Python assembly for numerical and timing
+comparisons; `--skip-animation` omits rendering. Both paths retain the same
+energies, initial controls, feasible-step hooks and Newton settings.
+
+PolySolve first rejects invalid trials through its validity hook and then calls
+`max_step_size`; this implementation uses both native hooks. The range checks
+are numerical polynomial-extremum checks, not interval-arithmetic certificates.
+They enforce range feasibility, independently of monotonicity and speed limits.
 
 For example, with `c_g.shape == (10,2)` and `c_d.shape == (6,)`:
 
@@ -215,3 +372,40 @@ Default joint results go to `mathnew/results/joint_newton_polysolve_cpp_squared`
 the earlier smooth results remain in `joint_newton_polysolve_cpp`. The earlier
 `joint_newton_cpp` measurements used a custom gradient-dependent diagonal
 shift and SuperLU, not the original project's optimizer.
+
+
+## Current scene and consistency checks
+
+`tests/bench_wall_newton.py` fills grid wall cells with equal-radius circles.
+It uses circle-softmin for energy, sampled validation, sampled CCD and the drawn
+zero contour. Time feasibility retains the exact cubic-extrema check; the time
+energy is the sampled barrier. No Bernstein-coefficient energy is present.
+Old plane/disk geometry helpers remain isolated test utilities; the current
+benchmark does not call them. Historical reports describe their recorded models.
+
+```bash
+python -m unittest mathnew.tests.test_circle_sdf mathnew.tests.test_sdf_wall_energy mathnew.tests.test_sdf_wall_sympy
+python -m mathnew.tests.bench_wall_newton --agents 100 --initialize-only --output mathnew/results/circle_softmin_wall_100
+python -m mathnew.tests.bench_wall_newton --agents 100 --fixture mathnew/results/circle_softmin_wall_100/initialization.npz --output /tmp/circle-softmin-run
+```
+
+Verified formulations: squared chord length and endpoint target; cubic positive-part
+speed penalty; sampled time-range IPC barrier; circle-softmin sampled wall barrier.
+Production derivatives are analytic. Tests compare them with independent SciPy
+bases, SymPy differentiation and test-only autograd.
+
+The initialization fixture contains 10 speed regimes: stationary, near-zero,
+low, below-limit, threshold minus/at/plus, moderate/severe overspeed, and stop-go.
+Peak speeds are specified at the 65 speed-energy samples; the initial plot also
+shows 2001 diagnostic time samples. The stop-go cases hold for t=1..1.5 s.
+Initialization validates the full cubic time range and the wall sampling gaps,
+and places targets across the central obstacle. A fixture is reused unchanged
+for optimization. Termination is reported separately from initialization validity.
+
+## 30 x 30 m geometry preview
+
+The current scale proposal is saved in `results/circle_sdf_30x30/scene.npz`:
+nominal extent `[0,30] x [0,30]` m, common circle diameter 1 m, center spacing
+0.5 m, and beta=30 / m. The actual wall is the softmin zero contour.
+Reproduce the figure with `python -m mathnew.tests.plot_circle_sdf`.
+This geometry preview is separate from the earlier small-scene agent fixture.

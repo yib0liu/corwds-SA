@@ -1,0 +1,21 @@
+# Experiment output policy
+
+- Keep only the final successful result for each requested experiment in `results/`, including its configuration, data, report, and requested plots or animations.
+- Run intermediate attempts in a temporary directory. Remove failed attempts, smoke runs, diagnostics, and superseded outputs after use unless the user explicitly requests them.
+- If an experiment has no successful result, report the failure honestly; do not relabel it as success or keep its intermediate output by default.
+- Preserve the complete outcomes of a retained benchmark, including all requested cases and repeats. Do not discard failed cases from an aggregate to make it look successful.
+- Preserve shared input fixtures needed to reproduce retained experiments. Keep recorded solver termination criteria unchanged.
+
+# Energy activation and feasibility
+
+- Enable each maxstep/CCD check and its matching optimization feasibility check only when the corresponding energy has nonzero weight. Disabled wall or time-boundary energies must not leave their checks active.
+- Speed is a soft penalty. Do not add a hard speed-limit rejection or speed CCD. Invalid inputs to an evaluated function still raise errors; never clamp or project them.
+
+# Initialization and visualization
+
+- Physical duration `t1` is a user-specified value in seconds, supplied explicitly through `--t1`. Only normalized time `tau=t/t1` has domain [0, 1]. Use the same duration for initialization, energy evaluation, reports, and animations.
+- Generate spatial geometry independently of requested speed. Set initial speed using temporal controls only; never shrink spatial controls to match a speed regime. Keep only d0 fixed, with the last temporal control free.
+- Every completed trajectory optimization experiment must save path plots and physical-time moving-dot animations using `tests/visualize_curves.py`. Reuse this module instead of writing another plotting implementation.
+- Show full spatial curves separately from distance traveled during the time horizon. Label initial and optimized states explicitly; put initial speed profiles in their own figure.
+- Static path plots show the full time horizon, without an intermediate-time position marker. Moving positions and the current physical time belong in animations.
+- To render existing results without rerunning optimization, use `python -m mathnew.tests.visualize_curves RESULT_DIRECTORY` from `crowds-SA`. A parent directory renders all contained runs.

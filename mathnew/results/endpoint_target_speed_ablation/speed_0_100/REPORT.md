@@ -1,0 +1,21 @@
+# Joint Newton: 100 agents
+
+0.182 seconds; 6 iterations; status: `converged`; termination: `gradient_tolerance`.
+
+Final free-gradient L2 norm: 7.43273816e-07. Absolute convergence requires <= 1e-6. Other stop criteria retain their names.
+
+Wall energy and wall CCD enabled: False. Time feasibility uses cubic extrema and time maxstep; time energy uses 65 sampled barriers. Weights [squared length, target, speed, both time barriers] = [1.0, 10.0, 0.0, 1.0]. Zero-weight terms are skipped by the joint C++ evaluator. Only spatial P0 and temporal d0 are fixed; d_last is free. Target initialization mode: endpoint; targets stay fixed during the solve. Solver settings and all accepted iterates are saved in results.json. Timing includes the joint solve only.
+
+Initialization wall legality uses 65 spatial samples per agent; it is not a whole-curve certificate. No agent-agent collision term is included.
+
+![Initialization](initialization.png)
+
+![Initial and final paths](paths_100.png)
+
+## Saved visualization
+
+![Initial speed profiles](initial_speeds.png)
+
+![Physical-time animation](motion_100.gif)
+
+[MP4 animation](motion_100.mp4). Dashed gray lines show full spatial curves; blue lines show motion during the time horizon. Red dots exceed the speed limit. Wall geometry is displayed for context; wall energy was disabled.

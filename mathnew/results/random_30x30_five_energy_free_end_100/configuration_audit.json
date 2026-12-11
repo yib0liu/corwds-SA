@@ -1,0 +1,7 @@
+{
+  "initial_controls_identical": true,
+  "targets_identical": true,
+  "fixed_P0_and_d0_unchanged": true,
+  "free_d_last_changed_agents": 100,
+  "continuous_time_valid": true
+}

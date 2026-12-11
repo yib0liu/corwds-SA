@@ -1,0 +1,7 @@
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.213s
+
+OK
+
+100-agent audit: continuous time range valid; sampled wall gaps positive; targets equal initial spatial endpoints; stop-go first 0.5 seconds have exactly zero evaluated velocity.

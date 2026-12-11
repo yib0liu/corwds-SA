@@ -1,0 +1,90 @@
+{
+  "agents": 10,
+  "seed": 20261210,
+  "settings": {
+    "t1": 2.0,
+    "n_g": 15,
+    "n_d": 7,
+    "k_g": 5,
+    "length_samples": 65,
+    "time_samples": 65,
+    "v_max": 2.0,
+    "activation_distance": 0.01,
+    "radius": 0.12,
+    "wall_activation_distance": 0.3,
+    "wall_weight": 1.0,
+    "wall_samples": 65
+  },
+  "geometry": {
+    "circle_radius": 0.5,
+    "beta": 30.0
+  },
+  "target_mode": "endpoint",
+  "fixed_controls": [
+    "P0.x",
+    "P0.y",
+    "d0"
+  ],
+  "free_parameters": 340,
+  "wall_enabled": false,
+  "scene": "mathnew/results/circle_sdf_30x30/scene.npz",
+  "min_target_wall_gap": 0.7554248523159699,
+  "weights": [
+    1.0,
+    10.0,
+    1.0,
+    1.0
+  ],
+  "time_min": 0.005,
+  "time_max": 0.995,
+  "min_sampled_wall_gap": 0.7554248523159559,
+  "wall_active_agents": 0,
+  "speed_active_agents": 4,
+  "min_target_distance": 0.0,
+  "straight_to_target_blocked": 0,
+  "sampled_peak_range": [
+    5.86405379061983e-13,
+    12.000000000000034
+  ],
+  "diagnostic_peak_range": [
+    0.0,
+    12.000000000000034
+  ],
+  "regimes": {
+    "stationary": {
+      "count": 1,
+      "sample_peak_min": 5.86405379061983e-13,
+      "sample_peak_max": 5.86405379061983e-13
+    },
+    "near_zero": {
+      "count": 1,
+      "sample_peak_min": 9.999999993270202e-06,
+      "sample_peak_max": 9.999999993270202e-06
+    },
+    "low": {
+      "count": 2,
+      "sample_peak_min": 0.49999999999994144,
+      "sample_peak_max": 0.500000000000102
+    },
+    "below_limit": {
+      "count": 2,
+      "sample_peak_min": 1.800000000000012,
+      "sample_peak_max": 1.8000000000001333
+    },
+    "threshold_above": {
+      "count": 1,
+      "sample_peak_min": 2.0000010000000406,
+      "sample_peak_max": 2.0000010000000406
+    },
+    "severe": {
+      "count": 1,
+      "sample_peak_min": 12.000000000000034,
+      "sample_peak_max": 12.000000000000034
+    },
+    "stop_go": {
+      "count": 2,
+      "sample_peak_min": 5.999999999999957,
+      "sample_peak_max": 5.999999999999997
+    }
+  }
+}

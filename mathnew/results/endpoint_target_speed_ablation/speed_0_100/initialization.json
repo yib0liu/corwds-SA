@@ -1,0 +1,105 @@
+{
+  "agents": 100,
+  "seed": 20261210,
+  "settings": {
+    "t1": 2.0,
+    "n_g": 15,
+    "n_d": 7,
+    "k_g": 5,
+    "length_samples": 65,
+    "time_samples": 65,
+    "v_max": 2.0,
+    "activation_distance": 0.01,
+    "radius": 0.12,
+    "wall_activation_distance": 0.3,
+    "wall_weight": 1.0,
+    "wall_samples": 65
+  },
+  "geometry": {
+    "circle_radius": 0.5,
+    "beta": 30.0
+  },
+  "target_mode": "endpoint",
+  "fixed_controls": [
+    "P0.x",
+    "P0.y",
+    "d0"
+  ],
+  "free_parameters": 3400,
+  "wall_enabled": false,
+  "scene": "mathnew/results/circle_sdf_30x30/scene.npz",
+  "min_target_wall_gap": 0.018634566180175838,
+  "weights": [
+    1.0,
+    10.0,
+    0.0,
+    1.0
+  ],
+  "time_min": 0.005,
+  "time_max": 0.995,
+  "min_sampled_wall_gap": 0.018634566180175838,
+  "wall_active_agents": 4,
+  "speed_active_agents": 44,
+  "min_target_distance": 0.0,
+  "straight_to_target_blocked": 0,
+  "sampled_peak_range": [
+    5.083424212322962e-14,
+    12.000000000000187
+  ],
+  "diagnostic_peak_range": [
+    0.0,
+    13.527506802153965
+  ],
+  "regimes": {
+    "stationary": {
+      "count": 10,
+      "sample_peak_min": 5.083424212322962e-14,
+      "sample_peak_max": 5.86405379061983e-13
+    },
+    "near_zero": {
+      "count": 10,
+      "sample_peak_min": 9.999999769916586e-06,
+      "sample_peak_max": 1.0000000169386361e-05
+    },
+    "low": {
+      "count": 10,
+      "sample_peak_min": 0.49999999999988587,
+      "sample_peak_max": 0.5000000000001567
+    },
+    "below_limit": {
+      "count": 10,
+      "sample_peak_min": 1.7999999999998604,
+      "sample_peak_max": 1.8000000000001333
+    },
+    "threshold_below": {
+      "count": 10,
+      "sample_peak_min": 1.999998999999921,
+      "sample_peak_max": 1.999999000000074
+    },
+    "threshold": {
+      "count": 10,
+      "sample_peak_min": 1.9999999999997689,
+      "sample_peak_max": 2.0000000000001057
+    },
+    "threshold_above": {
+      "count": 10,
+      "sample_peak_min": 2.0000009999998913,
+      "sample_peak_max": 2.000001000000058
+    },
+    "moderate": {
+      "count": 10,
+      "sample_peak_min": 3.999999999999911,
+      "sample_peak_max": 4.000000000000194
+    },
+    "severe": {
+      "count": 10,
+      "sample_peak_min": 11.999999999999927,
+      "sample_peak_max": 12.000000000000187
+    },
+    "stop_go": {
+      "count": 10,
+      "sample_peak_min": 5.99999999999985,
+      "sample_peak_max": 6.000000000000509
+    }
+  }
+}

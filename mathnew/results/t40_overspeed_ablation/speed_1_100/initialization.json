@@ -1,0 +1,172 @@
+{
+  "agents": 100,
+  "seed": 20261210,
+  "settings": {
+    "t1": 40.0,
+    "n_g": 15,
+    "n_d": 7,
+    "k_g": 5,
+    "k_d": 4,
+    "length_samples": 65,
+    "time_samples": 65,
+    "v_max": 2.0,
+    "activation_distance": 0.01,
+    "radius": 0.12,
+    "wall_activation_distance": 0.3,
+    "wall_weight": 1.0,
+    "wall_samples": 65
+  },
+  "geometry": {
+    "circle_radius": 0.5,
+    "beta": 30.0
+  },
+  "source_fixture": "mathnew/results/independent_geometry_100_t40_overspeed/initialization.npz",
+  "modified_time_agents": [],
+  "target_mode": "endpoint",
+  "fixed_controls": [
+    "P0.x",
+    "P0.y",
+    "d0"
+  ],
+  "free_parameters": 3400,
+  "wall_enabled": false,
+  "scene": "mathnew/results/circle_sdf_30x30/scene.npz",
+  "min_target_wall_gap": 0.08305001364121495,
+  "weights": [
+    1.0,
+    10.0,
+    1.0,
+    1.0
+  ],
+  "time_min": 0.005,
+  "time_max": 0.9626043074943881,
+  "min_sampled_wall_gap": 0.010047316034814874,
+  "wall_active_agents": 8,
+  "speed_active_agents": 20,
+  "min_target_distance": 0.0,
+  "straight_to_target_blocked": 3,
+  "sampled_peak_range": [
+    0.0,
+    4.0000000000000835
+  ],
+  "diagnostic_peak_range": [
+    0.0,
+    4.0000000000000835
+  ],
+  "regimes": {
+    "stop-go: peak 0.3 m/s": {
+      "count": 10,
+      "sample_peak_min": 0.29896701451357577,
+      "sample_peak_max": 0.30000000000000054
+    },
+    "stationary": {
+      "count": 10,
+      "sample_peak_min": 0.0,
+      "sample_peak_max": 0.0
+    },
+    "peak 0.6 m/s": {
+      "count": 8,
+      "sample_peak_min": 0.5977663269740549,
+      "sample_peak_max": 0.6000000000000021
+    },
+    "overspeed 3 m/s (early)": {
+      "count": 10,
+      "sample_peak_min": 2.9999999999999996,
+      "sample_peak_max": 3.0000000000000004
+    },
+    "overspeed 4 m/s (late)": {
+      "count": 10,
+      "sample_peak_min": 3.999999999999941,
+      "sample_peak_max": 4.0000000000000835
+    },
+    "peak 0.09 m/s": {
+      "count": 9,
+      "sample_peak_min": 0.089860523895,
+      "sample_peak_max": 0.09000000000000005
+    },
+    "peak 0.025 m/s": {
+      "count": 7,
+      "sample_peak_min": 0.024961737749021794,
+      "sample_peak_max": 0.024999999999999994
+    },
+    "peak 0.10000005 m/s": {
+      "count": 9,
+      "sample_peak_min": 0.0998988575936754,
+      "sample_peak_max": 0.10000005000000001
+    },
+    "peak 5e-7 m/s": {
+      "count": 7,
+      "sample_peak_min": 4.991742205417088e-07,
+      "sample_peak_max": 5.000000233095239e-07
+    },
+    "peak 0.1 m/s": {
+      "count": 6,
+      "sample_peak_min": 0.09995629498256281,
+      "sample_peak_max": 0.10000000000000002
+    },
+    "peak 0.2 m/s": {
+      "count": 6,
+      "sample_peak_min": 0.1993111128773037,
+      "sample_peak_max": 0.2
+    },
+    "peak 0.09999995 m/s": {
+      "count": 8,
+      "sample_peak_min": 0.09985955969377404,
+      "sample_peak_max": 0.09999998198925429
+    }
+  },
+  "spatial_length_range": [
+    9.098196249445976,
+    17.874160737578705
+  ],
+  "spatial_length_by_regime": {
+    "stop-go: peak 0.3 m/s": [
+      9.518215057688064,
+      16.942178088573826
+    ],
+    "stationary": [
+      9.098196249445976,
+      14.398920718613745
+    ],
+    "peak 0.6 m/s": [
+      10.225817923323524,
+      16.188209631706684
+    ],
+    "overspeed 3 m/s (early)": [
+      9.21098324546479,
+      14.2984159778952
+    ],
+    "overspeed 4 m/s (late)": [
+      9.96804330935574,
+      17.874160737578705
+    ],
+    "peak 0.09 m/s": [
+      9.927984139632931,
+      16.09420701978575
+    ],
+    "peak 0.025 m/s": [
+      9.955154021935599,
+      16.095992157972145
+    ],
+    "peak 0.10000005 m/s": [
+      9.482914441585676,
+      15.699696370801648
+    ],
+    "peak 5e-7 m/s": [
+      9.464796101526744,
+      15.755303790267954
+    ],
+    "peak 0.1 m/s": [
+      11.688717315549159,
+      16.221243688025524
+    ],
+    "peak 0.2 m/s": [
+      9.548994665499714,
+      13.324018167467472
+    ],
+    "peak 0.09999995 m/s": [
+      10.51050386621279,
+      16.3546679577393
+    ]
+  }
+}

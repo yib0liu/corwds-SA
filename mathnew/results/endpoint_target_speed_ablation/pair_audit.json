@@ -1,0 +1,29 @@
+[
+  {
+    "agents": 10,
+    "identical_initial_controls": true,
+    "identical_targets": true,
+    "target_equals_initial_spatial_endpoint": true,
+    "identical_solver_settings": true,
+    "only_P0_and_d0_fixed": true,
+    "continuous_time_valid_both": true
+  },
+  {
+    "agents": 50,
+    "identical_initial_controls": true,
+    "identical_targets": true,
+    "target_equals_initial_spatial_endpoint": true,
+    "identical_solver_settings": true,
+    "only_P0_and_d0_fixed": true,
+    "continuous_time_valid_both": true
+  },
+  {
+    "agents": 100,
+    "identical_initial_controls": true,
+    "identical_targets": true,
+    "target_equals_initial_spatial_endpoint": true,
+    "identical_solver_settings": true,
+    "only_P0_and_d0_fixed": true,
+    "continuous_time_valid_both": true
+  }
+]

@@ -1,0 +1,35 @@
+{
+  "continuous_time_valid": true,
+  "min_lower_gap": "1.4602269924018405705e-11",
+  "min_upper_gap": "1.64663204946235985915e-18",
+  "upper_boundary_agent_index": 50,
+  "upper_boundary_time": 1.3268542589906767,
+  "adjacent_sample_times": [
+    1.3125,
+    1.34375
+  ],
+  "adjacent_sample_upper_gaps": [
+    0.00011754130366192772,
+    0.00015963255010575939
+  ],
+  "minimum_65_sample_upper_gap": 0.00011754130366192772,
+  "initial_energy": 260494.44360310244,
+  "final_energy": 68502.99289732966,
+  "weighted_energies": {
+    "initial": {
+      "squared_length": 2.6584915803869302,
+      "target": 81149.80487584358,
+      "speed": 179341.9801809799,
+      "time_range_both": 5.4698581058892256e-05
+    },
+    "final": {
+      "squared_length": 9.288767149662421,
+      "target": 60669.5872425531,
+      "speed": 7824.116599435383,
+      "time_range_both": 0.00028819151451997814
+    }
+  },
+  "fixed_controls_unchanged": true,
+  "wall_enabled": false,
+  "wall_rejections": 0
+}

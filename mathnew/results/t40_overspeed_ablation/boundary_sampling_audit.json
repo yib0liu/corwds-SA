@@ -1,0 +1,30 @@
+[
+  {
+    "agents": 50,
+    "agent_index_zero_based": 23,
+    "time_seconds": 2.723754105189751,
+    "continuous_min_g": "8.980478391712879761e-10",
+    "adjacent_energy_sample_times": [
+      2.5,
+      3.125
+    ],
+    "adjacent_energy_sample_g": [
+      2.806973859398497e-05,
+      8.570146190343183e-05
+    ]
+  },
+  {
+    "agents": 100,
+    "agent_index_zero_based": 97,
+    "time_seconds": 19.68533254710218,
+    "continuous_min_g": "1.004336051887393565e-09",
+    "adjacent_energy_sample_times": [
+      19.375,
+      20.0
+    ],
+    "adjacent_energy_sample_g": [
+      6.891687844980815e-05,
+      7.411079427773436e-05
+    ]
+  }
+]

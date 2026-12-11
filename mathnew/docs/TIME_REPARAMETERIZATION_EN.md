@@ -50,7 +50,7 @@ $$
 }
 $$
 
-For example, $t_1=5\,\mathrm{s}$ assigns five seconds to the full normalized interval $[0,1]$.
+For example, $t_1=40\,\mathrm{s}$ gives $t\in[0,40]$ and $\tau=t/40\in[0,1]$. The physical duration is specified for each run.
 
 ### 2.2 Time-to-parameter spline: seven-control cubic example
 
@@ -682,7 +682,19 @@ At fixed time, $g$ and its time derivatives are linear in $c_d$. Thus $k_d=4$ su
 
 The energy, gradient, and Hessian assembled from these trajectory derivatives are derived in [Energy Formulation and Control Derivatives](ENERGY_FORMULATION_EN.md).
 
-## 7. Constraints
+## 7. Optional monotonicity and endpoint conditions
+
+In the current optimization, only the initial temporal control $d_0$ is fixed.
+The final temporal control $d_{n_d-1}$ is free, so $g(t_1)=d_{n_d-1}$ is optimized.
+Traversing the entire spatial curve within $[0,t_1]$ is not required.
+The target is prescribed for each solve. When initialization follows a path planned
+to that target, $\mathbf P_{n_g-1}^{(0)}=\mathbf p_{\mathrm{target}}$; the target stays
+fixed as the spatial controls are optimized.
+
+The conditions below describe a nondecreasing map on the closed range $[0,1]$.
+Current energy optimization uses the strict sampled range barrier in
+[Energy Section 12](ENERGY_FORMULATION_EN.md#12-time-map-range-barrier-and-feasible-steps);
+it does not impose monotonicity or the endpoint equalities $g=0,1$.
 
 ### 7.1 Time horizon, range, and monotonicity
 
@@ -797,7 +809,7 @@ Here $\gamma_s=\sum_iN_i'\mathbf P_i$,
 $\gamma_{ss}=\sum_iN_i''\mathbf P_i$, and
 $\gamma_{sss}=\sum_iN_i'''\mathbf P_i$.
 
-The control constraints generalize to
+The optional closed-range monotonicity conditions of Section 7 generalize to
 $$
 t_1>0,\qquad 0=d_0\le d_1\le\cdots\le d_{n_d-1}\le1.
 $$

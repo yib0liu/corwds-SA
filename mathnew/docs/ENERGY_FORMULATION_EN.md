@@ -117,10 +117,12 @@ Continuity below is with respect to controls, with fixed sample parameters and k
 | Quantity | Regularity |
 |---|---|
 | Target energy | $C^\infty$ |
+| Squared chord-length energy, fixed samples | $C^\infty$, constant Hessian |
 | Sampled length energy | $C^\infty$ wherever every $\ell_j>0$ |
 | Smoothed sampled length, fixed $\varepsilon>0$ | $C^\infty$, including zero chords |
 | Velocity at fixed $t$, $k_g=4$ | Generally $C^1$ across spatial knots |
 | Velocity at fixed $t$, $k_g=5$ | $C^2$ across simple interior spatial knots; $k_d=4$ suffices |
+| Speed-limit penalty in Section 11, $k_g=5$, $k_d=4$ | $C^2$ in controls on the admissible parameter domain, including the activation threshold |
 
 ## 5. Total path length
 
@@ -196,7 +198,7 @@ For the clamped spatial spline,
 $$
 \gamma(1;c_g)=\mathbf P_{n_g-1}.
 $$
-Given a fixed target $\mathbf p_{\mathrm{target}}\in\mathbb R^2$, define
+The target $\mathbf p_{\mathrm{target}}\in\mathbb R^2$ may change between solves. A curve initialized from a path planned to this target satisfies $\mathbf P_{n_g-1}^{(0)}=\mathbf p_{\mathrm{target}}$. Holding the target fixed within one solve, define
 $$
 \boxed{
 E_{\mathrm{target}}(c_g)
@@ -215,7 +217,7 @@ $$
 $$
 All other gradient entries and Hessian blocks are zero, including those involving $c_d$.
 
-With fixed nonnegative weights, the two terms combine as
+With fixed nonnegative weights, the length and target terms combine as
 $$
 E=\lambda_{\mathrm{length}}E_{\mathrm{squared\ length}}
 +\lambda_{\mathrm{target}}E_{\mathrm{target}},
@@ -231,7 +233,7 @@ The exact length and smoothed length remain separate alternatives.
 - A temporal stop, $\dot g(t)=0$, does not by itself create a zero spatial sampling segment.
 - Fix $\mathbf P_0=\mathbf p_{\mathrm{start}}$ for a prescribed start. Select gradient entries and Hessian blocks for free controls only.
 - Target is a soft penalty. Exact endpoint placement requires $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$; if fixed, its penalty contributes zero to the reduced derivatives.
-- For arrival with zero velocity, impose $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$ and $d_{n_d-2}=d_{n_d-1}=1$, together with the [time-map constraints](TIME_REPARAMETERIZATION_EN.md#7-constraints).
+- For the optional closed-range arrival condition (incompatible with the strict barrier in Section 12), impose $\mathbf P_{n_g-1}=\mathbf p_{\mathrm{target}}$ and $d_{n_d-2}=d_{n_d-1}=1$, together with the [time-map constraints](TIME_REPARAMETERIZATION_EN.md#7-constraints).
 
 ## 8. Sampling and Newton minimization
 
@@ -243,7 +245,7 @@ The same grid is used at every optimization iterate and line-search trial.
 The length objective contains $S-1$ chords; the target objective uses only $\mathbf P_{n_g-1}$.
 
 Fix $\mathbf P_0$ and let $q=(\mathbf P_1,\ldots,\mathbf P_{n_g-1})$ collect the free spatial coordinates.
-Both current energies are independent of $c_d$, which stays fixed.
+The length and target energies are independent of $c_d$, which stays fixed when optimizing only these terms. The speed-limit term in Section 11 depends on both $c_g$ and $c_d$.
 The following damping rule describes the standalone single-curve optimizer.
 The joint optimizer uses the legacy full-stage PolySolve settings.
 With $r=\nabla_q E$ and $H=\nabla_q^2E$, compute
@@ -307,3 +309,427 @@ Thus the longitudinal slice shows the cusp, while the transverse derivative show
 ![Energy and control derivative slices](../results/energy_slices/energy_derivatives.png)
 
 ![Transverse control curvature](../results/energy_slices/transverse_curvature.png)
+
+## 11. Speed-limit energy
+
+### 11.1 Time map, velocity, and penalty
+
+The duration $t_1>0$ is fixed. Write the scalar time basis and its derivative as
+$$
+T_j(t)=N^d_{j,k_d}(t/t_1),\qquad
+\dot T_j(t)=\frac1{t_1}{N^d_{j,k_d}}'(t/t_1).
+$$
+Then
+$$
+g(t)=\sum_{j=0}^{n_d-1}T_j(t)d_j,\qquad
+\dot g(t)=\sum_{j=0}^{n_d-1}\dot T_j(t)d_j.
+$$
+For the spatial basis, write $N_i(s)=N^g_{i,k_g}(s)$; primes differentiate $s$.
+The two velocity components are
+$$
+\boxed{v_x(t)=\dot g(t)\sum_i N_i'(g(t))P_{ix},\qquad
+v_y(t)=\dot g(t)\sum_i N_i'(g(t))P_{iy}.}
+$$
+Let $v_{\max}>0$ be fixed, with default $v_{\max}=2$ (m/s when position
+is in metres and time in seconds). Define
+$$
+\boxed{r=v_x^2+v_y^2-v_{\max}^2,\qquad
+ e_{\mathrm{speed}}=\begin{cases}0,&r\le0,\\r^3/3,&r>0.\end{cases}}
+$$
+For $r>0$,
+$$
+\frac{\partial e_{\mathrm{speed}}}{\partial v_x}=2r^2v_x,\qquad
+\frac{\partial e_{\mathrm{speed}}}{\partial v_y}=2r^2v_y,
+$$
+$$
+\frac{\partial^2 e_{\mathrm{speed}}}{\partial v_x^2}=2r^2+8rv_x^2,\qquad
+\frac{\partial^2 e_{\mathrm{speed}}}{\partial v_y^2}=2r^2+8rv_y^2,\qquad
+\frac{\partial^2 e_{\mathrm{speed}}}{\partial v_x\partial v_y}=8rv_xv_y.
+$$
+The energy and these derivatives are zero for $r\le0$ and match continuously
+at $r=0$. Stops are allowed.
+
+### 11.2 Velocity derivatives in individual controls
+
+Hold $t$ fixed. In this section, $N_i',N_i'',N_i'''$ are evaluated at $g(t)$,
+and $T_j,\dot T_j,g,\dot g$ at $t$.
+$$
+\frac{\partial v_x}{\partial P_{ix}}
+=\frac{\partial v_y}{\partial P_{iy}}=N_i'\dot g,\qquad
+\frac{\partial v_x}{\partial P_{iy}}
+=\frac{\partial v_y}{\partial P_{ix}}=0.
+$$
+For either component $a=x$ or $a=y$,
+$$
+\boxed{\frac{\partial v_a}{\partial d_j}
+=\sum_i P_{ia}\left(N_i''\dot g T_j+N_i'\dot T_j\right).}
+$$
+All second derivatives involving two spatial controls vanish:
+$$
+\frac{\partial^2v_a}{\partial P_{ix}\partial P_{hx}}
+=\frac{\partial^2v_a}{\partial P_{ix}\partial P_{hy}}
+=\frac{\partial^2v_a}{\partial P_{iy}\partial P_{hy}}=0.
+$$
+The mixed spatial/time derivatives are
+$$
+\frac{\partial^2v_x}{\partial P_{ix}\partial d_j}
+=\frac{\partial^2v_y}{\partial P_{iy}\partial d_j}
+=N_i''\dot g T_j+N_i'\dot T_j,\qquad
+\frac{\partial^2v_x}{\partial P_{iy}\partial d_j}
+=\frac{\partial^2v_y}{\partial P_{ix}\partial d_j}=0.
+$$
+The time-control second derivatives are
+$$
+\boxed{\frac{\partial^2v_a}{\partial d_j\partial d_h}
+=\sum_i P_{ia}\left[
+N_i'''\dot g T_jT_h+N_i''(\dot T_jT_h+T_j\dot T_h)\right].}
+$$
+Reversing the order of either mixed derivative gives the same value.
+
+### 11.3 First and second energy derivatives in individual controls
+
+For $r>0$, the first derivatives are
+$$
+\boxed{\frac{\partial e_{\mathrm{speed}}}{\partial P_{ix}}
+=2r^2v_xN_i'\dot g,\qquad
+\frac{\partial e_{\mathrm{speed}}}{\partial P_{iy}}
+=2r^2v_yN_i'\dot g.}
+$$
+$$
+\boxed{\frac{\partial e_{\mathrm{speed}}}{\partial d_j}
+=2r^2\sum_{a\in\{x,y\}}v_a
+\sum_iP_{ia}(N_i''\dot g T_j+N_i'\dot T_j).}
+$$
+The second derivatives in spatial controls are
+$$
+\frac{\partial^2e_{\mathrm{speed}}}{\partial P_{ix}\partial P_{hx}}
+=(2r^2+8rv_x^2)N_i'N_h'(\dot g)^2,
+$$
+$$
+\frac{\partial^2e_{\mathrm{speed}}}{\partial P_{iy}\partial P_{hy}}
+=(2r^2+8rv_y^2)N_i'N_h'(\dot g)^2,
+$$
+$$
+\frac{\partial^2e_{\mathrm{speed}}}{\partial P_{ix}\partial P_{hy}}
+=8rv_xv_yN_i'N_h'(\dot g)^2.
+$$
+For $a=x$ or $a=y$, the mixed derivatives are
+$$
+\boxed{\begin{aligned}
+\frac{\partial^2e_{\mathrm{speed}}}{\partial P_{ia}\partial d_j}
+={}&8rv_aN_i'\dot g
+\sum_{b\in\{x,y\}}v_b\frac{\partial v_b}{\partial d_j}\\
+&+2r^2\left[N_i'\dot g\frac{\partial v_a}{\partial d_j}
++v_a(N_i''\dot g T_j+N_i'\dot T_j)\right].
+\end{aligned}}
+$$
+The time-control second derivatives are
+$$
+\boxed{\begin{aligned}
+\frac{\partial^2e_{\mathrm{speed}}}{\partial d_j\partial d_h}
+={}&8r\left(\sum_{a\in\{x,y\}}v_a\frac{\partial v_a}{\partial d_j}\right)
+\left(\sum_{a\in\{x,y\}}v_a\frac{\partial v_a}{\partial d_h}\right)\\
+&+2r^2\sum_{a\in\{x,y\}}\left[
+\frac{\partial v_a}{\partial d_j}\frac{\partial v_a}{\partial d_h}
++v_a\frac{\partial^2v_a}{\partial d_j\partial d_h}\right].
+\end{aligned}}
+$$
+Every velocity derivative appearing here is given as a scalar sum in
+Section 11.2. All energy derivatives are zero for $r\le0$.
+With $k_g=5$, $k_d=4$, fixed knots, and simple interior knots, the speed
+energy is $C^2$ in the controls on its admissible domain. Its second
+control derivatives can have negative curvature.
+
+### 11.4 Time integration, sampling, and total energy
+
+Define
+$$
+E_{\mathrm{speed}}=\int_0^{t_1}e_{\mathrm{speed}}(t)\,dt,\qquad
+E_{\mathrm{speed},Q}=\sum_{q=1}^{Q}w_q e_{\mathrm{speed}}(t^{(q)}).
+$$
+For $Q\ge2$, use fixed trapezoidal samples
+$$
+\Delta t=\frac{t_1}{Q-1},\qquad t^{(q)}=(q-1)\Delta t,\qquad
+w_1=w_Q=\frac{\Delta t}{2},\qquad
+w_q=\Delta t\quad(2\le q\le Q-1).
+$$
+For any individual controls $\theta_j,\theta_h$ (each one a $P_{ix}$,
+$P_{iy}$, or $d_i$),
+$$
+\boxed{\frac{\partial E_{\mathrm{speed},Q}}{\partial\theta_j}
+=\sum_qw_q\frac{\partial e_{\mathrm{speed}}(t^{(q)})}{\partial\theta_j},\qquad
+\frac{\partial^2E_{\mathrm{speed},Q}}{\partial\theta_j\partial\theta_h}
+=\sum_qw_q\frac{\partial^2e_{\mathrm{speed}}(t^{(q)})}{\partial\theta_j\partial\theta_h}.}
+$$
+For the length, target, and speed terms,
+$$
+E_{\mathrm{total}}
+=\lambda_{\mathrm{length}}E_{\mathrm{squared\ length}}
++\lambda_{\mathrm{target}}E_{\mathrm{target}}
++\lambda_{\mathrm{speed}}E_{\mathrm{speed},Q},\qquad \lambda_{\mathrm{speed}}>0.
+$$
+Their first and second control derivatives use the same weighted sum.
+
+- Zero sampled speed energy means $v_x^2+v_y^2\le v_{\max}^2$ at the sampled times.
+- A finite penalty weight permits a tradeoff with other energies.
+- Evaluation requires $g(t)\in[0,1]$; out-of-domain values raise an error.
+- Arrival at the spatial endpoint requires $g(t_1)=1$. The strict range barrier in Section 12 excludes that value.
+
+## 12. Time-map range barrier and feasible steps
+
+### 12.1 Bounds and IPC barrier
+
+Impose
+$$
+\boxed{0<g(t;c_d)<1,\qquad 0\le t\le t_1.}
+$$
+With activation distance $\hat d>0$, use the barrier from
+[IPC, Eq. (6)](https://ipc-sim.github.io/file/IPC-paper-350ppi.pdf#page=7):
+$$
+b(d;\hat d)=
+\begin{cases}
+-(d-\hat d)^2\log(d/\hat d),&0<d<\hat d,\\
+0,&d\ge\hat d.
+\end{cases}
+$$
+Its derivatives on $0<d<\hat d$ are
+$$
+b'(d)=-2(d-\hat d)\log(d/\hat d)-\frac{(d-\hat d)^2}{d},
+$$
+$$
+b''(d)=-2\log(d/\hat d)-\frac{4(d-\hat d)}{d}
++\frac{(d-\hat d)^2}{d^2}.
+$$
+Both derivatives are zero for $d\ge\hat d$. The value and first two
+derivatives match at $\hat d$; $b$ is $C^2$ for $d>0$, and
+$b(d)\to+\infty$ as $d\to0^+$. Values $d\le0$ are outside its domain.
+
+### 12.2 Sampled energy and control derivatives
+
+Use the fixed samples and weights of Section 11.4 and the scalar basis
+$T_j(t)$ from Section 11.1. The two gaps are $g(t)$ and $1-g(t)$:
+$$
+\boxed{E_{\mathrm{range},Q}=\sum_{q=1}^Qw_q
+\left[b(g(t^{(q)}))+b(1-g(t^{(q)}))\right].}
+$$
+Since $\partial g(t)/\partial d_j=T_j(t)$ and
+$\partial^2g(t)/(\partial d_j\partial d_h)=0$,
+$$
+\boxed{\frac{\partial E_{\mathrm{range},Q}}{\partial d_j}
+=\sum_q w_q\left[b'(g(t^{(q)}))-b'(1-g(t^{(q)}))\right]T_j(t^{(q)}).}
+$$
+$$
+\boxed{\frac{\partial^2 E_{\mathrm{range},Q}}{\partial d_j\partial d_h}
+=\sum_q w_q\left[b''(g(t^{(q)}))+b''(1-g(t^{(q)}))\right]
+T_j(t^{(q)})T_h(t^{(q)}).}
+$$
+All spatial-control and mixed spatial/time-control derivatives vanish:
+$$
+\frac{\partial E_{\mathrm{range},Q}}{\partial P_{ix}}
+=\frac{\partial E_{\mathrm{range},Q}}{\partial P_{iy}}=0,
+$$
+$$
+\frac{\partial^2 E_{\mathrm{range},Q}}{\partial P_{ia}\partial P_{hb}}
+=\frac{\partial^2 E_{\mathrm{range},Q}}{\partial P_{ia}\partial d_j}=0,
+\qquad a,b\in\{x,y\}.
+$$
+For a weight $\kappa>0$, multiply the energy and both derivatives by $\kappa$.
+The sampled energy is $C^2$ wherever $0<g(t^{(q)})<1$ for every sample.
+
+### 12.3 Continuous feasibility along a Newton step
+
+For an update $d_j(\alpha)=d_j+\alpha\Delta d_j$,
+$$
+g(t;\alpha)=\sum_jT_j(t)(d_j+\alpha\Delta d_j)
+=g(t;0)+\alpha\sum_jT_j(t)\Delta d_j.
+$$
+For either the closed bounds $[0,1]$ or the strict bounds
+$(0,1)$, define the feasible controls by requiring the
+bounds for every $t\in[0,t_1]$. This set is convex. If the initial and trial
+controls are feasible, the whole update segment is feasible.
+
+On each cubic time-spline span, the extrema occur at the span endpoints or
+at roots of its quadratic first derivative. Checking those values gives a
+continuous-time range test. A feasible step fraction can be found by bisection
+along $\alpha\in[0,1]$, retaining a fraction of the last feasible value when
+the full step is invalid.
+
+The sampled barrier supplies inward forces near its sample boundaries; the
+continuous range test also covers the intervals between samples. Floating-point
+extremum calculations have finite numerical precision.
+
+### 12.4 Endpoints and stopping
+
+For initialization, choose $0<m<1/2$ and coefficients
+$\tilde d_j\in[0,1]$. Set
+$$
+d_j^{(0)}=m+(1-2m)\tilde d_j.
+$$
+Nonnegative basis functions and partition of unity give
+$m\le g(t;c_d^{(0)})\le1-m$, hence strict feasibility for every time.
+With $\tilde d_0=0$ and $\tilde d_{n_d-1}=1$, the initialized endpoint
+values are $d_0=m$ and $d_{n_d-1}=1-m$. Only $d_0$ stays fixed during
+optimization; $d_{n_d-1}$ is free. No traversal of the entire spatial curve
+within $[0,t_1]$ is imposed. Subsequent Newton updates use the feasible-step
+test of Section 12.3.
+
+Strict bounds require an interior initial map, including its time endpoints.
+For a clamped time spline, $g(0)=d_0$ and $g(t_1)=d_{n_d-1}$, so fixed values
+$d_0=0$ or $d_{n_d-1}=1$ are incompatible with this strict barrier.
+
+Stopping remains possible: $\dot g(t)=0$ gives $v_x(t)=v_y(t)=0$.
+Strict interior bounds exclude evaluating the spatial endpoints through
+$g=0$ and $g=1$; they therefore change the endpoint-arrival condition in
+Section 11.4. The closed $[0,1]$ feasibility test by itself permits both endpoints.
+
+## 13. Circle-softmin wall collision energy
+
+### 13.1 Distance field
+
+Cover the grid-defined walls with overlapping circles of common radius
+$R_c>0$ and fixed centers $(o_{mx},o_{my})$, $m=1,\ldots,M$.
+For a point $(x,y)$ and fixed smoothing parameter $\beta>0$, define
+$$
+\rho_m(x,y)=\sqrt{(x-o_{mx})^2+(y-o_{my})^2},
+$$
+$$
+\boxed{F(x,y)=-\frac1\beta\log\sum_{m=1}^M
+ e^{-\beta(\rho_m(x,y)-R_c)}.}
+$$
+The effective wall is $F\le0$, its boundary is $F=0$, and free space is
+$F>0$. The zero contour of this smooth distance approximation defines the wall.
+
+### 13.2 First and second distance derivatives
+
+Use one weight per circle:
+$$
+\alpha_m(x,y)=\frac{e^{-\beta(\rho_m(x,y)-R_c)}}
+{\sum_{n=1}^M e^{-\beta(\rho_n(x,y)-R_c)}}.
+$$
+Below, $F_x=\partial F/\partial x$, $F_{xy}=\partial^2F/(\partial x\partial y)$,
+and similarly for the other derivatives. All quantities are evaluated at $(x,y)$.
+$$
+\boxed{F_x=\sum_m\alpha_m\frac{x-o_{mx}}{\rho_m},\qquad
+F_y=\sum_m\alpha_m\frac{y-o_{my}}{\rho_m}.}
+$$
+$$
+\boxed{F_{xx}=\sum_m\alpha_m\frac{(y-o_{my})^2}{\rho_m^3}
+-\beta\left[\sum_m\alpha_m\frac{(x-o_{mx})^2}{\rho_m^2}-(F_x)^2\right].}
+$$
+$$
+\boxed{F_{yy}=\sum_m\alpha_m\frac{(x-o_{mx})^2}{\rho_m^3}
+-\beta\left[\sum_m\alpha_m\frac{(y-o_{my})^2}{\rho_m^2}-(F_y)^2\right].}
+$$
+$$
+\boxed{F_{xy}=F_{yx}=
+-\sum_m\alpha_m\frac{(x-o_{mx})(y-o_{my})}{\rho_m^3}
+-\beta\left[\sum_m\alpha_m\frac{(x-o_{mx})(y-o_{my})}{\rho_m^2}-F_xF_y\right].}
+$$
+
+### 13.3 Sampled collision energy
+
+For fixed spatial samples $s_q$ and weights $\omega_q$, let
+$$
+x_q=\sum_{i=0}^{n_g-1}N^g_{i,k_g}(s_q)P_{ix},\qquad
+y_q=\sum_{i=0}^{n_g-1}N^g_{i,k_g}(s_q)P_{iy},\qquad
+d_q=F(x_q,y_q)-R>0,
+$$
+where $R\ge0$ is the agent radius. With activation distance $\hat d_w>0$
+and energy weight $\kappa_w>0$,
+$$
+b(d)=\begin{cases}
+-(d-\hat d_w)^2\log(d/\hat d_w),&0<d<\hat d_w,\\
+0,&d\ge\hat d_w,
+\end{cases}
+\qquad
+\boxed{E_{\mathrm{wall}}(c_g,c_d)=\kappa_w\sum_{q=0}^{Q-1}\omega_q b(d_q).}
+$$
+Uniform trapezoidal sampling uses $Q\ge2$, $s_q=q/(Q-1)$,
+$\omega_0=\omega_{Q-1}=1/[2(Q-1)]$, and $\omega_q=1/(Q-1)$ otherwise.
+
+For $0<d<\hat d_w$,
+$$
+b'(d)=-2(d-\hat d_w)\log(d/\hat d_w)-\frac{(d-\hat d_w)^2}{d},
+$$
+$$
+b''(d)=-2\log(d/\hat d_w)-\frac{4(d-\hat d_w)}{d}
++\frac{(d-\hat d_w)^2}{d^2}.
+$$
+For $d\ge\hat d_w$, $b'(d)=b''(d)=0$.
+
+### 13.4 First and second control derivatives
+
+In each summand below, the distance derivatives from Section 13.2 are
+evaluated at $(x_q,y_q)$.
+$$
+\boxed{\frac{\partial E_{\mathrm{wall}}}{\partial P_{ix}}
+=\kappa_w\sum_q\omega_q N^g_{i,k_g}(s_q)b'(d_q)F_x(x_q,y_q).}
+$$
+$$
+\boxed{\frac{\partial E_{\mathrm{wall}}}{\partial P_{iy}}
+=\kappa_w\sum_q\omega_q N^g_{i,k_g}(s_q)b'(d_q)F_y(x_q,y_q).}
+$$
+$$
+\boxed{\frac{\partial^2E_{\mathrm{wall}}}{\partial P_{ix}\partial P_{jx}}
+=\kappa_w\sum_q\omega_q N^g_{i,k_g}(s_q)N^g_{j,k_g}(s_q)
+\left[b''(d_q)(F_x)^2+b'(d_q)F_{xx}\right].}
+$$
+$$
+\boxed{\frac{\partial^2E_{\mathrm{wall}}}{\partial P_{iy}\partial P_{jy}}
+=\kappa_w\sum_q\omega_q N^g_{i,k_g}(s_q)N^g_{j,k_g}(s_q)
+\left[b''(d_q)(F_y)^2+b'(d_q)F_{yy}\right].}
+$$
+$$
+\boxed{\frac{\partial^2E_{\mathrm{wall}}}{\partial P_{ix}\partial P_{jy}}
+=\frac{\partial^2E_{\mathrm{wall}}}{\partial P_{jy}\partial P_{ix}}
+=\kappa_w\sum_q\omega_q N^g_{i,k_g}(s_q)N^g_{j,k_g}(s_q)
+\left[b''(d_q)F_xF_y+b'(d_q)F_{xy}\right].}
+$$
+Fixed spatial samples make $x_q,y_q$ independent of the time controls $d_\ell$:
+$$
+\boxed{\frac{\partial E_{\mathrm{wall}}}{\partial d_\ell}=0,\qquad
+\frac{\partial^2E_{\mathrm{wall}}}{\partial P_{ix}\partial d_\ell}
+=\frac{\partial^2E_{\mathrm{wall}}}{\partial P_{iy}\partial d_\ell}
+=\frac{\partial^2E_{\mathrm{wall}}}{\partial d_\ell\partial d_m}=0.}
+$$
+
+### 13.5 $C^2$ regularity
+
+Each circle distance is $C^\infty$ away from its center; finite softmin
+preserves this regularity. Since $F\le\rho_m-R_c$ for every circle,
+$d_q>0$ implies $\rho_m(x_q,y_q)>R_c+R>0$. Thus $F$ is $C^\infty$
+at every feasible sample, including where the nearest circle changes.
+
+At the barrier activation distance,
+$$
+\lim_{d\to\hat d_w^-}b(d)=
+\lim_{d\to\hat d_w^-}b'(d)=
+\lim_{d\to\hat d_w^-}b''(d)=0.
+$$
+Therefore the sampled collision energy is $C^2$ with respect to $c_g,c_d$
+where every $d_q>0$. Its value, gradient, and Hessian remain continuous
+across the activation threshold. At contact $d_q=0$ the barrier diverges;
+contact is outside the energy's domain.
+
+
+### 13.6 Feasible steps at the same spatial samples
+
+Along a control update $P_{ia}(\alpha)=P_{ia}+\alpha\Delta P_{ia}$,
+$$
+x_q(\alpha)=x_q(0)+\alpha\sum_iN^g_{i,k_g}(s_q)\Delta P_{ix},\qquad
+y_q(\alpha)=y_q(0)+\alpha\sum_iN^g_{i,k_g}(s_q)\Delta P_{iy}.
+$$
+The softmin field is $1$-Lipschitz. Define the displacement per unit step
+$$
+V_q=\sqrt{\left(\sum_iN^g_{i,k_g}(s_q)\Delta P_{ix}\right)^2+
+\left(\sum_iN^g_{i,k_g}(s_q)\Delta P_{iy}\right)^2}.
+$$
+At a feasible $\alpha$, a sufficient increment is
+$$
+0\le\Delta\alpha<\min_{q:V_q>0}
+\frac{F(x_q(\alpha),y_q(\alpha))-R}{V_q}.
+$$
+Advance by a fraction of this bound and reevaluate the same samples until
+reaching the full step or returning a feasible partial step. Stationary
+samples require only positive initial gaps. This test uses exactly the wall
+energy's spatial samples.

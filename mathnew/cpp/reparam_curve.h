@@ -2,6 +2,7 @@
 
 #include <array>
 #include <vector>
+#include <utility>
 
 namespace mathnew {
 
@@ -14,6 +15,9 @@ using CurveHessian = std::vector<double>;
 
 // Parameters: (s, ds/dt), where s = g(t; cd).
 Parameters spatial_parameter(double t, const TimeControls& cd, double t1, int n_d = 7, int k_d = 4);
+// Shared temporal evaluation for curve derivatives and fused velocity energies.
+std::pair<Parameters, std::vector<std::vector<double>>> time_spline(
+    double t, const TimeControls& cd, double t1, int n_d, int k_d);
 
 // Row-major output axes: (p, pt), (x, y), then zero/one/two control axes.
 // Control order: (P0x, P0y, ..., P_last_x, P_last_y, d0, ..., d_last).

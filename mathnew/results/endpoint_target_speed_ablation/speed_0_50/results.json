@@ -1,0 +1,175 @@
+{
+  "value": 0.9609472667623332,
+  "status": "converged",
+  "termination_reason": "gradient_tolerance",
+  "initial_gradient_norm": 1.0780010864652587,
+  "solver_error": null,
+  "rejected_steps": 0,
+  "relative_gradient_norm": 4.876406346789974e-07,
+  "iterations": 6,
+  "evaluations": 19,
+  "derivative_order_evaluations": [
+    6,
+    6,
+    7
+  ],
+  "history": [
+    {
+      "value": 1.9865690440541028,
+      "iteration": 0,
+      "accepted_step_norm": 4.827907875777346,
+      "line_search_iterations": 0,
+      "rejected_steps": 0,
+      "gradient_norm": 1.0780010864652587,
+      "gradient_inf": 0.4365515107967079
+    },
+    {
+      "value": 0.9609501891458494,
+      "iteration": 1,
+      "accepted_step_norm": 0.013727726422589574,
+      "line_search_iterations": 0,
+      "rejected_steps": 0,
+      "gradient_norm": 0.0004182229009727215,
+      "gradient_inf": 6.191736867308274e-05
+    },
+    {
+      "value": 0.9609477522970854,
+      "iteration": 2,
+      "accepted_step_norm": 0.008064400742257965,
+      "line_search_iterations": 0,
+      "rejected_steps": 0,
+      "gradient_norm": 0.00011882690758901243,
+      "gradient_inf": 1.7512070311140005e-05
+    },
+    {
+      "value": 0.9609473369351176,
+      "iteration": 3,
+      "accepted_step_norm": 0.004388069249554413,
+      "line_search_iterations": 0,
+      "rejected_steps": 0,
+      "gradient_norm": 3.1730949904631356e-05,
+      "gradient_inf": 4.666129645715331e-06
+    },
+    {
+      "value": 0.9609472760771008,
+      "iteration": 4,
+      "accepted_step_norm": 0.002290799756291703,
+      "line_search_iterations": 0,
+      "rejected_steps": 0,
+      "gradient_norm": 8.201808672998522e-06,
+      "gradient_inf": 1.2048174087903827e-06
+    },
+    {
+      "value": 0.9609472678349108,
+      "iteration": 5,
+      "accepted_step_norm": 0.0011706175524077889,
+      "line_search_iterations": 0,
+      "rejected_steps": 0,
+      "gradient_norm": 2.0851160569877725e-06,
+      "gradient_inf": 3.0613577177432663e-07
+    },
+    {
+      "value": 0.9609472667623332,
+      "gradient_norm": 5.256771339885676e-07,
+      "gradient_inf": 7.71595899533661e-08
+    }
+  ],
+  "hessian_nnz": 15535,
+  "timings": {
+    "objective_seconds": 0.038523006020113826,
+    "solver_overhead_seconds": 0.08396688796347007
+  },
+  "solver_params": {
+    "solver": "Newton",
+    "max_iterations": 1500,
+    "allow_out_of_iterations": true,
+    "grad_norm_tol": 1e-06,
+    "newton_decrement_tol": 1e-08,
+    "rel_grad_norm_tol": 1e-10,
+    "Newton": {
+      "reg_weight_min": 0.01
+    }
+  },
+  "linear_solver_params": {
+    "solver": "Eigen::PardisoLDLT"
+  },
+  "solver_info": {
+    "energy": 0.9609472667623332,
+    "fDelta": 1.0725775823061667e-09,
+    "gradNorm": 5.256771339885673e-07,
+    "internal_solver": [],
+    "iterations": 6,
+    "line_search": "RobustArmijo",
+    "line_search_iterations": 0,
+    "status": 5,
+    "time_assembly": 0.0,
+    "time_broad_phase_ccd": 3.6739999999999995e-06,
+    "time_ccd": 0.0034453716666666668,
+    "time_checking_for_nan_inf": 0.002522364,
+    "time_classical_line_search": 2.83025e-05,
+    "time_constraint_set_update": 1.5569999999999999e-06,
+    "time_grad": 0.0009461756666666667,
+    "time_inverting": 0.0,
+    "time_line_search": 0.006055990166666667,
+    "time_line_search_constraint_set_update": 4.088833333333334e-06,
+    "time_obj_fun": 1.40695e-05,
+    "total_time": 0.072089104,
+    "xDelta": NaN
+  },
+  "boundary_audit": {
+    "min_time": 0.005,
+    "max_time": 0.9902445555574334,
+    "min_lower_gap": "0.005000000000000000104",
+    "min_upper_gap": "0.00975544444256665066",
+    "min_wall_gap": 0.020139243378986177,
+    "counters": {
+      "wall_rejections": 0,
+      "time_rejections": 0,
+      "wall_limited_steps": 0,
+      "time_limited_steps": 0,
+      "min_wall_step": 1.0,
+      "min_time_step": 1.0
+    }
+  },
+  "seconds": 0.12254175497218966,
+  "settings": {
+    "t1": 2.0,
+    "n_g": 15,
+    "n_d": 7,
+    "k_g": 5,
+    "length_samples": 65,
+    "time_samples": 65,
+    "v_max": 2.0,
+    "activation_distance": 0.01,
+    "radius": 0.12,
+    "wall_activation_distance": 0.3,
+    "wall_weight": 1.0,
+    "wall_samples": 65
+  },
+  "geometry": {
+    "circle_radius": 0.5,
+    "beta": 30.0
+  },
+  "seed": 20261210,
+  "agents": 50,
+  "target_mode": "endpoint",
+  "fixed_controls": [
+    "P0.x",
+    "P0.y",
+    "d0"
+  ],
+  "free_parameters": 1700,
+  "final_d_last_range": [
+    0.9901253484200664,
+    0.9901253484200664
+  ],
+  "changed_d_last_agents": 50,
+  "weights": [
+    1.0,
+    10.0,
+    0.0,
+    1.0
+  ],
+  "wall_enabled": false,
+  "scene": "mathnew/results/circle_sdf_30x30/scene.npz"
+}

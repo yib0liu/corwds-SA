@@ -1,0 +1,299 @@
+"""Random scene initialization and joint Newton, with optional sampled walls."""
+import argparse
+from functools import partial
+import json
+from pathlib import Path
+import sys
+from time import perf_counter
+
+import numpy as np
+from scipy import sparse
+from scipy.optimize import brentq
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from mathnew._cpp import bspline, energy, reparam_curve
+from mathnew.tests.visualize_curves import plot_initialization, animate
+from mathnew.src.newton import optimize_joint
+from mathnew.src.time_domain import validate_time_map, time_map_step_size, time_map_bounds
+
+
+def fit_time_controls(cg, peak_speed, stop_go, rng, times, t1, *, n_d=7, k_g=5):
+    """Set speed through c_d only; c_g is read-only. Peak uses the supplied time samples."""
+    if peak_speed == 0.:
+        return np.full(n_d, .005)
+    for attempt in range(1000):
+        increments=rng.uniform(.1, 1., n_d-1)
+        increments[rng.integers(n_d-1)]=rng.uniform(4., 8.)
+        cd=.005+.99*np.r_[0.,np.cumsum(increments)/increments.sum()]
+        if stop_go:
+            # Four equal cubic controls give a constant first knot interval.
+            cd[:4]=.005
+        def peak(scale):
+            velocity=reparam_curve.evaluate(times,cg,.005+scale*(cd-.005),t1,
+                                           n_g=len(cg),n_d=n_d,k_g=k_g)[1]
+            return np.linalg.norm(velocity,axis=1).max()
+        if peak(1.) >= peak_speed:
+            scale=brentq(lambda a: peak(a)-peak_speed,0.,1.,xtol=1e-14)
+            return .005+scale*(cd-.005)
+    raise RuntimeError(f'Cannot fit temporal controls to requested peak {peak_speed}')
+
+
+def add_overspeed_samples(initial, labels, count, times, t1, rng, *, n_g=15, n_d=7, k_g=5):
+    """Refit selected temporal controls; preserve existing stationary and stop-go cases."""
+    result=initial.copy(); labels=list(labels)
+    cd=initial[:,2*n_g:]
+    candidates=np.flatnonzero(np.any(cd[:,:4]!=cd[:,:1],axis=1))
+    if not 0 <= count <= len(candidates):
+        raise ValueError(f'Requested {count} overspeed samples; {len(candidates)} eligible agents')
+    selected=rng.permutation(candidates)[:count]
+    for j,i in enumerate(selected):
+        cg=result[i,:2*n_g].reshape(n_g,2)
+        start=initial[i,2*n_g]
+        template=np.full(n_d,start)
+        template[1 if j%2==0 else -1:]=.995
+        target_speed=3. if j%2==0 else 4.
+        def peak(scale):
+            velocity=reparam_curve.evaluate(times,cg,start+scale*(template-start),t1,
+                                           n_g=n_g,n_d=n_d,k_g=k_g)[1]
+            return np.linalg.norm(velocity,axis=1).max()
+        available=peak(1.)
+        if available<target_speed:
+            raise ValueError(f'Agent {i}: temporal template reaches {available} m/s, requested {target_speed}')
+        scale=brentq(lambda a: peak(a)-target_speed,0.,1.,xtol=1e-14)
+        result[i,2*n_g:]=start+scale*(template-start)
+        labels[i]=f'overspeed {target_speed:g} m/s ({"early" if j%2==0 else "late"})'
+    return result,labels,selected.tolist()
+
+
+def run(args):
+    if not np.isfinite(args.t1) or args.t1 <= 0.:
+        raise ValueError(f'Physical duration t1 must be finite and positive, got {args.t1}')
+    if args.overspeed_agents and not args.fixture:
+        raise ValueError('--overspeed-agents requires an existing --fixture')
+    rng=np.random.default_rng(args.seed)
+    time_rng=np.random.default_rng(args.seed+1)
+    ng,nd,kg,Q,D=15,7,5,65,37
+    scene=np.load(args.scene)
+    centers=scene['centers']
+    geometry=dict(circle_radius=float(scene['circle_radius']),beta=float(scene['beta']))
+    extent=scene['extent']
+    field=partial(energy.circle_sdf,centers=centers,**geometry)
+    cfg=dict(t1=args.t1,n_g=ng,n_d=nd,k_g=kg,k_d=4,length_samples=65,time_samples=65,
+             v_max=2.,activation_distance=.01,radius=.12,
+             wall_activation_distance=.3,wall_weight=1.,wall_samples=Q)
+    N=bspline.basis(np.linspace(0.,1.,Q),n=ng,k=kg)
+    domain=dict(n_d=nd,strict=True)
+    regimes=['stationary','near_zero','low','below_limit','threshold_below',
+             'threshold','threshold_above','moderate','severe','stop_go']
+    requested=[0.,1e-5,.5,1.8,2.-1e-6,2.,2.+1e-6,4.,12.,6.]
+    times=np.linspace(0.,cfg['t1'],2001)
+    sample_times=np.linspace(0.,cfg['t1'],cfg['time_samples'])
+    if args.fixture:
+        saved=np.load(args.fixture)
+        assert len(saved['initial'])>=args.agents, f'Fixture has {len(saved["initial"])} agents, requested {args.agents}'
+        initial=saved['initial'][:args.agents];targets=saved['targets'][:args.agents];centers=saved['centers']
+        np.testing.assert_array_equal(centers,scene['centers'])
+        labels=saved['regimes'][:args.agents].tolist()
+    else:
+        controls=[];targets=[];labels=[]
+        regime_order=rng.permutation(np.arange(args.agents)%len(regimes))
+        for a,regime in enumerate(regime_order):
+            for attempt in range(10000):
+                anchor=rng.uniform([extent[0]+1.4,extent[2]+1.4],
+                                   [extent[1]-1.4,extent[3]-1.4])
+                if field(anchor[None,:])[0][0]<=cfg['radius']+.05:continue
+                heading=rng.uniform(0.,2*np.pi)
+                along=np.linspace(0.,rng.uniform(*args.path_length),ng)
+                across=rng.uniform(.3,2.)*np.sin(np.linspace(0.,rng.uniform(2.,8.),ng))
+                cg=anchor+np.column_stack((along,across))@np.array([
+                    [np.cos(heading),np.sin(heading)],[-np.sin(heading),np.cos(heading)]])
+                cg[1:]+=rng.normal(0.,.3,(ng-1,2))
+                if np.min(field(N@cg)[0]-.12)>0.:break
+            else:raise RuntimeError(f'No feasible initialization for agent {a}')
+            # Geometry is complete before any temporal controls are chosen.
+            cd = fit_time_controls(cg, requested[regime], regime==9, time_rng,
+                                   times, cfg['t1'], n_d=nd, k_g=kg)
+            controls.append(np.r_[cg.ravel(),cd]);labels.append(regimes[regime])
+            targets.append(cg[-1].copy())
+        initial=np.array(controls);targets=np.array(targets)
+    modified=[]
+    if args.overspeed_agents:
+        initial,labels,modified=add_overspeed_samples(initial,labels,args.overspeed_agents,
+                times,cfg['t1'],time_rng,n_g=ng,n_d=nd,k_g=kg)
+    regimes=list(dict.fromkeys(labels))
+    if args.target_mode=='endpoint':
+        targets=initial[:,:2*ng].reshape(-1,ng,2)[:,-1].copy()
+    weights=np.array([1.,10.,args.speed_weight,1.])
+    wall_enabled=not args.without_wall and cfg['wall_weight']!=0.
+    counters=dict(wall_rejections=0,time_rejections=0,wall_limited_steps=0,time_limited_steps=0,
+                  min_wall_step=1.,min_time_step=1.)
+    def validate(x):
+        data=x.reshape(-1,D)
+        if weights[3]!=0.:
+            try:
+                validate_time_map(data[:,2*ng:],**domain)
+            except ValueError:
+                counters["time_rejections"]+=1
+                raise
+        if not wall_enabled:return
+        points=np.einsum('qi,aic->aqc',N,data[:,:2*ng].reshape(-1,ng,2))
+        gap=field(np.ascontiguousarray(points.reshape(-1,2)))[0]-.12
+        if np.any(gap<=0.):
+            counters['wall_rejections']+=1
+            raise ValueError(f'Sampled softmin wall gap {gap.min()}')
+    progress=perf_counter()
+    def objective(x,derivative_order=2):
+        nonlocal progress
+        e,g,csc=energy.joint_energy(x.reshape(-1,D),targets,weights,sdf=field if wall_enabled else None,
+                                   derivative_order=derivative_order,**{k:v for k,v in cfg.items() if k!='k_d'})
+        if perf_counter()-progress>=30.:
+            print(f'Current trial energy: {e:.9g}; time-domain rejections: {counters["time_rejections"]}',flush=True)
+            progress=perf_counter()
+        return e,g,sparse.csc_matrix(csc,shape=(x.size,x.size)) if derivative_order==2 else None
+    def maxstep(x0,x1):
+        a,b=x0.reshape(-1,D),x1.reshape(-1,D)
+        wall=1. if not wall_enabled else energy.circle_wall_step_size(a,b,centers,radius=.12,samples=Q,
+                                          n_g=ng,n_d=nd,k_g=kg,**geometry)
+        time=time_map_step_size(a[:,2*ng:],b[:,2*ng:],**domain) if weights[3]!=0. else 1.
+        counters["wall_limited_steps"]+=int(wall<1.)
+        counters["time_limited_steps"]+=int(time<1.)
+        counters["min_wall_step"]=min(counters["min_wall_step"],wall)
+        counters["min_time_step"]=min(counters["min_time_step"],time)
+        return min(wall,time)
+    free=np.ones(initial.shape,dtype=bool)
+    free[:,:2]=False;free[:,2*ng]=False
+    validate(initial.ravel())
+    velocities=[];sampled_peaks=[];initial_positions=[];wall_values=[];speed_values=[]
+    for row in initial:
+        cg=row[:2*ng].reshape(ng,2).copy();cd=row[2*ng:].copy()
+        positions,velocity=reparam_curve.evaluate(times,cg,cd,cfg['t1'],n_g=ng,n_d=nd)
+        initial_positions.append(positions[0]);velocities.append(np.linalg.norm(velocity,axis=1))
+        sampled_peaks.append(np.linalg.norm(reparam_curve.evaluate(sample_times,cg,cd,cfg['t1'],n_g=ng,n_d=nd)[1],axis=1).max())
+        wall_values.append(energy.wall_energy(cg,cd,field,radius=.12,samples=Q,activation_distance=.3,n_g=ng)[0])
+        speed_values.append(energy.speed_energy(cg,cd,cfg['t1'],cfg['time_samples'],n_g=ng)[0])
+    speeds=np.array(velocities);sampled_peaks=np.array(sampled_peaks)
+    gmin,gmax=time_map_bounds(initial[:,2*ng:],n_d=nd)
+    points=np.einsum('qi,aic->aqc',N,initial[:,:2*ng].reshape(-1,ng,2))
+    gaps=field(np.ascontiguousarray(points.reshape(-1,2)))[0].reshape(args.agents,Q)-.12
+    straight=(1-np.linspace(0.,1.,Q)[None,:,None])*np.array(initial_positions)[:,None,:]+np.linspace(0.,1.,Q)[None,:,None]*targets[:,None,:]
+    direct_gaps=field(np.ascontiguousarray(straight.reshape(-1,2)))[0].reshape(args.agents,Q)-.12
+    assert np.all(gaps>0.), f'Initial wall sample gap {gaps.min()}'
+    target_gaps=field(targets)[0]-cfg['radius']
+    assert np.all(target_gaps>0.), f'Target gap {target_gaps.min()}'
+    summary=dict(agents=args.agents,seed=args.seed,settings=cfg,geometry=geometry,
+                 source_fixture=str(args.fixture) if args.fixture else None,
+                 modified_time_agents=modified,
+                 target_mode=args.target_mode,
+                 fixed_controls=['P0.x','P0.y','d0'],free_parameters=int(free.sum()),
+                 wall_enabled=wall_enabled,scene=str(args.scene),
+                 min_target_wall_gap=float(target_gaps.min()),
+                 weights=weights.tolist(),time_min=float(gmin.min()),time_max=float(gmax.max()),
+                 min_sampled_wall_gap=float(gaps.min()),wall_active_agents=int(np.count_nonzero(wall_values)),
+                 speed_active_agents=int(np.count_nonzero(speed_values)),
+                 min_target_distance=float(np.linalg.norm(initial[:,:2*ng].reshape(-1,ng,2)[:,-1]-targets,axis=1).min()),
+                 straight_to_target_blocked=int(np.count_nonzero(direct_gaps.min(axis=1)<=0)),
+                 sampled_peak_range=[float(sampled_peaks.min()),float(sampled_peaks.max())],
+                 diagnostic_peak_range=[float(speeds.min()),float(speeds.max())],
+                 regimes={name:dict(count=labels.count(name),
+                     sample_peak_min=float(sampled_peaks[np.array(labels)==name].min()),
+                     sample_peak_max=float(sampled_peaks[np.array(labels)==name].max())) for name in regimes if name in labels})
+    args.output.mkdir(parents=True,exist_ok=True)
+    np.savez_compressed(args.output/'initialization.npz',initial=initial,targets=targets,centers=centers,
+                        regimes=labels,times=times,speeds=speeds,
+                        circle_radius=geometry['circle_radius'],beta=geometry['beta'])
+    lengths=np.linalg.norm(np.diff(points,axis=1),axis=2).sum(axis=1)
+    summary['spatial_length_range']=[float(lengths.min()),float(lengths.max())]
+    summary['spatial_length_by_regime']={name: [float(lengths[np.array(labels)==name].min()), float(lengths[np.array(labels)==name].max())] for name in regimes if name in labels}
+    (args.output/'initialization.json').write_text(json.dumps(summary,indent=2))
+    plot_initialization(args.output,initial,targets,labels,cfg,scene)
+    print(json.dumps(summary,indent=2),flush=True)
+    if args.initialize_only:
+        animate(args.output,args.agents,initial,{},cfg,targets,scene)
+        (args.output/'REPORT.md').write_text(
+            f'# Independent spatial and temporal initialization: {args.agents} agents\n\n'
+            f'Physical duration: {cfg["t1"]:g} seconds; normalized time is t/t1.\n\n'
+            f'Sampled full spatial lengths: {lengths.min():.3f}–{lengths.max():.3f} m. '
+            'Geometry is generated before setting speed. Only temporal controls are adjusted to set speed; '
+            'targets equal the initial spatial endpoints. Spatial P0 and temporal d0 are fixed; d_last is free.\n\n'
+            f'Continuous time-map range: [{gmin.min():.9g}, {gmax.max():.9g}] within (0, 1). '
+            f'Minimum wall clearance after agent radius: {gaps.min():.9g} m at 65 spatial samples. '
+            'This is a sampled wall check, not a continuous collision certificate.\n\n'
+            f'{summary["speed_active_agents"]} agents activate the speed penalty on its 65 time samples. '
+            f'{len(modified)} agents had only temporal controls refitted to add overspeed. '
+            f'Dense sampled maximum speed: {speeds.max():.9g} m/s. '
+            'Stop-go uses a constant first time-spline interval. The speed fit uses 2001 time samples.\n\n'
+            'Initialization only: no optimization has been run on this fixture.\n\n'
+            '![Full spatial curves](initialization.png)\n\n![Initial speed profiles](initial_speeds.png)\n\n'
+            f'![Physical-time animation](motion_{args.agents}.gif)\n\n[MP4](motion_{args.agents}.mp4)\n')
+        return summary
+    started=perf_counter()
+    result=optimize_joint(initial.ravel(),objective,np.flatnonzero(free.ravel()),
+                          validate=validate,step_size=maxstep,derivative_orders=True,
+                          solver_params=dict(max_iterations=args.max_iterations))
+    elapsed=perf_counter()-started
+    final=result.pop('parameters').reshape(-1,D)
+    np.testing.assert_array_equal(final[~free],initial[~free])
+    validate(final.ravel())
+    print(f'{args.agents} agents: {result["status"]}, {result["iterations"]} steps, {elapsed:.3f}s',flush=True)
+    fmin,fmax=time_map_bounds(final[:,2*ng:],n_d=nd)
+    final_points=np.einsum('qi,aic->aqc',N,final[:,:2*ng].reshape(-1,ng,2))
+    final_gap=field(np.ascontiguousarray(final_points.reshape(-1,2)))[0]-.12
+    lower_gap,_=time_map_bounds(final[:,2*ng:].astype(np.longdouble),n_d=nd)
+    upper_gap,_=time_map_bounds(1-final[:,2*ng:].astype(np.longdouble),n_d=nd)
+    result['boundary_audit']=dict(min_time=float(fmin.min()),max_time=float(fmax.max()),
+        min_lower_gap=str(lower_gap.min()),min_upper_gap=str(upper_gap.min()),
+        min_wall_gap=float(final_gap.min()),counters=counters)
+    print(json.dumps(dict(status=result['status'],iterations=result['iterations'],seconds=elapsed,
+          final=result['history'][-1],last_iterations=result['history'][-4:],
+          boundary_audit=result['boundary_audit'],rejected_steps=result['rejected_steps'],
+          solver_params=result['solver_params']),indent=2),flush=True)
+    args.output.mkdir(parents=True,exist_ok=True)
+    result.update(seconds=elapsed,settings=cfg,geometry=geometry,seed=args.seed,agents=args.agents,
+                  target_mode=args.target_mode,
+                  fixed_controls=['P0.x','P0.y','d0'],free_parameters=int(free.sum()),
+                  final_d_last_range=[float(final[:,-1].min()),float(final[:,-1].max())],
+                  changed_d_last_agents=int(np.count_nonzero(final[:,-1]!=initial[:,-1])),
+                  weights=weights.tolist(),wall_enabled=wall_enabled,scene=str(args.scene))
+    np.savez_compressed(args.output/'curves.npz',initial=initial,final=final,targets=targets,centers=centers)
+    (args.output/'results.json').write_text(json.dumps(result,indent=2))
+    animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene)
+    (args.output/'REPORT.md').write_text(
+        f'# Joint Newton: {args.agents} agents\n\n'
+        f'Physical duration: {cfg["t1"]:g} seconds; normalized time is t/t1.\n\n'
+        f'{elapsed:.3f} seconds; {result["iterations"]} iterations; '
+        f'status: `{result["status"]}`; termination: `{result["termination_reason"]}`.\n\n'
+        f'Final free-gradient L2 norm: {result["history"][-1]["gradient_norm"]:.9g}. '
+        'Absolute convergence requires <= 1e-6. Other stop criteria retain their names.\n\n'
+        f'Wall energy and wall CCD enabled: {wall_enabled}. '
+        f'Time feasibility checks and maxstep enabled: {weights[3]!=0.}. '
+        'When enabled, time feasibility uses cubic extrema; time energy uses 65 sampled barriers. '
+        f'Weights [squared length, target, speed, both time barriers] = {weights.tolist()}. '
+        'Zero-weight terms are skipped by the joint C++ evaluator. '
+        'Only spatial P0 and temporal d0 are fixed; d_last is free. '
+        f'Target initialization mode: {args.target_mode}; targets stay fixed during the solve. '
+        'Solver settings and all accepted iterates '
+        'are saved in results.json. Timing includes the joint solve only.\n\n'
+        'Initialization wall legality uses 65 spatial samples per agent; it is not a whole-curve certificate. '
+        'No agent-agent collision term is included.\n\n'
+        f'![Initialization](initialization.png)\n\n![Speed profiles](initial_speeds.png)\n\n'
+        f'![Initial and final paths](paths_{args.agents}.png)\n\n'
+        f'![Physical-time animation](motion_{args.agents}.gif)\n\n[MP4](motion_{args.agents}.mp4)\n')
+    return result
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--t1',type=float,required=True,help='Physical duration in seconds; normalized time is t/t1')
+    parser.add_argument('--scene',type=Path,default=Path('mathnew/results/circle_sdf_30x30/scene.npz'))
+    parser.add_argument('--without-wall',action='store_true')
+    parser.add_argument('--speed-weight',type=float,default=1.)
+    parser.add_argument('--target-mode',choices=['endpoint','fixture'],default='endpoint')
+    parser.add_argument('--path-length',type=float,nargs=2,default=(8.,16.),metavar=('MIN','MAX'),help='Spatial longitudinal extent in meters, independent of speed')
+    parser.add_argument('--agents',type=int,default=100)
+    parser.add_argument('--initialize-only',action='store_true')
+    parser.add_argument('--fixture',type=Path)
+    parser.add_argument('--overspeed-agents',type=int,default=0,help='Refit this many fixture agents to early 3 m/s or late 4 m/s peaks; preserve geometry and existing stops')
+    parser.add_argument('--seed',type=int,default=20261210)
+    parser.add_argument('--max-iterations',type=int,default=1500)
+    parser.add_argument('--output',type=Path,default=Path('mathnew/results/circle_softmin_wall'))
+    run(parser.parse_args())

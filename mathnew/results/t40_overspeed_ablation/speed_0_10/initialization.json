@@ -1,0 +1,136 @@
+{
+  "agents": 10,
+  "seed": 20261210,
+  "settings": {
+    "t1": 40.0,
+    "n_g": 15,
+    "n_d": 7,
+    "k_g": 5,
+    "k_d": 4,
+    "length_samples": 65,
+    "time_samples": 65,
+    "v_max": 2.0,
+    "activation_distance": 0.01,
+    "radius": 0.12,
+    "wall_activation_distance": 0.3,
+    "wall_weight": 1.0,
+    "wall_samples": 65
+  },
+  "geometry": {
+    "circle_radius": 0.5,
+    "beta": 30.0
+  },
+  "source_fixture": "mathnew/results/independent_geometry_100_t40_overspeed/initialization.npz",
+  "modified_time_agents": [],
+  "target_mode": "endpoint",
+  "fixed_controls": [
+    "P0.x",
+    "P0.y",
+    "d0"
+  ],
+  "free_parameters": 340,
+  "wall_enabled": false,
+  "scene": "mathnew/results/circle_sdf_30x30/scene.npz",
+  "min_target_wall_gap": 0.6093333345036382,
+  "weights": [
+    1.0,
+    10.0,
+    0.0,
+    1.0
+  ],
+  "time_min": 0.005,
+  "time_max": 0.8788340291599803,
+  "min_sampled_wall_gap": 0.6093333345036382,
+  "wall_active_agents": 0,
+  "speed_active_agents": 2,
+  "min_target_distance": 0.0,
+  "straight_to_target_blocked": 0,
+  "sampled_peak_range": [
+    0.0,
+    4.000000000000011
+  ],
+  "diagnostic_peak_range": [
+    0.0,
+    4.000000000000011
+  ],
+  "regimes": {
+    "stop-go: peak 0.3 m/s": {
+      "count": 2,
+      "sample_peak_min": 0.2999963841048357,
+      "sample_peak_max": 0.30000000000000027
+    },
+    "stationary": {
+      "count": 1,
+      "sample_peak_min": 0.0,
+      "sample_peak_max": 0.0
+    },
+    "peak 0.6 m/s": {
+      "count": 1,
+      "sample_peak_min": 0.6000000000000001,
+      "sample_peak_max": 0.6000000000000001
+    },
+    "overspeed 3 m/s (early)": {
+      "count": 1,
+      "sample_peak_min": 3.0,
+      "sample_peak_max": 3.0
+    },
+    "overspeed 4 m/s (late)": {
+      "count": 1,
+      "sample_peak_min": 4.000000000000011,
+      "sample_peak_max": 4.000000000000011
+    },
+    "peak 0.09 m/s": {
+      "count": 2,
+      "sample_peak_min": 0.08988531303523078,
+      "sample_peak_max": 0.09000000000000001
+    },
+    "peak 0.025 m/s": {
+      "count": 1,
+      "sample_peak_min": 0.024985844691387024,
+      "sample_peak_max": 0.024985844691387024
+    },
+    "peak 0.10000005 m/s": {
+      "count": 1,
+      "sample_peak_min": 0.09998507384842356,
+      "sample_peak_max": 0.09998507384842356
+    }
+  },
+  "spatial_length_range": [
+    9.21098324546479,
+    16.651122093623023
+  ],
+  "spatial_length_by_regime": {
+    "stop-go: peak 0.3 m/s": [
+      10.116212126726323,
+      12.69170182799553
+    ],
+    "stationary": [
+      10.230233369245878,
+      10.230233369245878
+    ],
+    "peak 0.6 m/s": [
+      12.77748430726578,
+      12.77748430726578
+    ],
+    "overspeed 3 m/s (early)": [
+      9.21098324546479,
+      9.21098324546479
+    ],
+    "overspeed 4 m/s (late)": [
+      16.651122093623023,
+      16.651122093623023
+    ],
+    "peak 0.09 m/s": [
+      15.095493132253537,
+      15.39905302863511
+    ],
+    "peak 0.025 m/s": [
+      9.955154021935599,
+      9.955154021935599
+    ],
+    "peak 0.10000005 m/s": [
+      9.482914441585676,
+      9.482914441585676
+    ]
+  }
+}

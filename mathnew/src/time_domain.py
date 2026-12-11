@@ -1,0 +1,92 @@
+"""Continuous range checks for the cubic time map, using its polynomial extrema."""
+
+import numpy as np
+
+from .spline_basis.cubic_coefficients import COEFFICIENTS
+
+
+def time_map_bounds(c_d, *, n_d):
+    """Return min/max g on [0,1] for NumPy controls shaped (..., n_d).
+
+    Each span uses its endpoints and the real roots of its quadratic derivative.
+    No samples, clipping, or changes to the controls are used.
+    """
+    assert c_d.shape[-1] == n_d, f"Expected {n_d} time controls, got {c_d.shape}"
+    if n_d not in COEFFICIENTS or not np.all(np.isfinite(c_d)):
+        raise ValueError(f"Expected finite cubic controls with n_d=5..15, got n_d={n_d}, controls={c_d}")
+    table = np.asarray(COEFFICIENTS[n_d], dtype=np.longdouble)
+    controls = np.asarray(c_d, dtype=np.longdouble)
+    local = np.lib.stride_tricks.sliding_window_view(controls, 4, axis=-1)
+    poly = np.einsum('...ji,jip->...jp', local-local[..., :1], table)
+    poly[..., 0] += local[..., 0]
+    reverse_local = np.lib.stride_tricks.sliding_window_view(controls[..., ::-1], 4, axis=-1)
+    reverse = np.einsum('...ji,jip->...jp', reverse_local-reverse_local[..., :1], table)
+    reverse[..., 0] += reverse_local[..., 0]
+    reverse = reverse[..., ::-1, :]
+
+    a, b, c = 3*poly[..., 3], 2*poly[..., 2], poly[..., 1]
+    roots = np.full(a.shape+(2,), np.nan, dtype=np.longdouble)
+    linear = (a == 0) & (b != 0)
+    roots[..., 0][linear] = -c[linear]/b[linear]
+    discriminant = b*b-4*a*c
+    quadratic = (a != 0) & (discriminant >= 0)
+    # Stable quadratic formula, including the repeated root at zero.
+    q = -.5*(b[quadratic] + np.copysign(np.sqrt(discriminant[quadratic]), b[quadratic]))
+    roots[..., 0][quadratic] = q/a[quadratic]
+    second = np.zeros_like(q)
+    np.divide(c[quadratic], q, out=second, where=q != 0)
+    roots[..., 1][quadratic] = second
+    roots[(roots <= 0) | (roots >= 1)] = np.nan
+
+    # Evaluate near either endpoint from that endpoint to avoid cancellation.
+    u = np.where(roots <= .5, roots, 1-roots)
+    coeff = np.where((roots <= .5)[..., None], poly[..., None, :], reverse[..., None, :])
+    values = ((coeff[..., 3]*u+coeff[..., 2])*u+coeff[..., 1])*u+coeff[..., 0]
+    candidates = np.concatenate((poly[..., :1], reverse[..., :1], values), axis=-1)
+    return np.nanmin(candidates, axis=(-2, -1)), np.nanmax(candidates, axis=(-2, -1))
+
+
+def validate_time_map(c_d, *, n_d, lower=0., upper=1., strict=False):
+    """Check the whole cubic map against closed or strict bounds."""
+    if not np.isfinite(lower) or not np.isfinite(upper) or not 0 <= lower < upper <= 1:
+        raise ValueError(f"Expected 0 <= lower < upper <= 1, got {lower}, {upper}")
+    controls = np.asarray(c_d, dtype=np.longdouble)
+    lower_gap, _ = time_map_bounds(controls-np.longdouble(lower), n_d=n_d)
+    # Test 1-g directly: adding a tiny overshoot to 1 can round back to 1.
+    upper_gap, _ = time_map_bounds(np.longdouble(upper)-controls, n_d=n_d)
+    minimum_gap = min(lower_gap.min(), upper_gap.min())
+    if minimum_gap < 0 or (strict and minimum_gap == 0):
+        raise ValueError(f"Continuous time-map range outside bounds {lower}, {upper} (strict={strict}): "
+                         f"min(g-lower)={lower_gap.min()}, min(upper-g)={upper_gap.min()}")
+
+
+def time_map_step_size(c_d0, c_d1, *, n_d, lower=0., upper=1., strict=False,
+                       fraction=0.99, iterations=60):
+    """Feasible step fraction for all times and the entire control update segment.
+
+    g is affine in its controls, so its feasible set is convex. Bisection checks
+    each candidate map at all cubic extrema; no time sampling or clipping.
+    """
+    if not np.isfinite(fraction) or not 0 < fraction < 1 or iterations < 1:
+        raise ValueError(f"Expected 0 < fraction < 1 and iterations >= 1, got {fraction}, {iterations}")
+    validate_time_map(c_d0, n_d=n_d, lower=lower, upper=upper, strict=strict)
+    assert c_d0.shape == c_d1.shape, f"Control shapes differ: {c_d0.shape}, {c_d1.shape}"
+    if not np.all(np.isfinite(c_d1)):
+        raise ValueError(f"Expected finite trial time controls, got {c_d1}")
+    def feasible(alpha):
+        try:
+            validate_time_map((1-alpha)*c_d0+alpha*c_d1, n_d=n_d,
+                              lower=lower, upper=upper, strict=strict)
+            return True
+        except ValueError:
+            return False
+    if feasible(1.):
+        return 1.
+    left, right = 0., 1.
+    for _ in range(iterations):
+        middle = (left+right)/2
+        if feasible(middle):
+            left = middle
+        else:
+            right = middle
+    return fraction*left

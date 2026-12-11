@@ -1,0 +1,237 @@
+{
+  "pairs": [
+    {
+      "agents": 10,
+      "identical_controls_targets_times_regimes": true,
+      "identical_solver_and_sampling_settings": true
+    },
+    {
+      "agents": 50,
+      "identical_controls_targets_times_regimes": true,
+      "identical_solver_and_sampling_settings": true
+    },
+    {
+      "agents": 100,
+      "identical_controls_targets_times_regimes": true,
+      "identical_solver_and_sampling_settings": true
+    }
+  ],
+  "runs": [
+    {
+      "case": "speed_0_10",
+      "original_fixture_prefix_exact": true,
+      "target_is_initial_spatial_endpoint": true,
+      "fixed_P0_and_d0_exact": true,
+      "final_continuous_time_domain_valid": true,
+      "free_parameters": 340,
+      "animation_metadata": [
+        {
+          "file": "motion_10.mp4",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        },
+        {
+          "file": "motion_10.gif",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        }
+      ]
+    },
+    {
+      "case": "speed_0_50",
+      "original_fixture_prefix_exact": true,
+      "target_is_initial_spatial_endpoint": true,
+      "fixed_P0_and_d0_exact": true,
+      "final_continuous_time_domain_valid": true,
+      "free_parameters": 1700,
+      "animation_metadata": [
+        {
+          "file": "motion_50.mp4",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        },
+        {
+          "file": "motion_50.gif",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        }
+      ]
+    },
+    {
+      "case": "speed_0_100",
+      "original_fixture_prefix_exact": true,
+      "target_is_initial_spatial_endpoint": true,
+      "fixed_P0_and_d0_exact": true,
+      "final_continuous_time_domain_valid": true,
+      "free_parameters": 3400,
+      "animation_metadata": [
+        {
+          "file": "motion_100.mp4",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        },
+        {
+          "file": "motion_100.gif",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        }
+      ]
+    },
+    {
+      "case": "speed_1_10",
+      "original_fixture_prefix_exact": true,
+      "target_is_initial_spatial_endpoint": true,
+      "fixed_P0_and_d0_exact": true,
+      "final_continuous_time_domain_valid": true,
+      "free_parameters": 340,
+      "animation_metadata": [
+        {
+          "file": "motion_10.mp4",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        },
+        {
+          "file": "motion_10.gif",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        }
+      ]
+    },
+    {
+      "case": "speed_1_50",
+      "original_fixture_prefix_exact": true,
+      "target_is_initial_spatial_endpoint": true,
+      "fixed_P0_and_d0_exact": true,
+      "final_continuous_time_domain_valid": true,
+      "free_parameters": 1700,
+      "animation_metadata": [
+        {
+          "file": "motion_50.mp4",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        },
+        {
+          "file": "motion_50.gif",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        }
+      ]
+    },
+    {
+      "case": "speed_1_100",
+      "original_fixture_prefix_exact": true,
+      "target_is_initial_spatial_endpoint": true,
+      "fixed_P0_and_d0_exact": true,
+      "final_continuous_time_domain_valid": true,
+      "free_parameters": 3400,
+      "animation_metadata": [
+        {
+          "file": "motion_100.mp4",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        },
+        {
+          "file": "motion_100.gif",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        }
+      ]
+    }
+  ]
+}

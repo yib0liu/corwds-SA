@@ -21,6 +21,17 @@ py::tuple outputs(double E, const std::vector<double>& g, const std::vector<doub
 }
 
 PYBIND11_MODULE(_energy_cpp_bench, m) {
+    m.def("speed_native", [](Array controls, Array time_controls, double duration,
+                              int samples, double v_max, double beta, int ng, int nd, int kg, int kd) {
+        std::vector<double> cg(controls.data(), controls.data()+2*ng);
+        std::vector<double> cd(time_controls.data(), time_controls.data()+nd), nodes(samples);
+        for (int j=0; j<samples; ++j) nodes[j] = duration*(double(j)/(samples-1));
+        // Select the configured legacy box model; invoke its existing kernels unchanged.
+        trajopt::set_vel_b1(false, 100.);
+        return outputs(trajopt::energy_velocity(cg,cd,kg,ng,kd,nd,duration,nodes,trajopt::ReparamSpline,v_max,beta,1e-12),
+                       trajopt::grad_velocity(cg,cd,kg,ng,kd,nd,duration,nodes,trajopt::ReparamSpline,v_max,beta,1e-12),
+                       trajopt::hess_velocity(cg,cd,kg,ng,kd,nd,duration,nodes,trajopt::ReparamSpline,v_max,beta,1e-12));
+    });
     m.def("length_native", [](Array controls, int samples, int ng, int nd, int k) {
         std::vector<double> cg(controls.data(), controls.data()+2*ng), nodes(samples);
         for (int j=0; j<samples; ++j) nodes[j] = double(j)/(samples-1);
