@@ -1,0 +1,37 @@
+{
+  "squared_length": {
+    "value": 658.1165993166184,
+    "agents": 100,
+    "free_gradient": 7.502756030660911
+  },
+  "target": {
+    "value": 0.0,
+    "agents": 0,
+    "free_gradient": 0.0
+  },
+  "speed": {
+    "value": 21515.73627470123,
+    "agents": 30,
+    "free_gradient": 102392.76262469367
+  },
+  "lower": {
+    "value": 0.014740061181507206,
+    "agents": 100,
+    "free_gradient": 0.8631626149225896
+  },
+  "upper": {
+    "value": 0.003784997885700748,
+    "agents": 40,
+    "free_gradient": 0.3507938396305694
+  },
+  "reverse": {
+    "value": 3.9124504456630307,
+    "agents": 29,
+    "free_gradient": 5.4710651526662835
+  },
+  "wall": {
+    "value": 0.0012136569877324802,
+    "agents": 34,
+    "free_gradient": 0.010633182963759308
+  }
+}

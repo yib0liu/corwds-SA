@@ -106,8 +106,6 @@ def add_overspeed_samples(initial, labels, count, times, t1, rng, *, n_g=15, n_d
 def run(args):
     if not np.isfinite(args.t1) or args.t1 <= 0.:
         raise ValueError(f'Physical duration t1 must be finite and positive, got {args.t1}')
-    if args.overspeed_agents and not args.fixture:
-        raise ValueError('--overspeed-agents requires an existing --fixture')
     rng=np.random.default_rng(args.seed)
     time_rng=np.random.default_rng(args.seed+1)
     ng,nd,kg,Q,D=15,7,5,65,37
@@ -124,7 +122,7 @@ def run(args):
     domain=dict(n_d=nd,strict=True)
     regimes=['stationary','near_zero','low','below_limit','threshold_below',
              'threshold','threshold_above','moderate','severe','stop_go']
-    requested=[0.,1e-5,.5,1.8,2.-1e-6,2.,2.+1e-6,4.,12.,6.]
+    requested=args.initial_peak_speeds
     times=np.linspace(0.,cfg['t1'],2001)
     sample_times=np.linspace(0.,cfg['t1'],cfg['time_samples'])
     if args.fixture:
@@ -157,7 +155,8 @@ def run(args):
             # Geometry is complete before any temporal controls are chosen.
             cd = fit_time_controls(cg, requested[regime], regime==9, time_rng,
                                    times, cfg['t1'], n_d=nd, k_g=kg)
-            controls.append(np.r_[cg.ravel(),cd]);labels.append(regimes[regime])
+            label='stationary' if regime==0 else f'{"stop-go" if regime==9 else "peak"} {requested[regime]:.7g} m/s'
+            controls.append(np.r_[cg.ravel(),cd]);labels.append(label)
             targets.append(cg[-1].copy())
         initial=np.array(controls);targets=np.array(targets)
     modified=[]
@@ -232,6 +231,7 @@ def run(args):
     target_gaps=field(targets)[0]-cfg['radius']
     assert np.all(target_gaps>0.), f'Target gap {target_gaps.min()}'
     summary=dict(agents=args.agents,seed=args.seed,settings=cfg,geometry=geometry,
+                 requested_initial_peak_speeds=requested if not args.fixture else None,
                  requested_initial_walking_speed=args.initial_walking_speed,
                  source_fixture=str(args.fixture) if args.fixture else None,
                  modified_time_agents=modified,
@@ -282,8 +282,14 @@ def run(args):
     started=perf_counter()
     result=optimize_joint(initial.ravel(),objective,np.flatnonzero(free.ravel()),
                           validate=validate,step_size=maxstep,derivative_orders=True,
+                          record_iterates=getattr(args,'record_iterates',False),
                           solver_params=dict(max_iterations=args.max_iterations))
     elapsed=perf_counter()-started
+    accepted_iterates=result.pop('accepted_iterates',None)
+    if accepted_iterates is not None:
+        np.savez_compressed(args.output/'accepted_iterates.npz',**accepted_iterates)
+        result['accepted_iterates_file']='accepted_iterates.npz'
+        result['accepted_iterate_snapshots']=len(accepted_iterates['parameters'])
     final=result.pop('parameters').reshape(-1,D)
     np.testing.assert_array_equal(final[~free],initial[~free])
     validate(final.ravel())
@@ -348,9 +354,13 @@ if __name__=='__main__':
     parser.add_argument('--path-length',type=float,nargs=2,default=(8.,16.),metavar=('MIN','MAX'),help='Spatial longitudinal extent in meters, independent of speed')
     parser.add_argument('--agents',type=int,default=100)
     parser.add_argument('--initialize-only',action='store_true')
+    parser.add_argument('--record-iterates',action='store_true',help='Save accepted control snapshots for an offline energy-activation audit')
     parser.add_argument('--fixture',type=Path)
+    parser.add_argument('--initial-peak-speeds',type=float,nargs=10,
+                        default=[0.,1e-5,.5,1.8,2.-1e-6,2.,2.+1e-6,4.,12.,6.],
+                        help='Ten physical peak speeds in m/s for new geometry; first stationary, last stop-go')
     temporal_fit=parser.add_mutually_exclusive_group()
-    temporal_fit.add_argument('--overspeed-agents',type=int,default=0,help='Refit this many fixture agents to early 3 m/s or late 4 m/s peaks; preserve geometry and existing stops')
+    temporal_fit.add_argument('--overspeed-agents',type=int,default=0,help='Refit this many agents to early 3 m/s or late 4 m/s peaks; preserve geometry and existing stops')
     temporal_fit.add_argument('--initial-walking-speed',type=float,help='Refit c_d only: exact starting speed in m/s, approximate uniform walking followed by rest')
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)

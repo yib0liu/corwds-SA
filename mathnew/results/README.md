@@ -2,6 +2,7 @@
 
 | Directory | Result |
 |---|---|
+| `map2_wall_100_seed_20261214` | Previous Map2 layout, all 100 direct paths blocked: mixed/walking runs both converge; wall acceptance uses the optimizer's 65 spatial samples |
 | `target_weight_comparison_100` | Same 100 agents: geometry-target weights 30/100, then temporal walking initialization at weight 100 |
 | `reverse_soft_100` | Six energies: 100 agents, 40 seconds, backward-progress soft penalty |
 | `t40_adaptive_range_ablation` | Current five-energy run, 100 agents, 40 seconds |
@@ -72,7 +73,20 @@ python -m mathnew.tests.visualize_curves mathnew/results/endpoint_target_speed_a
 
 The initializer generates spatial geometry first, then fits temporal controls to the requested speed profiles. `--path-length` sets the spatial longitudinal extent in meters; curved arc lengths are reported separately. Targets are the initial spatial endpoints. Static agents retain a full spatial curve and have constant temporal controls.
 
-`--t1` explicitly sets the physical duration in seconds, for example `--t1 40`. The example above uses the historical 2-second duration. At fixed spatial and temporal controls, changing 2 to 40 leaves the normalized trajectory unchanged and divides physical velocity by 20. Loading `--fixture` preserves its controls; it recomputes physical speeds using the specified duration.
+`--initial-peak-speeds` supplies ten peak speeds in m/s for newly generated
+curves (first group stationary, last group stop-go). Each group contains ten
+agents in a 100-agent run. `--overspeed-agents` also works without a fixture;
+it refits selected moving agents after geometry generation. For a new 40-second
+six-energy experiment:
+
+```bash
+python mathnew/tests/bench_wall_newton.py --t1 40 --agents 100 --without-wall \
+  --initial-peak-speeds 0 0.0000005 0.025 0.09 0.09999995 0.1 0.10000005 0.2 0.6 0.3 \
+  --overspeed-agents 20 --seed 20261214 --speed-weight 1 --reverse-weight 1000 \
+  --max-iterations 4000 --output /tmp/reverse_seed_20261214
+```
+
+`--t1` explicitly sets the physical duration in seconds, for example `--t1 40`. Historical two-second runs retain their recorded duration. At fixed spatial and temporal controls, changing 2 to 40 leaves the normalized trajectory unchanged and divides physical velocity by 20. Loading `--fixture` preserves its controls; it recomputes physical speeds using the specified duration.
 
 To add 20 overspeed examples at 40 seconds while keeping existing spatial curves and stopped agents:
 
@@ -92,16 +106,17 @@ This refits only selected temporal controls to early 3 m/s and late 4 m/s peaks.
 - `motion_N.gif`, `motion_N.mp4`: dots moving according to physical time; red means overspeed.
 - `speed_N.png`: maximum speed over agents, before/after optimization.
 
-For a saved five-energy run with walls disabled, audit initial/final activation
-and the free-variable gradient without solving again:
+For a saved run, audit initial/final activation and the free-variable gradient
+without solving again (including reverse and circle-softmin wall terms when enabled):
 
 ```bash
 python -m mathnew.tests.audit_energy_activation mathnew/results/t40_adaptive_range_ablation/speed_1_100
 ```
 
-`energy_activation_audit.json` separates all five weighted terms, including the
-two continuous time barriers. Their values and gradients are independently
-integrated with SciPy and checked against the C++ result. Initial target energy
+`energy_activation_audit.json` separates all enabled weighted terms, including
+the two continuous time barriers. Values and gradients are checked using
+independent SciPy/NumPy evaluation against the C++ result. Wall runs additionally
+record sampled and dense diagnostic clearances. Initial target energy
 is zero when the target equals the initial spatial endpoint; its final value
 records activation as the spatial controls move.
 

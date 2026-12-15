@@ -1,0 +1,138 @@
+{
+  "mixed": {
+    "snapshots": 656,
+    "distinct_snapshots": 655,
+    "solver_status": "relative_gradient_tolerance",
+    "sampled_wall_feasibility": {
+      "status": "passed",
+      "scope": "Only the fixed spatial samples used by the wall energy, at recorded accepted states.",
+      "samples_per_agent": 65,
+      "agents": 100,
+      "recorded_snapshots": 656,
+      "distinct_evaluated_snapshots": 655,
+      "evaluated_distinct_sample_points": 4257500,
+      "covered_recorded_sample_points": 4264000,
+      "duplicate_states_reused": 1,
+      "parameter_rule": "s_j = j / (wall_samples - 1)",
+      "required_gap": "circle-softmin SDF(gamma(s_j)) - radius > 0, finite",
+      "evidence": "wall_energy calls ipc_barrier on every sample; ipc_barrier throws on nonfinite or nonpositive gap before activation filtering.",
+      "additional_field_evaluations": 0,
+      "off_grid_points_checked": false,
+      "ccd_paths_independently_replayed": false,
+      "rejected_trials_audited": false
+    },
+    "terms": {
+      "squared_length": {
+        "initial_value": 658.1165993166184,
+        "final_value": 618.2138569204517,
+        "peak_value": 658.1165993166184,
+        "peak_free_gradient_l2": 7.502756030660913
+      },
+      "target": {
+        "initial_value": 0.0,
+        "final_value": 0.19260414594654976,
+        "peak_value": 3.2111548988804266,
+        "peak_free_gradient_l2": 25.34227653104759
+      },
+      "speed": {
+        "initial_value": 21515.73627470123,
+        "final_value": 3.2996956869697226e-10,
+        "peak_value": 21515.73627470123,
+        "peak_free_gradient_l2": 102392.76262469367
+      },
+      "lower": {
+        "initial_value": 0.014740061181507199,
+        "final_value": 1.9536503314162633e-05,
+        "peak_value": 0.018946995319080874,
+        "peak_free_gradient_l2": 3574.749939826189
+      },
+      "upper": {
+        "initial_value": 0.003784997885700747,
+        "final_value": 8.974057346249998e-11,
+        "peak_value": 0.003784997885700747,
+        "peak_free_gradient_l2": 0.3507938396305694
+      },
+      "reverse": {
+        "initial_value": 3.912450445663031,
+        "final_value": 1.4979440733595674e-10,
+        "peak_value": 4.168141232638434,
+        "peak_free_gradient_l2": 5.57671417541423
+      },
+      "wall": {
+        "initial_value": 0.0012136569877324802,
+        "final_value": 1.0871361630931722,
+        "peak_value": 1.0871361631491872,
+        "peak_free_gradient_l2": 2.1448617461033654
+      }
+    },
+    "max_joint_gradient_error": 2.842170943040401e-14
+  },
+  "walking": {
+    "snapshots": 1455,
+    "distinct_snapshots": 1454,
+    "solver_status": "converged",
+    "sampled_wall_feasibility": {
+      "status": "passed",
+      "scope": "Only the fixed spatial samples used by the wall energy, at recorded accepted states.",
+      "samples_per_agent": 65,
+      "agents": 100,
+      "recorded_snapshots": 1455,
+      "distinct_evaluated_snapshots": 1454,
+      "evaluated_distinct_sample_points": 9451000,
+      "covered_recorded_sample_points": 9457500,
+      "duplicate_states_reused": 1,
+      "parameter_rule": "s_j = j / (wall_samples - 1)",
+      "required_gap": "circle-softmin SDF(gamma(s_j)) - radius > 0, finite",
+      "evidence": "wall_energy calls ipc_barrier on every sample; ipc_barrier throws on nonfinite or nonpositive gap before activation filtering.",
+      "additional_field_evaluations": 0,
+      "off_grid_points_checked": false,
+      "ccd_paths_independently_replayed": false,
+      "rejected_trials_audited": false
+    },
+    "terms": {
+      "squared_length": {
+        "initial_value": 658.1165993166184,
+        "final_value": 618.1912478497873,
+        "peak_value": 658.1165993166184,
+        "peak_free_gradient_l2": 7.502756030660913
+      },
+      "target": {
+        "initial_value": 0.0,
+        "final_value": 0.19300105418110414,
+        "peak_value": 0.1930431586534145,
+        "peak_free_gradient_l2": 6.213584451078372
+      },
+      "speed": {
+        "initial_value": 0.0,
+        "final_value": 2.2828959601119097e-10,
+        "peak_value": 0.5742791467284428,
+        "peak_free_gradient_l2": 12.266073052950743
+      },
+      "lower": {
+        "initial_value": 4.258043256180562e-05,
+        "final_value": 1.9507092305230714e-05,
+        "peak_value": 0.001640310574371656,
+        "peak_free_gradient_l2": 42909.58775410378
+      },
+      "upper": {
+        "initial_value": 0.018946962615112386,
+        "final_value": 4.3786098352323316e-12,
+        "peak_value": 0.018946962615112386,
+        "peak_free_gradient_l2": 3.8942223346564604
+      },
+      "reverse": {
+        "initial_value": 1.8068582014146045e-55,
+        "final_value": 6.682821491937109e-11,
+        "peak_value": 0.023371447052677775,
+        "peak_free_gradient_l2": 0.17510446233114405
+      },
+      "wall": {
+        "initial_value": 0.0012136569877324802,
+        "final_value": 1.0922879233581246,
+        "peak_value": 1.0923039656017843,
+        "peak_free_gradient_l2": 2.1441311879409244
+      }
+    },
+    "max_joint_gradient_error": 9.370282327836321e-14
+  }
+}

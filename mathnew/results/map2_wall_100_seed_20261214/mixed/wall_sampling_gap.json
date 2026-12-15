@@ -1,0 +1,25 @@
+{
+  "agent": 74,
+  "spatial_parameter": 0.710693359375,
+  "center_position": [
+    21.17857707044229,
+    12.152251365096593
+  ],
+  "agent_radius": 0.12,
+  "raw_sdf_at_center": 0.08777902039244684,
+  "radius_adjusted_gap": -0.03222097960755316,
+  "center_is_in_free_space": true,
+  "nearest_individual_circle_clearance": 0.08777926641807343,
+  "verified_disk_overlap_with_individual_circle": true,
+  "disk_overlap_depth_for_nearest_circle": 0.032220733581926564,
+  "original_neighbor_parameters": [
+    0.703125,
+    0.71875
+  ],
+  "original_neighbor_gaps": [
+    0.011912505217786334,
+    0.016997543480741478
+  ],
+  "parameter_visited": true,
+  "all_original_65_sample_gap_min": 0.011912505217786334
+}

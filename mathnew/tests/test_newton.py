@@ -13,6 +13,65 @@ from mathnew.src.newton import assemble_energy, optimize, optimize_joint
 
 
 class TestNewton(unittest.TestCase):
+    def test_optional_iterate_recording_preserves_solve_and_excludes_invalid_trials(self):
+        initial = np.array([.8, 7.])
+        free = np.array([0])
+
+        def run(record):
+            evaluated, rejected = [], []
+
+            def validate(x):
+                if not 0. <= x[0] <= 1.:
+                    rejected.append(x[0])
+                    raise ValueError('Parameter outside [0,1]')
+
+            def objective(x, derivative_order):
+                evaluated.append((x.copy(), derivative_order))
+                q = np.hypot(x[0], .1)
+                value = q-.5*x[0]
+                if derivative_order == 0:
+                    return value, None, None
+                gradient = np.array([x[0]/q-.5, 0.])
+                if derivative_order == 1:
+                    return value, gradient, None
+                return assemble_energy([(free,
+                    (value, gradient[free], np.array([[.01/q**3]])))], 2)
+
+            result = optimize_joint(initial, objective, free, validate=validate,
+                derivative_orders=True, record_iterates=record,
+                solver_params={'newton_decrement_tol': 0.})
+            return result, evaluated, rejected
+
+        plain, plain_evaluations, plain_rejected = run(False)
+        recorded, recorded_evaluations, recorded_rejected = run(True)
+        self.assertNotIn('accepted_iterates', plain)
+        for key in ('status', 'iterations', 'evaluations', 'rejected_steps',
+                    'derivative_order_evaluations', 'value', 'termination_reason'):
+            self.assertEqual(recorded[key], plain[key])
+        np.testing.assert_array_equal(recorded['parameters'], plain['parameters'])
+        np.testing.assert_array_equal(recorded_rejected, plain_rejected)
+        self.assertTrue(recorded_rejected)
+        self.assertEqual(len(recorded_evaluations), len(plain_evaluations))
+        for (a, a_order), (b, b_order) in zip(recorded_evaluations, plain_evaluations):
+            np.testing.assert_array_equal(a, b)
+            self.assertEqual(a_order, b_order)
+
+        snapshots = recorded['accepted_iterates']
+        controls = snapshots['parameters']
+        self.assertGreater(len(controls), 2)
+        np.testing.assert_array_equal(controls[0], initial)
+        np.testing.assert_array_equal(controls[-1], recorded['parameters'])
+        np.testing.assert_array_equal(controls[:, 1], np.full(len(controls), initial[1]))
+        self.assertTrue(np.all((controls[:, 0] >= 0.) & (controls[:, 0] <= 1.)))
+        self.assertEqual(snapshots['kind'][0], 'initial')
+        self.assertEqual(snapshots['kind'][-1], 'final')
+        self.assertTrue(np.all(snapshots['kind'][1:-1] == 'post_step'))
+        self.assertTrue(np.all(snapshots['solver_status'][1:-1] != -1))
+        np.testing.assert_array_equal(snapshots['iteration'][1:-1],
+            [row['iteration'] for row in recorded['history'] if 'iteration' in row])
+        values = np.hypot(controls[:, 0], .1)-.5*controls[:, 0]
+        self.assertTrue(np.all(np.diff(values) <= 1e-14))
+
     def test_domain_hook_runs_before_energy_and_reports_blocked_step(self):
         evaluated = []
         def validate(x):
@@ -23,10 +82,15 @@ class TestNewton(unittest.TestCase):
             return assemble_energy([(np.array([0]),
                 (.5*(x[0]-1)**2, np.array([x[0]-1]), np.ones((1, 1))))], 1)
         result = optimize_joint(np.array([0.]), objective, np.array([0]), validate=validate,
+                                record_iterates=True,
                                 solver_params={'newton_decrement_tol': 0., 'rel_grad_norm_tol': 0.})
         self.assertEqual(result['status'], 'line_search_failed')
         self.assertGreater(result['rejected_steps'], 0)
         np.testing.assert_array_equal(result['parameters'], [0.])
+        snapshots = result['accepted_iterates']
+        self.assertTrue(np.all(snapshots['parameters'] == 0.))
+        self.assertEqual(snapshots['kind'][-1], 'final')
+        self.assertEqual(snapshots['solver_status'][-1], 11)
         self.assertTrue(all(x <= 0 for x in evaluated))
         with self.assertRaises(ValueError):
             optimize_joint(np.array([1.]), objective, np.array([0]), validate=validate)

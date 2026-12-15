@@ -1,0 +1,50 @@
+{
+  "source_map": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/math/maps/map2.txt",
+  "source_sha256": "2bc9f7b494c7d92acc94a32286bd1b95dc62eaf38b8d0ce5313974e1ba690f1c",
+  "extent": [
+    0.0,
+    30.0,
+    0.0,
+    30.0
+  ],
+  "cell_size": 1.0,
+  "occupancy_shape": [
+    30,
+    30
+  ],
+  "occupied_cells": 158,
+  "perimeter_cells": 116,
+  "interior_cells": 42,
+  "interior_obstacle_components": 7,
+  "circle_diameter": 1.0,
+  "circle_radius": 0.5,
+  "center_spacing": 0.5,
+  "beta": 30.0,
+  "circles": 632,
+  "perimeter_circles": 464,
+  "obstacle_circles": 168,
+  "coordinates": "x = column, y = row; occupied cell is [column,column+1] x [row,row+1]",
+  "center_offsets": [
+    [
+      0.25,
+      0.25
+    ],
+    [
+      0.25,
+      0.75
+    ],
+    [
+      0.75,
+      0.25
+    ],
+    [
+      0.75,
+      0.75
+    ]
+  ],
+  "actual_boundary": "circle-softmin zero contour",
+  "sdf_min": -0.5000000408686496,
+  "sdf_max": 5.116284190630635,
+  "cpp_reference_points": 1000,
+  "cpp_max_error": 1.7763568394002505e-15
+}

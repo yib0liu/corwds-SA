@@ -1,0 +1,20 @@
+*.so
+*.pyd
+build/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Per-run arrays and agent logs can be regenerated; joint benchmarks need this fixture.
+results/**/*.npz
+results/**/*.csv
+!results/stress_newton_cpp/fixtures.npz
+
+# Retained Map2 inputs and final controls support reproduction and rendering.
+!results/map2_wall_100_seed_20261214/input/scene.npz
+!results/map2_wall_100_seed_20261214/input/fixture.npz
+!results/map2_wall_100_seed_20261214/mixed/curves.npz
+!results/map2_wall_100_seed_20261214/mixed/initialization.npz
+!results/map2_wall_100_seed_20261214/walking/curves.npz
+!results/map2_wall_100_seed_20261214/walking/initialization.npz

@@ -1,0 +1,104 @@
+"""Offline diagnostics must separate the actual energies without changing them."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from mathnew.tests.audit_iteration_energy import TermEvaluator, audit_iterations, independent_boundary
+
+
+class TestIterationEnergyAudit(unittest.TestCase):
+    def settings(self, nd=7):
+        return dict(t1=2., n_g=5, n_d=nd, k_g=5, k_d=4, length_samples=17,
+                    time_samples=17, v_max=.2, activation_distance=.05,
+                    quadrature_rtol=1e-9, quadrature_atol=1e-11,
+                    radius=.12, wall_activation_distance=.3, wall_weight=2.,
+                    wall_samples=17, reverse_weight=1000.)
+
+    def controls(self, nd=7):
+        cg = np.column_stack((np.linspace(0., 2., 5), np.zeros(5)))
+        return np.r_[cg.ravel(), np.linspace(.005, .995, nd)]
+
+    def evaluator(self, settings):
+        return TermEvaluator(settings, [1., 10., 1., 2.], np.array([[2.3, 0.]]),
+                             centers=np.array([[1., .8]]),
+                             geometry=dict(circle_radius=.5, beta=30.), wall_enabled=True)
+
+    def test_separate_boundary_matches_independent_integral(self):
+        for nd in (5, 7, 15):
+            cfg, row = self.settings(nd), self.controls(nd)
+            evaluator = self.evaluator(cfg)
+            for cd in (np.linspace(.005, .995, nd), np.full(nd, .003),
+                       np.full(nd, .997), np.full(nd, .5)):
+                row[10:] = cd
+                for side in (0, 1):
+                    actual, gradient = evaluator.boundary(row, evaluator.targets[0], side)
+                    reference, derivative, _ = independent_boundary(cd, cfg, side)
+                    np.testing.assert_allclose(actual, 2*reference, rtol=2e-9, atol=2e-12)
+                    np.testing.assert_allclose(gradient[10:], 2*derivative, rtol=2e-8, atol=2e-11)
+
+    def test_weighted_terms_sum_to_combined_objective(self):
+        evaluator = self.evaluator(self.settings())
+        row = self.controls()
+        row[10:] = [.005, .9, .1, .5, .9, .1, .995]
+        values, gradients = evaluator.evaluate(row.reshape(1, -1))
+        expected_value, expected_gradient = evaluator.combined(row.reshape(1, -1))
+        np.testing.assert_allclose(values.sum(), expected_value, rtol=2e-10, atol=2e-11)
+        np.testing.assert_allclose(gradients.sum(axis=1).ravel(), expected_gradient, rtol=2e-8, atol=2e-10)
+        self.assertTrue(np.all(values[0] > 0), values)
+        self.assertGreater(np.linalg.norm(gradients[0, 5, evaluator.free]), 0.)
+
+    def test_zero_rate_roundoff_is_preserved_without_clipping(self):
+        evaluator = self.evaluator(self.settings())
+        row = self.controls()
+        row[10:] = [.005, .15713329788510394, .4947964858866633,
+                    .9949999999999999, .995, .995, .995]
+        raw_value, raw_gradient = evaluator._call(row, evaluator.targets[0], 5)
+        values, gradients = evaluator.evaluate(row.reshape(1, -1))
+        self.assertEqual(values[0, 5], raw_value)
+        np.testing.assert_array_equal(gradients[0, 5], raw_gradient)
+
+    def test_materially_negative_energy_fails_the_audit(self):
+        evaluator = self.evaluator(self.settings())
+        with patch.object(evaluator, '_call', return_value=(-.1, np.zeros(evaluator.dimension))):
+            with self.assertRaisesRegex(ValueError, 'Materially negative weighted'):
+                evaluator.evaluate(self.controls().reshape(1, -1))
+
+    def test_saved_replay_keeps_duplicate_labels_and_zero_activation(self):
+        settings = self.settings()
+        evaluator = self.evaluator(settings)
+        initial = self.controls().reshape(1, -1)
+        final = initial.copy()
+        final[0, 8] += .1
+        value, gradient = evaluator.combined(final)
+        result = dict(settings=settings, weights=[1., 10., 1., 2.], wall_enabled=True,
+                      geometry=dict(circle_radius=.5, beta=30.),
+                      fixed_controls=['P0.x', 'P0.y', 'd0'], value=value, status='synthetic_fixture',
+                      history=[dict(gradient_norm=float(np.linalg.norm(gradient[evaluator.free])))])
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory/'results.json').write_text(json.dumps(result))
+            np.savez(directory/'curves.npz', initial=initial, final=final,
+                     targets=evaluator.targets, centers=np.array([[1., .8]]))
+            np.savez(directory/'accepted_iterates.npz',
+                     parameters=np.array([initial.ravel(), initial.ravel(), final.ravel(), final.ravel()]),
+                     kind=['initial', 'post_step', 'post_step', 'final'],
+                     iteration=[-1, 0, 1, 1], solver_status=[-1, 0, 0, 1])
+            report = audit_iterations(directory)
+            self.assertEqual(report['snapshots'], 4)
+            self.assertEqual(report['distinct_snapshots'], 2)
+            self.assertEqual(report['sampled_wall_feasibility']['status'], 'passed')
+            self.assertEqual(report['sampled_wall_feasibility']['evaluated_distinct_sample_points'], 34)
+            self.assertEqual(report['sampled_wall_feasibility']['covered_recorded_sample_points'], 68)
+            self.assertFalse(report['terms']['reverse']['strict_positive_in_any_recorded_state'])
+            arrays = np.load(directory/'iteration_energy_audit.npz')
+            np.testing.assert_array_equal(arrays['alias_of_snapshot'], [0, 0, 2, 2])
+            np.testing.assert_array_equal(arrays['kind'], ['initial', 'post_step', 'post_step', 'final'])
+            self.assertTrue((directory/'iteration_energy_history.png').is_file())
+
+
+if __name__ == '__main__':
+    unittest.main()

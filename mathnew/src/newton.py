@@ -40,7 +40,8 @@ def assemble_energy(terms, n_parameters):
 class _JointProblem(polysolve.Problem):
     """Expose the assembled global objective through PolySolve's native API."""
 
-    def __init__(self, parameters, objective, free, validate=None, step_size=None, derivative_orders=False):
+    def __init__(self, parameters, objective, free, validate=None, step_size=None, derivative_orders=False,
+                 record_iterates=False):
         super().__init__()
         self.parameters = parameters.copy()
         self.objective = objective
@@ -57,6 +58,13 @@ class _JointProblem(polysolve.Problem):
         self.order_evaluations = [0, 0, 0]
         self.objective_seconds = 0.0
         self.history = []
+        self.recorded_iterates = [] if record_iterates else None
+
+    def record_iterate(self, x, kind, iteration, solver_status):
+        if self.recorded_iterates is not None:
+            full = self.parameters.copy()
+            full[self.free] = x
+            self.recorded_iterates.append((full, kind, int(iteration), int(solver_status)))
 
     def evaluate(self, x, derivative_order=2):
         # PolySolve requests value, gradient and Hessian separately at the same
@@ -116,6 +124,7 @@ class _JointProblem(polysolve.Problem):
         self.last_info = dict(info)
         # The binding also calls post_step before initialization (status=-1).
         if info['status'] != -1:
+            self.record_iterate(x, 'post_step', iteration, info['status'])
             self.history.append(dict(value=float(info['energy']),
                 iteration=int(iteration), accepted_step_norm=step_norm,
                 line_search_iterations=int(info['line_search_iterations']),
@@ -125,7 +134,7 @@ class _JointProblem(polysolve.Problem):
 
 
 def optimize_joint(parameters, objective, free, *, solver_params=None, validate=None, step_size=None,
-                   derivative_orders=False):
+                   derivative_orders=False, record_iterates=False):
     """Use the exact PolySolve Newton/Pardiso setup of optimizer5's full stage.
 
     Defaults are read from math/config.yml. Optional solver_params override the
@@ -141,6 +150,10 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
     With derivative_orders=True, objective(full, derivative_order=0/1/2) returns
     only the requested E / (E,g) / (E,g,H), as a three-tuple with unused outputs
     set to None or empty arrays. Higher-order results also satisfy lower requests.
+    With record_iterates=True, accepted_iterates contains full parameter snapshots
+    at the validated initial state, post_step callbacks after initialization, and
+    the final state. Callback iteration/status labels are retained independently
+    of history energies; no additional objective evaluations are performed.
     """
     started = perf_counter()
     config = yaml.safe_load((Path(__file__).resolve().parents[2]/'math/config.yml').read_text())
@@ -152,8 +165,10 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
     if solver_params is not None:
         options.update(solver_params)
     linear_options = dict(solver='Eigen::PardisoLDLT')
-    problem = _JointProblem(parameters, objective, free, validate, step_size, derivative_orders)
+    problem = _JointProblem(parameters, objective, free, validate, step_size, derivative_orders,
+                            record_iterates)
     initial_value, initial_gradient, _ = problem.evaluate(parameters[free])
+    problem.record_iterate(parameters[free], 'initial', -1, -1)
     solver_error = None
     try:
         x, info = polysolve.minimize(problem, parameters[free], options, linear_options,
@@ -167,6 +182,7 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
         x, info = problem.last_x, dict(problem.last_info)
         info['status'] = 11
     value, gradient, hessian = problem.evaluate(x)
+    problem.record_iterate(x, 'final', info['iterations'], info['status'])
     grad_norm = float(np.linalg.norm(gradient[free]))
     final = dict(value=float(value), gradient_norm=grad_norm,
                  gradient_inf=float(np.max(np.abs(gradient[free]), initial=0.0)))
@@ -190,7 +206,7 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
     result = parameters.copy()
     result[free] = x
     initial_grad_norm = float(np.linalg.norm(initial_gradient[free]))
-    return dict(parameters=result, value=float(value), status=status,
+    output = dict(parameters=result, value=float(value), status=status,
         termination_reason=termination_reason, initial_gradient_norm=initial_grad_norm,
         solver_error=solver_error, rejected_steps=problem.rejected_steps,
         relative_gradient_norm=grad_norm/initial_grad_norm if initial_grad_norm else None,
@@ -200,6 +216,12 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
         timings=dict(objective_seconds=problem.objective_seconds,
                      solver_overhead_seconds=perf_counter()-started-problem.objective_seconds),
         solver_params=options, linear_solver_params=linear_options, solver_info=info)
+    if record_iterates:
+        snapshots, kinds, iterations, statuses = zip(*problem.recorded_iterates)
+        output['accepted_iterates'] = dict(parameters=np.stack(snapshots), kind=np.array(kinds),
+            iteration=np.array(iterations, dtype=np.int64),
+            solver_status=np.array(statuses, dtype=np.int64))
+    return output
 
 
 def optimize(

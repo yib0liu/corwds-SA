@@ -1,0 +1,37 @@
+{
+  "seed": 20261214,
+  "agents": 100,
+  "map": "math/maps/map2.txt",
+  "acceptance_scope": "Solver convergence and feasibility of the wall samples actually used by optimization throughout recorded accepted states.",
+  "map_sha256": "2bc9f7b494c7d92acc94a32286bd1b95dc62eaf38b8d0ce5313974e1ba690f1c",
+  "git_head": "7f1296903be99a146f13571879d9462f8c7b41a3",
+  "git_head_note": "Working tree changes are present; this hash is not a clean-source snapshot.",
+  "threads": {
+    "OMP_NUM_THREADS": 1,
+    "MKL_NUM_THREADS": 1,
+    "OPENBLAS_NUM_THREADS": 1
+  },
+  "python": "/home/liuyibo/anaconda3/envs/py39/bin/python",
+  "environment": {
+    "LD_PRELOAD": "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "MPLCONFIGDIR": "/tmp/crowds-mpl"
+  },
+  "timing_note": "Runs overlapped at user request. Solve elapsed seconds exclude offline audits and rendering; these are not controlled speed comparisons.",
+  "source_sha256": {
+    "mathnew/src/newton.py": "c58a7ff7059ca31ea61977e1ba68524c95fc05291f8b32f01645dc44a9839198",
+    "mathnew/tests/bench_wall_newton.py": "3e238f92578c5f8ceb8c636b631adf4b1c058ae527b36cfc6464bbe1d60b0a1c",
+    "mathnew/tests/build_map2_circle_scene.py": "aeb385fcb42c9fbc5438bf527effe9a9048cc1159a3d297af0422ae9629f074c",
+    "mathnew/tests/build_map2_fixture.py": "f495a798aeb64c0225b7c2990e83e34dbf8890d65c8981d44f64e5563f65b0cb",
+    "mathnew/tests/audit_iteration_energy.py": "2f5a9021cdaeb8edc2f890763361b9792a9f8ba9710b62e0acd51f05c2ed29f2",
+    "mathnew/tests/audit_energy_activation.py": "9c6a9191983774f89aa87b4662bc78e31a05ebfd80cbe992c6c375191d178960",
+    "mathnew/cpp/energy.cpp": "1b5003058b40de6800526b3200ab5a3a6001415af00eafb9cc48f2d0f20e9e9e",
+    "mathnew/cpp/bindings.cpp": "d43ea42650042d32034fe8cb487f49f5260bb769c16899adf4c09e5f4f3be4e5",
+    "mathnew/cpp/bspline.cpp": "660a0e31cdb1029584b03852b001cdc5e7dda6fb68d87ffac78857a6fabdc19c",
+    "mathnew/cpp/reparam_curve.cpp": "176889b132c28f95106f24ea4f2512f668dcdbe3384af028aa589767cfb7e445"
+  },
+  "input_sha256": {
+    "scene.npz": "b2e872ab1508552de6bbc1ec862568a08f9fd71305fb4aa173f185d951038d0c",
+    "fixture.npz": "5d1031f588c0d3a00e3b549d3173a78bf39c8751517390a1b3437192dac2e7f3"
+  }
+}
