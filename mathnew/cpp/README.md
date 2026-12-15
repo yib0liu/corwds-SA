@@ -469,3 +469,20 @@ A five-agent integration check reached absolute-gradient convergence in 164
 steps, with actual pair rejections and a CCD-limited update; all accepted nodes
 passed the independent SciPy position audit. Coupled 100-agent validation is
 still pending; the earlier wall experiments contain no pair term.
+
+For paired mixed/walking initialization on a circle scene:
+
+```bash
+python -m mathnew.tests.build_pair_fixture --scene SCENE.npz --output INPUT --t1 40 --agents 100
+python -m mathnew.tests.audit_pair_fixture INPUT --t1 40
+python -m mathnew.tests.bench_wall_newton --scene SCENE.npz --fixture INPUT/mixed.npz --output RUN --agents 100 --t1 40 --target-weight 100 --reverse-weight 1000 --pair-weight 1 --record-iterates --max-iterations 4000
+python -m mathnew.tests.audit_iteration_energy RUN
+```
+
+Use `INPUT/walking.npz` for the matched geometry's walking initialization. The
+initializer may repair interior spatial controls before refitting time controls;
+its temporary overlap penalty is not part of the trajectory objective. Only
+verified feasible initial states enter the log-barrier solve. The independent
+fixture audit reports time range, wall gaps, pair gaps, actual physical speeds
+and sampling-refinement diagnostics. The accepted-iterate audit also reports
+pair activation, coupled gradients and sampled separation.

@@ -51,6 +51,23 @@ class TestIterationEnergyAudit(unittest.TestCase):
         self.assertTrue(np.all(values[0] > 0), values)
         self.assertGreater(np.linalg.norm(gradients[0, 5, evaluator.free]), 0.)
 
+    def test_pair_values_are_not_double_counted_and_gradients_remain_coupled(self):
+        x = np.tile(self.controls(), (3, 1))
+        x[1, 1:10:2] += .72
+        x[2, 1:10:2] += 4.
+        cfg = self.settings()
+        evaluator = TermEvaluator(cfg, [1., 10., 0., 0.], x[:, 8:10].copy(),
+            pair_weight=3., pair_settings=dict(t1=cfg['t1'], samples=17, minimum_distance=.6,
+                                              activation_distance=.25, n_g=5, n_d=7, k_g=5))
+        values, gradients = evaluator.evaluate(x)
+        value, gradient = evaluator.combined(x)
+        np.testing.assert_allclose(values.sum(), value, rtol=1e-12)
+        np.testing.assert_allclose(gradients.sum(axis=1).ravel(), gradient, rtol=1e-12, atol=1e-12)
+        self.assertAlmostEqual(values[0, -1], values[1, -1])
+        self.assertEqual(values[2, -1], 0.)
+        self.assertEqual(evaluator.active_pairs, {(0, 1)})
+        self.assertAlmostEqual(evaluator.minimum_pair_distance, .72)
+
     def test_zero_rate_roundoff_is_preserved_without_clipping(self):
         evaluator = self.evaluator(self.settings())
         row = self.controls()

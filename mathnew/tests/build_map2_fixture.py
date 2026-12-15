@@ -61,11 +61,10 @@ def route(free, start, goal, rng):
     return None
 
 
-def build(args):
-    scene = np.load(args.scene)
+def spatial_routes(scene, rng):
+    """Yield independently planned legal spatial curves and their initialization audit."""
     centers = scene['centers']
     radius, beta = float(scene['circle_radius']), float(scene['beta'])
-    rng = np.random.default_rng(args.seed)
     ng, nd, kg = 15, 7, 5
     grid_axis = np.arange(0., 30.0001, .25)
     xx, yy = np.meshgrid(grid_axis, grid_axis)
@@ -78,12 +77,9 @@ def build(args):
     basis_dense = bspline.basis(s_dense, n=ng, k=kg)
     basis_sampled = bspline.basis(np.linspace(0., 1., 65), n=ng, k=kg)
     greville = np.array([np.mean(knots(ng, kg)[i+1:i+kg]) for i in range(ng)])
-    spatial, audits = [], []
     attempts = 0
-    while len(spatial) < args.agents:
+    while True:
         attempts += 1
-        if attempts > 20000:
-            raise RuntimeError(f'Only {len(spatial)} feasible curves after {attempts} pairs')
         a, b = candidates[rng.integers(len(candidates), size=2)]
         start, goal = np.array([grid_axis[a[1]], grid_axis[a[0]]]), np.array([grid_axis[b[1]], grid_axis[b[0]]])
         if not 12. < np.linalg.norm(start-goal) < 31.:
@@ -119,19 +115,34 @@ def build(args):
             continue
         cg, gap, sampled_gap, clearance, planned_length = accepted
         length = np.linalg.norm(np.diff(basis_dense@cg, axis=0), axis=1).sum()
+        audit = dict(direct_distance=float(np.linalg.norm(start-goal)),
+                     direct_min_gap=float(direct_gap.min()), spatial_length=float(length),
+                     planning_length=float(planned_length), planning_clearance=clearance,
+                     dense_min_gap=float(gap.min()), sampled_min_gap=float(sampled_gap.min()),
+                     wall_initially_active=bool(sampled_gap.min()<.3), pair_attempts=attempts)
+        yield cg, audit
+
+
+def build(args):
+    scene = np.load(args.scene)
+    centers = scene['centers']
+    radius, beta = float(scene['circle_radius']), float(scene['beta'])
+    rng = np.random.default_rng(args.seed)
+    ng, nd, kg = 15, 7, 5
+    spatial, audits = [], []
+    for cg, audit in spatial_routes(scene, rng):
         spatial.append(cg)
-        audits.append(dict(agent=len(spatial)-1, direct_distance=float(np.linalg.norm(start-goal)),
-                           direct_min_gap=float(direct_gap.min()), spatial_length=float(length),
-                           planning_length=float(planned_length), planning_clearance=clearance,
-                           dense_min_gap=float(gap.min()), sampled_min_gap=float(sampled_gap.min()),
-                           wall_initially_active=bool(sampled_gap.min()<.3)))
+        audits.append(dict(agent=len(spatial)-1, **audit))
         if len(spatial)%10 == 0:
-            print(f'{len(spatial)}/{args.agents} legal detouring curves; {attempts} pairs', flush=True)
+            print(f'{len(spatial)}/{args.agents} legal detouring curves; {audit["pair_attempts"]} pairs', flush=True)
+        if len(spatial) == args.agents:
+            break
+    attempts = audits[-1]['pair_attempts']
 
     spatial = np.array(spatial)
     times = np.linspace(0., args.t1, 2001)
     time_rng = np.random.default_rng(args.seed+1)
-    # All 100 spatial curves already exist before any speed category is assigned.
+    # All spatial curves already exist before any speed category is assigned.
     categories = np.array(['walking', 'walking', 'stationary', 'slow', 'stop_go',
                            'threshold', 'overspeed_early', 'overspeed_late', 'backward', 'full_progress'])
     categories = categories[rng.permutation(np.arange(args.agents)%len(categories))]
