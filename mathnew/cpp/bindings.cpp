@@ -220,7 +220,7 @@ PYBIND11_MODULE(_cpp, m) {
              double activation_distance, int n_g, int n_d,
              int k_g, int derivative_order, py::object sdf, double radius,
              double wall_activation_distance, double wall_weight, int wall_samples,
-             double quadrature_rtol, double quadrature_atol) {
+             double quadrature_rtol, double quadrature_atol, double reverse_weight) {
     const py::ssize_t D = 2*n_g+n_d;
     if (n_g < 5 || n_g > 15 || n_d < 5 || n_d > 15 || controls.ndim() != 2 || controls.shape(1) != D)
       throw py::value_error("Expected controls (agents,2*n_g+n_d) with counts 5..15, got " +
@@ -240,6 +240,7 @@ PYBIND11_MODULE(_cpp, m) {
     mathnew::SDF field;
     if (!sdf.is_none()) field=sdf_callback(sdf.cast<py::function>());
     if (!std::isfinite(wall_weight) || wall_weight < 0.) throw py::value_error("Expected finite wall_weight >= 0");
+    if (!std::isfinite(reverse_weight) || reverse_weight < 0.) throw py::value_error("Expected finite reverse_weight >= 0");
     double value = 0.;
     Array gradient(derivative_order >= 1 ? dimension : 0);
     std::vector<double> entries;
@@ -265,14 +266,18 @@ PYBIND11_MODULE(_cpp, m) {
         const mathnew::EnergyResult wall_term = !field ? mathnew::EnergyResult{} :
           mathnew::wall_energy(cg, cd, field, radius, wall_samples, wall_activation_distance,
                               n_g, n_d, k_g, derivative_order);
+        const mathnew::EnergyResult reverse_term = reverse_weight == 0. ? mathnew::EnergyResult{} :
+          mathnew::reverse_energy(cg, cd, t1, n_g, n_d, derivative_order);
         value += w[0]*terms[0].value+w[1]*terms[1].value+w[2]*terms[2].value+w[3]*terms[3].value;
         value += wall_weight*wall_term.value;
+        value += reverse_weight*reverse_term.value;
         if (derivative_order >= 1)
           for (py::ssize_t j = 0; j < D; ++j) {
             double v = 0.;
             for (int term = 0; term < 4; ++term)
               if (w[term] != 0.) v += w[term]*terms[term].gradient[j];
             if (field) v += wall_weight*wall_term.gradient[j];
+            if (reverse_weight != 0.) v += reverse_weight*reverse_term.gradient[j];
             if (!std::isfinite(v)) throw std::overflow_error("Nonfinite joint gradient");
             gradient.mutable_data()[agent*D+j] = v;
           }
@@ -284,6 +289,7 @@ PYBIND11_MODULE(_cpp, m) {
               for (int term = 0; term < 4; ++term)
                 if (w[term] != 0.) v += w[term]*terms[term].hessian[j];
               if (field) v += wall_weight*wall_term.hessian[j];
+              if (reverse_weight != 0.) v += reverse_weight*reverse_term.hessian[j];
               if (!std::isfinite(v)) throw std::overflow_error("Nonfinite joint Hessian");
               if (v != 0.) { entries.push_back(v); rows.push_back(agent*D+r); }
             }
@@ -304,8 +310,16 @@ PYBIND11_MODULE(_cpp, m) {
      py::arg("n_g")=15, py::arg("n_d")=7, py::arg("k_g")=5, py::arg("derivative_order")=2,
      py::arg("sdf")=py::none(), py::arg("radius")=0., py::arg("wall_activation_distance")=.2,
      py::arg("wall_weight")=1., py::arg("wall_samples")=65,
-     py::arg("quadrature_rtol")=1e-9, py::arg("quadrature_atol")=1e-11,
-     "Four energies and optional walls; return (E, gradient, CSC arrays). Orders 0/1 omit unrequested derivatives.");
+     py::arg("quadrature_rtol")=1e-9, py::arg("quadrature_atol")=1e-11, py::arg("reverse_weight")=0.,
+     "Base energies with optional backward penalty and walls; return (E, gradient, CSC arrays).");
+  energy.def("reverse_energy", [energy_arrays, energy_controls](Array cg, Array cd, double t1,
+             int n_g, int n_d) {
+    energy_controls(cg, cd, n_g, n_d);
+    return energy_arrays(mathnew::reverse_energy({cg.data(), cg.data()+cg.size()},
+      {cd.data(), cd.data()+cd.size()}, t1, n_g, n_d));
+  }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"),
+     py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7,
+     "Cubic backward-progress integral with explicit control derivatives.");
   energy.def("time_range_energy", [energy_arrays, energy_controls](Array cg, Array cd, double t1, int samples,
              double activation_distance, int n_g, int n_d, double quadrature_rtol, double quadrature_atol) {
     energy_controls(cg, cd, n_g, n_d);

@@ -349,6 +349,12 @@ $$
 The energy and these derivatives are zero for $r\le0$ and match continuously
 at $r=0$. Stops are allowed.
 
+Using $v_x^2+v_y^2$ avoids a square root and preserves the threshold
+$\|\dot p\|\le v_{\max}$. The cubic branch has value, first derivative,
+and second derivative equal to zero at activation. A linear or quadratic
+positive branch would be only $C^0$ or $C^1$, respectively. This choice
+changes the penalty strength above the threshold; its weight remains adjustable.
+
 ### 11.2 Velocity derivatives in individual controls
 
 Hold $t$ fixed. In this section, $N_i',N_i'',N_i'''$ are evaluated at $g(t)$,
@@ -742,3 +748,63 @@ Advance by a fraction of this bound and reevaluate the same samples until
 reaching the full step or returning a feasible partial step. Stationary
 samples require only positive initial gaps. This test uses exactly the wall
 energy's spatial samples.
+
+## 14. Backward-progress soft penalty
+
+With physical time $t\in[0,t_1]$ and the basis from Section 11.1,
+$$
+\dot g(t)=\sum_{j=0}^{n_d-1}\dot T_j(t)d_j,
+\qquad \dot T_j(t)=\frac{{N^d_{j,4}}'(t/t_1)}{t_1}.
+$$
+Define
+$$
+\boxed{\psi(u)=\begin{cases}-u^3/3,&u<0,\\0,&u\ge0,\end{cases}
+\qquad E_{\mathrm{reverse}}(c_g,c_d)=\int_0^{t_1}\psi(\dot g(t))\,dt.}
+$$
+Here $\dot g$ is the signed spline-parameter rate in $\mathrm{s}^{-1}$.
+The physical speed remains $\|\gamma_s(g(t))\|\,|\dot g(t)|$.
+This term penalizes backward progress and permits stops. Use a nonnegative
+weight $w_{\mathrm{reverse}}$ in the total energy; finite weight gives a soft penalty.
+
+### 14.1 First and second control derivatives
+
+$$
+\psi'(u)=\begin{cases}-u^2,&u<0,\\0,&u\ge0,\end{cases}
+\qquad
+\psi''(u)=\begin{cases}-2u,&u<0,\\0,&u\ge0.\end{cases}
+$$
+Since $\partial\dot g/\partial d_j=\dot T_j$ and
+$\partial^2\dot g/(\partial d_j\partial d_h)=0$,
+$$
+\boxed{\frac{\partial E_{\mathrm{reverse}}}{\partial d_j}
+=-\int_{\{t:\dot g(t)<0\}}\dot g(t)^2\dot T_j(t)\,dt,}
+$$
+$$
+\boxed{\frac{\partial^2 E_{\mathrm{reverse}}}{\partial d_j\partial d_h}
+=-2\int_{\{t:\dot g(t)<0\}}\dot g(t)\dot T_j(t)\dot T_h(t)\,dt.}
+$$
+For $a,b\in\{x,y\}$,
+$$
+\boxed{\frac{\partial E_{\mathrm{reverse}}}{\partial P_{ia}}=0,\qquad
+\frac{\partial^2 E_{\mathrm{reverse}}}{\partial P_{ia}\partial P_{hb}}=0,\qquad
+\frac{\partial^2 E_{\mathrm{reverse}}}{\partial P_{ia}\partial d_j}=0.}
+$$
+Multiply all three expressions by $w_{\mathrm{reverse}}$ when assembling the total energy.
+
+### 14.2 Continuity and integration
+
+At $u=0$, the left and right limits of $\psi,\psi',\psi''$ are all zero.
+Thus $\psi\in C^2(\mathbb R)$, and $E_{\mathrm{reverse}}$ is $C^2$ in all
+controls. Its temporal Hessian is positive semidefinite. The density is
+not $C^3$ at zero. The $C^2$ statement here concerns control derivatives.
+
+For the cubic time spline, $\dot g$ and each $\dot T_j$ are quadratic
+on every knot span. Split a span at its real roots of $\dot g=0$.
+On each negative interval, the value, gradient and Hessian integrands
+are polynomials of degree at most six. Four-point Gauss–Legendre
+quadrature evaluates all three exactly in exact arithmetic.
+Moving integration endpoints add no first- or second-derivative terms,
+since $\psi(0)=\psi'(0)=0$.
+
+This energy adds no feasibility rejection or maxstep restriction.
+The existing time-range barrier and its feasible-step check remain separate.

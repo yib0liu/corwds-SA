@@ -46,6 +46,10 @@ EnergyResult speed_energy(const std::vector<double>& cg, const std::vector<doubl
                           double t1, int samples, double v_max = 2.,
                           int n_g = 7, int n_d = 7, int k_g = 5, int k_d = 4, int derivative_order = 2);
 
+// C2 soft backward-progress penalty; cubic time map, root-split Gauss-4 integral.
+EnergyResult reverse_energy(const std::vector<double>& cg, const std::vector<double>& cd,
+                            double t1, int n_g = 7, int n_d = 7, int derivative_order = 2);
+
 // cg contains 2*n_g interleaved planar coordinates; cd contains n_d scalars.
 // Full control order: (P0x,P0y,...,P_last_x,P_last_y,d0,...,d_last).
 // Gradient size D=2*n_g+n_d; row-major Hessian size D*D.

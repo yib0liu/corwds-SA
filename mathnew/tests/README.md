@@ -16,7 +16,7 @@ stops, invalid domains, narrow barrier gaps, feasibility checks, and initializat
 | `visualize_curves.py`, `audit_energy_activation.py` | Render and audit saved runs |
 | `bench_basis_four_backends.py`, `bench_control_derivatives.py`, `bench_energy_four_backends.py` | Basis, curve, and energy comparisons; use the matching `*_cpp_bench.cpp` adapters |
 | `compare_newton_cpp.py`, `compare_speed_newton_cpp.py`, `stress_newton_cpp.py` | Reproduce retained historical comparisons |
-| `plot_circle_sdf.py`, `plot_energy_slices.py` | Scene and energy illustrations |
+| `plot_circle_sdf.py`, `plot_energy_slices.py`, `plot_speed_penalties.py` | Scene and energy illustrations |
 
 Basis plots are opt-in; unit-test discovery writes no basis images:
 

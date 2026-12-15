@@ -3,6 +3,7 @@
 Inputs: c_g (n_g,2), c_d (n_d,), target (2,), floating tensors with matching dtype/device.
 Control order: P0x,P0y,...,P_last_x,P_last_y,d0,...,d_last.
 Length and target depend only on c_g; speed depends on both c_g and c_d.
+Backward progress and time range depend only on c_d.
 """
 
 import math
@@ -303,6 +304,58 @@ def speed_energy(c_g, c_d, t1, samples, *, v_max=2., n_g=7, n_d=7, k_g=5, k_d=4)
     if not (torch.isfinite(value) and torch.all(torch.isfinite(gradient)) and torch.all(torch.isfinite(hessian))):
         raise OverflowError("Speed energy or derivatives exceed floating-point range")
     return value, gradient, hessian
+
+
+def reverse_energy(c_g, c_d, t1, *, n_g=7, n_d=7):
+    """Integral of -g_dot**3/3 where g_dot < 0; explicit control derivatives.
+
+    Cubic time spans are split at g_dot roots. Gauss-4 integrates the
+    degree-six value/gradient/Hessian polynomials, including narrow reversals.
+    """
+    assert c_g.shape == (n_g, 2) and c_d.shape == (n_d,), f"Unexpected controls: {c_g.shape}, {c_d.shape}"
+    if not math.isfinite(t1) or t1 <= 0 or n_d not in COEFFICIENTS:
+        raise ValueError(f"Expected finite t1 > 0 and cubic n_d=5..15, got {t1}, {n_d}")
+    controls = np.asarray(c_d.detach().cpu().numpy(), dtype=np.longdouble)
+    if not np.all(np.isfinite(controls)):
+        raise ValueError(f"Expected finite time controls, got {controls}")
+    nodes, weights = np.polynomial.legendre.leggauss(4)
+    D, spans = 2*n_g+n_d, n_d-3
+    value = np.longdouble(0)
+    gradient = np.zeros(D, dtype=np.longdouble)
+    hessian = np.zeros((D, D), dtype=np.longdouble)
+    for span, coefficients in enumerate(COEFFICIENTS[n_d]):
+        table = np.asarray(coefficients, dtype=np.longdouble)
+        offsets = controls[span:span+4]-controls[span]
+        poly = offsets @ table
+        a, b, c = 3*poly[3], 2*poly[2], poly[1]
+        roots = []
+        if a == 0:
+            if b != 0:
+                roots.append(-c/b)
+        elif b*b-4*a*c >= 0:
+            q = -.5*(b+np.copysign(np.sqrt(b*b-4*a*c), b))
+            roots.append(q/a)
+            if q != 0:
+                roots.append(c/q)
+        cuts = sorted(set([np.longdouble(0), np.longdouble(1)] + [r for r in roots if 0 < r < 1]))
+        for left, right in zip(cuts[:-1], cuts[1:]):
+            middle = (left+right)/2
+            if (a*middle+b)*middle+c >= 0:
+                continue
+            u = middle+(right-left)/2*nodes
+            Tt = (table[:, 1]+2*u[:, None]*table[:, 2]+3*u[:, None]**2*table[:, 3])*(spans/t1)
+            Tt[:, 0] = -Tt[:, 1:].sum(axis=1)
+            rate = Tt @ offsets
+            w = weights*(right-left)/2*(t1/spans)
+            value += w @ (-rate**3/3)
+            indices = slice(2*n_g+span, 2*n_g+span+4)
+            gradient[indices] += (-w*rate**2) @ Tt
+            hessian[indices, indices] += Tt.T @ ((-2*w*rate)[:, None]*Tt)
+    output = (c_g.new_tensor(float(value)), c_g.new_tensor(np.asarray(gradient, dtype=np.float64)),
+              c_g.new_tensor(np.asarray(hessian, dtype=np.float64)))
+    if not all(torch.all(torch.isfinite(item)) for item in output):
+        raise OverflowError("Reverse energy or derivatives exceed floating-point range")
+    return output
 
 
 def squared_length_energy(c_g, c_d, samples, *, n_g=7, n_d=7, k=5):

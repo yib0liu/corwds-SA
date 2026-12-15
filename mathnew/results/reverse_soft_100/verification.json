@@ -1,0 +1,63 @@
+{
+  "unit_tests": 158,
+  "unit_test_status": "OK",
+  "unit_test_seconds": 50.995,
+  "targeted_tests": 17,
+  "symbolic_tests_first": 3,
+  "production_derivatives": "Explicit formulas; autograd only in tests",
+  "reference": "Independent SciPy basis, root partitions and Gauss-8, test-only Torch autograd",
+  "derivative_errors": [
+    {
+      "n_g": 5,
+      "n_d": 5,
+      "cpp_max_absolute_errors": [
+        6.352747104407253e-22,
+        1.0164395367051604e-20,
+        1.3552527156068805e-19
+      ],
+      "python_max_absolute_errors": [
+        8.470329472543003e-22,
+        1.0164395367051604e-20,
+        5.421010862427522e-20
+      ]
+    },
+    {
+      "n_g": 7,
+      "n_d": 7,
+      "cpp_max_absolute_errors": [
+        6.505213034913027e-19,
+        3.469446951953614e-18,
+        1.3877787807814457e-17
+      ],
+      "python_max_absolute_errors": [
+        4.336808689942018e-19,
+        5.204170427930421e-18,
+        1.3877787807814457e-17
+      ]
+    },
+    {
+      "n_g": 15,
+      "n_d": 15,
+      "cpp_max_absolute_errors": [
+        3.469446951953614e-18,
+        8.673617379884035e-18,
+        2.42861286636753e-17
+      ],
+      "python_max_absolute_errors": [
+        4.336808689942018e-18,
+        8.673617379884035e-18,
+        2.42861286636753e-17
+      ]
+    }
+  ],
+  "independent_per_term_audit_passed": true,
+  "identical_initial_controls_targets_centers": true,
+  "mp4": {
+    "physical_seconds": 40,
+    "fps": 10,
+    "frames": 400
+  },
+  "gif": {
+    "physical_seconds": 40
+  }
+}

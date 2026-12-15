@@ -81,7 +81,8 @@ def run(args):
     field=partial(energy.circle_sdf,centers=centers,**geometry)
     cfg=dict(t1=args.t1,n_g=ng,n_d=nd,k_g=kg,k_d=4,length_samples=65,time_samples=65,
              v_max=2.,activation_distance=.01,quadrature_rtol=1e-9,quadrature_atol=1e-11,radius=.12,
-             wall_activation_distance=.3,wall_weight=1.,wall_samples=Q)
+             wall_activation_distance=.3,wall_weight=1.,wall_samples=Q,
+             reverse_weight=args.reverse_weight)
     N=bspline.basis(np.linspace(0.,1.,Q),n=ng,k=kg)
     domain=dict(n_d=nd,strict=True)
     regimes=['stationary','near_zero','low','below_limit','threshold_below',
@@ -275,6 +276,7 @@ def run(args):
         'When enabled, time feasibility uses cubic extrema; the time barrier uses a continuous integral, '
         'with 65 initial seeds, extrema/gap-based refinement and shared Gauss 8/16 quadrature for derivatives. '
         f'Weights [squared length, target, speed, both time barriers] = {weights.tolist()}. '
+        f'Backward-progress soft weight = {args.reverse_weight:g}; exact span-wise integral, no backward CCD. '
         'Zero-weight terms are skipped by the joint C++ evaluator. '
         'Only spatial P0 and temporal d0 are fixed; d_last is free. '
         f'Target initialization mode: {args.target_mode}; targets stay fixed during the solve. '
@@ -294,6 +296,7 @@ if __name__=='__main__':
     parser.add_argument('--scene',type=Path,default=Path('mathnew/results/circle_sdf_30x30/scene.npz'))
     parser.add_argument('--without-wall',action='store_true')
     parser.add_argument('--speed-weight',type=float,default=1.)
+    parser.add_argument('--reverse-weight',type=float,default=0.,help='Soft penalty on negative physical-time progress rate; no hard monotonicity constraint')
     parser.add_argument('--target-mode',choices=['endpoint','fixture'],default='endpoint')
     parser.add_argument('--path-length',type=float,nargs=2,default=(8.,16.),metavar=('MIN','MAX'),help='Spatial longitudinal extent in meters, independent of speed')
     parser.add_argument('--agents',type=int,default=100)

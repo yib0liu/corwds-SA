@@ -2,6 +2,7 @@
 
 | Directory | Result |
 |---|---|
+| `reverse_soft_100` | Six energies: 100 agents, 40 seconds, backward-progress soft penalty |
 | `t40_adaptive_range_ablation` | Current five-energy run, 100 agents, 40 seconds |
 | `range_barrier_duration_100` | Current five-energy validation, 100 agents, 20 and 60 seconds |
 | `circle_sdf_30x30` | Shared 30×30 scene and SDF plots |
@@ -21,6 +22,12 @@
 Earlier benchmarks retain the configurations recorded in their reports.
 Relative-gradient termination remains distinguished from absolute-gradient convergence.
 The room-wall results do not validate the newly documented circle-softmin field.
+
+[Backward-progress experiment](reverse_soft_100/REPORT.md): the same 100-agent
+initialization reaches relative-gradient convergence in 456 steps and 146.932 s
+with reverse weight 1000. Maximum backward travel per agent is 0.895 mm over
+40 s; small residual reversals remain. The peak speed on 40,001 samples per
+agent is 2.000175 m/s. Both speed and backward progress use soft penalties.
 
 [Adaptive time-barrier benchmark](t40_adaptive_range_ablation/REPORT.md): only the
 100-agent speed-enabled run is retained, with its configuration, controls, plots,

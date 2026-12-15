@@ -75,6 +75,15 @@ E_target, grad_target, H_target = energy.target_energy(c_g, c_d, np.array([6., 1
 
 ## Interface
 
+`energy.reverse_energy(c_g,c_d,t1,n_g=7,n_d=7)` returns the backward-progress
+integral and explicit control gradient/Hessian. The cubic time map is split at
+roots of its derivative; Gauss-4 exactly integrates the active degree-six
+polynomials up to floating-point error. Stops contribute zero. The production
+implementation uses formulas, not autograd.
+`energy.joint_energy(..., reverse_weight=0.)` enables this term with a positive
+weight, retaining the existing speed penalty. No backward maxstep/CCD is added.
+The four-entry base weight array retains its existing meaning.
+
 Array inputs are C-contiguous NumPy `float64` arrays on CPU. Shape/type checks
 occur at the binding boundary. No Torch autograd connection is created.
 Scalar arrays (`np.asarray(.5)`) and arbitrary sample batch shapes are accepted;

@@ -441,6 +441,67 @@ EnergyResult speed_energy(const std::vector<double>& cg, const std::vector<doubl
     return result;
 }
 
+EnergyResult reverse_energy(const std::vector<double>& cg, const std::vector<double>& cd,
+                            double t1, int n_g, int n_d, int derivative_order) {
+    if (!std::isfinite(t1) || t1 <= 0. || n_d < 5 || n_d > 15 || n_g < 1 ||
+        cg.size() != size_t(2*n_g) || cd.size() != size_t(n_d) ||
+        derivative_order < 0 || derivative_order > 2)
+        throw std::invalid_argument("Invalid reverse energy duration, control sizes or derivative order");
+    for (double d : cd) if (!std::isfinite(d)) throw std::invalid_argument("Nonfinite time control");
+    const int D=2*n_g+n_d, spans=n_d-3, offset=(n_d-5)*(n_d-2)/2;
+    EnergyResult result{0., std::vector<double>(derivative_order >= 1 ? D : 0, 0.),
+                       std::vector<double>(derivative_order >= 2 ? D*D : 0, 0.)};
+    constexpr long double nodes[]{-.861136311594052575224L, -.339981043584856264803L,
+                                  .339981043584856264803L, .861136311594052575224L};
+    constexpr long double weights[]{.347854845137453857373L, .652145154862546142627L,
+                                    .652145154862546142627L, .347854845137453857373L};
+    for (int span=0; span<spans; ++span) {
+        const auto& table=cubic_coefficients[offset+span];
+        long double controls[4]{}, poly[4]{};
+        for (int j=1; j<4; ++j) {
+            controls[j]=static_cast<long double>(cd[span+j])-cd[span];
+            for (int power=1; power<4; ++power) poly[power]+=controls[j]*table[j][power];
+        }
+        const long double a=3*poly[3], b=2*poly[2], c=poly[1];
+        std::vector<long double> cuts{0.L, 1.L};
+        auto add_root=[&](long double root) {if (root>0.L && root<1.L) cuts.push_back(root);};
+        if (a==0.L) {if (b!=0.L) add_root(-c/b);}
+        else if (b*b-4*a*c>=0.L) {
+            const long double q=-.5L*(b+std::copysign(std::sqrt(b*b-4*a*c), b));
+            add_root(q/a);
+            if (q!=0.L) add_root(c/q);
+        }
+        std::sort(cuts.begin(), cuts.end());
+        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+        for (size_t interval=1; interval<cuts.size(); ++interval) {
+            const long double middle=(cuts[interval-1]+cuts[interval])/2;
+            const long double half=(cuts[interval]-cuts[interval-1])/2;
+            if ((a*middle+b)*middle+c>=0.L) continue;
+            for (int q=0; q<4; ++q) {
+                const long double u=middle+half*nodes[q], w=weights[q]*half*t1/spans;
+                long double Tt[4]{}, rate=0.L;
+                for (int j=1; j<4; ++j) {
+                    Tt[j]=(table[j][1]+2*u*table[j][2]+3*u*u*table[j][3])*spans/t1;
+                    Tt[0]-=Tt[j];
+                    rate+=Tt[j]*controls[j];
+                }
+                result.value+=static_cast<double>(-w*rate*rate*rate/3);
+                if (derivative_order==0) continue;
+                for (int j=0; j<4; ++j) {
+                    result.gradient[2*n_g+span+j]+=static_cast<double>(-w*rate*rate*Tt[j]);
+                    if (derivative_order>=2) for (int h=0; h<4; ++h)
+                        result.hessian[(2*n_g+span+j)*D+2*n_g+span+h]+=
+                            static_cast<double>(-2*w*rate*Tt[j]*Tt[h]);
+                }
+            }
+        }
+    }
+    if (!std::isfinite(result.value)) throw std::overflow_error("Nonfinite reverse energy");
+    for (double v:result.gradient) if (!std::isfinite(v)) throw std::overflow_error("Nonfinite reverse gradient");
+    for (double v:result.hessian) if (!std::isfinite(v)) throw std::overflow_error("Nonfinite reverse Hessian");
+    return result;
+}
+
 EnergyResult squared_length_energy(const std::vector<double>& cg, const std::vector<double>& cd,
                                    int samples, int n_g, int n_d, int k, int derivative_order) {
     if (derivative_order < 0 || derivative_order > 2)

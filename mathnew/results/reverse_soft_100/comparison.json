@@ -1,0 +1,105 @@
+{
+  "identical_initial_controls_targets_centers": true,
+  "backward": {
+    "initial": {
+      "rate_threshold": -1e-10,
+      "agents_with_backward_rate": 0,
+      "min_g_dot": 0.0,
+      "sum_backward_progress": 0.0,
+      "max_backward_progress": 0.0,
+      "max_backward_distance_m": 0.0,
+      "sum_backward_distance_m": 0.0
+    },
+    "without_reverse": {
+      "rate_threshold": -1e-10,
+      "agents_with_backward_rate": 100,
+      "min_g_dot": -0.24437492307440745,
+      "sum_backward_progress": 118.22407696348114,
+      "max_backward_progress": 1.6075861480376248,
+      "max_backward_distance_m": 19.69109455913447,
+      "sum_backward_distance_m": 1321.7779147439198
+    },
+    "with_reverse": {
+      "rate_threshold": -1e-10,
+      "agents_with_backward_rate": 100,
+      "min_g_dot": -8.585157702601931e-05,
+      "sum_backward_progress": 0.0007468852865014641,
+      "max_backward_progress": 5.638911346766973e-05,
+      "max_backward_distance_m": 0.0008952857227457649,
+      "sum_backward_distance_m": 0.008599372853894912
+    }
+  },
+  "speed": {
+    "initial": {
+      "samples_per_agent": 40001,
+      "max_speed": 4.000000000000059,
+      "agents_over_2": 20,
+      "agents_over_2p001": 20,
+      "agents_over_2p01": 20,
+      "max_backward_physical_speed": 3.6993960321997015e-16,
+      "mean_fraction_over_2": 0.004880877978050548
+    },
+    "without_reverse": {
+      "samples_per_agent": 40001,
+      "max_speed": 2.0081941654946807,
+      "agents_over_2": 100,
+      "agents_over_2p001": 18,
+      "agents_over_2p01": 0,
+      "max_backward_physical_speed": 2.0068593573660842,
+      "mean_fraction_over_2": 0.0026879328016799573
+    },
+    "with_reverse": {
+      "samples_per_agent": 40001,
+      "max_speed": 2.000174922206757,
+      "agents_over_2": 100,
+      "agents_over_2p001": 0,
+      "agents_over_2p01": 0,
+      "max_backward_physical_speed": 0.0008447122928519952,
+      "mean_fraction_over_2": 2.49993750156246e-05
+    }
+  },
+  "derivative_verification": [
+    {
+      "n_g": 5,
+      "n_d": 5,
+      "cpp_max_absolute_errors": [
+        6.352747104407253e-22,
+        1.0164395367051604e-20,
+        1.3552527156068805e-19
+      ],
+      "python_max_absolute_errors": [
+        8.470329472543003e-22,
+        1.0164395367051604e-20,
+        5.421010862427522e-20
+      ]
+    },
+    {
+      "n_g": 7,
+      "n_d": 7,
+      "cpp_max_absolute_errors": [
+        6.505213034913027e-19,
+        3.469446951953614e-18,
+        1.3877787807814457e-17
+      ],
+      "python_max_absolute_errors": [
+        4.336808689942018e-19,
+        5.204170427930421e-18,
+        1.3877787807814457e-17
+      ]
+    },
+    {
+      "n_g": 15,
+      "n_d": 15,
+      "cpp_max_absolute_errors": [
+        3.469446951953614e-18,
+        8.673617379884035e-18,
+        2.42861286636753e-17
+      ],
+      "python_max_absolute_errors": [
+        4.336808689942018e-18,
+        8.673617379884035e-18,
+        2.42861286636753e-17
+      ]
+    }
+  ]
+}
