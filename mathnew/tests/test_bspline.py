@@ -1,8 +1,9 @@
-"""Numerical checks and a plot of the bases and their first two derivatives.
+"""Numerical checks of the bases and their first two derivatives.
 
-Running this file saves plots/bspline_basis.png next to it.
+Optional plot: python -m mathnew.tests.test_bspline --plot /tmp/bspline_basis.png
 """
 
+import argparse
 import importlib.util
 from pathlib import Path
 import sys
@@ -25,47 +26,47 @@ REFERENCE = BSpline(KNOTS, np.eye(7), 3)
 FUNCTIONS = (bspline.basis, bspline.basis_s, bspline.basis_ss)
 
 
+def plot_basis(output):
+    """Render basis curves only when explicitly requested."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+
+    samples = torch.linspace(0, 1, 1001, dtype=torch.float64)
+    figure = Figure(figsize=(11, 10), constrained_layout=True)
+    FigureCanvasAgg(figure)
+    axes = figure.subplots(3, 1, sharex=True)
+    figure.suptitle(r"Cubic B-spline basis ($k_g=4$, $n_g=7$)", fontsize=16)
+
+    titles = ("Basis values", "First derivatives", "Second derivatives")
+    ylabels = (
+        r"$N^g_{i,4}(s)$",
+        r"$\frac{dN^g_{i,4}}{ds}(s)$",
+        r"$\frac{d^2N^g_{i,4}}{ds^2}(s)$",
+    )
+    for axis, function, title, ylabel in zip(axes, FUNCTIONS, titles, ylabels):
+        values = function(samples).detach().numpy()
+        for i in range(7):
+            axis.plot(
+                samples.numpy(), values[:, i],
+                color=f"C{i}", linewidth=1.8, label=rf"$i={i}$",
+            )
+        for knot in (0.25, 0.5, 0.75):
+            axis.axvline(knot, color="0.65", linestyle="--", linewidth=0.9)
+        axis.axhline(0, color="0.7", linewidth=0.7, zorder=0)
+        axis.set_title(title, loc="left", fontsize=12)
+        axis.set_ylabel(ylabel, fontsize=13)
+        axis.set_xlim(0, 1)
+        axis.set_xticks([0, 0.25, 0.5, 0.75, 1])
+        axis.grid(axis="y", alpha=0.2)
+        axis.spines[["top", "right"]].set_visible(False)
+
+    axes[0].legend(loc="upper center", ncol=7, frameon=False)
+    axes[-1].set_xlabel(r"$s$", fontsize=13)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(output, dpi=160)
+
+
 class TestBSpline(unittest.TestCase):
-    def test_plot_basis_functions(self):
-        """Save a visual comparison; numerical assertions are in the other tests."""
-        from matplotlib.backends.backend_agg import FigureCanvasAgg
-        from matplotlib.figure import Figure
-
-        samples = torch.linspace(0, 1, 1001, dtype=torch.float64)
-        figure = Figure(figsize=(11, 10), constrained_layout=True)
-        FigureCanvasAgg(figure)
-        axes = figure.subplots(3, 1, sharex=True)
-        figure.suptitle(r"Cubic B-spline basis ($k_g=4$, $n_g=7$)", fontsize=16)
-
-        titles = ("Basis values", "First derivatives", "Second derivatives")
-        ylabels = (
-            r"$N^g_{i,4}(s)$",
-            r"$\frac{dN^g_{i,4}}{ds}(s)$",
-            r"$\frac{d^2N^g_{i,4}}{ds^2}(s)$",
-        )
-        for axis, function, title, ylabel in zip(axes, FUNCTIONS, titles, ylabels):
-            values = function(samples).detach().numpy()
-            for i in range(7):
-                axis.plot(
-                    samples.numpy(), values[:, i],
-                    color=f"C{i}", linewidth=1.8, label=rf"$i={i}$",
-                )
-            for knot in (0.25, 0.5, 0.75):
-                axis.axvline(knot, color="0.65", linestyle="--", linewidth=0.9)
-            axis.axhline(0, color="0.7", linewidth=0.7, zorder=0)
-            axis.set_title(title, loc="left", fontsize=12)
-            axis.set_ylabel(ylabel, fontsize=13)
-            axis.set_xlim(0, 1)
-            axis.set_xticks([0, 0.25, 0.5, 0.75, 1])
-            axis.grid(axis="y", alpha=0.2)
-            axis.spines[["top", "right"]].set_visible(False)
-
-        axes[0].legend(loc="upper center", ncol=7, frameon=False)
-        axes[-1].set_xlabel(r"$s$", fontsize=13)
-        output = Path(__file__).resolve().parent / "plots" / "bspline_basis.png"
-        output.parent.mkdir(parents=True, exist_ok=True)
-        figure.savefig(output, dpi=160)
-
     def test_against_scipy_at_grid_knots_and_neighbours(self):
         points = list(np.linspace(0, 1, 501))
         for knot in np.unique(KNOTS):
@@ -177,4 +178,9 @@ class TestBSpline(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plot", type=Path)
+    args, test_args = parser.parse_known_args()
+    if args.plot is not None:
+        plot_basis(args.plot)
+    unittest.main(argv=[sys.argv[0], *test_args])

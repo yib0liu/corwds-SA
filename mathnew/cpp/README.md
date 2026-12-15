@@ -309,7 +309,7 @@ same function names and return shapes, taking tensors instead of NumPy arrays.
 From `crowds-SA`:
 
 ```bash
-python mathnew/tests/bench_energy_four_backends.py --samples 17 65 300 --json mathnew/tests/energy_four_backends_benchmark.json
+python mathnew/tests/bench_energy_four_backends.py --samples 17 65 300 --json /tmp/energy-four-backends.json
 ```
 
 Each timed call returns the energy, full control gradient, and full control
@@ -338,9 +338,8 @@ python mathnew/tests/bench_control_derivatives.py --comparison all --n-g 10 --n-
 python mathnew/tests/bench_energy_four_backends.py --n-g 10 --n-d 6 --k 5 --samples 65 --json /tmp/energy-variable.json
 ```
 
-Checked-in benchmark JSON files record their original seven-control configuration
-and source fingerprints. They are historical measurements, not timings for other
-counts or the current generalized kernels.
+Write benchmark output to a temporary directory. Retain final experiment reports
+in `mathnew/results/`; the test directory contains source files only.
 
 ## Independent control counts
 

@@ -2,7 +2,7 @@
 
 | Directory | Result |
 |---|---|
-| `t40_adaptive_range_ablation` | Current four-/five-energy runs, 10, 50 and 100 agents, 40 seconds |
+| `t40_adaptive_range_ablation` | Current five-energy run, 100 agents, 40 seconds |
 | `range_barrier_duration_100` | Current five-energy validation, 100 agents, 20 and 60 seconds |
 | `circle_sdf_30x30` | Shared 30×30 scene and SDF plots |
 | `independent_geometry_100`, `independent_geometry_100_t40`, `independent_geometry_100_t40_overspeed` | Initialization fixtures and their source chain |
@@ -22,14 +22,11 @@ Earlier benchmarks retain the configurations recorded in their reports.
 Relative-gradient termination remains distinguished from absolute-gradient convergence.
 The room-wall results do not validate the newly documented circle-softmin field.
 
-[Adaptive time-barrier benchmark](t40_adaptive_range_ablation/REPORT.md): the same
-40-second fixture and solver settings, with continuous time-barrier integration.
-All four-energy cases and the 10-agent five-energy case reached absolute-gradient
-tolerance. The 50- and 100-agent five-energy cases reached relative-gradient
-tolerance in 658 and 952 steps, taking 101.962 and 285.293 seconds. Accurate
-integration increased runtime; it is not a speed improvement. All six final
-time maps passed the full-interval range check. Plots and 40-second animations
-are saved for every case.
+[Adaptive time-barrier benchmark](t40_adaptive_range_ablation/REPORT.md): only the
+100-agent speed-enabled run is retained, with its configuration, controls, plots,
+and 40-second animations. It reached relative-gradient tolerance in 952 steps
+and 285.293 seconds; final time-map bounds passed the full-interval check.
+Smaller and speed-disabled cases were removed at the user's request.
 
 [100-agent duration validation](range_barrier_duration_100/REPORT.md): after the
 40-second baseline, identical controls/targets/geometry were run at 20 and 60
@@ -41,9 +38,8 @@ continuous time-range checks, and physical-time animation checks passed.
 
 Cleanup on 2026-12-14 removed two failed random-target runs, the superseded
 fixed-65-point benchmark, and the obsolete small-scene initialization preview.
-The fixed-point benchmark's complete six-case outcome summary, including the
-50-/100-agent failures at 1,500 iterations, remains in
-[comparison.json](t40_adaptive_range_ablation/comparison.json).
+The 100-agent fixed-point failure at 1,500 iterations and its adaptive-integral
+comparison remain in [comparison.json](t40_adaptive_range_ablation/comparison.json).
 [Validation notes](../docs/ENERGY_VALIDATION.md) retain the failure conclusions.
 Successful run data, plots, animations, and shared input fixtures are preserved.
 

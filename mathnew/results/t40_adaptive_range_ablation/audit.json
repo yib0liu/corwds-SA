@@ -1,0 +1,41 @@
+{
+  "runs": [
+    {
+      "case": "speed_1_100",
+      "original_fixture_prefix_exact": true,
+      "target_is_initial_spatial_endpoint": true,
+      "fixed_P0_and_d0_exact": true,
+      "final_continuous_time_domain_valid": true,
+      "free_parameters": 3400,
+      "animation_metadata": [
+        {
+          "file": "motion_100.mp4",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        },
+        {
+          "file": "motion_100.gif",
+          "programs": [],
+          "streams": [
+            {
+              "r_frame_rate": "10/1",
+              "nb_frames": "400"
+            }
+          ],
+          "format": {
+            "duration": "40.000000"
+          }
+        }
+      ]
+    }
+  ],
+  "scope": "Retained 100-agent run: initialization, fixed controls, continuous range, and animation checks."
+}
