@@ -29,7 +29,7 @@ class TermEvaluator:
     """Use existing C++ kernels, requesting gradients without Hessians."""
 
     def __init__(self, settings, weights, targets, *, centers=None, geometry=None,
-                 wall_enabled=False):
+                 wall_enabled=False, pair_weight=0., pair_settings=None):
         self.cfg = {key: value for key, value in settings.items() if key != 'k_d'}
         self.ng, self.nd = settings['n_g'], settings['n_d']
         self.dimension = 2*self.ng+self.nd
@@ -41,6 +41,13 @@ class TermEvaluator:
         self.term_weights = np.r_[self.weights[:3], self.weights[3], self.weights[3],
                                   settings.get('reverse_weight', 0.),
                                   settings.get('wall_weight', 0.) if self.wall_enabled else 0.]
+        self.pair_weight = pair_weight
+        self.pair_settings = pair_settings
+        self.names = NAMES+('pair_collision',) if pair_weight else NAMES
+        if pair_weight:
+            self.term_weights = np.r_[self.term_weights, pair_weight]
+        self.minimum_pair_distance = float('inf')
+        self.active_pairs = set()
         # Only P0.x, P0.y and d0 are fixed in this experiment family.
         self.free = np.ones(self.dimension, dtype=bool)
         self.free[[0, 1, 2*self.ng]] = False
@@ -81,8 +88,8 @@ class TermEvaluator:
 
     def evaluate(self, controls):
         controls = np.asarray(controls).reshape(-1, self.dimension)
-        values = np.zeros((len(controls), len(NAMES)))
-        gradients = np.zeros((len(controls), len(NAMES), self.dimension))
+        values = np.zeros((len(controls), len(self.names)))
+        gradients = np.zeros((len(controls), len(self.names), self.dimension))
         for agent, (row, target) in enumerate(zip(controls, self.targets)):
             for term in range(len(NAMES)):
                 if self.term_weights[term] == 0:
@@ -92,13 +99,43 @@ class TermEvaluator:
                 else:
                     value, gradient = self._call(row, target, term)
                 values[agent, term], gradients[agent, term] = value, gradient
+        if self.pair_weight:
+            e, g, _ = energy.pair_collision_energy(np.ascontiguousarray(controls),
+                            derivative_order=1, **self.pair_settings)
+            # Half of each pair value is attributed to each agent for display;
+            # gradients are the full coupled objective's true agent blocks.
+            cfg = self.pair_settings
+            tau = np.linspace(0., 1., cfg['samples'])
+            T = BSpline(knots(self.nd, 4), np.eye(self.nd), 3)(tau)
+            N = BSpline(knots(self.ng, cfg['k_g']), np.eye(self.ng), cfg['k_g']-1)
+            points = np.array([N(T@row[2*self.ng:])@row[:2*self.ng].reshape(-1, 2)
+                               for row in controls])
+            a, b = np.triu_indices(len(controls), 1)
+            rho = np.linalg.norm(points[a]-points[b], axis=-1)
+            if rho.size:
+                self.minimum_pair_distance = min(self.minimum_pair_distance, float(rho.min()))
+            d = rho-cfg['minimum_distance']
+            if np.any(d<=0.):
+                raise ValueError('Accepted iterate has infeasible sampled inter-agent distance')
+            h = cfg['activation_distance']
+            active = d<h
+            self.active_pairs.update(zip(a[np.any(active, axis=1)].tolist(),
+                                         b[np.any(active, axis=1)].tolist()))
+            v = np.zeros_like(d)
+            v[active] = -(d[active]-h)**2*np.log(d[active]/h)
+            w = np.full(cfg['samples'], cfg['t1']/(cfg['samples']-1)); w[[0, -1]] *= .5
+            pair_values = v@w*self.pair_weight
+            np.add.at(values[:, -1], a, pair_values/2)
+            np.add.at(values[:, -1], b, pair_values/2)
+            gradients[:, -1] = self.pair_weight*g.reshape(controls.shape)
+            np.testing.assert_allclose(pair_values.sum(), self.pair_weight*e, rtol=2e-10, atol=2e-9)
         if not np.all(np.isfinite(values)) or not np.all(np.isfinite(gradients)):
             raise ValueError('Nonfinite energy audit result')
         # Keep raw signs: polynomial quadrature near a zero-rate interval can
         # produce tiny negative roundoff. The report exposes it without clipping.
         if values.min() < -NEGATIVE_VALUE_TOLERANCE:
             agent, term = np.unravel_index(np.argmin(values), values.shape)
-            raise ValueError(f'Materially negative weighted {NAMES[term]} energy '
+            raise ValueError(f'Materially negative weighted {self.names[term]} energy '
                              f'{values[agent, term]} at agent {agent}; '
                              f'diagnostic tolerance is {NEGATIVE_VALUE_TOLERANCE}')
         return values, gradients
@@ -107,8 +144,14 @@ class TermEvaluator:
         options = dict(self.cfg)
         if not self.wall_enabled:
             options['wall_weight'] = 0.
-        return energy.joint_energy(np.ascontiguousarray(controls), self.targets, self.weights,
+        value, gradient = energy.joint_energy(np.ascontiguousarray(controls), self.targets, self.weights,
                                    sdf=self.field, derivative_order=1, **options)[:2]
+        if self.pair_weight:
+            e, g, _ = energy.pair_collision_energy(np.ascontiguousarray(controls),
+                              derivative_order=1, **self.pair_settings)
+            value += self.pair_weight*e
+            gradient = gradient+self.pair_weight*g
+        return value, gradient
 
 
 def independent_boundary(cd, settings, side):
@@ -170,13 +213,15 @@ def audit_iterations(directory):
     count, agents = len(parameters), len(saved['initial'])
     evaluator = TermEvaluator(result['settings'], result['weights'], saved['targets'],
                               centers=saved['centers'] if 'centers' in saved else None,
-                              geometry=result.get('geometry'), wall_enabled=result['wall_enabled'])
+                              geometry=result.get('geometry'), wall_enabled=result['wall_enabled'],
+                              pair_weight=result.get('pair_weight', 0.), pair_settings=result.get('pair_settings'))
+    names = evaluator.names
     if result.get('fixed_controls') != ['P0.x', 'P0.y', 'd0']:
         raise ValueError('This audit expects the saved fixed controls P0.x, P0.y and d0')
     parameters = parameters.reshape(count, agents, evaluator.dimension)
     np.testing.assert_array_equal(parameters[0], saved['initial'])
     np.testing.assert_array_equal(parameters[-1], saved['final'])
-    values = np.empty((count, agents, len(NAMES)))
+    values = np.empty((count, agents, len(names)))
     gradient_l2 = np.empty_like(values)
     gradient_max = np.empty_like(values)
     total_gradients = np.empty_like(parameters)
@@ -241,13 +286,13 @@ def audit_iterations(directory):
                 np.testing.assert_allclose(actual_value, reference_value, rtol=2e-8, atol=2e-11)
                 np.testing.assert_allclose(actual_gradient[2*evaluator.ng:], reference_gradient,
                                            rtol=2e-7, atol=2e-10)
-                boundary_checks.append(dict(side=NAMES[term], snapshot=snapshot, agent=agent,
+                boundary_checks.append(dict(side=names[term], snapshot=snapshot, agent=agent,
                     value_error=float(abs(actual_value-reference_value)),
                     gradient_error_max=float(np.max(np.abs(actual_gradient[2*evaluator.ng:]-reference_gradient))),
                     independent_quadrature_error_estimate=error))
 
     terms = {}
-    for index, name in enumerate(NAMES):
+    for index, name in enumerate(names):
         peak = int(np.argmax(term_values[:, index]))
         gradient_peak = int(np.argmax(term_gradient_l2[:, index]))
         terms[name] = dict(
@@ -287,7 +332,7 @@ def audit_iterations(directory):
     value_levels = np.array([0., 1e-12, 1e-9, 1e-6, 1e-3, 1.])
     magnitude_counts = np.stack([np.count_nonzero(values > level, axis=1) for level in value_levels], axis=-1)
     output = directory/'iteration_energy_audit.npz'
-    np.savez_compressed(output, names=np.array(NAMES), weighted_values=values,
+    np.savez_compressed(output, names=np.array(names), weighted_values=values,
         free_gradient_l2=gradient_l2, free_gradient_max=gradient_max,
         total_free_gradient_l2=total_gradient_l2, total_free_gradient_max=total_gradient_max,
         total_term_values=term_values, total_term_free_gradient_l2=term_gradient_l2,
@@ -308,20 +353,23 @@ def audit_iterations(directory):
         negative_weighted_value_failure_threshold=-NEGATIVE_VALUE_TOLERANCE,
         value_magnitude_levels=value_levels.tolist(),
         maximum_agents_above_value_levels={name: magnitude_counts[:, index].max(axis=0).tolist()
-                                           for index, name in enumerate(NAMES)},
+                                           for index, name in enumerate(names)},
         terms=terms, combined_objective_verification=verification,
         independent_boundary_verification=boundary_checks,
         final_total_value=float(term_values[-1].sum()), final_free_gradient_l2=float(total_gradient_l2[-1]),
         final_free_gradient_max=float(total_gradient_max[-1]), audit_seconds=perf_counter()-started,
+        pair_feasibility=dict(enabled=bool(evaluator.pair_weight), settings=evaluator.pair_settings,
+            minimum_recorded_distance=evaluator.minimum_pair_distance if evaluator.pair_weight else None,
+            distinct_active_pairs=len(evaluator.active_pairs)),
         arrays_file=output.name, plot_file='iteration_energy_history.png')
     (directory/'iteration_energy_audit.json').write_text(json.dumps(report, indent=2))
-    plot_history(directory, term_values, term_gradient_l2, active_agents, values.max(axis=1))
+    plot_history(directory, term_values, term_gradient_l2, active_agents, values.max(axis=1), names=names)
     print(json.dumps({name: {key: term[key] for key in ('agents_ever_positive', 'peak_value',
                        'peak_free_gradient_l2')} for name, term in terms.items()}, indent=2), flush=True)
     return report
 
 
-def plot_history(directory, term_values, term_gradients, active_agents, maximum_agent_values):
+def plot_history(directory, term_values, term_gradients, active_agents, maximum_agent_values, names=NAMES):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -330,7 +378,7 @@ def plot_history(directory, term_values, term_gradients, active_agents, maximum_
     labels = ('Total weighted energy', 'Free-gradient L2 norm',
               'Agents with strictly positive energy', 'Largest per-agent weighted energy')
     for axis, data, label in zip(axes.flat, series, labels):
-        for index, name in enumerate(NAMES):
+        for index, name in enumerate(names):
             axis.plot(data[:, index], label=name, linewidth=1.4)
         axis.set_ylabel(label)
         axis.grid(alpha=.25)

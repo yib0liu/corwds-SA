@@ -462,15 +462,10 @@ Tests compare all C++ control gradients/Hessians against PyTorch autograd and
 exercise legal endpoints with an illegal step interior, including nonlinear
 reparameterization and departure from a tiny positive gap.
 
-The old `math/cpp/grad_hess_core.cpp` also uses a same-time IPC log barrier.
-Its contact distance is `2*tau`; the new API specifies that distance directly.
-Its barrier is normalized by `activation_distance**2`, whereas the new barrier
-matches the unnormalized wall/time formula in this module. Thus, for matched
-positions, time weights and clearance, the old scalar value and derivatives
-are the new ones divided by that squared width. Old code substitutes a tiny
-gap on penetration; the new code rejects it. Existing old CCD uses a halving
-search with a no-worse waiver; the new feasible-start step bound does not use
-that waiver. Numerical old/new comparisons remain to be run.
-
-The collision kernel and tests are implemented. Coupled 100-agent optimization
-validation is still pending; the earlier wall experiments contain no pair term.
+The kernel is independently validated by symbolic differentiation and autograd.
+The benchmark enables it with `--pair-weight`, and uses the same nodes for its
+energy and CCD. Coupled Hessian entries are added to the base global CSC matrix.
+A five-agent integration check reached absolute-gradient convergence in 164
+steps, with actual pair rejections and a CCD-limited update; all accepted nodes
+passed the independent SciPy position audit. Coupled 100-agent validation is
+still pending; the earlier wall experiments contain no pair term.

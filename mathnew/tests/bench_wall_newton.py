@@ -175,8 +175,18 @@ def run(args):
         targets=initial[:,:2*ng].reshape(-1,ng,2)[:,-1].copy()
     weights=np.array([1.,args.target_weight,args.speed_weight,1.])
     wall_enabled=not args.without_wall and cfg['wall_weight']!=0.
+    pair_weight=getattr(args,'pair_weight',0.)
+    if not np.isfinite(pair_weight) or pair_weight<0.:
+        raise ValueError('Pair weight must be finite and nonnegative')
+    pair_cfg=dict(t1=args.t1,samples=getattr(args,'pair_samples',401),
+                  minimum_distance=getattr(args,'pair_distance',.6),
+                  activation_distance=getattr(args,'pair_activation_distance',.25),
+                  n_g=ng,n_d=nd,k_g=kg)
     counters=dict(wall_rejections=0,time_rejections=0,wall_limited_steps=0,time_limited_steps=0,
-                  min_wall_step=1.,min_time_step=1.)
+                  min_wall_step=1.,min_time_step=1.,pair_rejections=0,pair_limited_steps=0,
+                  min_pair_step=1.)
+    cost=dict(pair_energy_seconds=0.,base_energy_seconds=0.,ccd_seconds=0.,
+              pair_calls=[0,0,0],max_hessian_nonzeros=0)
     def validate(x):
         data=x.reshape(-1,D)
         if weights[3]!=0.:
@@ -194,13 +204,34 @@ def run(args):
     progress=perf_counter()
     def objective(x,derivative_order=2):
         nonlocal progress
+        pair=None
+        if pair_weight:
+            begin=perf_counter()
+            try:
+                pair=energy.pair_collision_energy(x.reshape(-1,D),derivative_order=derivative_order,**pair_cfg)
+            except ValueError:
+                counters['pair_rejections']+=1
+                raise
+            finally:
+                cost['pair_energy_seconds']+=perf_counter()-begin
+                cost['pair_calls'][derivative_order]+=1
+        begin=perf_counter()
         e,g,csc=energy.joint_energy(x.reshape(-1,D),targets,weights,sdf=field if wall_enabled else None,
                                    derivative_order=derivative_order,**{k:v for k,v in cfg.items() if k!='k_d'})
+        cost['base_energy_seconds']+=perf_counter()-begin
+        h=sparse.csc_matrix(csc,shape=(x.size,x.size)) if derivative_order==2 else None
+        if pair is not None:
+            e+=pair_weight*pair[0]
+            if derivative_order>=1:g=g+pair_weight*pair[1]
+            if derivative_order==2:
+                h=h+pair_weight*sparse.csc_matrix(pair[2],shape=h.shape)
+        if h is not None:cost['max_hessian_nonzeros']=max(cost['max_hessian_nonzeros'],h.nnz)
         if perf_counter()-progress>=30.:
             print(f'Current trial energy: {e:.9g}; time-domain rejections: {counters["time_rejections"]}',flush=True)
             progress=perf_counter()
-        return e,g,sparse.csc_matrix(csc,shape=(x.size,x.size)) if derivative_order==2 else None
+        return e,g,h
     def maxstep(x0,x1):
+        begin=perf_counter()
         a,b=x0.reshape(-1,D),x1.reshape(-1,D)
         wall=1. if not wall_enabled else energy.circle_wall_step_size(a,b,centers,radius=.12,samples=Q,
                                           n_g=ng,n_d=nd,k_g=kg,**geometry)
@@ -209,10 +240,22 @@ def run(args):
         counters["time_limited_steps"]+=int(time<1.)
         counters["min_wall_step"]=min(counters["min_wall_step"],wall)
         counters["min_time_step"]=min(counters["min_time_step"],time)
-        return min(wall,time)
+        cap=min(wall,time)
+        if pair_weight and cap>0.:
+            # First bound the time domain so pair evaluation is defined along
+            # the candidate segment. Convert the pair fraction back to x0->x1.
+            pair=energy.pair_collision_step_size(a,np.ascontiguousarray(a+cap*(b-a)),
+                    **{k:v for k,v in pair_cfg.items() if k!='activation_distance'})
+            counters['pair_limited_steps']+=int(pair<1.)
+            counters['min_pair_step']=min(counters['min_pair_step'],pair)
+            cap*=pair
+        cost['ccd_seconds']+=perf_counter()-begin
+        return cap
     free=np.ones(initial.shape,dtype=bool)
     free[:,:2]=False;free[:,2*ng]=False
     validate(initial.ravel())
+    if pair_weight:
+        energy.pair_collision_energy(initial,derivative_order=0,**pair_cfg)
     velocities=[];sampled_peaks=[];initial_positions=[];wall_values=[];speed_values=[]
     for row in initial:
         cg=row[:2*ng].reshape(ng,2).copy();cd=row[2*ng:].copy()
@@ -238,6 +281,7 @@ def run(args):
                  target_mode=args.target_mode,
                  fixed_controls=['P0.x','P0.y','d0'],free_parameters=int(free.sum()),
                  wall_enabled=wall_enabled,scene=str(args.scene),
+                 pair_weight=pair_weight,pair_settings=pair_cfg,
                  min_target_wall_gap=float(target_gaps.min()),
                  weights=weights.tolist(),time_min=float(gmin.min()),time_max=float(gmax.max()),
                  min_sampled_wall_gap=float(gaps.min()),wall_active_agents=int(np.count_nonzero(wall_values)),
@@ -293,6 +337,8 @@ def run(args):
     final=result.pop('parameters').reshape(-1,D)
     np.testing.assert_array_equal(final[~free],initial[~free])
     validate(final.ravel())
+    if pair_weight:
+        energy.pair_collision_energy(final,derivative_order=0,**pair_cfg)
     print(f'{args.agents} agents: {result["status"]}, {result["iterations"]} steps, {elapsed:.3f}s',flush=True)
     fmin,fmax=time_map_bounds(final[:,2*ng:],n_d=nd)
     final_points=np.einsum('qi,aic->aqc',N,final[:,:2*ng].reshape(-1,ng,2))
@@ -313,6 +359,7 @@ def run(args):
                   final_d_last_range=[float(final[:,-1].min()),float(final[:,-1].max())],
                   changed_d_last_agents=int(np.count_nonzero(final[:,-1]!=initial[:,-1])),
                   weights=weights.tolist(),wall_enabled=wall_enabled,scene=str(args.scene))
+    result.update(pair_weight=pair_weight,pair_settings=pair_cfg,cost=cost)
     np.savez_compressed(args.output/'curves.npz',initial=initial,final=final,targets=targets,centers=centers)
     (args.output/'results.json').write_text(json.dumps(result,indent=2))
     animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene)
@@ -335,7 +382,11 @@ def run(args):
         'Solver settings and iteration diagnostics '
         'are saved in results.json. Timing includes the joint solve only.\n\n'
         'Initialization wall legality uses 65 spatial samples per agent; it is not a whole-curve certificate. '
-        'No agent-agent collision term is included.\n\n'
+        f'Inter-agent collision weight: {pair_weight:g}; same-time samples: {pair_cfg["samples"]}; '
+        f'minimum center distance: {pair_cfg["minimum_distance"]:g} m. '
+        'Pair feasibility and CCD run only when this weight is positive. '
+        'Pair CCD is continuous along the control update at those time nodes; '
+        'physical motion between time nodes is not certified.\n\n'
         f'![Initialization](initialization.png)\n\n![Speed profiles](initial_speeds.png)\n\n'
         f'![Initial and final paths](paths_{args.agents}.png)\n\n'
         f'![Physical-time animation](motion_{args.agents}.gif)\n\n[MP4](motion_{args.agents}.mp4)\n')
@@ -350,6 +401,10 @@ if __name__=='__main__':
     parser.add_argument('--target-weight',type=float,default=10.,help='Weight on the final spatial control point target penalty')
     parser.add_argument('--speed-weight',type=float,default=1.)
     parser.add_argument('--reverse-weight',type=float,default=0.,help='Soft penalty on negative physical-time progress rate; no hard monotonicity constraint')
+    parser.add_argument('--pair-weight',type=float,default=0.)
+    parser.add_argument('--pair-samples',type=int,default=401)
+    parser.add_argument('--pair-distance',type=float,default=.6)
+    parser.add_argument('--pair-activation-distance',type=float,default=.25)
     parser.add_argument('--target-mode',choices=['endpoint','fixture'],default='endpoint')
     parser.add_argument('--path-length',type=float,nargs=2,default=(8.,16.),metavar=('MIN','MAX'),help='Spatial longitudinal extent in meters, independent of speed')
     parser.add_argument('--agents',type=int,default=100)

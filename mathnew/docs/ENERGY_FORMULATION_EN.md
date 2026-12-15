@@ -851,6 +851,16 @@ Initial settings: $r=0.6$ m, $\hat d=0.25$ m, $Q=401$ for $t_1=40$ s.
 These are configurable. Feasibility is enforced at these samples; the finite
 grid alone gives no bound on separation between consecutive times.
 
+Here $r$ specifies the required separation; $\hat d$ specifies how early
+repulsion activates. The sum retains every active pair without selecting a
+nearest agent. Close to activation, with $\delta=\hat d-d$,
+$$
+b(\hat d-\delta)=-\delta^2\log(1-\delta/\hat d)
+=\frac{\delta^3}{\hat d}+O(\delta^4).
+$$
+Thus the quadratic prefactor joins the logarithmic barrier to zero through
+second order while preserving its divergence at contact.
+
 ### 15.1 Scalar derivatives and regularity
 
 For $0<d<\hat d$,
@@ -866,6 +876,9 @@ first two derivatives match zero; at $d\downarrow0$, the value diverges.
 On the feasible domain $\rho>r>0$, distance is smooth. With simple internal
 spatial knots and $k_g\ge4$, $p$ is $C^2$ in the controls, so the sampled
 collision energy is $C^2$ in all controls. The current $k_g=5$ satisfies this.
+The transverse curvature in relative-position coordinates is $b'(d)/\rho<0$
+inside the active band. Consequently the smooth collision energy is nonconvex;
+its exact Hessian can be indefinite.
 
 ### 15.2 Derivatives with respect to all controls
 
