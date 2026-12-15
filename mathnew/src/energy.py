@@ -157,8 +157,7 @@ def time_range_energy(c_g, c_d, t1, samples, *, activation_distance=1e-2,
                              if span < np.longdouble(j)*spans/(samples-1) < span+1]
             seeds = sorted(set(seeds))
 
-            def gap(u):
-                z = np.asarray(u)-anchor
+            def gap(z):
                 return ((shifted[3]*z+shifted[2])*z+shifted[1])*z+shifted[0]
 
             def crossing(left, right, level):
@@ -175,8 +174,8 @@ def time_range_energy(c_g, c_d, t1, samples, *, activation_distance=1e-2,
 
             def quadrature(left, right, rule):
                 nodes, weights = rule
-                u = (left+right)/2+(right-left)/2*nodes
-                d = gap(u)
+                offsets = (left+right)/2+(right-left)/2*nodes
+                d = gap(offsets)
                 if not np.all(np.isfinite(d) & (d > 0)):
                     raise ValueError(f"Time-range quadrature encountered invalid gaps: {d}")
                 delta = d-h
@@ -187,15 +186,15 @@ def time_range_energy(c_g, c_d, t1, samples, *, activation_distance=1e-2,
                 inactive = d >= h
                 f[inactive] = f1[inactive] = f2[inactive] = 0
                 # Partition of unity matches the common-origin gap polynomial.
-                z = np.where(u <= .5, u, 1-u)
-                coefficients = np.where((u <= .5)[:, None, None], table[span],
-                                        table[spans-1-span])
-                T = ((coefficients[:, :, 3]*z[:, None]+coefficients[:, :, 2])*z[:, None]
-                     +coefficients[:, :, 1])*z[:, None]+coefficients[:, :, 0]
+                z = (1-anchor)-offsets if reflected else anchor+offsets
+                coefficients = table[spans-1-span if reflected else span]
+                T = ((coefficients[:, 3]*z[:, None]+coefficients[:, 2])*z[:, None]
+                     +coefficients[:, 1])*z[:, None]+coefficients[:, 0]
                 T[:, 0] = 1-T[:, 1:].sum(axis=1)
-                T = np.where((u <= .5)[:, None], T, T[:, ::-1])
+                if reflected:
+                    T = T[:, ::-1]
                 integrands = np.column_stack((f, sign*f1[:, None]*T,
-                    (f2[:, None, None]*T[:, :, None]*T[:, None, :]).reshape(len(u), 16)))
+                    (f2[:, None, None]*T[:, :, None]*T[:, None, :]).reshape(len(offsets), 16)))
                 return weights @ integrands*((right-left)/2*scale)
 
             def integrate(left, right, depth=0):
@@ -239,6 +238,8 @@ def time_range_energy(c_g, c_d, t1, samples, *, activation_distance=1e-2,
                         ((coefficients[3]*z+coefficients[2])*z+coefficients[1])*z+coefficients[0],
                         direction*(coefficients[1]+2*coefficients[2]*z+3*coefficients[3]*z*z),
                         coefficients[2]+3*coefficients[3]*z, direction*coefficients[3])])
+                # Keep nodes and subdivision coordinates relative to the minimum.
+                left, right = left-anchor, right-anchor
                 if dl >= h:
                     left = crossing(left, right, h)
                     dl = gap(left)

@@ -95,5 +95,28 @@ class TestCircleSDF(unittest.TestCase):
             with self.assertRaises(ValueError):backend.circle_sdf(convert([[0.,0.]]),convert([[0.,0.]]),circle_radius=.3,beta=30.)
             with self.assertRaises(ValueError):backend.circle_sdf(convert([[1.,0.]]),convert([[0.,0.]]),circle_radius=.3,beta=0.)
 
+    def test_ccd_allows_departure_from_tiny_wall_gap(self):
+        centers=np.array([[0.,0.]])
+        x0=np.r_[np.tile([.62+1e-13,0.],(5,1)).ravel(),np.full(7,.5)][None,:]
+        x1=x0.copy();x1[0,:10:2]+=1.
+        alpha=cpp.circle_wall_step_size(x0,x1,centers,circle_radius=.5,beta=30.,
+                                        radius=.12,samples=9,n_g=5,n_d=7)
+        self.assertEqual(alpha,1.)
+
+    def test_softmin_quadratic_lower_bound(self):
+        rng=np.random.default_rng(301)
+        centers=rng.normal(size=(9,2))
+        points=rng.normal(size=(40,2))
+        motion=rng.normal(size=(40,2))
+        for beta in (1.,30.):
+            value,gradient,H=cpp.circle_sdf(points,centers,circle_radius=.5,beta=beta)
+            self.assertGreaterEqual(np.linalg.eigvalsh(H).min(),-beta-1e-12)
+            slope=np.einsum('qi,qi->q',gradient,motion)
+            curvature=beta*np.sum(motion**2,axis=1)
+            for alpha in (.001,.1,1.,3.):
+                trial=cpp.circle_sdf(points+alpha*motion,centers,circle_radius=.5,beta=beta)[0]
+                lower=value+alpha*slope-.5*alpha**2*curvature
+                self.assertTrue(np.all(trial>=lower-2e-12))
+
 
 if __name__=='__main__':unittest.main()

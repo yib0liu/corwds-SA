@@ -239,6 +239,44 @@ class TestTimeRangeEnergy(unittest.TestCase):
                 for actual, expected in zip(evaluate(cd, samples), (value, gradient, hessian)):
                     np.testing.assert_allclose(actual, expected, rtol=2e-9, atol=2e-11)
 
+    def test_tiny_endpoint_gap_against_closed_form_integral(self):
+        # Affine time map: the integral and uniform-control directional
+        # derivatives have closed forms, even at an endpoint gap near 1e-12.
+        cg = np.zeros((5, 2))
+        knots = np.r_[np.zeros(4), [.25, .5, .75], np.ones(4)]
+        greville = np.array([knots[j+1:j+4].mean() for j in range(7)])
+        start, end, h, t1 = .125, 1-2.**-40, .01, 40.
+        cd = start+(end-start)*greville
+        d = 1-end
+        primitive = (-(d**3/3-h*d*d+h*h*d)*np.log(d/h)
+                     +d**3/9-h*d*d/2+h*h*d)
+        b = -(d-h)**2*np.log(d/h)
+        b1 = -2*(d-h)*np.log(d/h)-(d-h)**2/d
+        expected = t1/(end-start)*np.array([11*h**3/18-primitive, b, -b1])
+        for backend in (cpp, python):
+            controls = (cg, cd) if backend is cpp else tuple(map(torch.from_numpy, (cg, cd)))
+            for samples in (2, 65):
+                e, g, H = backend.time_range_energy(*controls, t1, samples, n_g=5, n_d=7)
+                actual = [float(e), np.asarray(g)[10:].sum(), np.asarray(H)[10:, 10:].sum()]
+                np.testing.assert_allclose(actual, expected, rtol=2e-9, atol=2e-11)
+
+    def test_saved_100_agent_endpoint_trial(self):
+        # Agent 95 in random-map seed 20261218. Absolute-coordinate Gauss nodes
+        # caused refinement to fail although the entire time map was feasible.
+        cd = np.array([float.fromhex(v) for v in (
+            '0x1.47ae147ae147bp-8', '0x1.25de5b83de973p-2', '0x1.32a01fba0f157p-1',
+            '0x1.0aee43332c9d5p-1', '0x1.05709dc2083b7p-1', '0x1.674eba2611c8ap-1',
+            '0x1.fffffffffd213p-1')])
+        cg = np.zeros((5, 2))
+        results = []
+        for backend in (cpp, python):
+            controls = (cg, cd) if backend is cpp else tuple(map(torch.from_numpy, (cg, cd)))
+            for samples in (2, 65):
+                results.append(backend.time_range_energy(*controls, 40., samples, n_g=5, n_d=7))
+        for result in results[1:]:
+            for actual, expected in zip(result, results[0]):
+                np.testing.assert_allclose(actual, expected, rtol=2e-9, atol=2e-11)
+
     def test_between_sample_violation_and_quadrature_configuration(self):
         cg = np.zeros((5, 2))
         n, center = 7, .4935

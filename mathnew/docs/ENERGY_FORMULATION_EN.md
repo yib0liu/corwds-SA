@@ -739,10 +739,25 @@ $$
 V_q=\sqrt{\left(\sum_iN^g_{i,k_g}(s_q)\Delta P_{ix}\right)^2+
 \left(\sum_iN^g_{i,k_g}(s_q)\Delta P_{iy}\right)^2}.
 $$
-At a feasible $\alpha$, a sufficient increment is
+At a feasible $\alpha$, write $d_q=F(x_q(\alpha),y_q(\alpha))-R>0$ and
+$a_q=F_x\,\partial_\alpha x_q+F_y\,\partial_\alpha y_q$. The circle-distance
+Hessians are positive semidefinite and their gradients have unit norm, giving
+$$
+\frac{d^2}{dh^2}F(x_q(\alpha+h),y_q(\alpha+h))\ge-\beta V_q^2,
+$$
+and hence
+$$
+F(x_q(\alpha+h),y_q(\alpha+h))-R
+\ge d_q+a_qh-\frac{\beta V_q^2h^2}{2}.
+$$
+For $V_q>0$, this lower bound is positive up to
+$$
+h_q=\frac{a_q+\sqrt{a_q^2+2\beta V_q^2d_q}}{\beta V_q^2}.
+$$
+Combining it with the Lipschitz bound gives the sufficient increment
 $$
 0\le\Delta\alpha<\min_{q:V_q>0}
-\frac{F(x_q(\alpha),y_q(\alpha))-R}{V_q}.
+\max\left(\frac{d_q}{V_q},h_q\right).
 $$
 Advance by a fraction of this bound and reevaluate the same samples until
 reaching the full step or returning a feasible partial step. Stationary

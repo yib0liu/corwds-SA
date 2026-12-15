@@ -25,8 +25,10 @@ alpha = energy.circle_wall_step_size(controls, trial_controls, centers,
 
 `weights` is `[squared_length, target, speed, time_range]`; `wall_weight` is separate.
 Wall energy, validation and maxstep use the same field and fixed spatial samples.
-The sampled points move affinely along a control update; the 1-Lipschitz field
-provides conservative step bounds. Sample locations between these nodes are not
+The sampled points move affinely along a control update. Conservative step bounds
+combine the 1-Lipschitz field with its directional-curvature lower bound
+`F'' >= -beta*|displacement|^2`, allowing departure from tiny positive gaps.
+Sample locations between these nodes are not
 constrained. The scalar field is C-infinity outside circle centers; the wall
 energy is C2 on positive sampled gaps. A callback remains accepted for isolated
 analytic tests, but the current scene uses circle-softmin.
@@ -183,7 +185,9 @@ The factor two allocates the absolute error budget between the lower and upper b
 Near a small gap, evaluation uses a polynomial centered at the local minimum.
 Its coefficients are formed with Boost.Multiprecision quad precision in C++
 and Decimal precision in Python; quadrature uses long double. This avoids
-cancellation in trial states with gaps around `1e-13`. The C++ build requires
+cancellation in trial states with gaps around `1e-13`. Panel coordinates and
+Gauss nodes also use offsets from that minimum, so an endpoint gap is evaluated
+without forming `1 - (1 - small_offset)`. The C++ build requires
 the Boost.Multiprecision headers.
 These tolerances control the numerical approximation to the continuous energy
 and its analytic derivatives.

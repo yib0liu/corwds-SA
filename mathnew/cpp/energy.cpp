@@ -78,27 +78,36 @@ double circle_wall_step_size(const std::vector<double>& x0, const std::vector<do
         speed[q]=std::hypot(motion[2*q],motion[2*q+1]);
         if(!std::isfinite(speed[q])) throw std::invalid_argument("Nonfinite sampled wall displacement");
     }
-    // F is 1-Lipschitz. Each sampled point moves affinely along the control step.
+    // F is 1-Lipschitz and Hess(F) >= -beta I. Each sampled point moves
+    // affinely, so both gap-|v|h and gap+grad(F).v*h-beta*|v|^2*h^2/2
+    // are global lower bounds. The second permits motion away from a wall
+    // even when the starting gap is too small for distance-only advancement.
     double alpha=0.;
     std::vector<double> trial(points.size());
     for(int iteration=0;iteration<100;++iteration) {
         for(size_t j=0;j<points.size();++j) trial[j]=points[j]+alpha*motion[j];
         const auto field=circle_sdf(trial,centers,circle_radius,beta);
-        double bound=std::numeric_limits<double>::infinity();
+        long double bound=std::numeric_limits<long double>::infinity();
         for(size_t q=0;q<Q;++q) {
             const double gap=field.value[q]-radius;
             if(gap<=0.) {
                 if(alpha==0.) throw std::invalid_argument("Initial sampled circle wall gap must be positive");
                 return fraction*alpha;
             }
-            if(speed[q]>0.) bound=std::min(bound,gap/speed[q]);
+            if(speed[q]>0.) {
+                const long double slope=(long double)field.gradient[2*q]*motion[2*q]+(long double)field.gradient[2*q+1]*motion[2*q+1];
+                const long double curvature=(long double)beta*speed[q]*speed[q];
+                const long double root=std::hypot(slope,std::sqrt(2*curvature*gap));
+                const long double quadratic=slope>=0. ? (slope+root)/curvature : 2*gap/(root-slope);
+                bound=std::min(bound,std::max((long double)gap/speed[q],quadratic));
+            }
         }
         if(bound>1.-alpha) return 1.;
         const double advance=fraction*bound;
-        if(advance<=1e-12) return alpha;
+        if(alpha+advance==alpha) return fraction*alpha;
         alpha+=advance;
     }
-    return alpha;
+    return fraction*alpha;
 }
 
 
@@ -273,10 +282,13 @@ EnergyResult time_range_energy(const std::vector<double>& cg, const std::vector<
             throw std::invalid_argument("Time-range barrier requires a positive gap over the entire time interval");
         std::array<long double,4> centered{};
         long double anchor=0;
-        auto gap=[&](long double u) {return polynomial(centered,u-anchor);};
-        auto integrand=[&](long double u) {
+        bool reflected=false;
+        // Integrate in distance from the minimum, including the Gauss nodes.
+        // Forming u near 1 and then subtracting the anchor loses tiny offsets.
+        auto gap=[&](long double z) {return polynomial(centered,z);};
+        auto integrand=[&](long double z) {
             RangeIntegral v{};
-            const long double d=gap(u);
+            const long double d=gap(z);
             if (!(d>0)) throw std::invalid_argument("Nonpositive time-range gap during quadrature");
             if (d>=h) return v;
             const long double delta=d-h, log_ratio=std::log(d/h), weight=(long double)t1/spans;
@@ -284,9 +296,8 @@ EnergyResult time_range_energy(const std::vector<double>& cg, const std::vector<
             const long double second=(-2*log_ratio-4*delta/d+(delta/d)*(delta/d))*weight;
             v[0]=-delta*delta*log_ratio*weight;
             long double T[4]{};
-            const bool reflected=u>.5L;
             const auto& coeff=reflected?reverse_table:table;
-            const long double x=reflected?1-u:u;
+            const long double x=reflected?(1-anchor)-z:anchor+z;
             long double sum=0;
             for (int j=1; j<4; ++j) {
                 const long double value=((coeff[j][3]*x+coeff[j][2])*x+coeff[j][1])*x+coeff[j][0];
@@ -302,7 +313,7 @@ EnergyResult time_range_energy(const std::vector<double>& cg, const std::vector<
         RangeIntegral integrated{};
         for (size_t interval=1; interval<cuts.size(); ++interval) {
             const long double left=cuts[interval-1], right=cuts[interval];
-            const bool reflected=(left+right)/2>.5L;
+            reflected=(left+right)/2>.5L;
             const auto& coeff=reflected?reverse:p;
             const long double dl=polynomial(coeff,reflected?Quad(1)-left:Quad(left)).convert_to<long double>();
             const long double dr=polynomial(coeff,reflected?Quad(1)-right:Quad(right)).convert_to<long double>();
@@ -318,7 +329,7 @@ EnergyResult time_range_energy(const std::vector<double>& cg, const std::vector<
             centered[3]=(coeff[3]*(reflected?-1:1)).convert_to<long double>();
             const bool increasing=dr>=dl;
             auto crossing=[&](long double level) {
-                long double lo=left,hi=right;
+                long double lo=left-anchor,hi=right-anchor;
                 for (int iteration=0; iteration<80; ++iteration) {
                     const long double mid=lo+(hi-lo)/2;
                     if (mid==lo || mid==hi) break;
@@ -326,7 +337,7 @@ EnergyResult time_range_energy(const std::vector<double>& cg, const std::vector<
                 }
                 return lo+(hi-lo)/2;
             };
-            std::vector<long double> cells{left,right};
+            std::vector<long double> cells{left-anchor,right-anchor};
             if (maximum>h) cells[increasing?1:0]=crossing(h);
             // A peak narrower than either Gaussian rule is still resolved:
             // each active cell spans at most a factor two in boundary gap.
