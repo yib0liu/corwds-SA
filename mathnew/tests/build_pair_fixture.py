@@ -107,7 +107,7 @@ def build(args):
     dense_basis = bspline.basis(np.linspace(0., 1., 2001), n=15, k=5)
     sampled_basis = bspline.basis(np.linspace(0., 1., 65), n=15, k=5)
     started = perf_counter()
-    for candidate, (cg, audit) in enumerate(spatial_routes(scene, rng), 1):
+    for candidate, (cg, audit) in enumerate(spatial_routes(scene, rng, args.max_candidates*50), 1):
         i = len(audits)
         if i == args.agents:
             break

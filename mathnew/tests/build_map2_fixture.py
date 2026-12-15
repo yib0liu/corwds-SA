@@ -61,7 +61,7 @@ def route(free, start, goal, rng):
     return None
 
 
-def spatial_routes(scene, rng):
+def spatial_routes(scene, rng, max_pairs=20000):
     """Yield independently planned legal spatial curves and their initialization audit."""
     centers = scene['centers']
     radius, beta = float(scene['circle_radius']), float(scene['beta'])
@@ -80,6 +80,8 @@ def spatial_routes(scene, rng):
     attempts = 0
     while True:
         attempts += 1
+        if attempts>max_pairs:
+            raise RuntimeError(f'No further feasible route after {max_pairs} endpoint pairs')
         a, b = candidates[rng.integers(len(candidates), size=2)]
         start, goal = np.array([grid_axis[a[1]], grid_axis[a[0]]]), np.array([grid_axis[b[1]], grid_axis[b[0]]])
         if not 12. < np.linalg.norm(start-goal) < 31.:

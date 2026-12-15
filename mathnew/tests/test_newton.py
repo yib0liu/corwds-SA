@@ -19,6 +19,7 @@ class TestNewton(unittest.TestCase):
 
         def run(record):
             evaluated, rejected = [], []
+            observed = []
 
             def validate(x):
                 if not 0. <= x[0] <= 1.:
@@ -39,7 +40,10 @@ class TestNewton(unittest.TestCase):
 
             result = optimize_joint(initial, objective, free, validate=validate,
                 derivative_orders=True, record_iterates=record,
+                iteration_callback=observed.append if record else None,
                 solver_params={'newton_decrement_tol': 0.})
+            if record:
+                self.assertEqual(observed, [entry for entry in result['history'] if 'iteration' in entry])
             return result, evaluated, rejected
 
         plain, plain_evaluations, plain_rejected = run(False)

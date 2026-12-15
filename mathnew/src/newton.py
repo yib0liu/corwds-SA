@@ -41,7 +41,7 @@ class _JointProblem(polysolve.Problem):
     """Expose the assembled global objective through PolySolve's native API."""
 
     def __init__(self, parameters, objective, free, validate=None, step_size=None, derivative_orders=False,
-                 record_iterates=False):
+                 record_iterates=False, iteration_callback=None):
         super().__init__()
         self.parameters = parameters.copy()
         self.objective = objective
@@ -59,6 +59,7 @@ class _JointProblem(polysolve.Problem):
         self.objective_seconds = 0.0
         self.history = []
         self.recorded_iterates = [] if record_iterates else None
+        self.iteration_callback = iteration_callback
 
     def record_iterate(self, x, kind, iteration, solver_status):
         if self.recorded_iterates is not None:
@@ -131,10 +132,12 @@ class _JointProblem(polysolve.Problem):
                 rejected_steps=self.rejected_steps,
                 gradient_norm=float(np.linalg.norm(gradient)),
                 gradient_inf=float(np.max(np.abs(gradient), initial=0.0))))
+            if self.iteration_callback is not None:
+                self.iteration_callback(self.history[-1].copy())
 
 
 def optimize_joint(parameters, objective, free, *, solver_params=None, validate=None, step_size=None,
-                   derivative_orders=False, record_iterates=False):
+                   derivative_orders=False, record_iterates=False, iteration_callback=None):
     """Use the exact PolySolve Newton/Pardiso setup of optimizer5's full stage.
 
     Defaults are read from math/config.yml. Optional solver_params override the
@@ -154,6 +157,7 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
     at the validated initial state, post_step callbacks after initialization, and
     the final state. Callback iteration/status labels are retained independently
     of history energies; no additional objective evaluations are performed.
+    Optional iteration_callback receives a copy of each accepted history entry.
     """
     started = perf_counter()
     config = yaml.safe_load((Path(__file__).resolve().parents[2]/'math/config.yml').read_text())
@@ -166,7 +170,7 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
         options.update(solver_params)
     linear_options = dict(solver='Eigen::PardisoLDLT')
     problem = _JointProblem(parameters, objective, free, validate, step_size, derivative_orders,
-                            record_iterates)
+                            record_iterates, iteration_callback)
     initial_value, initial_gradient, _ = problem.evaluate(parameters[free])
     problem.record_iterate(parameters[free], 'initial', -1, -1)
     solver_error = None

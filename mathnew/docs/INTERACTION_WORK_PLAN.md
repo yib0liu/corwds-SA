@@ -35,7 +35,11 @@ Requested 2026-12-14. Complete each stage before starting the next.
 - Derive a same-time pair-distance log barrier, control gradient and Hessian,
   C2 conditions, sampling and matching step-feasibility checks.
 - Verify with SymPy and independent autograd; implement explicit C++ derivatives.
-- Compare with the old code only after designing the new formulation.
+- Design and validate independently of the old collision implementation. Any
+  requested old-code comparison is descriptive only; it must not set the new
+  formula, normalization, parameters, or correctness criteria.
+- Record accepted energy, gradient norm, step norm, feasibility counters and
+  evaluation/CCD cost during the solve, without extra objective evaluations.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.

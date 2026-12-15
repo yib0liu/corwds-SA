@@ -324,9 +324,27 @@ def run(args):
             f'![Physical-time animation](motion_{args.agents}.gif)\n\n[MP4](motion_{args.agents}.mp4)\n')
         return summary
     started=perf_counter()
+    accepted_progress=started
+    iteration_log=args.output/'iterations.jsonl'
+    iteration_log.write_text('')
+    def log_iteration(entry):
+        nonlocal accepted_progress
+        now=perf_counter()
+        entry.update(seconds=now-started, counters=counters.copy(),
+                     pair_energy_seconds=cost['pair_energy_seconds'],
+                     base_energy_seconds=cost['base_energy_seconds'],
+                     ccd_seconds=cost['ccd_seconds'])
+        with iteration_log.open('a') as stream:
+            stream.write(json.dumps(entry)+'\n')
+        if now-accepted_progress>=30.:
+            print(f'Accepted iteration {entry["iteration"]}: energy {entry["value"]:.9g}; '
+                  f'gradient norm {entry["gradient_norm"]:.9g}; '
+                  f'step norm {entry["accepted_step_norm"]:.9g}',flush=True)
+            accepted_progress=now
     result=optimize_joint(initial.ravel(),objective,np.flatnonzero(free.ravel()),
                           validate=validate,step_size=maxstep,derivative_orders=True,
                           record_iterates=getattr(args,'record_iterates',False),
+                          iteration_callback=log_iteration,
                           solver_params=dict(max_iterations=args.max_iterations))
     elapsed=perf_counter()-started
     accepted_iterates=result.pop('accepted_iterates',None)
