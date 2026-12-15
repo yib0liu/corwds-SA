@@ -823,3 +823,119 @@ since $\psi(0)=\psi'(0)=0$.
 
 This energy adds no feasibility rejection or maxstep restriction.
 The existing time-range barrier and its feasible-step check remain separate.
+
+## 15. Inter-agent collision barrier
+
+For agents $A<B$, evaluate their positions at the same physical times
+$$
+t_q=\frac{q t_1}{Q-1},\quad q=0,\ldots,Q-1,\qquad
+\omega_q=\begin{cases}t_1/[2(Q-1)],&q=0,Q-1,\\t_1/(Q-1),&\text{otherwise}.\end{cases}
+$$
+Write $T_j(t)=N^d_{j,4}(t/t_1)$ and
+$$
+g_A(t)=\sum_j T_j(t)d^A_j,\qquad
+p_{Aa}(t)=\sum_i N^g_{i,k_g}(g_A(t))P^A_{ia},\quad a\in\{x,y\}.
+$$
+The minimum center distance is $r>0$, with activation clearance $\hat d>0$:
+$$
+\Delta_a=p_{Aa}(t_q)-p_{Ba}(t_q),\qquad
+\rho=\sqrt{\Delta_x^2+\Delta_y^2},\qquad d=\rho-r>0.
+$$
+$$
+\boxed{E_{\mathrm{pair}}=\sum_q\omega_q\sum_{A<B}b(d_{ABq}),\qquad
+b(d)=\begin{cases}-(d-\hat d)^2\log(d/\hat d),&0<d<\hat d,\\0,&d\ge\hat d.\end{cases}}
+$$
+Infeasible $d\le0$ raises an error. Each unordered pair is counted once. All
+agents share the same time samples; positions at different times are not paired.
+Initial settings: $r=0.6$ m, $\hat d=0.25$ m, $Q=401$ for $t_1=40$ s.
+These are configurable. Feasibility is enforced at these samples; the finite
+grid alone gives no bound on separation between consecutive times.
+
+### 15.1 Scalar derivatives and regularity
+
+For $0<d<\hat d$,
+$$
+b'(d)=-2(d-\hat d)\log(d/\hat d)-\frac{(d-\hat d)^2}{d},
+$$
+$$
+b''(d)=-2\log(d/\hat d)-\frac{4(d-\hat d)}{d}
++\frac{(d-\hat d)^2}{d^2}.
+$$
+Both derivatives are zero for $d\ge\hat d$. At $d=\hat d$, the value and
+first two derivatives match zero; at $d\downarrow0$, the value diverges.
+On the feasible domain $\rho>r>0$, distance is smooth. With simple internal
+spatial knots and $k_g\ge4$, $p$ is $C^2$ in the controls, so the sampled
+collision energy is $C^2$ in all controls. The current $k_g=5$ satisfies this.
+
+### 15.2 Derivatives with respect to all controls
+
+For one pair and time, let $u,v$ be individual scalar controls of either agent.
+Use $\sigma_A=1$, $\sigma_B=-1$. For $C\in\{A,B\}$,
+$$
+\frac{\partial\Delta_a}{\partial P^C_{ib}}
+=\sigma_C\,\delta_{ab}N^g_{i,k_g}(g_C),\qquad
+\frac{\partial\Delta_a}{\partial d^C_j}
+=\sigma_C T_j\sum_i {N^g_{i,k_g}}'(g_C)P^C_{ia}.
+$$
+$$
+\frac{\partial^2\Delta_a}{\partial P^C_{ib}\partial d^C_j}
+=\sigma_C\delta_{ab}{N^g_{i,k_g}}'(g_C)T_j,\qquad
+\frac{\partial^2\Delta_a}{\partial d^C_j\partial d^C_h}
+=\sigma_C T_jT_h\sum_i {N^g_{i,k_g}}''(g_C)P^C_{ia}.
+$$
+Pure spatial second derivatives and mixed-agent second derivatives of
+$\Delta_a$ are zero. Controls belonging to other agents have zero derivatives.
+The energy gradient and Hessian follow explicitly:
+$$
+\boxed{\frac{\partial E_{\mathrm{pair}}}{\partial u}
+=\sum_q\omega_q\sum_{A<B}\frac{b'(d)}{\rho}
+\sum_{a\in\{x,y\}}\Delta_a\frac{\partial\Delta_a}{\partial u}.}
+$$
+$$
+\boxed{\begin{aligned}
+\frac{\partial^2 E_{\mathrm{pair}}}{\partial u\partial v}
+=\sum_q\omega_q\sum_{A<B}\Bigg[&
+\left(\frac{b''(d)}{\rho^2}-\frac{b'(d)}{\rho^3}\right)
+\left(\sum_a\Delta_a\frac{\partial\Delta_a}{\partial u}\right)
+\left(\sum_b\Delta_b\frac{\partial\Delta_b}{\partial v}\right)\\
+&+\frac{b'(d)}{\rho}\sum_a\left(
+\frac{\partial\Delta_a}{\partial u}\frac{\partial\Delta_a}{\partial v}
++\Delta_a\frac{\partial^2\Delta_a}{\partial u\partial v}\right)\Bigg].
+\end{aligned}}
+$$
+The first term produces cross-agent Hessian entries, including when the
+mixed-agent second derivatives of $\Delta_a$ vanish.
+
+### 15.3 Feasible control step at each sampled time
+
+Let the controls follow $c(\alpha)=c^0+\alpha\Delta c$. At a fixed $t_q$,
+$g_A(\alpha)=g_A^0+\alpha\Delta g_A$. Then
+$$
+\partial_\alpha p_{Aa}=\sum_iN_i(g_A)\Delta P^A_{ia}
++\Delta g_A\sum_iN_i'(g_A)(P^{A,0}_{ia}+\alpha\Delta P^A_{ia}),
+$$
+$$
+\partial_\alpha^2p_{Aa}=2\Delta g_A\sum_iN_i'(g_A)\Delta P^A_{ia}
++(\Delta g_A)^2\sum_iN_i''(g_A)(P^{A,0}_{ia}+\alpha\Delta P^A_{ia}).
+$$
+Derivative-control convex hulls give global bounds
+$\|\partial_\alpha p_A\|\le L_A$ and
+$\|\partial_\alpha^2p_A\|\le K_A$ on the candidate step. For one pair,
+$$
+L=L_A+L_B,\quad K=K_A+K_B,\quad
+ a=\frac{\sum_{b\in\{x,y\}}\Delta_b
+(\partial_\alpha p_{Ab}-\partial_\alpha p_{Bb})}{\rho}.
+$$
+On its feasible component,
+$$
+d(\alpha+h)\ge d(\alpha)-Lh,\qquad
+d(\alpha+h)\ge d(\alpha)+ah-\tfrac12Kh^2.
+$$
+For $K>0$, the positive quadratic root is
+$$
+h_* = \frac{a+\sqrt{a^2+2Kd}}{K}.
+$$
+For $K=0$, use $h_*=d/(-a)$ if $a<0$, and $h_*=\infty$ otherwise.
+Advance by a strict fraction of $\min_{A<B,q}\max(d/L,h_*)$, with stationary
+pairs imposing no restriction. Reevaluate along the control step. This checks
+the nonlinear control-update path at the energy's fixed physical-time samples.

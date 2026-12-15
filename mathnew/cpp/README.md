@@ -440,3 +440,37 @@ nominal extent `[0,30] x [0,30]` m, common circle diameter 1 m, center spacing
 0.5 m, and beta=30 / m. The actual wall is the softmin zero contour.
 Reproduce the figure with `python -m mathnew.tests.plot_circle_sdf`.
 This geometry preview is separate from the earlier small-scene agent fixture.
+
+## Same-time inter-agent collision
+
+`energy.pair_collision_energy(controls, t1=40., samples=401,
+minimum_distance=.6, activation_distance=.25, n_g=15, n_d=7, k_g=5,
+derivative_order=2)` returns value, flattened gradient and global CSC arrays.
+It counts each unordered pair once at common physical-time nodes with trapezoid
+weights. The explicit Hessian retains cross-agent terms. Exact x-sweep pruning
+omits only pairs outside the barrier's compact support; no dense global matrix
+is allocated. Autograd is used only for independent tests.
+
+`energy.pair_collision_step_size(controls0, controls1, t1=40., samples=401,
+minimum_distance=.6, n_g=15, n_d=7, k_g=5)` bounds the nonlinear control update
+using first/second derivative bounds. It checks the same physical-time nodes as
+the energy, continuously along the optimizer step. It does not certify the
+physical motion between those nodes. Invalid gaps raise; no clamping occurs.
+
+SymPy checks the scalar barrier, its C2 join and both control chain rules.
+Tests compare all C++ control gradients/Hessians against PyTorch autograd and
+exercise legal endpoints with an illegal step interior, including nonlinear
+reparameterization and departure from a tiny positive gap.
+
+The old `math/cpp/grad_hess_core.cpp` also uses a same-time IPC log barrier.
+Its contact distance is `2*tau`; the new API specifies that distance directly.
+Its barrier is normalized by `activation_distance**2`, whereas the new barrier
+matches the unnormalized wall/time formula in this module. Thus, for matched
+positions, time weights and clearance, the old scalar value and derivatives
+are the new ones divided by that squared width. Old code substitutes a tiny
+gap on penetration; the new code rejects it. Existing old CCD uses a halving
+search with a no-worse waiver; the new feasible-start step bound does not use
+that waiver. Numerical old/new comparisons remain to be run.
+
+The collision kernel and tests are implemented. Coupled 100-agent optimization
+validation is still pending; the earlier wall experiments contain no pair term.

@@ -9,6 +9,7 @@
 
 #include "bspline.h"
 #include "energy.h"
+#include "pair_collision.h"
 #include "reparam_curve.h"
 
 namespace py = pybind11;
@@ -169,6 +170,57 @@ PYBIND11_MODULE(_cpp, m) {
      py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7, py::arg("k_g")=5, py::arg("k_d")=4);
 
   auto energy = m.def_submodule("energy");
+  energy.def("pair_collision_step_size", [](Array x0,Array x1,double t1,int samples,double minimum_distance,
+              int n_g,int n_d,int k_g,double fraction) {
+    if(x0.ndim()!=2 || x1.ndim()!=2 || x0.shape(1)!=2*n_g+n_d ||
+       x1.shape(0)!=x0.shape(0) || x1.shape(1)!=x0.shape(1))
+      throw py::value_error("Expected matching controls (agents,2*n_g+n_d)");
+    py::gil_scoped_release release;
+    return mathnew::pair_collision_step_size({x0.data(),x0.data()+x0.size()},
+        {x1.data(),x1.data()+x1.size()},t1,samples,minimum_distance,n_g,n_d,k_g,fraction);
+  },py::arg("controls0").noconvert(),py::arg("controls1").noconvert(),py::kw_only(),
+     py::arg("t1"),py::arg("samples")=401,py::arg("minimum_distance")=.6,
+     py::arg("n_g")=15,py::arg("n_d")=7,py::arg("k_g")=5,py::arg("fraction")=.99,
+     "Conservative continuous step bound at the collision energy time samples.");
+  energy.def("pair_collision_energy", [](Array controls,double t1,int samples,double minimum_distance,
+              double activation_distance,int n_g,int n_d,int k_g,int derivative_order) {
+    if(controls.ndim()!=2 || controls.shape(1)!=2*n_g+n_d)
+      throw py::value_error("Expected controls (agents,2*n_g+n_d)");
+    mathnew::PairEnergyResult result;
+    std::vector<double> values;
+    std::vector<py::ssize_t> rows,pointers{0};
+    {
+      py::gil_scoped_release release;
+      result=mathnew::pair_collision_energy({controls.data(),controls.data()+controls.size()},
+          t1,samples,minimum_distance,activation_distance,n_g,n_d,k_g,derivative_order);
+      auto& entries=result.hessian;
+      std::sort(entries.begin(),entries.end(),[](const auto& a,const auto& b){
+        return a.column<b.column || (a.column==b.column && a.row<b.row);
+      });
+      size_t index=0;
+      for(py::ssize_t column=0;column<controls.size();++column) {
+        while(index<entries.size() && entries[index].column==column) {
+          const int row=entries[index].row;
+          double value=0.;
+          do {value+=entries[index++].value;}
+          while(index<entries.size() && entries[index].column==column && entries[index].row==row);
+          if(!std::isfinite(value)) throw std::overflow_error("Nonfinite assembled pair Hessian");
+          if(value!=0.) {rows.push_back(row);values.push_back(value);}
+        }
+        pointers.push_back(values.size());
+      }
+    }
+    Array gradient(result.gradient.size()),data(values.size());
+    py::array_t<py::ssize_t> indices(rows.size()),indptr(pointers.size());
+    std::copy(result.gradient.begin(),result.gradient.end(),gradient.mutable_data());
+    std::copy(values.begin(),values.end(),data.mutable_data());
+    std::copy(rows.begin(),rows.end(),indices.mutable_data());
+    std::copy(pointers.begin(),pointers.end(),indptr.mutable_data());
+    return py::make_tuple(result.value,gradient,py::make_tuple(data,indices,indptr));
+  },py::arg("controls").noconvert(),py::kw_only(),py::arg("t1"),py::arg("samples")=401,
+     py::arg("minimum_distance")=.6,py::arg("activation_distance")=.25,
+     py::arg("n_g")=15,py::arg("n_d")=7,py::arg("k_g")=5,py::arg("derivative_order")=2,
+     "Same-time inter-agent IPC barrier: (value, control gradient, global CSC Hessian).");
   auto energy_arrays = [](const mathnew::EnergyResult& result) {
     const py::ssize_t dimension = result.gradient.size();
     Array gradient(dimension), hessian(std::vector<py::ssize_t>{dimension, dimension});

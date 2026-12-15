@@ -25,7 +25,7 @@ setup(
     package_dir={"mathnew": str(here.parent)},
     ext_modules=[Pybind11Extension(
         "mathnew._cpp",
-        [str(here / name) for name in ("bindings.cpp", "bspline.cpp", "reparam_curve.cpp", "energy.cpp")],
+        [str(here / name) for name in ("bindings.cpp", "bspline.cpp", "reparam_curve.cpp", "energy.cpp", "pair_collision.cpp")],
         include_dirs=[str(here)],
         depends=[str(here / name) for name in ("quartic_coefficients.h", "cubic_coefficients.h")],
         cxx_std=17,

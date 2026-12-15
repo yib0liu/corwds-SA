@@ -1,0 +1,260 @@
+#include "pair_collision.h"
+#include "bspline.h"
+#include "energy.h"
+#include "reparam_curve.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numeric>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+namespace mathnew {
+namespace {
+using Vec=std::array<double,2>;
+struct Agent { SpatialControls cg; TimeControls cd; };
+struct Point {
+    Vec p{};
+    double s=0.;
+    std::vector<double> T;
+    std::vector<int> indices;
+    std::vector<Vec> J,H;
+    bool ready=false;
+};
+
+Point position(double t,const Agent& agent,double t1,int ng,int nd,int kg) {
+    auto [parameters,T]=time_spline(t,agent.cd,t1,nd,4);
+    Point point;
+    point.s=parameters[0];point.T=std::move(T[0]);
+    const auto N=basis_derivative(point.s,ng,kg);
+    for(int i=0;i<ng;++i) for(int a=0;a<2;++a) point.p[a]+=N[i]*agent.cg[2*i+a];
+    for(double v:point.p) if(!std::isfinite(v)) throw std::overflow_error("Nonfinite pair position");
+    return point;
+}
+
+void derivatives(Point& point,const Agent& agent,int ng,int nd,int kg,int order) {
+    if(point.ready) return;
+    const auto N=basis_ders(point.s,ng,kg,order);
+    Vec first{},second{};
+    for(int i=0;i<ng;++i) {
+        for(int a=0;a<2;++a) {
+            first[a]+=N[1][i]*agent.cg[2*i+a];
+            if(order==2) second[a]+=N[2][i]*agent.cg[2*i+a];
+        }
+        // Include controls whose Jacobian vanishes but whose Hessian does not.
+        if(N[0][i]!=0. || N[1][i]!=0. || (order==2 && N[2][i]!=0.)) {
+            point.indices.push_back(2*i);point.indices.push_back(2*i+1);
+        }
+    }
+    for(int j=0;j<nd;++j) if(point.T[j]!=0.) point.indices.push_back(2*ng+j);
+    const int m=point.indices.size();
+    point.J.resize(m);
+    if(order==2) point.H.resize(m*m);
+    for(int u=0;u<m;++u) {
+        const int i=point.indices[u];
+        if(i<2*ng) point.J[u][i%2]=N[0][i/2];
+        else for(int a=0;a<2;++a) point.J[u][a]=first[a]*point.T[i-2*ng];
+        if(order!=2) continue;
+        for(int v=0;v<m;++v) {
+            const int j=point.indices[v];
+            if(i<2*ng && j>=2*ng) point.H[u*m+v][i%2]=N[1][i/2]*point.T[j-2*ng];
+            else if(i>=2*ng && j<2*ng) point.H[u*m+v][j%2]=N[1][j/2]*point.T[i-2*ng];
+            else if(i>=2*ng && j>=2*ng)
+                for(int a=0;a<2;++a) point.H[u*m+v][a]=second[a]*point.T[i-2*ng]*point.T[j-2*ng];
+        }
+    }
+    point.ready=true;
+}
+
+std::vector<Vec> derivative_controls(const SpatialControls& cg,int ng,int kg,int order) {
+    std::vector<double> knots(ng+kg,0.);
+    for(int j=kg;j<ng;++j) knots[j]=double(j-kg+1)/(ng-kg+1);
+    for(int j=ng;j<ng+kg;++j) knots[j]=1.;
+    std::vector<Vec> controls(ng);
+    for(int i=0;i<ng;++i) controls[i]={cg[2*i],cg[2*i+1]};
+    for(int derivative=1;derivative<=order;++derivative) {
+        std::vector<Vec> next(controls.size()-1);
+        for(size_t i=0;i<next.size();++i) {
+            const double weight=(kg-derivative)/(knots[i+kg]-knots[i+derivative]);
+            for(int a=0;a<2;++a) next[i][a]=weight*(controls[i+1][a]-controls[i][a]);
+        }
+        controls=std::move(next);
+    }
+    return controls;
+}
+
+double maximum_norm(const std::vector<Vec>& values) {
+    double result=0.;
+    for(const auto& v:values) result=std::max(result,std::hypot(v[0],v[1]));
+    return result;
+}
+}
+
+PairEnergyResult pair_collision_energy(const std::vector<double>& controls,
+    double t1,int samples,double minimum_distance,double activation_distance,
+    int n_g,int n_d,int k_g,int derivative_order) {
+    basis_derivative(0.,n_g,k_g);basis_derivative(0.,n_d,4);
+    const int D=2*n_g+n_d;
+    if(controls.size()%D || !std::isfinite(t1) || t1<=0. || samples<2 ||
+       !std::isfinite(minimum_distance) || minimum_distance<=0. ||
+       !std::isfinite(activation_distance) || activation_distance<=0. ||
+       derivative_order<0 || derivative_order>2)
+        throw std::invalid_argument("Invalid pair energy controls, duration, samples, distances or derivative order");
+    for(double v:controls) if(!std::isfinite(v)) throw std::invalid_argument("Nonfinite pair control");
+    const int count=controls.size()/D;
+    std::vector<Agent> agents(count);
+    for(int i=0;i<count;++i) {
+        agents[i].cg.assign(controls.begin()+i*D,controls.begin()+i*D+2*n_g);
+        agents[i].cd.assign(controls.begin()+i*D+2*n_g,controls.begin()+(i+1)*D);
+    }
+    PairEnergyResult result;
+    if(derivative_order>=1) result.gradient.resize(controls.size(),0.);
+    const double cutoff=minimum_distance+activation_distance;
+    if(!std::isfinite(cutoff)) throw std::overflow_error("Nonfinite pair activation distance");
+    for(int q=0;q<samples;++q) {
+        const double t=t1*q/(samples-1),w=t1/(samples-1)*(q==0 || q==samples-1 ? .5:1.);
+        std::vector<Point> points;points.reserve(count);
+        for(const auto& agent:agents) points.push_back(position(t,agent,t1,n_g,n_d,k_g));
+        // Exact sweep pruning: omitted pairs have rho >= r+activation and all
+        // their energy derivatives are zero. No neighbor approximation is used.
+        std::vector<int> sorted(count);std::iota(sorted.begin(),sorted.end(),0);
+        std::sort(sorted.begin(),sorted.end(),[&](int i,int j){return points[i].p[0]<points[j].p[0];});
+        for(int left=0;left<count;++left) for(int right=left+1;right<count;++right) {
+            const int A=sorted[left],B=sorted[right];
+            auto& a=points[A];auto& b=points[B];
+            const Vec delta{a.p[0]-b.p[0],a.p[1]-b.p[1]};
+            if(-delta[0]>=cutoff) break;
+            if(std::abs(delta[1])>=cutoff) continue;
+            const double rho=std::hypot(delta[0],delta[1]);
+            if(rho>=cutoff) continue;
+            const double gap=rho-minimum_distance;
+            if(!(gap>0.)) throw std::invalid_argument("Nonpositive inter-agent gap at sample "+
+                std::to_string(q)+", agents "+std::to_string(A)+", "+std::to_string(B));
+            const auto barrier=ipc_barrier(gap,activation_distance,derivative_order);
+            result.value+=w*barrier[0];
+            if(derivative_order==0) continue;
+            derivatives(a,agents[A],n_g,n_d,k_g,derivative_order);
+            derivatives(b,agents[B],n_g,n_d,k_g,derivative_order);
+            const int ma=a.indices.size(),mb=b.indices.size(),m=ma+mb;
+            std::vector<int> indices(m);
+            std::vector<Vec> J(m);
+            std::vector<double> radial(m);
+            for(int u=0;u<m;++u) {
+                const auto& p=u<ma?a:b;
+                const int j=u<ma?u:u-ma,agent=u<ma?A:B;
+                const double sign=u<ma?1.:-1.;
+                indices[u]=agent*D+p.indices[j];
+                for(int c=0;c<2;++c) J[u][c]=sign*p.J[j][c];
+                radial[u]=delta[0]*J[u][0]+delta[1]*J[u][1];
+                result.gradient[indices[u]]+=w*barrier[1]/rho*radial[u];
+            }
+            if(derivative_order<2) continue;
+            const double outer=w*(barrier[2]/(rho*rho)-barrier[1]/(rho*rho*rho));
+            const double inner=w*barrier[1]/rho;
+            for(int u=0;u<m;++u) for(int v=0;v<m;++v) {
+                double second=0.;
+                if(u<ma && v<ma) second=delta[0]*a.H[u*ma+v][0]+delta[1]*a.H[u*ma+v][1];
+                else if(u>=ma && v>=ma)
+                    second=-delta[0]*b.H[(u-ma)*mb+v-ma][0]-delta[1]*b.H[(u-ma)*mb+v-ma][1];
+                const double value=outer*radial[u]*radial[v]+inner*(J[u][0]*J[v][0]+J[u][1]*J[v][1]+second);
+                if(!std::isfinite(value)) throw std::overflow_error("Nonfinite pair Hessian");
+                if(value!=0.) result.hessian.push_back({indices[u],indices[v],value});
+            }
+        }
+    }
+    if(!std::isfinite(result.value)) throw std::overflow_error("Nonfinite pair energy");
+    for(double v:result.gradient) if(!std::isfinite(v)) throw std::overflow_error("Nonfinite pair gradient");
+    return result;
+}
+
+double pair_collision_step_size(const std::vector<double>& controls0,
+    const std::vector<double>& controls1,double t1,int samples,double minimum_distance,
+    int n_g,int n_d,int k_g,double fraction) {
+    basis_derivative(0.,n_g,k_g);basis_derivative(0.,n_d,4);
+    const int D=2*n_g+n_d;
+    if(controls0.size()!=controls1.size() || controls0.size()%D || samples<2 ||
+       !std::isfinite(t1) || t1<=0. || !std::isfinite(minimum_distance) || minimum_distance<=0. ||
+       !std::isfinite(fraction) || fraction<=0. || fraction>=1.)
+        throw std::invalid_argument("Invalid pair CCD controls, duration, samples, distance or fraction");
+    for(const auto* controls:{&controls0,&controls1})
+        for(double v:*controls) if(!std::isfinite(v)) throw std::invalid_argument("Nonfinite pair CCD control");
+    const int count=controls0.size()/D;
+    struct Motion {
+        SpatialControls cg,delta;
+        std::vector<double> s,ds,L,K;
+    };
+    std::vector<Motion> agents(count);
+    for(int i=0;i<count;++i) {
+        auto& agent=agents[i];
+        agent.cg.assign(controls0.begin()+i*D,controls0.begin()+i*D+2*n_g);
+        SpatialControls end(controls1.begin()+i*D,controls1.begin()+i*D+2*n_g);
+        TimeControls cd0(controls0.begin()+i*D+2*n_g,controls0.begin()+(i+1)*D);
+        TimeControls cd1(controls1.begin()+i*D+2*n_g,controls1.begin()+(i+1)*D);
+        agent.delta.resize(2*n_g);
+        for(int j=0;j<2*n_g;++j) agent.delta[j]=end[j]-agent.cg[j];
+        const double delta_position=maximum_norm(derivative_controls(agent.delta,n_g,k_g,0));
+        const double delta_first=maximum_norm(derivative_controls(agent.delta,n_g,k_g,1));
+        const double first=std::max(maximum_norm(derivative_controls(agent.cg,n_g,k_g,1)),
+                                    maximum_norm(derivative_controls(end,n_g,k_g,1)));
+        const double second=std::max(maximum_norm(derivative_controls(agent.cg,n_g,k_g,2)),
+                                     maximum_norm(derivative_controls(end,n_g,k_g,2)));
+        for(int q=0;q<samples;++q) {
+            const double t=t1*q/(samples-1);
+            const double s=spatial_parameter(t,cd0,t1,n_d,4)[0];
+            const double ds=spatial_parameter(t,cd1,t1,n_d,4)[0]-s;
+            const auto N=basis_derivative(s,n_g,k_g);
+            Vec direct{};
+            for(int j=0;j<n_g;++j) for(int a=0;a<2;++a) direct[a]+=N[j]*agent.delta[2*j+a];
+            const double speed=std::min(delta_position,std::hypot(direct[0],direct[1])+delta_first*std::abs(ds))
+                               +first*std::abs(ds);
+            const double curvature=2*delta_first*std::abs(ds)+second*ds*ds;
+            if(!std::isfinite(speed) || !std::isfinite(curvature))
+                throw std::overflow_error("Nonfinite pair CCD derivative bound");
+            agent.s.push_back(s);agent.ds.push_back(ds);agent.L.push_back(speed);agent.K.push_back(curvature);
+        }
+    }
+    double alpha=0.;
+    std::vector<Vec> points(count),velocities(count);
+    for(int iteration=0;iteration<200;++iteration) {
+        long double bound=std::numeric_limits<long double>::infinity();
+        for(int q=0;q<samples;++q) {
+            for(int i=0;i<count;++i) {
+                const auto& a=agents[i];
+                const auto N=basis_ders(a.s[q]+alpha*a.ds[q],n_g,k_g,1);
+                points[i]={};velocities[i]={};
+                for(int j=0;j<n_g;++j) for(int c=0;c<2;++c) {
+                    const double control=a.cg[2*j+c]+alpha*a.delta[2*j+c];
+                    points[i][c]+=N[0][j]*control;
+                    velocities[i][c]+=N[0][j]*a.delta[2*j+c]+N[1][j]*control*a.ds[q];
+                }
+            }
+            for(int i=0;i<count;++i) for(int j=i+1;j<count;++j) {
+                const Vec delta{points[i][0]-points[j][0],points[i][1]-points[j][1]};
+                const double rho=std::hypot(delta[0],delta[1]),gap=rho-minimum_distance;
+                if(!(gap>0.) || !std::isfinite(gap)) {
+                    if(alpha==0.) throw std::invalid_argument("Initial inter-agent gaps must be positive and finite");
+                    return fraction*alpha;
+                }
+                const long double speed=(long double)agents[i].L[q]+agents[j].L[q];
+                if(speed==0.) continue;
+                const long double slope=((long double)delta[0]*(velocities[i][0]-velocities[j][0])+
+                                         (long double)delta[1]*(velocities[i][1]-velocities[j][1]))/rho;
+                const long double curvature=(long double)agents[i].K[q]+agents[j].K[q];
+                long double quadratic=std::numeric_limits<long double>::infinity();
+                if(curvature>0.) {
+                    const long double root=std::hypot(slope,std::sqrt(2*curvature*gap));
+                    quadratic=slope>=0. ? (slope+root)/curvature:2*gap/(root-slope);
+                } else if(slope<0.) quadratic=gap/(-slope);
+                bound=std::min(bound,std::max(gap/speed,quadratic));
+            }
+        }
+        if(bound>1.-alpha) return 1.;
+        const double advance=fraction*bound;
+        if(alpha+advance==alpha) return fraction*alpha;
+        alpha+=advance;
+    }
+    return fraction*alpha;
+}
+}
