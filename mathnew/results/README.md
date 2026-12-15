@@ -2,6 +2,7 @@
 
 | Directory | Result |
 |---|---|
+| `target_weight_comparison_100` | Same 100 agents: geometry-target weights 30/100, then temporal walking initialization at weight 100 |
 | `reverse_soft_100` | Six energies: 100 agents, 40 seconds, backward-progress soft penalty |
 | `t40_adaptive_range_ablation` | Current five-energy run, 100 agents, 40 seconds |
 | `range_barrier_duration_100` | Current five-energy validation, 100 agents, 20 and 60 seconds |
@@ -22,6 +23,15 @@
 Earlier benchmarks retain the configurations recorded in their reports.
 Relative-gradient termination remains distinguished from absolute-gradient convergence.
 The room-wall results do not validate the newly documented circle-softmin field.
+
+[Target weight and walking initialization](target_weight_comparison_100/REPORT.md):
+weights 30 and 100 reach relative-gradient tolerance but retain waiting away from
+the target. Keeping weight 100 and refitting only initial c_d to start at 1 m/s
+reaches absolute-gradient tolerance in 114 steps and 71.370 s. Mean near-stationary
+time away from the target falls from 13.196 s to zero under the report's sampled
+diagnostic. All 100 final positions are within 0.166 m of their targets; this is
+not exact arrival or constant-speed motion. Geometry, targets, solver settings
+and energies are matched. Each run includes paths, animations and term audits.
 
 [Backward-progress experiment](reverse_soft_100/REPORT.md): the same 100-agent
 initialization reaches relative-gradient convergence in 456 steps and 146.932 s

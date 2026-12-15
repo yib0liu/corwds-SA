@@ -1,0 +1,29 @@
+{
+  "weight_30": {
+    "gif_frames": 400,
+    "gif_duration_seconds": 40.0,
+    "mp4": {
+      "avg_frame_rate": "10/1",
+      "duration": "40.000000",
+      "nb_frames": "400"
+    }
+  },
+  "weight_100": {
+    "gif_frames": 400,
+    "gif_duration_seconds": 40.0,
+    "mp4": {
+      "avg_frame_rate": "10/1",
+      "duration": "40.000000",
+      "nb_frames": "400"
+    }
+  },
+  "weight_100_walking_1": {
+    "gif_frames": 400,
+    "gif_duration_seconds": 40.0,
+    "mp4": {
+      "avg_frame_rate": "10/1",
+      "duration": "40.000000",
+      "nb_frames": "400"
+    }
+  }
+}

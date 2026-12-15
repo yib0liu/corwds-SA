@@ -4,11 +4,29 @@ import numpy as np
 
 from mathnew._cpp import reparam_curve
 from mathnew.src.time_domain import validate_time_map
-from mathnew.tests.bench_wall_newton import fit_time_controls, add_overspeed_samples
+from mathnew.tests.bench_wall_newton import fit_time_controls, fit_walking_time_controls, add_overspeed_samples
 from mathnew.tests.visualize_curves import diagnostics
 
 
 class TestInitialization(unittest.TestCase):
+    def test_walking_fit_preserves_geometry_and_physical_start_speed(self):
+        cg=np.column_stack((np.linspace(2.,14.,15),3.+np.sin(np.linspace(0.,4.,15))))
+        original=cg.copy()
+        cg.setflags(write=False)
+        for duration in (20.,40.):
+            times=np.linspace(0.,duration,2001)
+            cd=fit_walking_time_controls(cg,1.,times,duration)
+            validate_time_map(cd,n_d=7,strict=True)
+            np.testing.assert_array_equal(cg,original)
+            self.assertEqual(cd[0],.005)
+            self.assertTrue(np.all(np.diff(cd)>=-1e-15))
+            self.assertAlmostEqual(cd[-1],.995,places=12)
+            _,velocity=reparam_curve.evaluate(times,cg,cd,duration,n_g=15,n_d=7,k_g=5)
+            speeds=np.linalg.norm(velocity,axis=1)
+            self.assertAlmostEqual(speeds[0],1.,places=10)
+            self.assertGreater(np.median(speeds[times<8.]),.5)
+            self.assertLess(speeds[-1],.01)
+
     def test_add_overspeed_preserves_geometry_and_stops(self):
         cg=np.column_stack((np.linspace(2.,14.,15),3.+np.sin(np.linspace(0.,4.,15))))
         controls=np.array([np.r_[cg.ravel(),cd] for cd in (

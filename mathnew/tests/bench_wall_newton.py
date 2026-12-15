@@ -9,7 +9,7 @@ from time import perf_counter
 
 import numpy as np
 from scipy import sparse
-from scipy.optimize import brentq
+from scipy.optimize import brentq, minimize, Bounds, LinearConstraint
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from mathnew._cpp import bspline, energy, reparam_curve
@@ -37,6 +37,43 @@ def fit_time_controls(cg, peak_speed, stop_go, rng, times, t1, *, n_d=7, k_g=5):
             scale=brentq(lambda a: peak(a)-peak_speed,0.,1.,xtol=1e-14)
             return .005+scale*(cd-.005)
     raise RuntimeError(f'Cannot fit temporal controls to requested peak {peak_speed}')
+
+
+def fit_walking_time_controls(cg, speed, times, t1, *, start=.005, n_d=7, k_g=5):
+    """Fit c_d to walking then resting; set the initial physical speed exactly.
+
+    Arc-length inversion is used only to construct this initialization. The
+    trajectory evaluator remains p(t)=gamma(g(t)). Nonnegative increments are
+    used only in this small initialization fit, not in the trajectory optimizer.
+    """
+    if not np.isfinite(speed) or speed <= 0.:
+        raise ValueError(f'Expected positive walking speed, got {speed}')
+    end=.995
+    s=np.linspace(start,end,4097)
+    positions=bspline.basis(s,n=len(cg),k=k_g)@cg
+    arc=np.r_[0.,np.cumsum(np.linalg.norm(np.diff(positions,axis=0),axis=1))]
+    if np.any(np.diff(arc)<=0.):
+        raise ValueError('Walking initialization requires positive sampled chord lengths')
+    # The reference deliberately rests at end after covering the available path.
+    desired=np.interp(speed*times,arc,s)
+    tangent=np.linalg.norm(bspline.basis(np.array([start]),n=len(cg),k=k_g,derivative=1)[0]@cg)
+    first_increment=speed*t1/(3*(n_d-3)*tangent) if tangent>0. else np.inf
+    if not 0. < first_increment < end-start:
+        raise ValueError(f'Cannot initialize speed {speed}: required first increment {first_increment}')
+    cumulative=np.tril(np.ones((n_d,n_d-1)),-1)
+    matrix=bspline.basis(times/t1,n=n_d,k=4)@cumulative
+    base=start+matrix[:,0]*first_increment
+    matrix=matrix[:,1:]
+    remaining=end-start-first_increment
+    fit=minimize(lambda x: .5*np.mean((matrix@x+base-desired)**2),
+                 np.full(n_d-2,remaining/(n_d-2)),
+                 jac=lambda x: matrix.T@(matrix@x+base-desired)/len(times),
+                 method='SLSQP',bounds=Bounds(0.,np.inf),
+                 constraints=[LinearConstraint(np.ones((1,n_d-2)),remaining,remaining)],
+                 options={'ftol':1e-12,'maxiter':500})
+    if not fit.success:
+        raise RuntimeError(f'Walking initialization fit failed: {fit.message}')
+    return start+cumulative@np.r_[first_increment,fit.x]
 
 
 def add_overspeed_samples(initial, labels, count, times, t1, rng, *, n_g=15, n_d=7, k_g=5):
@@ -127,10 +164,17 @@ def run(args):
     if args.overspeed_agents:
         initial,labels,modified=add_overspeed_samples(initial,labels,args.overspeed_agents,
                 times,cfg['t1'],time_rng,n_g=ng,n_d=nd,k_g=kg)
+    if args.initial_walking_speed is not None:
+        initial=initial.copy()
+        for row in initial:
+            row[2*ng:]=fit_walking_time_controls(row[:2*ng].reshape(ng,2),
+                    args.initial_walking_speed,times,cfg['t1'],start=row[2*ng],n_d=nd,k_g=kg)
+        labels=[f'walking fit {args.initial_walking_speed:g} m/s']*args.agents
+        modified=list(range(args.agents))
     regimes=list(dict.fromkeys(labels))
     if args.target_mode=='endpoint':
         targets=initial[:,:2*ng].reshape(-1,ng,2)[:,-1].copy()
-    weights=np.array([1.,10.,args.speed_weight,1.])
+    weights=np.array([1.,args.target_weight,args.speed_weight,1.])
     wall_enabled=not args.without_wall and cfg['wall_weight']!=0.
     counters=dict(wall_rejections=0,time_rejections=0,wall_limited_steps=0,time_limited_steps=0,
                   min_wall_step=1.,min_time_step=1.)
@@ -188,6 +232,7 @@ def run(args):
     target_gaps=field(targets)[0]-cfg['radius']
     assert np.all(target_gaps>0.), f'Target gap {target_gaps.min()}'
     summary=dict(agents=args.agents,seed=args.seed,settings=cfg,geometry=geometry,
+                 requested_initial_walking_speed=args.initial_walking_speed,
                  source_fixture=str(args.fixture) if args.fixture else None,
                  modified_time_agents=modified,
                  target_mode=args.target_mode,
@@ -201,6 +246,7 @@ def run(args):
                  straight_to_target_blocked=int(np.count_nonzero(direct_gaps.min(axis=1)<=0)),
                  sampled_peak_range=[float(sampled_peaks.min()),float(sampled_peaks.max())],
                  diagnostic_peak_range=[float(speeds.min()),float(speeds.max())],
+                 initial_speed_range=[float(speeds[:,0].min()),float(speeds[:,0].max())],
                  regimes={name:dict(count=labels.count(name),
                      sample_peak_min=float(sampled_peaks[np.array(labels)==name].min()),
                      sample_peak_max=float(sampled_peaks[np.array(labels)==name].max())) for name in regimes if name in labels})
@@ -226,7 +272,7 @@ def run(args):
             f'Minimum wall clearance after agent radius: {gaps.min():.9g} m at 65 spatial samples. '
             'This is a sampled wall check, not a continuous collision certificate.\n\n'
             f'{summary["speed_active_agents"]} agents activate the speed penalty on its 65 time samples. '
-            f'{len(modified)} agents had only temporal controls refitted to add overspeed. '
+            f'{len(modified)} agents had only temporal controls refitted. '
             f'Dense sampled maximum speed: {speeds.max():.9g} m/s. '
             'Stop-go uses a constant first time-spline interval. The speed fit uses 2001 time samples.\n\n'
             'Initialization only: no optimization has been run on this fixture.\n\n'
@@ -295,6 +341,7 @@ if __name__=='__main__':
     parser.add_argument('--t1',type=float,required=True,help='Physical duration in seconds; normalized time is t/t1')
     parser.add_argument('--scene',type=Path,default=Path('mathnew/results/circle_sdf_30x30/scene.npz'))
     parser.add_argument('--without-wall',action='store_true')
+    parser.add_argument('--target-weight',type=float,default=10.,help='Weight on the final spatial control point target penalty')
     parser.add_argument('--speed-weight',type=float,default=1.)
     parser.add_argument('--reverse-weight',type=float,default=0.,help='Soft penalty on negative physical-time progress rate; no hard monotonicity constraint')
     parser.add_argument('--target-mode',choices=['endpoint','fixture'],default='endpoint')
@@ -302,7 +349,9 @@ if __name__=='__main__':
     parser.add_argument('--agents',type=int,default=100)
     parser.add_argument('--initialize-only',action='store_true')
     parser.add_argument('--fixture',type=Path)
-    parser.add_argument('--overspeed-agents',type=int,default=0,help='Refit this many fixture agents to early 3 m/s or late 4 m/s peaks; preserve geometry and existing stops')
+    temporal_fit=parser.add_mutually_exclusive_group()
+    temporal_fit.add_argument('--overspeed-agents',type=int,default=0,help='Refit this many fixture agents to early 3 m/s or late 4 m/s peaks; preserve geometry and existing stops')
+    temporal_fit.add_argument('--initial-walking-speed',type=float,help='Refit c_d only: exact starting speed in m/s, approximate uniform walking followed by rest')
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
     parser.add_argument('--output',type=Path,default=Path('mathnew/results/circle_softmin_wall'))

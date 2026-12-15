@@ -171,8 +171,9 @@ def plot_initialization(output, initial, targets, labels, cfg, scene):
                        Line2D([], [], color='black', marker='x', ls='', label='Target')])
     fig.savefig(output/'initialization.png', dpi=150); plt.close(fig)
     names = list(dict.fromkeys(labels))
-    rows = (len(names)+4)//5
-    fig, axes = plt.subplots(rows, 5, figsize=(17, 3*rows), constrained_layout=True, squeeze=False)
+    columns = min(5, len(names))
+    rows = (len(names)+columns-1)//columns
+    fig, axes = plt.subplots(rows, columns, figsize=(max(7, 3.4*columns), 3*rows), constrained_layout=True, squeeze=False)
     times = np.linspace(0., cfg['t1'], speeds.shape[1])
     for ax, name in zip(axes.ravel(), names):
         for i in np.flatnonzero(np.array(labels) == name):
