@@ -156,18 +156,34 @@ E_speed, grad_speed, H_speed = energy.speed_energy(
 The standalone optimizer's default objective remains squared length plus target.
 Add the weighted speed result when assembling an objective that optimizes temporal controls.
 
-`time_range_energy(c_g,c_d,t1,samples,*,activation_distance=1e-2,n_g=7,n_d=7)`
+`time_range_energy(c_g,c_d,t1,samples,*,activation_distance=1e-2,n_g=7,n_d=7,
+quadrature_rtol=1e-9,quadrature_atol=1e-11)`
 implements Section 12's IPC barrier in both Python and C++. The two gaps are
-`g` and `1-g`, enforcing the strict bounds `(0,1)`. It returns the value and explicit full control
+`g` and `1-g`. It integrates `b(g)+b(1-g)` over physical time and returns the value and explicit full control
 gradient/Hessian; only the temporal block is nonzero.
 `activation_distance` sets where repulsion starts, and the caller's
 weight sets its strength. It uses a cubic time map (`k_d=4`).
 
-Nonpositive sampled gaps raise `ValueError`. For all-time feasibility, use
+`samples` specifies the initial uniform partition. The integration also splits
+at cubic knots, extrema, activation crossings, and successive doubling levels
+of each active gap. Paired 8-point and 16-point Gauss rules then refine panels.
+All requested outputs use the same accepted panels. For each component,
+the local error estimate satisfies
+`abs(I16-I8) <= quadrature_atol*(panel_duration/(2*t1)) + quadrature_rtol*abs(I16)`.
+The factor two allocates the absolute error budget between the lower and upper barriers.
+Near a small gap, evaluation uses a polynomial centered at the local minimum.
+Its coefficients are formed with Boost.Multiprecision quad precision in C++
+and Decimal precision in Python; quadrature uses long double. This avoids
+cancellation in trial states with gaps around `1e-13`. The C++ build requires
+the Boost.Multiprecision headers.
+These tolerances control the numerical approximation to the continuous energy
+and its analytic derivatives.
+
+Nonpositive gaps raise `ValueError`. For all-time feasibility, use
 `validate_time_map` and `time_map_step_size` together with `optimize_joint`.
-They check cubic span endpoints and derivative roots, including extrema between
-energy samples. The step-size function also covers the entire control-update
-segment, using the convexity of the feasible control set. No values are clamped.
+They check cubic span endpoints and derivative roots. The step-size function
+also covers the entire control-update segment, using the convexity of the
+feasible control set. No values are clamped.
 
 For a single agent with `theta = np.r_[c_g.ravel(), c_d]`, append the range
 term to the objective and pass the matching bounds to both hooks:
@@ -188,7 +204,8 @@ def objective(theta):
         (1., energy.speed_energy(cg, cd, t1, 65, n_g=n_g, n_d=n_d)),
         (stiffness, energy.time_range_energy(cg, cd, t1, 65,
             activation_distance=activation_distance,
-            n_g=n_g, n_d=n_d)),
+            n_g=n_g, n_d=n_d,
+            quadrature_rtol=1e-9, quadrature_atol=1e-11)),
     ]
     return assemble_energy(
         ((indices, tuple(weight*x for x in term)) for weight, term in terms), theta.size)
@@ -198,15 +215,13 @@ result = optimize_joint(theta, objective, free,
     step_size=lambda x0, x1: time_map_step_size(x0[2*n_g:], x1[2*n_g:], **domain))
 ```
 
-Supply an already feasible initial `c_d`. The driver
-`tests/compare_speed_newton_cpp.py` now enables the barrier for the new backend
-and constructs initial controls in `[m,1-m]`, where
-`m=activation_distance=0.01`. Its fixed time endpoint coefficients are
-`m` and `1-m`; both lie strictly inside `(0,1)`. The full initial
-map is validated before any optimization. Invalid supplied initial maps raise
-before objective evaluation, including violations between quadrature nodes.
-To use only the closed-domain check, omit the barrier and set
-`lower=0., upper=1., strict=False`.
+Supply an already feasible initial `c_d`. The full initial map is validated
+before optimization. Invalid supplied maps raise before objective evaluation,
+including violations between quadrature nodes. Register the range validation
+and step-size hooks when the range-barrier weight is nonzero; omit both hooks
+when that energy is disabled. The current 40-second benchmark fixes only `d0`
+and leaves the last temporal coefficient free. Historical comparison reports
+retain their recorded endpoint settings.
 For multiple agents, pass the full `(...,n_d)` temporal-control array to the
 same hooks; one shared step fraction covers every agent.
 
@@ -214,10 +229,13 @@ same hooks; one shared step fraction covers every agent.
 
 `energy.joint_energy(controls, targets, weights, *, t1, length_samples=65,
 time_samples=65, v_max=2., activation_distance=1e-2,
-n_g=15, n_d=7, k_g=5, derivative_order=2)` evaluates the four terms together.
+n_g=15, n_d=7, k_g=5, derivative_order=2,
+quadrature_rtol=1e-9, quadrature_atol=1e-11)` evaluates the four terms together.
 Inputs are contiguous float64 arrays: `controls.shape=(agents,2*n_g+n_d)`,
 `targets.shape=(agents,2)`, and `weights.shape=(4,)` in squared-length, target,
 speed, range-barrier order. The time spline uses `k_d=4`.
+`time_samples` sets the speed quadrature samples and the initial time-barrier
+partition; the barrier additionally refines its integration panels.
 
 The call reuses the scalar analytic kernels and returns `(E, gradient, csc)`,
 where `csc=(data, indices, indptr)` describes the **full global Hessian**.
@@ -379,25 +397,26 @@ shift and SuperLU, not the original project's optimizer.
 `tests/bench_wall_newton.py` fills grid wall cells with equal-radius circles.
 It uses circle-softmin for energy, sampled validation, sampled CCD and the drawn
 zero contour. Time feasibility retains the exact cubic-extrema check; the time
-energy is the sampled barrier. No Bernstein-coefficient energy is present.
+energy uses the adaptive barrier integral described above. No
+Bernstein-coefficient energy is present.
 Old plane/disk geometry helpers remain isolated test utilities; the current
 benchmark does not call them. Historical reports describe their recorded models.
 
 ```bash
 python -m unittest mathnew.tests.test_circle_sdf mathnew.tests.test_sdf_wall_energy mathnew.tests.test_sdf_wall_sympy
-python -m mathnew.tests.bench_wall_newton --agents 100 --initialize-only --output mathnew/results/circle_softmin_wall_100
-python -m mathnew.tests.bench_wall_newton --agents 100 --fixture mathnew/results/circle_softmin_wall_100/initialization.npz --output /tmp/circle-softmin-run
+python -m mathnew.tests.bench_wall_newton --t1 40 --agents 100 --initialize-only --output /tmp/circle-softmin-initialization
+python -m mathnew.tests.bench_wall_newton --t1 40 --agents 100 --fixture /tmp/circle-softmin-initialization/initialization.npz --output /tmp/circle-softmin-run
 ```
 
 Verified formulations: squared chord length and endpoint target; cubic positive-part
-speed penalty; sampled time-range IPC barrier; circle-softmin sampled wall barrier.
+speed penalty; time-range IPC barrier integral; circle-softmin sampled wall barrier.
 Production derivatives are analytic. Tests compare them with independent SciPy
 bases, SymPy differentiation and test-only autograd.
 
-The initialization fixture contains 10 speed regimes: stationary, near-zero,
+The initializer supports 10 speed regimes: stationary, near-zero,
 low, below-limit, threshold minus/at/plus, moderate/severe overspeed, and stop-go.
 Peak speeds are specified at the 65 speed-energy samples; the initial plot also
-shows 2001 diagnostic time samples. The stop-go cases hold for t=1..1.5 s.
+shows 2001 diagnostic time samples. Physical duration is supplied explicitly with `--t1`.
 Initialization validates the full cubic time range and the wall sampling gaps,
 and places targets across the central obstacle. A fixture is reused unchanged
 for optimization. Termination is reported separately from initialization validity.

@@ -1,0 +1,118 @@
+{
+  "settings": {
+    "t1": 40.0,
+    "n_g": 15,
+    "n_d": 7,
+    "k_g": 5,
+    "k_d": 4,
+    "length_samples": 65,
+    "time_samples": 65,
+    "v_max": 2.0,
+    "activation_distance": 0.01,
+    "quadrature_rtol": 1e-09,
+    "quadrature_atol": 1e-11,
+    "radius": 0.12,
+    "wall_activation_distance": 0.3,
+    "wall_weight": 1.0,
+    "wall_samples": 65
+  },
+  "weights": [
+    1.0,
+    10.0,
+    1.0,
+    1.0
+  ],
+  "states": {
+    "initial": {
+      "terms": {
+        "squared_length": {
+          "weighted_value": 322.42387169139283,
+          "active_agents": 100,
+          "free_gradient_l2": 12.81665484127101
+        },
+        "target": {
+          "weighted_value": 0.0,
+          "active_agents": 0,
+          "free_gradient_l2": 0.0
+        },
+        "speed": {
+          "weighted_value": 2055.9883883485268,
+          "active_agents": 20,
+          "free_gradient_l2": 71218.22057725136
+        },
+        "lower": {
+          "weighted_value": 0.02092146332821478,
+          "active_agents": 100,
+          "free_gradient_l2": 1.014960394354713
+        },
+        "upper": {
+          "weighted_value": 0.0,
+          "active_agents": 0,
+          "free_gradient_l2": 0.0
+        }
+      },
+      "total_value": 2378.4331815032474,
+      "free_gradient_l2": 71218.25246408118,
+      "independent_range_integral_error_estimate_max": 7.344162762299151e-15,
+      "continuous_time_map_valid": true,
+      "motion_diagnostics": {
+        "max_speed": 4.000000000000059,
+        "min_speed": 0.0,
+        "agents_over_limit": 20,
+        "min_g": 0.004999999999999998,
+        "max_g": 0.9626043074943881,
+        "min_g_dot": -2.928701118426469e-17,
+        "max_target_error": 15.28264158677649
+      }
+    },
+    "final": {
+      "terms": {
+        "squared_length": {
+          "weighted_value": 207.79415465643368,
+          "active_agents": 100,
+          "free_gradient_l2": 3.6037668315135325
+        },
+        "target": {
+          "weighted_value": 0.649356768795275,
+          "active_agents": 100,
+          "free_gradient_l2": 3.6037668315119253
+        },
+        "speed": {
+          "weighted_value": 1.9848260751409483e-10,
+          "active_agents": 100,
+          "free_gradient_l2": 6.9023434551686076e-06
+        },
+        "lower": {
+          "weighted_value": 1.133494376077709e-05,
+          "active_agents": 100,
+          "free_gradient_l2": 2.2268103247901837e-06
+        },
+        "upper": {
+          "weighted_value": 1.6246574627128198e-11,
+          "active_agents": 87,
+          "free_gradient_l2": 2.1878018511024747e-07
+        }
+      },
+      "total_value": 208.44352276038745,
+      "free_gradient_l2": 4.383099650145445e-06,
+      "independent_range_integral_error_estimate_max": 4.6385196882964136e-18,
+      "continuous_time_map_valid": true,
+      "motion_diagnostics": {
+        "max_speed": 2.0081936045547204,
+        "min_speed": 2.7777332694258182e-08,
+        "agents_over_limit": 100,
+        "min_g": 0.005,
+        "max_g": 0.9900984155364094,
+        "min_g_dot": -0.24437492307440745,
+        "max_target_error": 15.941782876106812
+      }
+    }
+  },
+  "each_term_active_in_initial_or_final": {
+    "squared_length": true,
+    "target": true,
+    "speed": true,
+    "lower": true,
+    "upper": true
+  }
+}

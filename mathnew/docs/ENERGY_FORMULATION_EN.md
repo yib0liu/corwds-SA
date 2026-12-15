@@ -504,37 +504,45 @@ Both derivatives are zero for $d\ge\hat d$. The value and first two
 derivatives match at $\hat d$; $b$ is $C^2$ for $d>0$, and
 $b(d)\to+\infty$ as $d\to0^+$. Values $d\le0$ are outside its domain.
 
-### 12.2 Sampled energy and control derivatives
+### 12.2 Continuous energy and control derivatives
 
-Use the fixed samples and weights of Section 11.4 and the scalar basis
-$T_j(t)$ from Section 11.1. The two gaps are $g(t)$ and $1-g(t)$:
+With the scalar basis $T_j(t)$ from Section 11.1, define
 $$
-\boxed{E_{\mathrm{range},Q}=\sum_{q=1}^Qw_q
-\left[b(g(t^{(q)}))+b(1-g(t^{(q)}))\right].}
+\boxed{E_{\mathrm{range}}=\int_0^{t_1}
+\left[b(g(t))+b(1-g(t))\right]\,dt.}
 $$
 Since $\partial g(t)/\partial d_j=T_j(t)$ and
 $\partial^2g(t)/(\partial d_j\partial d_h)=0$,
 $$
-\boxed{\frac{\partial E_{\mathrm{range},Q}}{\partial d_j}
-=\sum_q w_q\left[b'(g(t^{(q)}))-b'(1-g(t^{(q)}))\right]T_j(t^{(q)}).}
+\boxed{\frac{\partial E_{\mathrm{range}}}{\partial d_j}
+=\int_0^{t_1}\left[b'(g(t))-b'(1-g(t))\right]T_j(t)\,dt.}
 $$
 $$
-\boxed{\frac{\partial^2 E_{\mathrm{range},Q}}{\partial d_j\partial d_h}
-=\sum_q w_q\left[b''(g(t^{(q)}))+b''(1-g(t^{(q)}))\right]
-T_j(t^{(q)})T_h(t^{(q)}).}
+\boxed{\frac{\partial^2 E_{\mathrm{range}}}{\partial d_j\partial d_h}
+=\int_0^{t_1}\left[b''(g(t))+b''(1-g(t))\right]
+T_j(t)T_h(t)\,dt.}
 $$
 All spatial-control and mixed spatial/time-control derivatives vanish:
 $$
-\frac{\partial E_{\mathrm{range},Q}}{\partial P_{ix}}
-=\frac{\partial E_{\mathrm{range},Q}}{\partial P_{iy}}=0,
+\frac{\partial E_{\mathrm{range}}}{\partial P_{ix}}
+=\frac{\partial E_{\mathrm{range}}}{\partial P_{iy}}=0,
 $$
 $$
-\frac{\partial^2 E_{\mathrm{range},Q}}{\partial P_{ia}\partial P_{hb}}
-=\frac{\partial^2 E_{\mathrm{range},Q}}{\partial P_{ia}\partial d_j}=0,
+\frac{\partial^2 E_{\mathrm{range}}}{\partial P_{ia}\partial P_{hb}}
+=\frac{\partial^2 E_{\mathrm{range}}}{\partial P_{ia}\partial d_j}=0,
 \qquad a,b\in\{x,y\}.
 $$
 For a weight $\kappa>0$, multiply the energy and both derivatives by $\kappa$.
-The sampled energy is $C^2$ wherever $0<g(t^{(q)})<1$ for every sample.
+On the open feasible set $\min_{t\in[0,t_1]}\{g(t),1-g(t)\}>0$,
+the energy is $C^2$ in the controls, and its temporal Hessian is positive
+semidefinite.
+
+Numerical integration partitions at cubic knots, extrema, and barrier-activation
+crossings. Each active monotone interval is subdivided at successive gap levels
+$d_{\min},2d_{\min},4d_{\min},\ldots,\hat d$.
+Adaptive Gauss rules integrate the value and both derivative integrands on the
+same partition. The reported derivatives approximate the continuous-integral
+derivatives above to the quadrature accuracy.
 
 ### 12.3 Continuous feasibility along a Newton step
 
@@ -554,9 +562,10 @@ continuous-time range test. A feasible step fraction can be found by bisection
 along $\alpha\in[0,1]$, retaining a fraction of the last feasible value when
 the full step is invalid.
 
-The sampled barrier supplies inward forces near its sample boundaries; the
-continuous range test also covers the intervals between samples. Floating-point
-extremum calculations have finite numerical precision.
+The barrier integral supplies inward forces near either boundary. Its value can
+remain finite at an isolated boundary touch, while its derivatives become
+singular. Continuous feasibility checking therefore remains part of the step
+selection. Floating-point extremum calculations have finite numerical precision.
 
 ### 12.4 Endpoints and stopping
 

@@ -3,6 +3,7 @@ import argparse
 from functools import partial
 import json
 from pathlib import Path
+import re
 import sys
 from time import perf_counter
 
@@ -79,7 +80,7 @@ def run(args):
     extent=scene['extent']
     field=partial(energy.circle_sdf,centers=centers,**geometry)
     cfg=dict(t1=args.t1,n_g=ng,n_d=nd,k_g=kg,k_d=4,length_samples=65,time_samples=65,
-             v_max=2.,activation_distance=.01,radius=.12,
+             v_max=2.,activation_distance=.01,quadrature_rtol=1e-9,quadrature_atol=1e-11,radius=.12,
              wall_activation_distance=.3,wall_weight=1.,wall_samples=Q)
     N=bspline.basis(np.linspace(0.,1.,Q),n=ng,k=kg)
     domain=dict(n_d=nd,strict=True)
@@ -94,6 +95,11 @@ def run(args):
         initial=saved['initial'][:args.agents];targets=saved['targets'][:args.agents];centers=saved['centers']
         np.testing.assert_array_equal(centers,scene['centers'])
         labels=saved['regimes'][:args.agents].tolist()
+        source_t1=float(saved['times'][-1])
+        if source_t1!=cfg['t1']:
+            labels=[re.sub(r'([0-9]+(?:\.[0-9]*)?(?:e[+-]?\d+)?) m/s',
+                           lambda match: f"{float(match[1])*source_t1/cfg['t1']:.7g} m/s",
+                           label.replace('overspeed ', 'peak ')) for label in labels]
     else:
         controls=[];targets=[];labels=[]
         regime_order=rng.permutation(np.arange(args.agents)%len(regimes))
@@ -266,12 +272,13 @@ def run(args):
         'Absolute convergence requires <= 1e-6. Other stop criteria retain their names.\n\n'
         f'Wall energy and wall CCD enabled: {wall_enabled}. '
         f'Time feasibility checks and maxstep enabled: {weights[3]!=0.}. '
-        'When enabled, time feasibility uses cubic extrema; time energy uses 65 sampled barriers. '
+        'When enabled, time feasibility uses cubic extrema; the time barrier uses a continuous integral, '
+        'with 65 initial seeds, extrema/gap-based refinement and shared Gauss 8/16 quadrature for derivatives. '
         f'Weights [squared length, target, speed, both time barriers] = {weights.tolist()}. '
         'Zero-weight terms are skipped by the joint C++ evaluator. '
         'Only spatial P0 and temporal d0 are fixed; d_last is free. '
         f'Target initialization mode: {args.target_mode}; targets stay fixed during the solve. '
-        'Solver settings and all accepted iterates '
+        'Solver settings and iteration diagnostics '
         'are saved in results.json. Timing includes the joint solve only.\n\n'
         'Initialization wall legality uses 65 spatial samples per agent; it is not a whole-curve certificate. '
         'No agent-agent collision term is included.\n\n'

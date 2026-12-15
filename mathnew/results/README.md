@@ -2,6 +2,11 @@
 
 | Directory | Result |
 |---|---|
+| `t40_adaptive_range_ablation` | Current four-/five-energy runs, 10, 50 and 100 agents, 40 seconds |
+| `range_barrier_duration_100` | Current five-energy validation, 100 agents, 20 and 60 seconds |
+| `circle_sdf_30x30` | Shared 30×30 scene and SDF plots |
+| `independent_geometry_100`, `independent_geometry_100_t40`, `independent_geometry_100_t40_overspeed` | Initialization fixtures and their source chain |
+| `endpoint_target_speed_ablation` | Historical two-second short-path runs, all six cases retained |
 | `energy_slices` | Energy and derivative illustrations |
 | `newton_cpp_comparison_squared` | Squared-length and target comparison |
 | `newton_cpp_spiral_smooth_0p001` | Smoothed-length spiral comparison |
@@ -13,15 +18,34 @@
 | `wall_newton_100` | Original room-wall experiments, 100 agents |
 | `stress_newton_cpp/fixtures.npz` | Shared initialization data for retained joint benchmarks |
 
-These are historical results under the configurations recorded in their reports.
+Earlier benchmarks retain the configurations recorded in their reports.
 Relative-gradient termination remains distinguished from absolute-gradient convergence.
 The room-wall results do not validate the newly documented circle-softmin field.
 
-[40-second overspeed benchmark](t40_overspeed_ablation/REPORT.md): paired four-/five-energy
-joint solves for 10, 50 and 100 agents, using the same saved initialization at each size.
-All four-energy cases and the 10-agent five-energy case converged; the 50- and
-100-agent five-energy cases reached 1,500 iterations without convergence.
-All six cases retain their controls, solver histories, plots and animations.
+[Adaptive time-barrier benchmark](t40_adaptive_range_ablation/REPORT.md): the same
+40-second fixture and solver settings, with continuous time-barrier integration.
+All four-energy cases and the 10-agent five-energy case reached absolute-gradient
+tolerance. The 50- and 100-agent five-energy cases reached relative-gradient
+tolerance in 658 and 952 steps, taking 101.962 and 285.293 seconds. Accurate
+integration increased runtime; it is not a speed improvement. All six final
+time maps passed the full-interval range check. Plots and 40-second animations
+are saved for every case.
+
+[100-agent duration validation](range_barrier_duration_100/REPORT.md): after the
+40-second baseline, identical controls/targets/geometry were run at 20 and 60
+seconds with the same weights and solver tolerances. The 20-second case reached
+relative-gradient tolerance in 692 steps; the 60-second case reached absolute
+gradient tolerance in 903 steps. All five terms were active in the initial or
+final state of each case. Independent per-term integration/gradient audits,
+continuous time-range checks, and physical-time animation checks passed.
+
+Cleanup on 2026-12-14 removed two failed random-target runs, the superseded
+fixed-65-point benchmark, and the obsolete small-scene initialization preview.
+The fixed-point benchmark's complete six-case outcome summary, including the
+50-/100-agent failures at 1,500 iterations, remains in
+[comparison.json](t40_adaptive_range_ablation/comparison.json).
+[Validation notes](../docs/ENERGY_VALIDATION.md) retain the failure conclusions.
+Successful run data, plots, animations, and shared input fixtures are preserved.
 
 ## Initialization and visualization workflow
 
@@ -54,5 +78,18 @@ This refits only selected temporal controls to early 3 m/s and late 4 m/s peaks.
 - `paths_N.png`: initial/optimized paths over the full physical time horizon, with full spatial curves dashed in gray; no intermediate-time position dots.
 - `motion_N.gif`, `motion_N.mp4`: dots moving according to physical time; red means overspeed.
 - `speed_N.png`: maximum speed over agents, before/after optimization.
+
+For a saved five-energy run with walls disabled, audit initial/final activation
+and the free-variable gradient without solving again:
+
+```bash
+python -m mathnew.tests.audit_energy_activation mathnew/results/t40_adaptive_range_ablation/speed_1_100
+```
+
+`energy_activation_audit.json` separates all five weighted terms, including the
+two continuous time barriers. Their values and gradients are independently
+integrated with SciPy and checked against the C++ result. Initial target energy
+is zero when the target equals the initial spatial endpoint; its final value
+records activation as the spatial controls move.
 
 [Independent geometry, 100 agents](independent_geometry_100/REPORT.md) is an initialization-only fixture. Historical short-path benchmark results remain labeled as such in their reports.

@@ -1,6 +1,6 @@
 # Endpoint-target benchmark: speed off / on
 
-100-agent source fixture: `../random_30x30_five_energy_100/initialization.npz`; each size uses its first N agents. Targets equal initial spatial P_last, then remain fixed. There is no A* call in this benchmark.
+Retained 100-agent fixture: [initialization.npz](speed_0_100/initialization.npz); each size uses its first N agents. Its initial controls match the original source fixture exactly; targets equal initial spatial P_last, then remain fixed. The failed source run's output directory was removed during cleanup. There is no A* call in this benchmark.
 
 Squared chord length + target + lower/upper time IPC barriers; speed weight toggles 0/1. Weight vector is [1,10,speed_weight,1]. No wall energy, wall CCD or agent-agent interactions. Initial wall samples are still audited. Only P0 and d0=0.005 are fixed; d_last is free. Counts are 15 spatial / 7 temporal controls, orders 5 / 4, t1=2 s, v_max=2 m/s, 65 spatial/time samples, barrier activation distance 0.01. Global PolySolve Newton / Pardiso, one thread, one run per case, maximum 1500 iterations. Initializations and plots are excluded from solve timings.
 
@@ -24,7 +24,7 @@ Reproduce from crowds-SA in the py39 environment:
 ```bash
 for speed in 0 1; do
   for agents in 10 50 100; do
-    env LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/crowds-mpl python mathnew/tests/bench_wall_newton.py --t1 2 --agents "$agents" --without-wall --speed-weight "$speed" --target-mode endpoint --fixture mathnew/results/random_30x30_five_energy_100/initialization.npz --output "mathnew/results/endpoint_target_speed_ablation/speed_${speed}_${agents}"
+    env LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MPLCONFIGDIR=/tmp/crowds-mpl python mathnew/tests/bench_wall_newton.py --t1 2 --agents "$agents" --without-wall --speed-weight "$speed" --target-mode endpoint --fixture mathnew/results/endpoint_target_speed_ablation/speed_0_100/initialization.npz --output "/tmp/endpoint-target-rerun/speed_${speed}_${agents}"
   done
 done
 ```

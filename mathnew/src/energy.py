@@ -6,11 +6,18 @@ Length and target depend only on c_g; speed depends on both c_g and c_d.
 """
 
 import math
+from decimal import Decimal, localcontext
 
+import numpy as np
 import torch
 
 from .bspline import basis
 from . import reparam_curve
+from .spline_basis.cubic_coefficients import COEFFICIENTS
+
+
+_TIME_GAUSS_RULES = tuple(tuple(np.asarray(a, dtype=np.longdouble) for a in
+                               np.polynomial.legendre.leggauss(n)) for n in (8, 16))
 
 
 def circle_sdf(points, centers, *, circle_radius, beta):
@@ -83,43 +90,177 @@ def wall_energy(c_g, c_d, sdf, *, radius, samples=65, activation_distance=.2,
     return value,gradient,hessian
 
 
-def time_range_energy(c_g, c_d, t1, samples, *, activation_distance=1e-2, n_g=7, n_d=7):
-    """IPC Eq. (6) on gaps g and 1-g, cubic time spline.
+def time_range_energy(c_g, c_d, t1, samples, *, activation_distance=1e-2,
+                      n_g=7, n_d=7, quadrature_rtol=1e-9, quadrature_atol=1e-11):
+    """Integrate the IPC barriers on g(t) and 1-g(t), with explicit derivatives.
 
-    Return E, explicit control gradient and Hessian. Fixed trapezoidal samples;
-    continuous feasibility is enforced separately by time_domain/line search.
+    samples seeds an initial uniform partition. Cubic extrema and gap-doubling
+    subdivisions resolve narrow minima; paired Gauss rules then adapt to the
+    value, gradient and Hessian together. CPU long-double quadrature returns
+    tensors on the original device/dtype; differentiation does not use autograd.
     """
     assert c_g.shape == (n_g, 2) and c_d.shape == (n_d,), f"Unexpected controls: {c_g.shape}, {c_d.shape}"
     if samples < 2 or not math.isfinite(t1) or t1 <= 0:
         raise ValueError(f"Expected samples >= 2 and finite t1 > 0, got {samples}, {t1}")
-    h = activation_distance
-    if not math.isfinite(h) or h <= 0:
+    h = np.longdouble(activation_distance)
+    if not np.isfinite(h) or h <= 0:
         raise ValueError(f"Expected finite activation_distance > 0, got {h}")
-    tau = torch.linspace(0., 1., samples, dtype=c_d.dtype, device=c_d.device)
-    T = basis(tau, n=n_d, k=4)
-    # Partition of unity permits forming small boundary gaps directly.
-    gaps = torch.stack((T @ c_d, T @ (1-c_d)))
-    if not torch.all(torch.isfinite(gaps) & (gaps > 0)):
-        raise ValueError(f"Time-range barrier requires positive finite gaps, minimum={gaps.min().item()}")
-    values, first, second = (torch.zeros_like(gaps) for _ in range(3))
-    active = gaps < h
-    d = gaps[active]
-    delta = d-h
-    log_ratio = torch.log(d)-math.log(h)
-    values[active] = -delta.square()*log_ratio
-    first[active] = -2*delta*log_ratio-delta.square()/d
-    second[active] = -2*log_ratio-4*delta/d+(delta/d).square()
-    weights = torch.full_like(tau, t1/(samples-1))
-    weights[0] *= .5
-    weights[-1] *= .5
+    if (not math.isfinite(quadrature_rtol) or quadrature_rtol <= 0 or
+            not math.isfinite(quadrature_atol) or quadrature_atol <= 0):
+        raise ValueError(f"Expected positive finite quadrature tolerances, got {quadrature_rtol}, {quadrature_atol}")
+    controls = np.asarray(c_d.detach().cpu().numpy(), dtype=np.longdouble)
+    if n_d not in COEFFICIENTS or not np.all(np.isfinite(controls)):
+        raise ValueError(f"Expected finite cubic controls with n_d=5..15, got n_d={n_d}, controls={controls}")
+    table = np.asarray(COEFFICIENTS[n_d], dtype=np.longdouble)
+    spans = n_d-3
+    scale = np.longdouble(t1)/spans
     dimension = 2*n_g+n_d
-    gradient, hessian = c_g.new_zeros(dimension), c_g.new_zeros((dimension, dimension))
-    value = (weights*values.sum(0)).sum()
-    gradient[2*n_g:] = T.T @ (weights*(first[0]-first[1]))
-    hessian[2*n_g:, 2*n_g:] = T.T @ ((weights*second.sum(0))[:, None]*T)
-    if not (torch.isfinite(value) and torch.all(torch.isfinite(gradient)) and torch.all(torch.isfinite(hessian))):
+    value = np.longdouble(0)
+    gradient = np.zeros(dimension, dtype=np.longdouble)
+    hessian = np.zeros((dimension, dimension), dtype=np.longdouble)
+
+    precise_controls = tuple(Decimal.from_float(float(v)) for v in controls)
+    precise_table = tuple(tuple(tuple(Decimal.from_float(float(v)) for v in row)
+                                for row in piece) for piece in table)
+    for sign in (1, -1):
+        with localcontext() as context:
+            context.prec = 60
+            gap_controls = precise_controls if sign == 1 else tuple(1-v for v in precise_controls)
+        for span in range(spans):
+            local = gap_controls[span:span+4]
+            # Near a boundary minimum, evaluating O(1) polynomial terms directly
+            # loses the tiny gap. Compute shifts accurately, then evaluate locally.
+            with localcontext() as context:
+                context.prec = 60
+                poly = [sum((local[i]-local[0])*precise_table[span][i][j]
+                            for i in range(4)) for j in range(4)]
+                poly[0] += local[0]
+                reverse = [sum((local[3-i]-local[-1])*precise_table[spans-1-span][i][j]
+                               for i in range(4)) for j in range(4)]
+                reverse[0] += local[-1]
+            extrema = [np.longdouble(0), np.longdouble(.5), np.longdouble(1)]
+            for coefficients, reflected in ((poly, False), (reverse, True)):
+                c0, c1, c2, c3 = (np.longdouble(str(v)) for v in coefficients)
+                a, b, c = 3*c3, 2*c2, c1
+                roots = []
+                if a == 0:
+                    if b != 0:
+                        roots.append(-c/b)
+                elif b*b-4*a*c >= 0:
+                    q = -.5*(b+np.copysign(np.sqrt(b*b-4*a*c), b))
+                    roots.extend((q/a, c/q if q != 0 else np.longdouble(0)))
+                for root in roots:
+                    if 0 < root < .5:
+                        extrema.append(1-root if reflected else root)
+            seeds = extrema+[np.longdouble(j)*spans/(samples-1)-span for j in range(1, samples-1)
+                             if span < np.longdouble(j)*spans/(samples-1) < span+1]
+            seeds = sorted(set(seeds))
+
+            def gap(u):
+                z = np.asarray(u)-anchor
+                return ((shifted[3]*z+shifted[2])*z+shifted[1])*z+shifted[0]
+
+            def crossing(left, right, level):
+                increasing = gap(right) > gap(left)
+                for _ in range(80):
+                    middle = (left+right)/2
+                    if middle == left or middle == right:
+                        break
+                    if (gap(middle) < level) == increasing:
+                        left = middle
+                    else:
+                        right = middle
+                return (left+right)/2
+
+            def quadrature(left, right, rule):
+                nodes, weights = rule
+                u = (left+right)/2+(right-left)/2*nodes
+                d = gap(u)
+                if not np.all(np.isfinite(d) & (d > 0)):
+                    raise ValueError(f"Time-range quadrature encountered invalid gaps: {d}")
+                delta = d-h
+                log_ratio = np.log(d)-np.log(h)
+                f = -delta*delta*log_ratio
+                f1 = -2*delta*log_ratio-delta*delta/d
+                f2 = -2*log_ratio-4*delta/d+(delta/d)**2
+                inactive = d >= h
+                f[inactive] = f1[inactive] = f2[inactive] = 0
+                # Partition of unity matches the common-origin gap polynomial.
+                z = np.where(u <= .5, u, 1-u)
+                coefficients = np.where((u <= .5)[:, None, None], table[span],
+                                        table[spans-1-span])
+                T = ((coefficients[:, :, 3]*z[:, None]+coefficients[:, :, 2])*z[:, None]
+                     +coefficients[:, :, 1])*z[:, None]+coefficients[:, :, 0]
+                T[:, 0] = 1-T[:, 1:].sum(axis=1)
+                T = np.where((u <= .5)[:, None], T, T[:, ::-1])
+                integrands = np.column_stack((f, sign*f1[:, None]*T,
+                    (f2[:, None, None]*T[:, :, None]*T[:, None, :]).reshape(len(u), 16)))
+                return weights @ integrands*((right-left)/2*scale)
+
+            def integrate(left, right, depth=0):
+                low = quadrature(left, right, _TIME_GAUSS_RULES[0])
+                high = quadrature(left, right, _TIME_GAUSS_RULES[1])
+                if not np.all(np.isfinite(high)):
+                    raise OverflowError("Time-range barrier or derivatives exceed floating-point range")
+                tolerance = quadrature_atol*(right-left)/(2*spans)+quadrature_rtol*np.abs(high)
+                if np.all(np.abs(high-low) <= tolerance):
+                    return high
+                if depth == 24:
+                    raise RuntimeError(f"Time-range quadrature did not meet tolerance on span={span}, "
+                                     f"interval=({left}, {right})")
+                middle = (left+right)/2
+                if middle == left or middle == right:
+                    raise RuntimeError(f"Time-range quadrature exhausted precision at u={middle}")
+                return integrate(left, middle, depth+1)+integrate(middle, right, depth+1)
+
+            for left, right in zip(seeds[:-1], seeds[1:]):
+                reflected = (left+right)/2 > .5
+                coefficients = reverse if reflected else poly
+                with localcontext() as context:
+                    context.prec = 60
+                    endpoint_values = []
+                    for endpoint in (left, right):
+                        u = Decimal(str(endpoint))
+                        z = 1-u if reflected else u
+                        endpoint_values.append(((coefficients[3]*z+coefficients[2])*z
+                                                +coefficients[1])*z+coefficients[0])
+                    if min(endpoint_values) <= 0:
+                        raise ValueError(f"Time-range barrier requires positive gaps on the whole interval; "
+                                         f"span={span}, sign={sign}, minimum={min(endpoint_values)}")
+                    dl, dr = (np.longdouble(str(v)) for v in endpoint_values)
+                    if min(dl, dr) >= h:
+                        continue
+                    anchor = left if dl <= dr else right
+                    u = Decimal(str(anchor))
+                    z = 1-u if reflected else u
+                    direction = -1 if reflected else 1
+                    shifted = np.array([np.longdouble(str(v)) for v in (
+                        ((coefficients[3]*z+coefficients[2])*z+coefficients[1])*z+coefficients[0],
+                        direction*(coefficients[1]+2*coefficients[2]*z+3*coefficients[3]*z*z),
+                        coefficients[2]+3*coefficients[3]*z, direction*coefficients[3])])
+                if dl >= h:
+                    left = crossing(left, right, h)
+                    dl = gap(left)
+                elif dr >= h:
+                    right = crossing(left, right, h)
+                    dr = gap(right)
+                # A bounded gap ratio prevents both Gauss rules missing a peak.
+                cuts = [left, right]
+                level = 2*min(dl, dr)
+                while level < max(dl, dr):
+                    cuts.append(crossing(left, right, level))
+                    level *= 2
+                cuts = sorted(set(cuts))
+                total = sum((integrate(a, b) for a, b in zip(cuts[:-1], cuts[1:])),
+                            np.zeros(21, dtype=np.longdouble))
+                value += total[0]
+                gradient[2*n_g+span:2*n_g+span+4] += total[1:5]
+                hessian[2*n_g+span:2*n_g+span+4, 2*n_g+span:2*n_g+span+4] += total[5:].reshape(4, 4)
+    output = (c_g.new_tensor(float(value)), c_g.new_tensor(np.asarray(gradient, dtype=np.float64)),
+              c_g.new_tensor(np.asarray(hessian, dtype=np.float64)))
+    if not all(torch.all(torch.isfinite(item)) for item in output):
         raise OverflowError("Time-range barrier or derivatives exceed floating-point range")
-    return value, gradient, hessian
+    return output
 
 
 def speed_energy(c_g, c_d, t1, samples, *, v_max=2., n_g=7, n_d=7, k_g=5, k_d=4):
