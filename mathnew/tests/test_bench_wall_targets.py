@@ -11,7 +11,8 @@ from mathnew.tests import bench_wall_newton as bench
 
 @pytest.mark.parametrize('explicit_endpoint', [False, True])
 @pytest.mark.parametrize('pair_samples', [None, 402])
-def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_endpoint, pair_samples):
+@pytest.mark.parametrize('range_samples', [65, 1601])
+def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_endpoint, pair_samples, range_samples):
     cg = np.column_stack((np.linspace(3., 8., 15), np.full(15, 4.)))
     cd = np.linspace(.005, .995, 7)
     controls = np.r_[cg.ravel(), cd][None, :]
@@ -24,7 +25,7 @@ def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_end
     np.savez(fixture, initial=controls, targets=targets, centers=centers,
              times=np.linspace(0., 40., 2001), regimes=['checkpoint'])
     argv = ['--t1', '40', '--scene', str(scene), '--fixture', str(fixture),
-            '--agents', '1', '--output', str(tmp_path/'result')]
+            '--agents', '1', '--output', str(tmp_path/'result'), '--range-samples',str(range_samples)]
     if pair_samples is not None:
         argv += ['--pair-weight','1','--pair-samples',str(pair_samples)]
     if explicit_endpoint:
@@ -39,7 +40,7 @@ def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_end
         state = inspect.getclosurevars(objective).nonlocals
         np.testing.assert_array_equal(state['targets'], expected)
         from mathnew.src.time_domain import shared_time_nodes
-        counts=[65] if pair_samples is None else [65,pair_samples]
+        counts=[range_samples,65] if pair_samples is None else [range_samples,65,pair_samples]
         nodes=shared_time_nodes(40.,*counts)
         np.testing.assert_array_equal(state['cfg']['time_nodes'],nodes)
         for hook in ('validate','step_size'):

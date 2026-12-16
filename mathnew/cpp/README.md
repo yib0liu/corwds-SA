@@ -399,6 +399,11 @@ Bernstein-coefficient energy is present.
 Old plane/disk geometry helpers remain isolated test utilities; the current
 benchmark does not call them. Historical reports describe their recorded models.
 
+`--range-samples` selects the base time-boundary grid (default 65). Its union
+with enabled speed/pair grids is used by both the range energy and maxstep.
+For a controlled collision on/off comparison, pass `--range-samples 1601
+--pair-samples 1601` to both runs and change only `--pair-weight`.
+
 ```bash
 python -m unittest mathnew.tests.test_circle_sdf mathnew.tests.test_sdf_wall_energy mathnew.tests.test_sdf_wall_sympy
 python -m mathnew.tests.bench_wall_newton --t1 40 --agents 100 --initialize-only --output /tmp/circle-softmin-initialization

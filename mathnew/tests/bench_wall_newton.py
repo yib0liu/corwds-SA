@@ -180,7 +180,7 @@ def run(args):
                   n_g=ng,n_d=nd,k_g=kg)
     # One immutable union for the range ENERGY and its update checks. Include
     # every enabled evaluator that sends g(t) into the spatial spline.
-    grids=[cfg['time_samples']]
+    grids=[getattr(args,'range_samples',65),cfg['time_samples']]
     if pair_weight: grids.append(pair_cfg['samples'])
     range_nodes=shared_time_nodes(cfg['t1'],*grids)
     cfg['time_nodes']=range_nodes.tolist()
@@ -426,6 +426,8 @@ def parse_args(argv=None):
     parser.add_argument('--reverse-weight',type=float,default=0.,help='Soft penalty on negative physical-time progress rate; no hard monotonicity constraint')
     parser.add_argument('--pair-weight',type=float,default=0.)
     parser.add_argument('--pair-samples',type=int,default=401)
+    parser.add_argument('--range-samples',type=int,default=65,
+                        help='Base time-boundary grid; unioned with enabled speed/pair grids and shared with maxstep')
     parser.add_argument('--pair-distance',type=float,default=.6)
     parser.add_argument('--pair-activation-distance',type=float,default=.25)
     parser.add_argument('--target-mode',choices=['endpoint','fixture'],default='fixture',
