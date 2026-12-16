@@ -62,11 +62,17 @@ Requested 2026-12-14. Complete each stage before starting the next.
   Adding an explicit endpoint barrier to the existing two range terms is a
   proposed model change, awaiting the user's preference; it is not implemented.
 - `tests/repair_pair_fixture.py` constructs a refined paired fixture using
-  endpoint-preserving spatial fits and repeated speed refits. Its temporary
+  endpoint-preserving spatial fits. Temporal controls are fitted on the reference
+  geometry, held during feasibility fitting, and physical speeds audited afterward. Its temporary
   overlap/wall penalties are initialization machinery, not simulation energies.
   Same-time neighbor filtering and its analytic gradient have independent tests.
-  The current 1601-node construction is still in progress; it is not a completed
-  100-agent convergence validation.
+  The refined 100-agent initialization has passed its independent audit:
+  1601-node minimum distances 0.658752/0.658792 m (mixed/walking), and
+  6401-node diagnostic minima 0.657938/0.658740 m. The 65-node minimum wall
+  gap is 0.079924 m; both continuous time-map ranges are [0.005, 0.995].
+  Walking is an approximate fit: six agents still have local speeds above
+  2 m/s, with maximum 2.93989 m/s. No refined optimization has passed yet.
+  Temporary input: `/tmp/crowds_pair_refined/final_input/`.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.

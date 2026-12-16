@@ -1,7 +1,8 @@
 """Construct feasible paired initial states by fitting all initial routes jointly.
 
 This is an initialization fit, separate from the trajectory objective. Geometric
-endpoints stay fixed. Physical speed profiles are refitted after each route fit.
+endpoints and temporal controls stay fixed during the feasibility fit. Actual
+physical speeds are audited afterward.
 """
 import argparse
 import json
@@ -62,12 +63,12 @@ def repair(args):
     radius = args.minimum_distance+.06
     started = perf_counter()
     args.output.mkdir(parents=True, exist_ok=True)
+    walking = np.array([fit_walking_time_controls(row, 1., fitting_times, args.t1) for row in reference])
+    mixed = np.array([mixed_controls(row, label, np.random.default_rng(args.seed+i),
+                      fitting_times, args.t1, walking[i]) for i, (row, label) in enumerate(zip(reference, categories))])
+    controls = dict(mixed=mixed, walking=walking)
+    basis = {mode: bspline.basis(cd@T.T, n=15, k=5) for mode, cd in controls.items()}
     for iteration in range(args.rounds+1):
-        walking = np.array([fit_walking_time_controls(row, 1., fitting_times, args.t1) for row in cg])
-        mixed = np.array([mixed_controls(row, label, np.random.default_rng(args.seed+i),
-                          fitting_times, args.t1, walking[i]) for i, (row, label) in enumerate(zip(cg, categories))])
-        controls = dict(mixed=mixed, walking=walking)
-        basis = {mode: bspline.basis(cd@T.T, n=15, k=5) for mode, cd in controls.items()}
         positions = {mode: np.einsum('aqi,aic->aqc', N, cg) for mode, N in basis.items()}
         overlaps = {}
         for mode, points in positions.items():
@@ -83,13 +84,14 @@ def repair(args):
         with (args.output/'repair.jsonl').open('a') as stream:
             stream.write(json.dumps(stats)+'\n')
         if not any(overlaps.values()) and dense_gap.min()>.025:
+            scene = np.load(args.scene)
+            np.testing.assert_array_equal(scene['centers'],centers)
             for mode, x in initial.items():
                 validate_time_map(x[:, 30:], n_d=7, strict=True)
                 labels = categories if mode=='mixed' else np.array(['walking fit 1 m/s']*len(cg))
                 np.savez_compressed(args.output/f'{mode}.npz', initial=x, targets=reference[:, -1],
                     regimes=labels, times=fitting_times, centers=centers, **geometry)
                 (args.output/mode).mkdir(exist_ok=True)
-                scene = dict(centers=centers, extent=np.array([0.,30.,0.,30.]), **geometry)
                 plot_initialization(args.output/mode,x,reference[:,-1],list(labels),
                     dict(t1=args.t1,n_g=15,n_d=7,k_g=5,k_d=4,v_max=2.),scene)
             result = audit(args.output, t1=args.t1, samples=args.samples,
@@ -154,6 +156,7 @@ def repair(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, required=True)
+    parser.add_argument('--scene', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--t1', type=float, required=True)
     parser.add_argument('--seed', type=int, default=20261214)

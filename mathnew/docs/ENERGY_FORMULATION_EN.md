@@ -847,7 +847,7 @@ b(d)=\begin{cases}-(d-\hat d)^2\log(d/\hat d),&0<d<\hat d,\\0,&d\ge\hat d.\end{c
 $$
 Infeasible $d\le0$ raises an error. Each unordered pair is counted once. All
 agents share the same time samples; positions at different times are not paired.
-Initial settings: $r=0.6$ m, $\hat d=0.25$ m, $Q=401$ for $t_1=40$ s.
+Validation settings: $r=0.6$ m, $\hat d=0.25$ m, $Q=1601$ for $t_1=40$ s.
 These are configurable. Feasibility is enforced at these samples; the finite
 grid alone gives no bound on separation between consecutive times.
 
