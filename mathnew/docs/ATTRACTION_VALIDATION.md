@@ -54,6 +54,22 @@ Warm starts are a separate explicit option that changes only the starting iterat
 Plots compare the original fixture and final state; energy audits label the
 individual solve segment they cover.
 
+Two optional conditional prepasses were also tested on the difficult mixed case.
+`--polish-blocks` selects the largest-gradient agent and temporarily holds the
+others fixed, while evaluating the full coupled objective and CCD. After the
+prepass, joint optimization and the full-gradient convergence test resume.
+From the same checkpoint, four conditional rounds plus joint optimization took
+370.24 s; directly continuing jointly took 362.49 s. Both converged, so this
+prepass is not used in the selected six-case pipeline.
+
+`--polish-time-aware` additionally constrains the quadratic direction by
+`-0.99 g_q <= sum_j N_j(t_q/t1) Delta d_j <= 0.99(1-g_q)` at the existing shared
+nodes. It uses [SciPy SLSQP](https://docs.scipy.org/doc/scipy/reference/optimize.minimize-slsqp.html)
+with analytic objective and constraint derivatives. These are step bounds from
+the current interior point; the underlying energy and domain remain unchanged.
+Actual candidates still pass the full CCD and objective acceptance check. This
+is an auxiliary comparison, not part of the retained six-case pipeline.
+
 ## Random initialization validation
 
 Six fresh 20-agent cases use three random obstacle maps and matched mixed/walking

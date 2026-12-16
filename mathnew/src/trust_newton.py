@@ -78,6 +78,7 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
         raise ValueError('Block metric does not support the optional direction filter')
     options['metric']=('global-spectral' if block_sizes is not None and len(block_sizes)==1
                        else 'agent-block' if block_sizes is not None else 'diagonal')
+    options['linear_direction_constraints']=linear_constraints is not None
     if options['subproblem'] not in ('krylov', 'exact'):
         raise ValueError('subproblem must be krylov or exact')
     if not 0. < options['min_radius'] <= options['initial_radius'] <= options['max_radius']:
