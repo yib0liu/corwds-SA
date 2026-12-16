@@ -22,7 +22,8 @@ class TestInteractionCheckpoint(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);initial=np.array([[1.,2.,3.]])
             targets=np.array([[8.,9.]]);centers=np.array([[0.,0.]])
-            model=dict(settings=dict(t1=40.),weights=[1.,100.,1.,1.])
+            model=dict(settings=dict(t1=40.),weights=[1.,100.,1.,1.],
+                       attraction_settings=dict(pairs=[(0,1)],times=[10.,20.],maximum_distance=2.))
             free=np.array([[False,True,True]])
             (root/'initialization.json').write_text(json.dumps(model))
             np.savez(root/'initialization.npz',centers=centers)
@@ -36,6 +37,9 @@ class TestInteractionCheckpoint(unittest.TestCase):
             with self.assertRaises(AssertionError):load_checkpoint(checkpoint,initial,targets+1,centers,model,free)
             with self.assertRaisesRegex(ValueError,'weights'):
                 load_checkpoint(checkpoint,initial,targets,centers,dict(model,weights=[1.,1.,1.,1.]),free)
+            with self.assertRaisesRegex(ValueError,'attraction_settings'):
+                load_checkpoint(checkpoint,initial,targets,centers,
+                    dict(model,attraction_settings=dict(model['attraction_settings'],pairs=[(0,2)])),free)
             save([2.,4.,5.])
             with self.assertRaises(AssertionError):load_checkpoint(checkpoint,initial,targets,centers,model,free)
 

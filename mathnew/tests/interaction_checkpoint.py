@@ -8,8 +8,11 @@ MODEL_KEYS=('settings','geometry','weights','wall_enabled','pair_weight','pair_s
 
 def load_checkpoint(path, initial, targets, centers, model, free):
     prior=json.loads((path.parent/'initialization.json').read_text())
+    # JSON stores pair tuples as arrays. Compare the same serialization on both
+    # sides; values, weights, groups and time nodes must still match exactly.
+    serialized=json.loads(json.dumps(model))
     for key in MODEL_KEYS:
-        if prior.get(key)!=model.get(key):
+        if prior.get(key)!=serialized.get(key):
             raise ValueError(f'Checkpoint objective differs in {key}')
     with np.load(path.parent/'initialization.npz') as fixture:
         np.testing.assert_array_equal(fixture['centers'],centers)
