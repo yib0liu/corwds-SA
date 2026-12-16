@@ -9,7 +9,7 @@ Three random 30 m maps, each with matched mixed-speed and walking initialization
 | 20270101 | mixed | relative_gradient_tolerance | 1173 | 1246.17 | 7.49e-06 | 8.78e-11 | [GIF](20270101/mixed/motion_50.gif) · [MP4](20270101/mixed/motion_50.mp4) |
 | 20270101 | walking | converged | 670 | 879.69 | 8.2e-07 | 6.87e-10 | [GIF](20270101/walking/motion_50.gif) · [MP4](20270101/walking/motion_50.mp4) |
 | 20270102 | mixed | relative_gradient_tolerance | 799 | 1094.66 | 8.39e-06 | 9.35e-11 | [GIF](20270102/mixed/motion_50.gif) · [MP4](20270102/mixed/motion_50.mp4) |
-| 20270102 | walking | running_or_pending — awaiting retention | — | — | — | — | — |
+| 20270102 | walking | converged | 2314 | 2240.44 | 8.94e-07 | 2.01e-11 | [GIF](20270102/walking/motion_50.gif) · [MP4](20270102/walking/motion_50.mp4) |
 
 Physical duration 40 s; 15 spatial controls/order 5, 7 temporal controls/order 4. Only P0.x/P0.y/d0 are fixed; the final temporal control remains free. Full coupled trust-region solver with agent-block metric. Original absolute tolerance 1e-6 or relative tolerance 1e-10; relative reference is the original fixture.
 

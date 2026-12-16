@@ -1,0 +1,187 @@
+{
+  "expected_cases": 6,
+  "cases": [
+    {
+      "seed": 20261231,
+      "mode": "mixed",
+      "retained": false,
+      "status": "running_or_pending",
+      "stages": [
+        {
+          "weight": 0.0001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50/20261231/mixed/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_0",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "seed": 20261231,
+      "mode": "walking",
+      "retained": true,
+      "status": "converged",
+      "stages": [
+        {
+          "weight": 0.0001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50/20261231/walking/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/walking/stage_0",
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 420.8570281059947,
+          "iterations": 381,
+          "trials": 436,
+          "gradient_norm": 7.206616205076516e-07,
+          "relative_gradient_norm": 3.4829836575411966e-10,
+          "converged": true
+        },
+        {
+          "weight": 0.001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/walking/stage_0/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/walking/stage_1",
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 323.23097203904763,
+          "iterations": 218,
+          "trials": 259,
+          "gradient_norm": 8.729542274672507e-07,
+          "relative_gradient_norm": 4.200135587640295e-10,
+          "converged": true
+        },
+        {
+          "weight": 0.01,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/walking/stage_1/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/walking/stage_2",
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 524.6326650559204,
+          "iterations": 363,
+          "trials": 377,
+          "gradient_norm": 5.516426782716479e-07,
+          "relative_gradient_norm": 1.9134753922653675e-10,
+          "converged": true
+        }
+      ],
+      "all_nine_terms_activated": true,
+      "gradient_norm": 5.516426782716479e-07,
+      "relative_gradient_norm": 1.9134753922653675e-10,
+      "stage_steps": [
+        381,
+        218,
+        363
+      ],
+      "stage_seconds": [
+        420.8570281059947,
+        323.23097203904763,
+        524.6326650559204
+      ],
+      "total_steps": 1936,
+      "total_seconds": 2049.9186639499385,
+      "final_group_mean_distance": 2.3434038279876015,
+      "final_group_fraction_within_threshold": 0.3745489371162759,
+      "directory": "20261231/walking"
+    },
+    {
+      "seed": 20270101,
+      "mode": "mixed",
+      "retained": false,
+      "status": "running_or_pending",
+      "stages": [
+        {
+          "weight": 0.0001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50/20270101/mixed/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/mixed/stage_0",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "seed": 20270101,
+      "mode": "walking",
+      "retained": false,
+      "status": "converged_awaiting_audits",
+      "stages": [
+        {
+          "weight": 0.0001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50/20270101/walking/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/walking/stage_0",
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 852.642862028908,
+          "iterations": 758,
+          "trials": 901,
+          "gradient_norm": 1.1321073276919627e-07,
+          "relative_gradient_norm": 9.484588966009646e-11,
+          "converged": true
+        },
+        {
+          "weight": 0.001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/walking/stage_0/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/walking/stage_1",
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 413.7525514130248,
+          "iterations": 276,
+          "trials": 371,
+          "gradient_norm": 5.340705550748159e-07,
+          "relative_gradient_norm": 4.4402263810986806e-10,
+          "converged": true
+        },
+        {
+          "weight": 0.01,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/walking/stage_1/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/walking/stage_2",
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 346.5649482619483,
+          "iterations": 231,
+          "trials": 311,
+          "gradient_norm": 2.0364713006216705e-07,
+          "relative_gradient_norm": 1.0447123170705701e-10,
+          "converged": true
+        }
+      ]
+    },
+    {
+      "seed": 20270102,
+      "mode": "mixed",
+      "retained": false,
+      "status": "running_or_pending",
+      "stages": [
+        {
+          "weight": 0.0001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50/20270102/mixed/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/mixed/stage_0",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "seed": 20270102,
+      "mode": "walking",
+      "retained": false,
+      "status": "running_or_pending",
+      "stages": [
+        {
+          "weight": 0.0001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50/20270102/walking/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/walking/stage_0",
+          "status": "relative_gradient_tolerance",
+          "returncode": 0,
+          "seconds": 1015.6557977459161,
+          "iterations": 742,
+          "trials": 851,
+          "gradient_norm": 4.2159692097708605e-06,
+          "relative_gradient_norm": 9.484165309427968e-11,
+          "converged": true
+        },
+        {
+          "weight": 0.001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/walking/stage_0/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/walking/stage_1",
+          "status": "running"
+        }
+      ]
+    }
+  ],
+  "retained_cases": 1
+}

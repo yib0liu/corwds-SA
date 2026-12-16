@@ -90,7 +90,12 @@ update to that agent's free temporal controls before resuming the full joint
 solve. It can be combined with `--polish-time-aware`. Spatial controls and other
 agents are held fixed only during the prepass; all coupled energies and CCD
 still evaluate each candidate. The original full-gradient test decides final
-convergence. This is an auxiliary experiment, not yet a selected pipeline.
+convergence. These short prepasses did not establish a speed advantage over
+continuing jointly, and none is used in the retained pipeline. All outcomes,
+including proposal limits and the manually stopped global-spectral comparison,
+are in [the 50-agent solver comparison](../results/attraction50_solver_comparison/REPORT.md).
+One additional mixed-case pipeline tests earlier attraction weights 1e-6 and
+1e-5 before the original three stages; its final objective remains unchanged.
 
 ## Random initialization validation
 
@@ -106,6 +111,8 @@ attraction stages, with final absolute gradients below 1e-6. The
 [six-case report and animations](../results/attraction20_random_validation/REPORT.md)
 include baseline costs, stage costs and achieved group distances. The 50-agent
 extension is running; its [collision baseline report](../results/pair50_random_validation/REPORT.md)
+now contains six verified successful cases. Its
+[complete-objective report](../results/attraction50_random_validation/REPORT.md)
 retains only verified successful cases and lists outstanding cases explicitly.
 The 50-agent system has 1850 total and 1700 free coordinates, with cross-agent
 Hessian blocks retained. Direct agent-block optimization at the final attraction

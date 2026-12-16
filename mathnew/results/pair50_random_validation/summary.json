@@ -84,9 +84,19 @@
     {
       "seed": 20270102,
       "mode": "walking",
-      "status": "running_or_pending",
-      "retained": false
+      "status": "converged",
+      "retained": true,
+      "steps": 2314,
+      "trials": 2531,
+      "seconds": 2240.4445923599415,
+      "gradient_norm": 8.935041249586216e-07,
+      "relative_gradient_norm": 2.010003754507719e-11,
+      "converged": true,
+      "all_eight_terms_activated": true,
+      "minimum_recorded_pair_distance": 0.6019412570457581,
+      "hessian_nnz": 90513,
+      "directory": "20270102/walking"
     }
   ],
-  "retained_cases": 5
+  "retained_cases": 6
 }

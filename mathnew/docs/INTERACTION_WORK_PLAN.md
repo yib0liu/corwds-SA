@@ -42,7 +42,10 @@ Temporary work is under `.experiments/pair20_random/`.
   routes (route seed = map seed + 197), matched mixed/walking initializations,
   and the same staged procedure. The three map files differ; each mode pair has
   identical spatial controls, targets and fixed controls, with different temporal
-  initialization. No complete-objective 50-agent success is claimed yet.
+  initialization. All six collision baselines have now converged and passed
+  their accepted-state audits. Verified complete-objective results are being
+  retained in `results/attraction50_random_validation/REPORT.md`; the remaining
+  attraction cases are still running.
   Verified collision-only results and animations are retained in
   `results/pair50_random_validation/REPORT.md`; unfinished or unaudited cases
   remain explicitly listed. Attraction pipelines run concurrently after their

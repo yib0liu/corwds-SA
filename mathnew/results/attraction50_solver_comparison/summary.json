@@ -1,0 +1,71 @@
+{
+  "seed": 20270101,
+  "mode": "mixed",
+  "agents": 50,
+  "attraction_weight": 0.0001,
+  "original_accepted_steps": 1700,
+  "initial_value": 334.9410707463828,
+  "initial_gradient": 858.2257275749237,
+  "results": [
+    {
+      "mode": "agent-block",
+      "status": "max_iterations",
+      "value": 334.78184509560776,
+      "gradient_norm": 1034.612176140706,
+      "seconds": 329.2016509990208,
+      "accepted_steps": 292,
+      "joint_trials": 300,
+      "conditional_seconds": 0.0,
+      "converged": false,
+      "objective_reduction": 0.15922565077505624
+    },
+    {
+      "mode": "global-spectral",
+      "status": "manually_stopped_cost_comparison",
+      "value": 334.9294323821837,
+      "gradient_norm": 936.5479169728413,
+      "seconds": 397.12373590900097,
+      "accepted_steps": 21,
+      "conditional_seconds": 0.0,
+      "converged": false,
+      "objective_reduction": 0.011638364199143325
+    },
+    {
+      "mode": "conditional-prepass",
+      "status": "max_iterations",
+      "value": 334.71716456634863,
+      "gradient_norm": 1031.320521605527,
+      "seconds": 677.1311952359974,
+      "accepted_steps": 536,
+      "joint_trials": 300,
+      "conditional_seconds": 250.10588213603478,
+      "converged": false,
+      "objective_reduction": 0.2239061800341915
+    },
+    {
+      "mode": "time-aware-prepass",
+      "status": "max_iterations",
+      "value": 334.7248500723373,
+      "gradient_norm": 900.9617547350787,
+      "seconds": 682.5079829969909,
+      "accepted_steps": 513,
+      "joint_trials": 300,
+      "conditional_seconds": 267.60772786499,
+      "converged": false,
+      "objective_reduction": 0.21622067404553036
+    },
+    {
+      "mode": "time-only-prepass",
+      "status": "max_iterations",
+      "value": 334.7214259996229,
+      "gradient_norm": 848.0275471671265,
+      "seconds": 619.314283840009,
+      "accepted_steps": 493,
+      "joint_trials": 300,
+      "conditional_seconds": 273.07432393799536,
+      "converged": false,
+      "objective_reduction": 0.2196447467599114
+    }
+  ],
+  "scope": "Auxiliary comparisons from an identical frozen checkpoint. All outcomes retained, including budget limits and the manually stopped global-spectral run."
+}
