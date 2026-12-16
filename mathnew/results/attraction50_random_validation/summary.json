@@ -63,6 +63,9 @@
       ],
       "all_nine_terms_activated": true,
       "audit_replays": [],
+      "full_parameters": 1850,
+      "free_parameters": 1700,
+      "last_model_hessian_nnz": 142074,
       "gradient_norm": 5.516426782716479e-07,
       "relative_gradient_norm": 1.9134753922653675e-10,
       "stage_steps": [
@@ -84,8 +87,8 @@
     {
       "seed": 20270101,
       "mode": "mixed",
-      "retained": false,
-      "status": "running_or_pending",
+      "retained": true,
+      "status": "relative_gradient_tolerance",
       "stages": [
         {
           "weight": 0.0001,
@@ -117,9 +120,52 @@
           "weight": 0.01,
           "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/mixed/stage_1/curves.npz",
           "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270101/mixed/stage_2",
-          "status": "running"
+          "status": "relative_gradient_tolerance",
+          "returncode": 0,
+          "seconds": 398.89025880908594,
+          "iterations": 379,
+          "trials": 470,
+          "gradient_norm": 4.021335096754461e-06,
+          "relative_gradient_norm": 4.6891277479683594e-11,
+          "converged": true
         }
-      ]
+      ],
+      "all_nine_terms_activated": true,
+      "audit_replays": [],
+      "full_parameters": 1850,
+      "free_parameters": 1700,
+      "last_model_hessian_nnz": 146775,
+      "gradient_norm": 4.021335096754461e-06,
+      "relative_gradient_norm": 4.6891277479683594e-11,
+      "stage_steps": [
+        3107,
+        488,
+        379
+      ],
+      "stage_seconds": [
+        3720.1842345630284,
+        610.3887083190493,
+        398.89025880908594
+      ],
+      "total_steps": 5147,
+      "total_seconds": 5975.630822680192,
+      "final_group_mean_distance": 2.401509711033717,
+      "final_group_fraction_within_threshold": 0.43035247037094043,
+      "directory": "20270101/mixed",
+      "display_domain_audit": {
+        "scope": "2001 diagnostic/display samples; optimization nodes are unchanged",
+        "invalid_samples": [
+          {
+            "agent": 34,
+            "time": 0.62,
+            "g": -1.383879167423524e-07
+          }
+        ],
+        "minimum_g": -1.383879167423524e-07,
+        "maximum_g": 0.9999402926024125,
+        "invalid_samples_in_10_fps_animation": [],
+        "policy": "Invalid samples are omitted, never clamped or extrapolated."
+      }
     },
     {
       "seed": 20270101,
@@ -199,6 +245,9 @@
           "root_cause": "Not reproduced; undetermined. Formula, arithmetic and tolerances were unchanged for the successful full replay. Failure-array capture was added for any recurrence."
         }
       ],
+      "full_parameters": 1850,
+      "free_parameters": 1700,
+      "last_model_hessian_nnz": 134761,
       "gradient_norm": 2.0364713006216705e-07,
       "relative_gradient_norm": 1.0447123170705701e-10,
       "stage_steps": [
@@ -292,6 +341,9 @@
       ],
       "all_nine_terms_activated": true,
       "audit_replays": [],
+      "full_parameters": 1850,
+      "free_parameters": 1700,
+      "last_model_hessian_nnz": 140316,
       "gradient_norm": 2.4186717776777217e-07,
       "relative_gradient_norm": 5.439055040130246e-12,
       "stage_steps": [
@@ -325,5 +377,5 @@
       }
     }
   ],
-  "retained_cases": 3
+  "retained_cases": 4
 }

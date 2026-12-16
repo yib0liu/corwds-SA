@@ -88,9 +88,8 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
         if summary['invalid_time_samples']:
             bad = summary['invalid_time_samples']
             agents = len({point['agent'] for point in bad})
-            ax.text(.02, .02, f'Omitted out-of-range samples: {len(bad)} | affected agents: {agents}',
-                    transform=ax.transAxes, fontsize=8, color='darkred',
-                    bbox=dict(facecolor='white', alpha=.9, edgecolor='none'))
+            ax.set_title(f'{name}\nOmitted out-of-range samples: {len(bad)} | affected agents: {agents}',
+                         fontsize=11)
         ax.grid(alpha=.15)
     all_positions = np.concatenate([d[1].reshape(-1, 2) for d in data.values()])
     lo = np.minimum(np.nanmin(all_positions, axis=0), targets.min(axis=0))-.5

@@ -19,6 +19,8 @@ These are convergence results for the sampled objective. The separate 2001-point
 
 Complete pipeline costs include the collision baseline and all three attraction solves. Plotting and offline audits are excluded. Runs were concurrent, with one compute thread per process; these are observed solve times, not isolated performance benchmarks.
 
+The assembled global Hessian is 740 × 740, with 680 free variables after fixing P0 and d0. The last recorded model matrices contain 36,424–57,270 nonzeros (6.65–10.46% of the full matrix). Cross-agent blocks are retained; agent blocks define the trust-region scaling.
+
 T=40 s; 15 spatial controls/order 5 and 7 temporal controls/order 4. P0 and d0 are fixed; the final temporal control is free. Geometry target weight 100, squared length 1, speed 1, each time barrier 1, reverse 1000, wall 1, collision 1. Minimum pair center separation 0.6 m; activation clearance 0.25 m. Attraction uses five groups of four, desired distance 2 m and window [10,30] s. Pair collision uses 1601 same-time nodes; wall uses 65 spatial nodes. Range energy/check/CCD share the union of all enabled time nodes. CCD is continuous in the control-update fraction at those nodes.
 
 ## Attraction effect

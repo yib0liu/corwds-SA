@@ -6,7 +6,7 @@ Three random maps, each with mixed-speed and walking initializations. Every row 
 |---|---|---|---:|---:|---:|---|
 | 20261231 | mixed | running_or_pending | — | — | — | — |
 | 20261231 | walking | converged | 1936 | 2049.92 | 5.52e-07 | [GIF](20261231/walking/motion_50.gif) · [MP4](20261231/walking/motion_50.mp4) |
-| 20270101 | mixed | running_or_pending | — | — | — | — |
+| 20270101 | mixed | relative_gradient_tolerance | 5147 | 5975.63 | 4.02e-06 | [GIF](20270101/mixed/motion_50.gif) · [MP4](20270101/mixed/motion_50.mp4) |
 | 20270101 | walking | converged | 1935 | 2492.65 | 2.04e-07 | [GIF](20270101/walking/motion_50.gif) · [MP4](20270101/walking/motion_50.mp4) |
 | 20270102 | mixed | running_or_pending | — | — | — | — |
 | 20270102 | walking | converged | 3755 | 3997.98 | 2.42e-07 | [GIF](20270102/walking/motion_50.gif) · [MP4](20270102/walking/motion_50.mp4) |
@@ -19,7 +19,11 @@ Mutual collision: minimum separation 0.6 m on 1601 same-time samples. Attraction
 
 Convergence is separate from achieving the soft 2 m group threshold. Each case includes `attraction_effect.json` and `attraction_distances.png`. Finite successful cases do not prove convergence for every initialization.
 
+The assembled global Hessian has 1850 × 1850 entries, with 1700 free variables after fixing P0 and d0. The last recorded model matrices contain 134,761–146,775 nonzeros (3.94–4.29% of the full matrix). Cross-agent blocks are retained; agent blocks define the trust-region scaling.
+
 One seed-20270101 walking stage first reported a negative Python pair-energy aggregation while the C++ value was positive. The matching state, all 277 component evaluations, and the full audit subsequently passed without changing arithmetic or tolerances. The original anomaly was not reproduced and its cause remains undetermined. The original failure, replay and independent checks are preserved in `continuation/stage_1/audit_replay_record.json` and both audit logs for that case. Future failures save their input arrays.
+
+The separate 2001-point display grid for 20270101/mixed contains 1 out-of-range sample(s), with minimum g=-1.38387917e-07. The optimization nodes remain feasible. Invalid display points are omitted without clipping or extrapolation; other paths and agents remain visible. There are 0 invalid points in the 400 rendered animation frames. See `display_domain_audit.json` in that case. This does not change the sampled objective or saved solution.
 
 The separate 2001-point display grid for 20270102/walking contains 1 out-of-range sample(s), with minimum g=-1.39503923e-06. The optimization nodes remain feasible. Invalid display points are omitted without clipping or extrapolation; other paths and agents remain visible. There are 0 invalid points in the 400 rendered animation frames. See `display_domain_audit.json` in that case. This does not change the sampled objective or saved solution.
 
