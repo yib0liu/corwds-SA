@@ -18,6 +18,16 @@ def fixture(ng,nd):
 
 
 class TestPairCollision(unittest.TestCase):
+    def test_noninteger_duration_includes_exact_endpoint(self):
+        x=fixture(7,7)
+        # Multiplying t1 by the sample index before dividing rounded the last
+        # internally generated sample above t1 for this duration and count.
+        cfg=dict(t1=3.7,samples=19,n_g=7,n_d=7)
+        self.assertGreater(3.7*18/18,3.7)
+        self.assertGreater(energy_value:=cpp.pair_collision_energy(x,**cfg)[0],0.)
+        self.assertTrue(np.isfinite(energy_value))
+        self.assertEqual(cpp.pair_collision_step_size(x,x,**cfg),1.)
+
     def test_cpp_against_autograd_in_all_controls(self):
         for ng,nd,kg in ((5,5,4),(7,7,5),(15,7,5)):
             x=fixture(ng,nd)

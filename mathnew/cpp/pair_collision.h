@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include "energy.h"
 
 namespace mathnew {
 struct SparseEntry { int row, column; double value; };
@@ -12,6 +13,13 @@ struct PairEnergyResult {
 // Same physical-time samples for every agent. Returns exact control derivatives
 // of the sampled IPC barrier; sparse entries include cross-agent blocks.
 PairEnergyResult pair_collision_energy(const std::vector<double>& controls,
+    double t1, int samples, double minimum_distance, double activation_distance,
+    int n_g, int n_d, int k_g, int derivative_order);
+
+// Restrict the same pair energy to one moving agent. Other positions are fixed
+// during this block update, in (other agent, time sample, coordinate) order.
+EnergyResult pair_collision_block_energy(const std::vector<double>& cg,
+    const std::vector<double>& cd, const std::vector<double>& other_positions,
     double t1, int samples, double minimum_distance, double activation_distance,
     int n_g, int n_d, int k_g, int derivative_order);
 

@@ -234,6 +234,31 @@ PYBIND11_MODULE(_cpp, m) {
     if (cd.ndim() != 1 || cd.shape(0) != n_d)
       throw py::value_error("Expected c_d shape (" + std::to_string(n_d) + ",), got " + py::str(cd.attr("shape")).cast<std::string>());
   };
+  energy.def("pair_collision_block_energy", [energy_controls](Array cg,Array cd,Array other_positions,
+              double t1,int samples,double minimum_distance,double activation_distance,
+              int n_g,int n_d,int k_g,int derivative_order) {
+    energy_controls(cg,cd,n_g,n_d);
+    if(other_positions.ndim()!=3 || other_positions.shape(1)!=samples || other_positions.shape(2)!=2)
+      throw py::value_error("Expected fixed other positions (other_agents,samples,2)");
+    mathnew::EnergyResult result;
+    {
+      py::gil_scoped_release release;
+      result=mathnew::pair_collision_block_energy({cg.data(),cg.data()+cg.size()},
+          {cd.data(),cd.data()+cd.size()},
+          {other_positions.data(),other_positions.data()+other_positions.size()},
+          t1,samples,minimum_distance,activation_distance,n_g,n_d,k_g,derivative_order);
+    }
+    const py::ssize_t D=2*n_g+n_d;
+    Array gradient(result.gradient.size());
+    Array hessian(std::vector<py::ssize_t>{derivative_order==2?D:0,derivative_order==2?D:0});
+    std::copy(result.gradient.begin(),result.gradient.end(),gradient.mutable_data());
+    std::copy(result.hessian.begin(),result.hessian.end(),hessian.mutable_data());
+    return py::make_tuple(result.value,gradient,hessian);
+  },py::arg("c_g").noconvert(),py::arg("c_d").noconvert(),py::arg("other_positions").noconvert(),
+     py::kw_only(),py::arg("t1"),py::arg("samples")=401,py::arg("minimum_distance")=.6,
+     py::arg("activation_distance")=.25,py::arg("n_g")=15,py::arg("n_d")=7,
+     py::arg("k_g")=5,py::arg("derivative_order")=2,
+     "Exact one-agent restriction of pair collision with other sampled positions held fixed.");
   energy.def("circle_sdf", [](Array points, Array centers, double circle_radius, double beta) {
     if(points.ndim()!=2 || points.shape(1)!=2 || centers.ndim()!=2 || centers.shape(1)!=2)
       throw py::value_error("Expected points (Q,2) and centers (M,2)");

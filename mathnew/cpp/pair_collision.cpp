@@ -125,7 +125,7 @@ PairEnergyResult pair_collision_energy(const std::vector<double>& controls,
     const double cutoff=minimum_distance+activation_distance;
     if(!std::isfinite(cutoff)) throw std::overflow_error("Nonfinite pair activation distance");
     for(int q=0;q<samples;++q) {
-        const double t=t1*q/(samples-1),w=t1/(samples-1)*(q==0 || q==samples-1 ? .5:1.);
+        const double t=t1*(double(q)/(samples-1)),w=t1/(samples-1)*(q==0 || q==samples-1 ? .5:1.);
         std::vector<Point> points;points.reserve(count);
         for(const auto& agent:agents) points.push_back(position(t,agent,t1,n_g,n_d,k_g));
         // Exact sweep pruning: omitted pairs have rho >= r+activation and all
@@ -180,6 +180,79 @@ PairEnergyResult pair_collision_energy(const std::vector<double>& controls,
     return result;
 }
 
+EnergyResult pair_collision_block_energy(const std::vector<double>& cg,
+    const std::vector<double>& cd,const std::vector<double>& other_positions,
+    double t1,int samples,double minimum_distance,double activation_distance,
+    int n_g,int n_d,int k_g,int derivative_order) {
+    basis_derivative(0.,n_g,k_g);basis_derivative(0.,n_d,4);
+    if(cg.size()!=size_t(2*n_g) || cd.size()!=size_t(n_d) ||
+       samples<2 || other_positions.size()%(2*size_t(samples)) ||
+       !std::isfinite(t1) || t1<=0. ||
+       !std::isfinite(minimum_distance) || minimum_distance<=0. ||
+       !std::isfinite(activation_distance) || activation_distance<=0. ||
+       derivative_order<0 || derivative_order>2)
+        throw std::invalid_argument("Invalid conditional pair controls, positions or configuration");
+    for(const auto* values:{&cg,&cd,&other_positions})
+        for(double value:*values) if(!std::isfinite(value))
+            throw std::invalid_argument("Nonfinite conditional pair input");
+    const int D=2*n_g+n_d;
+    const size_t others=other_positions.size()/(2*samples);
+    const double cutoff=minimum_distance+activation_distance;
+    if(!std::isfinite(cutoff)) throw std::overflow_error("Nonfinite pair activation distance");
+    EnergyResult result;
+    if(derivative_order>=1) result.gradient.resize(D,0.);
+    if(derivative_order==2) result.hessian.resize(D*D,0.);
+    const Agent agent{cg,cd};
+    for(int q=0;q<samples;++q) {
+        auto point=position(t1*(double(q)/(samples-1)),agent,t1,n_g,n_d,k_g);
+        const double weight=t1/(samples-1)*(q==0 || q==samples-1 ? .5:1.);
+        Vec force{};
+        double stiffness[2][2]{};
+        bool active=false;
+        for(size_t other=0;other<others;++other) {
+            const size_t offset=2*(other*samples+q);
+            const Vec delta{point.p[0]-other_positions[offset],point.p[1]-other_positions[offset+1]};
+            if(std::abs(delta[0])>=cutoff || std::abs(delta[1])>=cutoff) continue;
+            const double rho=std::hypot(delta[0],delta[1]);
+            if(rho>=cutoff) continue;
+            const double gap=rho-minimum_distance;
+            if(!(gap>0.)) throw std::invalid_argument("Nonpositive conditional inter-agent gap at sample "+std::to_string(q));
+            const auto barrier=ipc_barrier(gap,activation_distance,derivative_order);
+            result.value+=weight*barrier[0];active=true;
+            if(derivative_order==0) continue;
+            const Vec normal{delta[0]/rho,delta[1]/rho};
+            for(int a=0;a<2;++a) {
+                force[a]+=weight*barrier[1]*normal[a];
+                if(derivative_order<2) continue;
+                for(int b=0;b<2;++b)
+                    stiffness[a][b]+=weight*((barrier[2]-barrier[1]/rho)*normal[a]*normal[b]
+                                               +(a==b ? barrier[1]/rho:0.));
+            }
+        }
+        if(!active || derivative_order==0) continue;
+        derivatives(point,agent,n_g,n_d,k_g,derivative_order);
+        const int m=point.indices.size();
+        for(int u=0;u<m;++u) {
+            const int i=point.indices[u];
+            for(int a=0;a<2;++a) result.gradient[i]+=force[a]*point.J[u][a];
+            if(derivative_order<2) continue;
+            for(int v=0;v<m;++v) {
+                double second=0.;
+                for(int a=0;a<2;++a) {
+                    second+=force[a]*point.H[u*m+v][a];
+                    for(int b=0;b<2;++b) second+=point.J[u][a]*stiffness[a][b]*point.J[v][b];
+                }
+                result.hessian[i*D+point.indices[v]]+=second;
+            }
+        }
+    }
+    if(!std::isfinite(result.value)) throw std::overflow_error("Nonfinite conditional pair energy");
+    for(const auto* values:{&result.gradient,&result.hessian})
+        for(double value:*values) if(!std::isfinite(value))
+            throw std::overflow_error("Nonfinite conditional pair derivative");
+    return result;
+}
+
 double pair_collision_step_size(const std::vector<double>& controls0,
     const std::vector<double>& controls1,double t1,int samples,double minimum_distance,
     int n_g,int n_d,int k_g,double fraction) {
@@ -213,7 +286,7 @@ double pair_collision_step_size(const std::vector<double>& controls0,
         const auto start2=derivative_controls(agent.cg,n_g,k_g,2);
         const auto end2=derivative_controls(end,n_g,k_g,2);
         for(int q=0;q<samples;++q) {
-            const double t=t1*q/(samples-1);
+            const double t=t1*(double(q)/(samples-1));
             const double s=spatial_parameter(t,cd0,t1,n_d,4)[0];
             const double ds=spatial_parameter(t,cd1,t1,n_d,4)[0]-s;
             const double lower=std::min(s,s+ds),upper=std::max(s,s+ds);

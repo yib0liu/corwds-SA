@@ -463,7 +463,18 @@ exercise legal endpoints with an illegal step interior, including nonlinear
 reparameterization and departure from a tiny positive gap.
 
 The kernel is independently validated by symbolic differentiation and autograd.
-The benchmark enables it with `--pair-weight`, and uses the same nodes for its
+`energy.pair_collision_block_energy(c_g, c_d, other_positions, t1=40.,
+samples=401, minimum_distance=.6, activation_distance=.25, n_g=15, n_d=7, k_g=5)`
+evaluates its exact restriction to one agent while other positions are fixed.
+`other_positions` has shape `(other_agents, samples, 2)` at the same uniform
+physical-time nodes; exclude the moving agent. Value changes and all derivatives
+equal the corresponding block of the full objective. Constant interactions among
+the other agents are omitted. Refresh cached positions after each accepted
+update and check the full coupled gradient to determine convergence.
+`derivative_order=0/1/2` selects value/gradient/Hessian; unrequested arrays are empty.
+This kernel accelerates block solvers without changing the pair energy.
+
+The benchmark enables the full pair kernel with `--pair-weight`, and uses the same nodes for its
 energy and CCD. Coupled Hessian entries are added to the base global CSC matrix.
 A five-agent integration check reached absolute-gradient convergence in 164
 steps, with actual pair rejections and a CCD-limited update; all accepted nodes
