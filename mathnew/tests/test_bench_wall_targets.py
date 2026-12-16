@@ -12,7 +12,8 @@ from mathnew.tests import bench_wall_newton as bench
 @pytest.mark.parametrize('explicit_endpoint', [False, True])
 @pytest.mark.parametrize('pair_samples', [None, 402])
 @pytest.mark.parametrize('range_samples', [65, 1601])
-def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_endpoint, pair_samples, range_samples):
+@pytest.mark.parametrize('solver', ['polysolve', 'trust-region'])
+def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_endpoint, pair_samples, range_samples, solver):
     cg = np.column_stack((np.linspace(3., 8., 15), np.full(15, 4.)))
     cd = np.linspace(.005, .995, 7)
     controls = np.r_[cg.ravel(), cd][None, :]
@@ -25,7 +26,8 @@ def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_end
     np.savez(fixture, initial=controls, targets=targets, centers=centers,
              times=np.linspace(0., 40., 2001), regimes=['checkpoint'])
     argv = ['--t1', '40', '--scene', str(scene), '--fixture', str(fixture),
-            '--agents', '1', '--output', str(tmp_path/'result'), '--range-samples',str(range_samples)]
+            '--agents', '1', '--output', str(tmp_path/'result'), '--range-samples',str(range_samples),
+            '--solver',solver]
     if pair_samples is not None:
         argv += ['--pair-weight','1','--pair-samples',str(pair_samples)]
     if explicit_endpoint:
@@ -56,7 +58,9 @@ def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_end
         assert value == pytest.approx(expected_value, rel=1e-13, abs=1e-13)
         raise ObjectiveChecked
 
-    with patch.object(bench, 'plot_initialization'), patch.object(bench, 'optimize_joint', check_objective):
+    selected_optimizer=(patch.object(bench,'optimize_joint',check_objective) if solver=='polysolve'
+                        else patch('mathnew.src.trust_newton.solve',check_objective))
+    with patch.object(bench, 'plot_initialization'), selected_optimizer:
         with pytest.raises(ObjectiveChecked):
             bench.run(args)
     np.testing.assert_array_equal(np.load(tmp_path/'result'/'initialization.npz')['targets'], expected)

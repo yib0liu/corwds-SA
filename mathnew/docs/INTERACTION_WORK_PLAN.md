@@ -290,6 +290,16 @@ disabled. See `results/sampled_range_collision_ablation/REPORT.md` for all
 six outcomes and animations. This completes that requested comparison, but
 does not complete the separate 100-agent mutual-collision gate.
 
+Following the request to try 100 agents with mutual collision, the two direct
+PolySolve runs continue unchanged. They remained unconverged after roughly
+750/680 accepted steps. Two additional fresh-start comparisons will use the
+explicitly selected trust-region solver on the identical sampled objective and
+fixtures. This is an optimizer comparison, not a new energy: full sparse
+Hessian, diagonal scaling, Krylov subproblem, Newton/Cauchy model comparison,
+existing CCD, and actual/predicted decrease acceptance. No direction QP or
+temporal filter is enabled. All optimizer changes are opt-in; the standard
+PolySolve default remains unchanged. Convergence claims await actual results.
+
 ### Remaining collision gate
 
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.

@@ -404,6 +404,15 @@ with enabled speed/pair grids is used by both the range energy and maxstep.
 For a controlled collision on/off comparison, pass `--range-samples 1601
 --pair-samples 1601` to both runs and change only `--pair-weight`.
 
+`--solver trust-region` enables a separate joint solver comparison; the default
+remains PolySolve Newton/Pardiso. This alternative uses the full sparse Hessian,
+diagonal coordinate scaling, a Krylov trust-region subproblem, and a Cauchy
+candidate for model-decrease comparison. Both candidates pass the existing CCD;
+accepted updates must also decrease the actual objective with a sufficient
+actual/predicted reduction ratio. The CLI applies no direction QP or temporal
+filter. It preserves the objective, fixed controls, targets and physical-gradient
+stopping thresholds. Reports distinguish accepted updates from proposal counts.
+
 ```bash
 python -m unittest mathnew.tests.test_circle_sdf mathnew.tests.test_sdf_wall_energy mathnew.tests.test_sdf_wall_sympy
 python -m mathnew.tests.bench_wall_newton --t1 40 --agents 100 --initialize-only --output /tmp/circle-softmin-initialization

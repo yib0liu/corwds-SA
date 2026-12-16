@@ -346,7 +346,12 @@ def run(args):
                   f'gradient norm {entry["gradient_norm"]:.9g}; '
                   f'step norm {entry["accepted_step_norm"]:.9g}',flush=True)
             accepted_progress=now
-    result=optimize_joint(initial.ravel(),objective,np.flatnonzero(free.ravel()),
+    solver_backend=getattr(args,'solver','polysolve')
+    optimizer=optimize_joint
+    if solver_backend=='trust-region':
+        from mathnew.src.trust_newton import solve
+        optimizer=solve
+    result=optimizer(initial.ravel(),objective,np.flatnonzero(free.ravel()),
                           validate=validate,step_size=maxstep,derivative_orders=True,
                           record_iterates=getattr(args,'record_iterates',False),
                           iteration_callback=log_iteration,
@@ -376,7 +381,7 @@ def run(args):
           boundary_audit=result['boundary_audit'],rejected_steps=result['rejected_steps'],
           solver_params=result['solver_params']),indent=2),flush=True)
     args.output.mkdir(parents=True,exist_ok=True)
-    result.update(time_range_model='fixed_sampled_ipc',seconds=elapsed,settings=cfg,geometry=geometry,seed=args.seed,agents=args.agents,
+    result.update(solver_backend=solver_backend,time_range_model='fixed_sampled_ipc',seconds=elapsed,settings=cfg,geometry=geometry,seed=args.seed,agents=args.agents,
                   target_mode=args.target_mode,
                   fixed_controls=['P0.x','P0.y','d0'],free_parameters=int(free.sum()),
                   final_d_last_range=[float(final[:,-1].min()),float(final[:,-1].max())],
@@ -387,10 +392,12 @@ def run(args):
     (args.output/'results.json').write_text(json.dumps(result,indent=2))
     animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene)
     (args.output/'REPORT.md').write_text(
-        f'# Joint Newton: {args.agents} agents\n\n'
+        f'# Joint Newton ({solver_backend}): {args.agents} agents\n\n'
         f'Physical duration: {cfg["t1"]:g} seconds; normalized time is t/t1.\n\n'
         f'{elapsed:.3f} seconds; {result["iterations"]} iterations; '
         f'status: `{result["status"]}`; termination: `{result["termination_reason"]}`.\n\n'
+        f'Iteration unit: {result.get("iteration_unit","accepted Newton step")}; '
+        f'total trust-region proposals: {result.get("trials","not applicable")}.\n\n'
         f'Final free-gradient L2 norm: {result["history"][-1]["gradient_norm"]:.9g}. '
         'Absolute convergence requires <= 1e-6. Other stop criteria retain their names.\n\n'
         f'Wall energy and wall CCD enabled: {wall_enabled}. '
@@ -445,6 +452,8 @@ def parse_args(argv=None):
     temporal_fit.add_argument('--initial-walking-speed',type=float,help='Refit c_d only: exact starting speed in m/s, approximate uniform walking followed by rest')
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
+    parser.add_argument('--solver',choices=['polysolve','trust-region'],default='polysolve',
+                        help='Opt-in trust-region comparison; same objective, targets, feasibility hooks and gradient tolerances')
     parser.add_argument('--output',type=Path,default=Path('mathnew/results/circle_softmin_wall'))
     return parser.parse_args(argv)
 
