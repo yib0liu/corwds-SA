@@ -24,7 +24,7 @@ Temporary work is under `.experiments/pair20_random/`.
 - Six additional 20-agent collision cases have converged results (three random
   maps, mixed/walking initialization). Four use ordinary Newton; two use the
   trust-region comparison. The difficult mixed case also eventually converged
-  with ordinary Newton in 3762 steps. Its walking comparison remains running.
+  with ordinary Newton in 3762 steps. Its walking comparison reached 4000 steps with gradient 0.011932 and did not converge. The same case passed with trust-region.
   See `results/pair20_random_validation/REPORT.md` for both methods and criteria.
 - Attraction Section 16 and its C++ full-control gradient/Hessian are implemented.
   SymPy, autograd and collision regressions pass. Commit `4427339` records the

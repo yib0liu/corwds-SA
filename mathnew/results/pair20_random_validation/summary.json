@@ -88,7 +88,11 @@
       "seed": 20270102,
       "mode": "walking",
       "solver": "polysolve",
-      "status": "running"
+      "status": "max_iterations",
+      "iterations": 4000,
+      "seconds": 1685.700230185059,
+      "gradient": 0.011932041883563704,
+      "relative": 0.0003975059307764798
     }
   ]
 }
