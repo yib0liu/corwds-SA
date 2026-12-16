@@ -1,0 +1,88 @@
+{
+  "expected_cases": 6,
+  "cases": [
+    {
+      "seed": 20261231,
+      "mode": "mixed",
+      "status": "relative_gradient_tolerance",
+      "retained": true,
+      "steps": 1497,
+      "trials": 1750,
+      "seconds": 1635.935669853934,
+      "gradient_norm": 2.5980943501404882e-06,
+      "relative_gradient_norm": 2.1081217738283345e-11,
+      "converged": true,
+      "all_eight_terms_activated": true,
+      "minimum_recorded_pair_distance": 0.600000090778704,
+      "hessian_nnz": 71313,
+      "directory": "20261231/mixed"
+    },
+    {
+      "seed": 20261231,
+      "mode": "walking",
+      "status": "converged",
+      "retained": false,
+      "steps": 974,
+      "trials": 1196,
+      "seconds": 781.1979987489758,
+      "gradient_norm": 8.127967097124642e-07,
+      "relative_gradient_norm": 3.9283860161586985e-10,
+      "converged": true
+    },
+    {
+      "seed": 20270101,
+      "mode": "mixed",
+      "status": "relative_gradient_tolerance",
+      "retained": true,
+      "steps": 1173,
+      "trials": 1367,
+      "seconds": 1246.1676209890284,
+      "gradient_norm": 7.48671328175767e-06,
+      "relative_gradient_norm": 8.77640350255426e-11,
+      "converged": true,
+      "all_eight_terms_activated": true,
+      "minimum_recorded_pair_distance": 0.6000096375357372,
+      "hessian_nnz": 68484,
+      "directory": "20270101/mixed"
+    },
+    {
+      "seed": 20270101,
+      "mode": "walking",
+      "status": "converged",
+      "retained": true,
+      "steps": 670,
+      "trials": 904,
+      "seconds": 879.6856947559863,
+      "gradient_norm": 8.201404200261844e-07,
+      "relative_gradient_norm": 6.871102717159354e-10,
+      "converged": true,
+      "all_eight_terms_activated": true,
+      "minimum_recorded_pair_distance": 0.6149512303271168,
+      "hessian_nnz": 99396,
+      "directory": "20270101/walking"
+    },
+    {
+      "seed": 20270102,
+      "mode": "mixed",
+      "status": "relative_gradient_tolerance",
+      "retained": true,
+      "steps": 799,
+      "trials": 959,
+      "seconds": 1094.6579632470384,
+      "gradient_norm": 8.387420776916814e-06,
+      "relative_gradient_norm": 9.348877018891371e-11,
+      "converged": true,
+      "all_eight_terms_activated": true,
+      "minimum_recorded_pair_distance": 0.6000000927963622,
+      "hessian_nnz": 69757,
+      "directory": "20270102/mixed"
+    },
+    {
+      "seed": 20270102,
+      "mode": "walking",
+      "status": "running_or_pending",
+      "retained": false
+    }
+  ],
+  "retained_cases": 4
+}

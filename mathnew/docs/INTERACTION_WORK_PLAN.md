@@ -43,6 +43,10 @@ Temporary work is under `.experiments/pair20_random/`.
   and the same staged procedure. The three map files differ; each mode pair has
   identical spatial controls, targets and fixed controls, with different temporal
   initialization. No complete-objective 50-agent success is claimed yet.
+  Verified collision-only results and animations are retained in
+  `results/pair50_random_validation/REPORT.md`; unfinished or unaudited cases
+  remain explicitly listed. Attraction pipelines run concurrently after their
+  corresponding baseline converges, with one compute thread per solve.
 
 ### Attraction solver diagnostics
 

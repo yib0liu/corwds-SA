@@ -95,7 +95,10 @@ unchanged. All six now have complete-objective solutions from the same three
 attraction stages, with final absolute gradients below 1e-6. The
 [six-case report and animations](../results/attraction20_random_validation/REPORT.md)
 include baseline costs, stage costs and achieved group distances. The 50-agent
-extension is running. Direct agent-block optimization at the final attraction
+extension is running; its [collision baseline report](../results/pair50_random_validation/REPORT.md)
+retains only verified successful cases and lists outstanding cases explicitly.
+The 50-agent system has 1850 total and 1700 free coordinates, with cross-agent
+Hessian blocks retained. Direct agent-block optimization at the final attraction
 weight reached the same gradient criterion in four of six cases; the two map
 20261231 cases exhausted 4000 proposals. Thus the six-case success applies to
 the staged procedure, not every solver configuration. The initial two
