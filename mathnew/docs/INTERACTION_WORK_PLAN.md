@@ -278,6 +278,18 @@ duration 40 s and the original 4000-iteration cap. Temporary outputs are
 `/tmp/crowds_pair_sampled_range/{mixed,walking}`. Both initial states passed and
 both runs have accepted Newton steps; no convergence result is recorded yet.
 
+The additional requested six-case comparison is complete under this sampled
+model. Using identical 1601-node range grids, both 100-agent cases without
+mutual collision and all four 20-agent collision on/off cases converged. Mixed
+initializations met the original relative tolerance; walking initializations
+met the absolute tolerance. Ordinary joint PolySolve Newton was used from the
+fixed original inputs, without continuation or direction modifications.
+The 20-agent cases use the first 20 agents of the 100-agent fixtures, with
+positive initial collision energy in both speed regimes. Attraction remains
+disabled. See `results/sampled_range_collision_ablation/REPORT.md` for all
+six outcomes and animations. This completes that requested comparison, but
+does not complete the separate 100-agent mutual-collision gate.
+
 ### Remaining collision gate
 
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
