@@ -1,8 +1,32 @@
 # Complete-objective validation with attraction
 
-The first completed case is seed 20270102, 20 agents, walking initialization.
-Other seeds and mixed-speed cases continue with the agent-block metric comparison; 50-agent full-objective
-experiments have not started.
+Two of the six original 20-agent cases now have a converged complete-objective
+solution. The remaining four continue; 50-agent full-objective experiments have
+not started. Convergence is checked on the full coupled gradient, with unchanged
+absolute 1e-6 / relative 1e-10 tolerances and original-initialization references.
+
+| Seed / mode | Method | Accepted steps | Solve seconds | Final gradient L2 |
+|---|---|---:|---:|---:|
+| 20270102 walking | Direct, diagonal trust metric | 942 | 564.90 | 9.83e-7 |
+| 20270101 walking | Collision solution, then attraction weights .0001 → .001 → .01 | 103+135+114 | 55.25+67.18+80.00 | 1.25e-11 |
+
+The second row additionally requires its collision-only baseline: 269 steps,
+160.06 seconds. Its full pipeline is 621 accepted steps and 362.48 solve seconds.
+Every stage preserves the original targets, fixed controls and fixture. Stage
+audits cover their own accepted states; they do not relabel a warm start as a
+fresh random initialization. All stages and the collision baseline are retained.
+
+[20270101 paths](20270101/walking/paths_20.png) ·
+[Animation GIF](20270101/walking/motion_20.gif) ·
+[Animation MP4](20270101/walking/motion_20.mp4)
+
+For 20270101, the attraction-window mean pair distance decreases 6.58086 →
+2.00297 m, with maximum 5.30586 m and 54.24% of pairs/time samples within 2 m.
+The final full Hessian has 36,424 nonzeros among 740² entries (6.65%); there are
+680 free coordinates. The agent-block metric changes the trust-region scaling;
+all cross-agent Hessian blocks and joint feasibility checks remain present.
+
+## Direct 20270102 walking result
 
 - Attraction weight 0.01, five fixed groups of four, R=2 m, window 10–30 s.
 - Same original geometry, temporal controls, targets and other energy weights as
@@ -36,3 +60,12 @@ same-objective comparisons. All outcomes, including interruptions and failures, 
 cases use periodic accepted-state checkpoints. Continuation validates the original
 fixture, targets, physical objective and fixed coordinates, and retains the original
 gradient reference.
+
+The exact-subproblem 20270102 walking comparison converged in 913 accepted steps,
+982.23 seconds. The agent-block version converged in 560 steps, 535.43 seconds;
+its 561 recorded states passed the energy audit, with all nine terms active.
+For 20270101 walking, direct agent-block optimization also converged; its numerical
+result is included in the aggregate when postprocessing finishes. A global spectral
+metric comparison on this same case was stopped after 848.90 seconds, before
+convergence (gradient 9746.8), once the two other methods had succeeded. It is
+recorded as an early-stopped comparison, not a numerical failure or success.
