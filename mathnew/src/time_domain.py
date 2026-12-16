@@ -5,11 +5,13 @@ import numpy as np
 from .spline_basis.cubic_coefficients import COEFFICIENTS
 
 
-def time_map_bounds(c_d, *, n_d):
+def time_map_bounds(c_d, *, n_d, return_parameters=False):
     """Return min/max g on [0,1] for NumPy controls shaped (..., n_d).
 
     Each span uses its endpoints and the real roots of its quadratic derivative.
-    No samples, clipping, or changes to the controls are used.
+    No samples, clipping, or changes to the controls are used. With
+    return_parameters=True, also return the normalized times of the min/max.
+    These locations can supply missing constraints to a step-direction QP.
     """
     assert c_d.shape[-1] == n_d, f"Expected {n_d} time controls, got {c_d.shape}"
     if n_d not in COEFFICIENTS or not np.all(np.isfinite(c_d)):
@@ -43,7 +45,19 @@ def time_map_bounds(c_d, *, n_d):
     coeff = np.where((roots <= .5)[..., None], poly[..., None, :], reverse[..., None, :])
     values = ((coeff[..., 3]*u+coeff[..., 2])*u+coeff[..., 1])*u+coeff[..., 0]
     candidates = np.concatenate((poly[..., :1], reverse[..., :1], values), axis=-1)
-    return np.nanmin(candidates, axis=(-2, -1)), np.nanmax(candidates, axis=(-2, -1))
+    lower = np.nanmin(candidates, axis=(-2, -1))
+    upper = np.nanmax(candidates, axis=(-2, -1))
+    if not return_parameters:
+        return lower, upper
+    local_times = np.concatenate((np.zeros_like(poly[..., :1]),
+                                  np.ones_like(poly[..., :1]), roots), axis=-1)
+    times = (np.arange(n_d-3)[:, None]+local_times)/(n_d-3)
+    flat_values = candidates.reshape(candidates.shape[:-2]+(-1,))
+    flat_times = times.reshape(flat_values.shape)
+    def extremum_time(index):
+        return np.take_along_axis(flat_times, index[..., None], axis=-1)[..., 0]
+    return (lower, upper, extremum_time(np.nanargmin(flat_values, axis=-1)),
+            extremum_time(np.nanargmax(flat_values, axis=-1)))
 
 
 def validate_time_map(c_d, *, n_d, lower=0., upper=1., strict=False):

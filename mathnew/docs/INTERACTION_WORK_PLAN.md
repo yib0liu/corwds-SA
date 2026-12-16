@@ -107,8 +107,42 @@ Requested 2026-12-14. Complete each stage before starting the next.
   existing time/wall/pair gaps, then retains the same nonlinear CCD and Armijo
   checks. It adds no energy term, fixed endpoint or projection of controls.
   Five agents converged in 11 sweeps / 96 block updates, 2.295 s, gradient
-  4.27e-7. Both 100-agent initializations are running with this variant, alongside
-  the global inexact-QP probes. Their full-gradient convergence is still unproven.
+  4.27e-7. The OSQP block probes were stopped without convergence: walking's
+  last recorded sweep was 69 (813.105 s, gradient 343452), mixed's was 73
+  (818.996 s, gradient 130003). Global inexact-QP walking was stopped at its
+  last recorded iteration 119 (1512.867 s, gradient 230451); mixed exited with
+  signal 11 after iteration 135 (1865.430 s, gradient 1.628e7). The cause of
+  that process crash is unverified. None is a successful 100-agent result.
+- `f76f60f` adds an exact conditional pair-energy C++ kernel: when one agent
+  moves and the other positions are held fixed, its energy changes, gradient
+  and Hessian match the full coupled objective's block. Tests cover several
+  control counts and both supported spatial orders. Computing physical pair
+  sample times as T*(q/(Q-1)) also fixes last-sample roundoff beyond T; no
+  clamping is used. The 16 pair/block/SymPy tests passed. A local 20-repeat
+  kernel timing was 2.71 ms in C++ versus 10.73 ms for the NumPy conditional
+  evaluator; this is not a whole-optimizer speed comparison.
+- A stalled single-agent direction exposed an inner-QP accuracy problem at
+  tiny gaps. With the other 99 agents held fixed, the original OSQP directions
+  remained at gradient thousands. Gap-normalized inequalities plus DAQP and
+  cubic-extremum cutting planes reduced the same block gradient from 8161 to
+  4.23e-7 in 13 accepted updates, then about 2e-13. Its minimum time gap grew
+  from 2.67e-14 to 3.38e-6. The actual energy, free controls and tolerances were
+  unchanged. This isolated block result does not prove global convergence.
+- Two fresh 100-agent probes now use that DAQP direction method on the same
+  refined mixed/walking fixtures. Each block update still uses the full
+  conditional objective, nonlinear time/wall/pair CCD and Armijo decrease;
+  every sweep checks the complete joint objective and gradient. Every accepted
+  block update is recorded, in addition to sweep-end snapshots. Original
+  convergence thresholds remain unchanged. No endpoint barrier was added.
+  Inner QP failures fall back to a positive-curvature direction and still pass
+  CCD/line search; unresolved cutting-plane loops do not bypass feasibility.
+  These probes remain experimental in /tmp; 100-agent convergence is unproven.
+- The continuous cubic range evaluator can also return the normalized times
+  of its extrema. This supplies a violated row to a direction QP when a
+  between-node fraction-to-boundary residual is negative. It does not replace
+  CCD or add a new energy. Tests check the extrema against SciPy, all supported
+  temporal control counts, batched constant maps and a violation between the
+  original 65 samples.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.

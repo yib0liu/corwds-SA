@@ -34,13 +34,43 @@ class TestTimeDomain(unittest.TestCase):
         for n in range(5, 16):
             knots = np.r_[np.zeros(4), np.arange(1, n-3)/(n-3), np.ones(4)]
             cd = rng.normal(size=(20, n))
-            lower, upper = time_map_bounds(cd, n_d=n)
+            lower, upper, argmin, argmax = time_map_bounds(cd, n_d=n, return_parameters=True)
+            plain = time_map_bounds(cd, n_d=n)
+            np.testing.assert_array_equal(lower, plain[0])
+            np.testing.assert_array_equal(upper, plain[1])
             for i, controls in enumerate(cd):
                 spline = BSpline(knots, controls, 3)
                 roots = PPoly.from_spline(spline).derivative().roots(extrapolate=False)
                 roots = roots[np.isfinite(roots) & (roots >= 0) & (roots <= 1)]
                 values = spline(np.r_[0., 1., roots])
                 np.testing.assert_allclose([lower[i], upper[i]], [values.min(), values.max()], atol=2e-13)
+                np.testing.assert_allclose(spline([argmin[i], argmax[i]]),
+                                           [lower[i], upper[i]], atol=2e-13)
+                self.assertTrue(0 <= argmin[i] <= 1 and 0 <= argmax[i] <= 1)
+
+    def test_extremum_times_for_batched_and_constant_maps(self):
+        controls = np.full((2, 3, 7), .3)
+        lower, upper, argmin, argmax = time_map_bounds(
+            controls, n_d=7, return_parameters=True)
+        for result in (lower, upper, argmin, argmax):
+            self.assertEqual(result.shape, (2, 3))
+        np.testing.assert_array_equal(lower, .3)
+        np.testing.assert_array_equal(upper, .3)
+        np.testing.assert_array_equal(argmin, 0.)
+        np.testing.assert_array_equal(argmax, 0.)
+
+    def test_extremum_time_finds_unobserved_direction_violation(self):
+        knots = np.r_[np.zeros(4), [.25, .5, .75], np.ones(4)]
+        greville = np.array([knots[i+1:i+4].mean() for i in range(7)])
+        basis = BSpline(knots, np.eye(7), 3)
+        # This could be a fraction-to-boundary residual: all 65 checked
+        # inequalities pass, but the direction violates one between them.
+        controls = np.linalg.solve(basis(greville), (greville-.007)**2-1e-5)
+        self.assertGreater((basis(np.linspace(0., 1., 65)) @ controls).min(), 0.)
+        minimum, _, time, _ = time_map_bounds(controls, n_d=7, return_parameters=True)
+        self.assertAlmostEqual(float(time), .007, places=13)
+        self.assertAlmostEqual(float(minimum), -1e-5, places=15)
+        self.assertLess(basis(float(time)) @ controls, 0.)
 
     def test_violation_between_65_nodes(self):
         n = 7
