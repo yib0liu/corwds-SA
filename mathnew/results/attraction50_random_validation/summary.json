@@ -5,13 +5,28 @@
       "seed": 20261231,
       "mode": "mixed",
       "retained": false,
-      "status": "running_or_pending",
+      "status": "stage_1_process_error_-11",
       "stages": [
         {
           "weight": 0.0001,
           "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50/20261231/mixed/curves.npz",
           "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_0",
-          "status": "running"
+          "status": "relative_gradient_tolerance",
+          "returncode": 0,
+          "seconds": 5082.3758902760455,
+          "iterations": 4151,
+          "trials": 4466,
+          "gradient_norm": 7.409993712574188e-06,
+          "relative_gradient_norm": 6.012544171653217e-11,
+          "converged": true
+        },
+        {
+          "weight": 0.001,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_0/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_1",
+          "status": "interrupted_or_error",
+          "returncode": -11,
+          "converged": false
         }
       ]
     },
@@ -63,6 +78,17 @@
       ],
       "all_nine_terms_activated": true,
       "audit_replays": [],
+      "speed_resolution": {
+        "units": "m/s",
+        "energy_samples": 65,
+        "display_samples": 2001,
+        "speed_threshold": 2.0,
+        "energy_nodes_max_speed": 2.121471272086246,
+        "energy_nodes_agents_over_threshold": 37,
+        "display_valid_nodes_max_speed": 6.632137005969112,
+        "invalid_display_samples": 0,
+        "display_policy": "Speeds are evaluated only where g is in [0,1]; invalid samples are omitted, not clamped."
+      },
       "full_parameters": 1850,
       "free_parameters": 1700,
       "last_model_hessian_nnz": 142074,
@@ -132,6 +158,17 @@
       ],
       "all_nine_terms_activated": true,
       "audit_replays": [],
+      "speed_resolution": {
+        "units": "m/s",
+        "energy_samples": 65,
+        "display_samples": 2001,
+        "speed_threshold": 2.0,
+        "energy_nodes_max_speed": 2.148202863151558,
+        "energy_nodes_agents_over_threshold": 28,
+        "display_valid_nodes_max_speed": 10.95667474379366,
+        "invalid_display_samples": 1,
+        "display_policy": "Speeds are evaluated only where g is in [0,1]; invalid samples are omitted, not clamped."
+      },
       "full_parameters": 1850,
       "free_parameters": 1700,
       "last_model_hessian_nnz": 146775,
@@ -245,6 +282,17 @@
           "root_cause": "Not reproduced; undetermined. Formula, arithmetic and tolerances were unchanged for the successful full replay. Failure-array capture was added for any recurrence."
         }
       ],
+      "speed_resolution": {
+        "units": "m/s",
+        "energy_samples": 65,
+        "display_samples": 2001,
+        "speed_threshold": 2.0,
+        "energy_nodes_max_speed": 2.072782371390001,
+        "energy_nodes_agents_over_threshold": 30,
+        "display_valid_nodes_max_speed": 7.031159972804435,
+        "invalid_display_samples": 0,
+        "display_policy": "Speeds are evaluated only where g is in [0,1]; invalid samples are omitted, not clamped."
+      },
       "full_parameters": 1850,
       "free_parameters": 1700,
       "last_model_hessian_nnz": 134761,
@@ -269,8 +317,8 @@
     {
       "seed": 20270102,
       "mode": "mixed",
-      "retained": false,
-      "status": "running_or_pending",
+      "retained": true,
+      "status": "converged",
       "stages": [
         {
           "weight": 0.0001,
@@ -289,9 +337,76 @@
           "weight": 0.001,
           "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/mixed/stage_0/curves.npz",
           "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/mixed/stage_1",
-          "status": "running"
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 1171.404376268969,
+          "iterations": 1085,
+          "trials": 1115,
+          "gradient_norm": 2.4791482422573495e-07,
+          "relative_gradient_norm": 2.7631195261681767e-12,
+          "converged": true
+        },
+        {
+          "weight": 0.01,
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/mixed/stage_1/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20270102/mixed/stage_2",
+          "status": "converged",
+          "returncode": 0,
+          "seconds": 416.8206897380296,
+          "iterations": 459,
+          "trials": 478,
+          "gradient_norm": 1.9146019172449674e-07,
+          "relative_gradient_norm": 2.1266700650326355e-12,
+          "converged": true
         }
-      ]
+      ],
+      "all_nine_terms_activated": true,
+      "audit_replays": [],
+      "speed_resolution": {
+        "units": "m/s",
+        "energy_samples": 65,
+        "display_samples": 2001,
+        "speed_threshold": 2.0,
+        "energy_nodes_max_speed": 2.1222149183896666,
+        "energy_nodes_agents_over_threshold": 29,
+        "display_valid_nodes_max_speed": 9.582369523799672,
+        "invalid_display_samples": 1,
+        "display_policy": "Speeds are evaluated only where g is in [0,1]; invalid samples are omitted, not clamped."
+      },
+      "full_parameters": 1850,
+      "free_parameters": 1700,
+      "last_model_hessian_nnz": 154486,
+      "gradient_norm": 1.9146019172449674e-07,
+      "relative_gradient_norm": 2.1266700650326355e-12,
+      "stage_steps": [
+        3734,
+        1085,
+        459
+      ],
+      "stage_seconds": [
+        4395.80097519001,
+        1171.404376268969,
+        416.8206897380296
+      ],
+      "total_steps": 6077,
+      "total_seconds": 7078.684004444047,
+      "final_group_mean_distance": 2.8165382348649297,
+      "final_group_fraction_within_threshold": 0.25666546953294683,
+      "directory": "20270102/mixed",
+      "display_domain_audit": {
+        "scope": "2001 diagnostic/display samples; optimization nodes are unchanged",
+        "invalid_samples": [
+          {
+            "agent": 31,
+            "time": 0.66,
+            "g": -6.075914466534965e-07
+          }
+        ],
+        "minimum_g": -6.075914466534965e-07,
+        "maximum_g": 0.9999968404357985,
+        "invalid_samples_in_10_fps_animation": [],
+        "policy": "Invalid samples are omitted, never clamped or extrapolated."
+      }
     },
     {
       "seed": 20270102,
@@ -341,6 +456,17 @@
       ],
       "all_nine_terms_activated": true,
       "audit_replays": [],
+      "speed_resolution": {
+        "units": "m/s",
+        "energy_samples": 65,
+        "display_samples": 2001,
+        "speed_threshold": 2.0,
+        "energy_nodes_max_speed": 2.096921780081524,
+        "energy_nodes_agents_over_threshold": 32,
+        "display_valid_nodes_max_speed": 6.700896472611867,
+        "invalid_display_samples": 1,
+        "display_policy": "Speeds are evaluated only where g is in [0,1]; invalid samples are omitted, not clamped."
+      },
       "full_parameters": 1850,
       "free_parameters": 1700,
       "last_model_hessian_nnz": 140316,
@@ -377,5 +503,5 @@
       }
     }
   ],
-  "retained_cases": 4
+  "retained_cases": 5
 }

@@ -366,5 +366,25 @@
     "seconds": 535.4257183830487,
     "gradient": 3.5919465626136316e-07,
     "relative": 2.6358935551635797e-10
+  },
+  {
+    "experiment": "all_energy50_continuation_stage1_sigsegv",
+    "agents": 50,
+    "seed": 20261231,
+    "mode": "mixed",
+    "attraction_weight": 0.001,
+    "status": "process_crash",
+    "returncode": -11,
+    "terminating_signal": "SIGSEGV",
+    "solver": "trust-region",
+    "metric": "agent-block",
+    "subproblem": "krylov",
+    "last_accepted_steps": 672,
+    "last_trial": 716,
+    "last_seconds": 636.5369841440115,
+    "last_value": 290.65819824460806,
+    "last_gradient": 827.7690691129937,
+    "source_directory": "mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_1",
+    "note": "No result file; stage 2 was not launched. Original failure is preserved; diagnostic replay uses the same stage-0 input."
   }
 ]

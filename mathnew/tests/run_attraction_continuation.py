@@ -7,6 +7,7 @@ stage is evaluated using the requested final weight and original tolerances.
 import argparse
 import fcntl
 import json
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -61,6 +62,8 @@ def run_stages(args):
         with (output/'solver.log').open('w') as stream:
             code = subprocess.run(current, stdout=stream, stderr=subprocess.STDOUT).returncode
         row['returncode'] = code
+        if code < 0:
+            row['terminating_signal'] = signal.Signals(-code).name
         result_file = output/'results.json'
         if result_file.exists():
             result = json.loads(result_file.read_text())
@@ -75,8 +78,9 @@ def run_stages(args):
         save()
         print(json.dumps(row), flush=True)
         if code or not row['converged']:
-            break
+            return 128-code if code < 0 else (code or 1)
         source = output/'curves.npz'
+    return 0
 
 
 if __name__ == '__main__':
@@ -87,4 +91,4 @@ if __name__ == '__main__':
     parser.add_argument('--weights', type=float, nargs='+', default=[.0001,.001,.01])
     parser.add_argument('--metric', choices=['diagonal','agent-block','global-spectral'], default='agent-block')
     parser.add_argument('--max-iterations', type=int, default=4000)
-    run(parser.parse_args())
+    sys.exit(run(parser.parse_args()))
