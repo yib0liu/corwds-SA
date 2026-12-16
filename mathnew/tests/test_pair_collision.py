@@ -156,6 +156,18 @@ class TestPairCollision(unittest.TestCase):
         for a in np.linspace(0.,alpha,101):
             cpp.pair_collision_energy(np.ascontiguousarray((1-a)*x0+a*x1),derivative_order=0,**cfg)
 
+    def test_ccd_remote_agents_preserve_contact_step(self):
+        def row(x,y):
+            return np.r_[np.tile([x,y],(5,1)).ravel(),np.full(5,.5)]
+        pair=np.array([row(-1.,0.),row(1.,0.)])
+        cfg=dict(t1=40.,samples=9,n_g=5,n_d=5,minimum_distance=.6)
+        expected=cpp.pair_collision_step_size(pair,pair[::-1].copy(),**cfg)
+        start=np.vstack((pair,[row(50.+5*i,20.) for i in range(48)]))
+        end=start.copy();end[:2]=pair[::-1]
+        for permutation in (np.arange(50),np.random.default_rng(123).permutation(50)):
+            actual=cpp.pair_collision_step_size(start[permutation].copy(),end[permutation].copy(),**cfg)
+            self.assertEqual(actual,expected)
+
     def test_ccd_allows_departure_from_tiny_pair_gap(self):
         x0=np.array([np.r_[np.tile([x,0.],(5,1)).ravel(),np.full(5,.5)] for x in (0.,.6+1e-13)])
         x1=x0.copy();x1[1,:10:2]+=1.

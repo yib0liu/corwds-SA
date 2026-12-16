@@ -459,6 +459,9 @@ minimum_distance=.6, n_g=15, n_d=7, k_g=5)` bounds the nonlinear control update
 using first/second derivative bounds. It checks the same physical-time nodes as
 the energy, continuously along the optimizer step. It does not certify the
 physical motion between those nodes. Invalid gaps raise; no clamping occurs.
+Swept bounds select candidate pairs once for the entire update. Conservative
+advancement then evaluates only agents belonging to those pairs at each time
+node; agents excluded by the same swept bounds need no repeated evaluation.
 
 SymPy checks the scalar barrier, its C2 join and both control chain rules.
 Tests compare all C++ control gradients/Hessians against PyTorch autograd and

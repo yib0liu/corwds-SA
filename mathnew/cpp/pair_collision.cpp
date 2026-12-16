@@ -336,13 +336,24 @@ double pair_collision_step_size(const std::vector<double>& controls0,
         }
     }
     if(!any_candidate) return 1.;
+    // The swept-box pass fixes the candidate pairs for the entire control step.
+    // Only their endpoints need position/velocity evaluation during advancement.
+    std::vector<std::vector<int>> active_agents(samples);
+    for(int q=0;q<samples;++q) {
+        auto& active=active_agents[q];
+        std::vector<unsigned char> used(count,0);
+        for(const auto& pair:candidates[q]) {
+            used[pair.first]=1;used[pair.second]=1;
+        }
+        for(int i=0;i<count;++i) if(used[i]) active.push_back(i);
+    }
     double alpha=0.;
     std::vector<Vec> points(count),velocities(count);
     for(int iteration=0;iteration<200;++iteration) {
         long double bound=std::numeric_limits<long double>::infinity();
         for(int q=0;q<samples;++q) {
             if(candidates[q].empty()) continue;
-            for(int i=0;i<count;++i) {
+            for(int i:active_agents[q]) {
                 const auto evaluated=motion_position(agents[i],q,alpha,n_g,k_g);
                 points[i]=evaluated.first;velocities[i]=evaluated.second;
             }
