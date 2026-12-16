@@ -7,10 +7,23 @@ from unittest.mock import patch
 
 import numpy as np
 
-from mathnew.tests.audit_iteration_energy import TermEvaluator, audit_iterations, independent_boundary
+from mathnew.tests.audit_iteration_energy import TermEvaluator, audit_iterations, independent_boundary, recorded_start
 
 
 class TestIterationEnergyAudit(unittest.TestCase):
+    def test_segment_start_does_not_replace_original_fixture(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/'curves.npz'
+            original=np.array([[1.,2.,3.]])
+            warm=np.array([[1.,4.,5.]])
+            targets=np.array([[9.,8.]])
+            np.savez(path,initial=original,targets=targets,final=warm)
+            saved=dict(initial=original,targets=targets)
+            np.testing.assert_array_equal(recorded_start(dict(warm_started_from=str(path)),saved),warm)
+            np.testing.assert_array_equal(saved['initial'],original)
+            with self.assertRaises(AssertionError):
+                recorded_start(dict(warm_started_from=str(path)),dict(initial=original,targets=targets+1))
+
     def settings(self, nd=7):
         return dict(t1=2., n_g=5, n_d=nd, k_g=5, k_d=4, length_samples=17,
                     time_samples=17, v_max=.2, activation_distance=.05,

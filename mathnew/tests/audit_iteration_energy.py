@@ -229,6 +229,20 @@ def sampled_wall_feasibility(settings, wall_enabled, agents, snapshots, distinct
         ccd_paths_independently_replayed=False, rejected_trials_audited=False)
 
 
+def recorded_start(result,saved):
+    """Resolve the segment's first state while retaining the original fixture."""
+    if 'optimization_start' in saved:
+        return saved['optimization_start']
+    source=result.get('warm_started_from') or result.get('continued_from')
+    if source:
+        with np.load(source) as earlier:
+            np.testing.assert_array_equal(earlier['initial'],saved['initial'])
+            np.testing.assert_array_equal(earlier['targets'],saved['targets'])
+            key='final' if result.get('warm_started_from') else 'parameters'
+            return earlier[key].reshape(saved['initial'].shape)
+    return saved['initial']
+
+
 def audit_iterations(directory):
     directory = Path(directory)
     started = perf_counter()
@@ -246,7 +260,8 @@ def audit_iterations(directory):
     if result.get('fixed_controls') != ['P0.x', 'P0.y', 'd0']:
         raise ValueError('This audit expects the saved fixed controls P0.x, P0.y and d0')
     parameters = parameters.reshape(count, agents, evaluator.dimension)
-    np.testing.assert_array_equal(parameters[0], saved['initial'])
+    expected_start=recorded_start(result,saved)
+    np.testing.assert_array_equal(parameters[0],expected_start)
     np.testing.assert_array_equal(parameters[-1], saved['final'])
     values = np.empty((count, agents, len(names)))
     gradient_l2 = np.empty_like(values)
@@ -366,7 +381,9 @@ def audit_iterations(directory):
         active_agents=active_agents, value_levels=value_levels, value_magnitude_agent_counts=magnitude_counts,
         alias_of_snapshot=aliases, kind=recorded['kind'], iteration=recorded['iteration'],
         solver_status=recorded['solver_status'])
-    report = dict(scope='All recorded initial, accepted post_step, and final states; excludes rejected trials.',
+    report = dict(scope='All recorded states in this solve segment; excludes prior stages and rejected trials.',
+        warm_started_from=result.get('warm_started_from'),continued_from=result.get('continued_from'),
+        starts_at_original_fixture=bool(np.array_equal(expected_start,saved['initial'])),
         settings=result['settings'], weights=result['weights'], agents=agents, snapshots=count,
         distinct_snapshots=len(seen), solver_status=result['status'],
         sampled_wall_feasibility=sampled_wall_feasibility(result['settings'], evaluator.wall_enabled,

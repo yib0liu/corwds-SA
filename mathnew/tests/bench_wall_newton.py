@@ -452,7 +452,8 @@ def run(args):
                   weights=weights.tolist(),wall_enabled=wall_enabled,scene=str(args.scene))
     result.update(pair_weight=pair_weight,pair_settings=pair_cfg,cost=cost,
                   attraction_weight=attraction_weight,attraction_settings=attraction_cfg,attraction_groups=attraction_groups)
-    np.savez_compressed(args.output/'curves.npz',initial=initial,final=final,targets=targets,centers=centers)
+    np.savez_compressed(args.output/'curves.npz',initial=initial,optimization_start=start.reshape(-1,D),
+                        final=final,targets=targets,centers=centers)
     (args.output/'results.json').write_text(json.dumps(result,indent=2))
     animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene,groups=attraction_groups)
     if attraction_weight:
@@ -467,6 +468,9 @@ def run(args):
         f'total trust-region proposals: {result.get("trials","not applicable")}.\n\n'
         f'Final free-gradient L2 norm: {result["history"][-1]["gradient_norm"]:.9g}. '
         'Absolute convergence requires <= 1e-6. Other stop criteria retain their names.\n\n'
+        f'Warm-start source: {result.get("warm_started_from")}; checkpoint source: {result.get("continued_from")}. '
+        'Original fixture and targets are preserved; plots compare the original fixture with the final state. '
+        'Recorded accepted iterates cover this solve segment only.\n\n'
         f'Wall energy and wall CCD enabled: {wall_enabled}. '
         f'Time feasibility checks and maxstep enabled: {weights[3]!=0.}. '
         f'Range barrier and maxstep use the same {len(range_nodes)} fixed time nodes, including endpoints and enabled pair/speed nodes. '
