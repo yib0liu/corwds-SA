@@ -393,8 +393,8 @@ shift and SuperLU, not the original project's optimizer.
 
 `tests/bench_wall_newton.py` fills grid wall cells with equal-radius circles.
 It uses circle-softmin for energy, sampled validation, sampled CCD and the drawn
-zero contour. Time feasibility retains the exact cubic-extrema check; the time
-energy uses the adaptive barrier integral described above. No
+zero contour. Time feasibility and maxstep use the same fixed nodes as the
+sampled time-range barrier, including enabled speed/pair nodes and endpoints. No
 Bernstein-coefficient energy is present.
 Old plane/disk geometry helpers remain isolated test utilities; the current
 benchmark does not call them. Historical reports describe their recorded models.
@@ -414,9 +414,9 @@ The initializer supports 10 speed regimes: stationary, near-zero,
 low, below-limit, threshold minus/at/plus, moderate/severe overspeed, and stop-go.
 Peak speeds are specified at the 65 speed-energy samples; the initial plot also
 shows 2001 diagnostic time samples. Physical duration is supplied explicitly with `--t1`.
-Initialization validates the full cubic time range and the wall sampling gaps,
-and places targets across the central obstacle. A fixture is reused unchanged
-for optimization. Termination is reported separately from initialization validity.
+Initialization validates the shared time samples and the wall sampling gaps.
+Stored fixture targets are preserved. A fixture is reused unchanged for
+optimization. Termination is reported separately from initialization validity.
 
 ## 30 x 30 m geometry preview
 

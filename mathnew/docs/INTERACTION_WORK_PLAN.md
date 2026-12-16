@@ -273,6 +273,11 @@ gradient references. No temporal-direction QP or trust-region continuation is
 part of these reruns. Original targets, weights, fixed controls and convergence
 thresholds are preserved. Attraction still waits for the collision gate.
 
+Fresh mixed/walking runs were launched with 1601 shared time nodes, physical
+duration 40 s and the original 4000-iteration cap. Temporary outputs are
+`/tmp/crowds_pair_sampled_range/{mixed,walking}`. Both initial states passed and
+both runs have accepted Newton steps; no convergence result is recorded yet.
+
 ### Remaining collision gate
 
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
