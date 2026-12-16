@@ -306,7 +306,8 @@ def run(args):
             f'Physical duration: {cfg["t1"]:g} seconds; normalized time is t/t1.\n\n'
             f'Sampled full spatial lengths: {lengths.min():.3f}–{lengths.max():.3f} m. '
             'Geometry is generated before setting speed. Only temporal controls are adjusted to set speed; '
-            'targets equal the initial spatial endpoints. Spatial P0 and temporal d0 are fixed; d_last is free.\n\n'
+            f'Target selection: {args.target_mode}; stored fixture targets are preserved unless endpoint mode is explicit. '
+            'Spatial P0 and temporal d0 are fixed; d_last is free.\n\n'
             f'Continuous time-map range: [{gmin.min():.9g}, {gmax.max():.9g}] within (0, 1). '
             f'Minimum wall clearance after agent radius: {gaps.min():.9g} m at 65 spatial samples. '
             'This is a sampled wall check, not a continuous collision certificate.\n\n'
@@ -406,7 +407,7 @@ def run(args):
     return result
 
 
-if __name__=='__main__':
+def parse_args(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--t1',type=float,required=True,help='Physical duration in seconds; normalized time is t/t1')
     parser.add_argument('--scene',type=Path,default=Path('mathnew/results/circle_sdf_30x30/scene.npz'))
@@ -418,7 +419,8 @@ if __name__=='__main__':
     parser.add_argument('--pair-samples',type=int,default=401)
     parser.add_argument('--pair-distance',type=float,default=.6)
     parser.add_argument('--pair-activation-distance',type=float,default=.25)
-    parser.add_argument('--target-mode',choices=['endpoint','fixture'],default='endpoint')
+    parser.add_argument('--target-mode',choices=['endpoint','fixture'],default='fixture',
+                        help='Preserve stored fixture targets by default; endpoint explicitly replaces them with current curve endpoints')
     parser.add_argument('--path-length',type=float,nargs=2,default=(8.,16.),metavar=('MIN','MAX'),help='Spatial longitudinal extent in meters, independent of speed')
     parser.add_argument('--agents',type=int,default=100)
     parser.add_argument('--initialize-only',action='store_true')
@@ -433,4 +435,8 @@ if __name__=='__main__':
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
     parser.add_argument('--output',type=Path,default=Path('mathnew/results/circle_softmin_wall'))
-    run(parser.parse_args())
+    return parser.parse_args(argv)
+
+
+if __name__=='__main__':
+    run(parse_args())

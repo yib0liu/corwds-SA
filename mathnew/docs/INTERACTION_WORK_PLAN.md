@@ -180,6 +180,19 @@ Requested 2026-12-14. Complete each stage before starting the next.
   without reproducing that crash. Its cause remains unverified. A reduced-space
   joint-direction diagnostic is still running. None of these diagnostic results
   establishes 100-agent convergence, and no endpoint barrier was added.
+- Target-preservation correction: the benchmark previously defaulted to
+  replacing fixture targets with the loaded curve endpoints. Four temporary
+  walking-checkpoint diagnostics (grouping, Anderson, Anderson replay and
+  reduced-space directions) therefore changed targets by up to 0.008746 m.
+  They are excluded from convergence evidence for the original problem; the
+  still-running reduced-space diagnostic was stopped. The benchmark now
+  preserves fixture targets by default. Endpoint replacement requires an
+  explicit option. Checkpoint wrappers additionally compare the targets captured
+  by the actual objective with the source fixture. Two regression cases exercise
+  default preservation and explicit endpoint replacement through the actual
+  objective. Saved-input audits confirmed unchanged targets for both original
+  100-agent runs, all eight 20-agent runs and the two new joint-direction
+  diagnostics; the latter already explicitly selected fixture targets.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.
