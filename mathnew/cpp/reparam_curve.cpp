@@ -25,11 +25,9 @@ void validate_parameter(double s) {
 
 }  // namespace
 
-std::pair<Parameters, std::vector<std::vector<double>>> time_spline(double t, const TimeControls& cd, double t1, int n_d, int k_d) {
+TimeBasis time_basis(double t, double t1, int n_d, int k_d) {
   validate_time(t, t1);
   const double tau = t / t1;
-  if (cd.size() != static_cast<size_t>(n_d))
-    throw std::invalid_argument("Expected c_d count " + std::to_string(n_d) + ", got " + std::to_string(cd.size()));
   auto T = basis_ders(tau, n_d, k_d, 1);
   for (int j = 0; j < n_d; ++j) {
     T[1][j] /= t1;
@@ -37,7 +35,15 @@ std::pair<Parameters, std::vector<std::vector<double>>> time_spline(double t, co
   const int spans = n_d-k_d+1;
   int span = 0;
   while (span < spans-1 && tau >= double(span+1)/spans) ++span;
-  const double reference = cd[span];
+  return {std::move(T), span};
+}
+
+Parameters spatial_parameter(const TimeBasis& basis, const TimeControls& cd) {
+  const auto& T = basis.values;
+  const int n_d = T[0].size();
+  if (cd.size() != static_cast<size_t>(n_d))
+    throw std::invalid_argument("Expected c_d count " + std::to_string(n_d) + ", got " + std::to_string(cd.size()));
+  const double reference = cd[basis.reference_control];
   Parameters parameters{};
   // Partition of unity keeps constant progress and stopped spans exact.
   for (int j = 0; j < n_d; ++j) {
@@ -46,7 +52,13 @@ std::pair<Parameters, std::vector<std::vector<double>>> time_spline(double t, co
   }
   parameters[0] += reference;
   validate_parameter(parameters[0]);
-  return {parameters, T};
+  return parameters;
+}
+
+std::pair<Parameters, std::vector<std::vector<double>>> time_spline(double t, const TimeControls& cd, double t1, int n_d, int k_d) {
+  auto basis = time_basis(t, t1, n_d, k_d);
+  const auto parameters = spatial_parameter(basis, cd);
+  return {parameters, std::move(basis.values)};
 }
 
 Parameters spatial_parameter(double t, const TimeControls& cd, double t1, int n_d, int k_d) {

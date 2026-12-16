@@ -39,8 +39,9 @@ PairEnergyResult attraction_energy(const std::vector<double>& controls,
     std::map<std::pair<int,int>,std::vector<double>> cross;
     for(size_t q=0;q<times.size();++q) {
         const double w=((q?times[q]-times[q-1]:0.)+(q+1<times.size()?times[q+1]-times[q]:0.))/2.;
+        const auto T=time_basis(times[q],t1,n_d,4);
         std::vector<Point> points;points.reserve(count);
-        for(const auto& agent:agents) points.push_back(position(times[q],agent,t1,n_g,n_d,k_g));
+        for(const auto& agent:agents) points.push_back(position(T,agent,n_g,k_g));
         for(const auto& pair:pairs) {
             const int A=pair[0],B=pair[1];
             auto& a=points[A];auto& b=points[B];

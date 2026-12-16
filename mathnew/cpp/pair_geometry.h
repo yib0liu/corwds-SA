@@ -17,14 +17,18 @@ struct Point {
     bool ready=false;
 };
 
-inline Point position(double t,const Agent& agent,double t1,int ng,int nd,int kg) {
-    auto [parameters,T]=time_spline(t,agent.cd,t1,nd,4);
+inline Point position(const TimeBasis& basis,const Agent& agent,int ng,int kg) {
+    const auto parameters=spatial_parameter(basis,agent.cd);
     Point point;
-    point.s=parameters[0];point.T=std::move(T[0]);
+    point.s=parameters[0];point.T=basis.values[0];
     const auto N=basis_derivative(point.s,ng,kg);
     for(int i=0;i<ng;++i) for(int a=0;a<2;++a) point.p[a]+=N[i]*agent.cg[2*i+a];
     for(double v:point.p) if(!std::isfinite(v)) throw std::overflow_error("Nonfinite pair position");
     return point;
+}
+
+inline Point position(double t,const Agent& agent,double t1,int ng,int nd,int kg) {
+    return position(time_basis(t,t1,nd,4),agent,ng,kg);
 }
 
 inline void derivatives(Point& point,const Agent& agent,int ng,int nd,int kg,int order) {

@@ -466,6 +466,15 @@ Swept bounds select candidate pairs once for the entire update. Conservative
 advancement then evaluates only agents belonging to those pairs at each time
 node; agents excluded by the same swept bounds need no repeated evaluation.
 
+Temporal basis values depend only on a time node and the knots. Pair collision,
+attraction and pair CCD share these values across agents within each call;
+control-dependent positions and derivatives are still evaluated for each agent.
+On three frozen 50-agent states, all 96 saved energy/derivative/CCD arrays matched
+the previous implementation bit for bit, and 58 backend tests passed. Three-repeat
+timings with other solves running showed 1.41–1.49x faster pair value/gradient/
+Hessian evaluation, 1.19–1.20x for attraction, and 1.03–1.22x for pair CCD.
+These are kernel timings, not complete optimization speedups.
+
 SymPy checks the scalar barrier, its C2 join and both control chain rules.
 Tests compare all C++ control gradients/Hessians against PyTorch autograd and
 exercise legal endpoints with an illegal step interior, including nonlinear

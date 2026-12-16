@@ -56,9 +56,16 @@ struct Motion {
     std::vector<Vec> lower,upper;
 };
 
+std::vector<TimeBasis> uniform_time_basis(double t1,int samples,int n_d) {
+    std::vector<TimeBasis> result;result.reserve(samples);
+    for(int q=0;q<samples;++q)
+        result.push_back(time_basis(t1*(double(q)/(samples-1)),t1,n_d,4));
+    return result;
+}
+
 Motion make_motion(const SpatialControls& cg0,const TimeControls& cd0,
-    const SpatialControls& end,const TimeControls& cd1,double t1,int samples,
-    int n_g,int n_d,int k_g) {
+    const SpatialControls& end,const TimeControls& cd1,const std::vector<TimeBasis>& times,
+    int n_g,int k_g) {
     Motion agent;
     agent.cg=cg0;
     agent.delta.resize(2*n_g);
@@ -69,10 +76,9 @@ Motion make_motion(const SpatialControls& cg0,const TimeControls& cd0,
     const auto end1=derivative_controls(end,n_g,k_g,1);
     const auto start2=derivative_controls(agent.cg,n_g,k_g,2);
     const auto end2=derivative_controls(end,n_g,k_g,2);
-    for(int q=0;q<samples;++q) {
-        const double t=t1*(double(q)/(samples-1));
-        const double s=spatial_parameter(t,cd0,t1,n_d,4)[0];
-        const double ds=spatial_parameter(t,cd1,t1,n_d,4)[0]-s;
+    for(const auto& basis:times) {
+        const double s=spatial_parameter(basis,cd0)[0];
+        const double ds=spatial_parameter(basis,cd1)[0]-s;
         const double lower=std::min(s,s+ds),upper=std::max(s,s+ds);
         const auto bound=[&](const std::vector<Vec>& values,int order) {
             return maximum_norm_on_interval(values,n_g,k_g,order,lower,upper);
@@ -152,8 +158,9 @@ PairEnergyResult pair_collision_energy(const std::vector<double>& controls,
     if(!std::isfinite(cutoff)) throw std::overflow_error("Nonfinite pair activation distance");
     for(int q=0;q<samples;++q) {
         const double t=t1*(double(q)/(samples-1)),w=t1/(samples-1)*(q==0 || q==samples-1 ? .5:1.);
+        const auto T=time_basis(t,t1,n_d,4);
         std::vector<Point> points;points.reserve(count);
-        for(const auto& agent:agents) points.push_back(position(t,agent,t1,n_g,n_d,k_g));
+        for(const auto& agent:agents) points.push_back(position(T,agent,n_g,k_g));
         // Exact sweep pruning: omitted pairs have rho >= r+activation and all
         // their energy derivatives are zero. No neighbor approximation is used.
         std::vector<int> sorted(count);std::iota(sorted.begin(),sorted.end(),0);
@@ -313,13 +320,14 @@ double pair_collision_step_size(const std::vector<double>& controls0,
     for(const auto* controls:{&controls0,&controls1})
         for(double v:*controls) if(!std::isfinite(v)) throw std::invalid_argument("Nonfinite pair CCD control");
     const int count=controls0.size()/D;
+    const auto times=uniform_time_basis(t1,samples,n_d);
     std::vector<Motion> agents;agents.reserve(count);
     for(int i=0;i<count;++i) {
         SpatialControls cg0(controls0.begin()+i*D,controls0.begin()+i*D+2*n_g);
         SpatialControls cg1(controls1.begin()+i*D,controls1.begin()+i*D+2*n_g);
         TimeControls cd0(controls0.begin()+i*D+2*n_g,controls0.begin()+(i+1)*D);
         TimeControls cd1(controls1.begin()+i*D+2*n_g,controls1.begin()+(i+1)*D);
-        agents.push_back(make_motion(cg0,cd0,cg1,cd1,t1,samples,n_g,n_d,k_g));
+        agents.push_back(make_motion(cg0,cd0,cg1,cd1,times,n_g,k_g));
     }
     std::vector<std::vector<std::pair<int,int>>> candidates(samples);
     bool any_candidate=false;
@@ -394,7 +402,7 @@ double pair_collision_block_step_size(const SpatialControls& cg0,const TimeContr
     for(const auto* values:{&cg0,&cd0,&cg1,&cd1,&other_positions})
         for(double value:*values) if(!std::isfinite(value))
             throw std::invalid_argument("Nonfinite conditional pair CCD input");
-    const auto moving=make_motion(cg0,cd0,cg1,cd1,t1,samples,n_g,n_d,k_g);
+    const auto moving=make_motion(cg0,cd0,cg1,cd1,uniform_time_basis(t1,samples,n_d),n_g,k_g);
     const size_t others=other_positions.size()/(2*samples);
     std::vector<std::vector<size_t>> candidates(samples);
     bool any=false;

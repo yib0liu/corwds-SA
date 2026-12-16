@@ -13,6 +13,14 @@ using CurveValues = std::array<double, 4>;
 using CurveJacobian = std::vector<double>;
 using CurveHessian = std::vector<double>;
 
+// Depends on time and knots only; reusable across agents at the same node.
+struct TimeBasis {
+    std::vector<std::vector<double>> values;
+    int reference_control;
+};
+TimeBasis time_basis(double t, double t1, int n_d, int k_d);
+Parameters spatial_parameter(const TimeBasis& basis, const TimeControls& cd);
+
 // Parameters: (s, ds/dt), where s = g(t; cd).
 Parameters spatial_parameter(double t, const TimeControls& cd, double t1, int n_d = 7, int k_d = 4);
 // Shared temporal evaluation for curve derivatives and fused velocity energies.
