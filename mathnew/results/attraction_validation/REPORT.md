@@ -1,8 +1,9 @@
 # Complete-objective validation with attraction
 
-Two of the six original 20-agent cases now have a converged complete-objective
-solution. The remaining four continue; 50-agent full-objective experiments have
-not started. Convergence is checked on the full coupled gradient, with unchanged
+All six original 20-agent cases now have a converged complete-objective solution;
+see the [complete staged validation](../attraction20_random_validation/REPORT.md).
+The 50-agent extension has started. The comparisons below document earlier
+methods. Convergence is checked on the full coupled gradient, with unchanged
 absolute 1e-6 / relative 1e-10 tolerances and original-initialization references.
 
 | Seed / mode | Method | Accepted steps | Solve seconds | Final gradient L2 |

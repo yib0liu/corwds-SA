@@ -54,7 +54,7 @@ Warm starts are a separate explicit option that changes only the starting iterat
 Plots compare the original fixture and final state; energy audits label the
 individual solve segment they cover.
 
-## Experiments in progress
+## Random initialization validation
 
 Six fresh 20-agent cases use three random obstacle maps and matched mixed/walking
 initializations. Each has five fixed groups of four, selected once from the
@@ -63,10 +63,14 @@ Attraction weight 1 and 0.01 are compared from identical initial controls; the
 initial attraction energy at weight 1 is 123,408–454,414. Window [10,30] s,
 801 samples. Other weights, original
 targets, 40 s duration, fixed P0/d0, pair CCD and convergence thresholds are
-unchanged. All six use the full coupled trust-region solver. The initial two
+unchanged. All six now have complete-objective solutions from the same three
+attraction stages, with final absolute gradients below 1e-6. The
+[six-case report and animations](../results/attraction20_random_validation/REPORT.md)
+include baseline costs, stage costs and achieved group distances. The 50-agent
+extension is running. The initial two
 diagonal-metric batches were interrupted externally; those unfinished runs are
 recorded separately from solver failures. Agent-block and staged-attraction
-comparisons continue. [The retained report](../results/attraction_validation/REPORT.md)
+comparisons are recorded in [the comparison report](../results/attraction_validation/REPORT.md), which
 records convergence separately from whether the soft attraction achieves the
 2 m target. The completed cases have 740 total and 680 free coordinates; their
 Hessians are sparse, so their convergence difficulty cannot be attributed simply

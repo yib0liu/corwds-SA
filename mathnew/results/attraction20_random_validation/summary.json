@@ -1,0 +1,134 @@
+[
+  {
+    "seed": 20261231,
+    "mode": "mixed",
+    "converged": true,
+    "final_gradient": 6.793426136152925e-07,
+    "relative_gradient": 4.65004437360557e-11,
+    "final_value": 656.0547919868139,
+    "stage_iterations": [
+      519,
+      190,
+      1899
+    ],
+    "stage_seconds": [
+      319.3232651380822,
+      142.587306041969,
+      1127.8531144809676
+    ],
+    "baseline_iterations": 586,
+    "baseline_seconds": 283.75313597300556,
+    "total_iterations": 3194,
+    "total_seconds": 1873.5168216340244
+  },
+  {
+    "seed": 20261231,
+    "mode": "walking",
+    "converged": true,
+    "final_gradient": 3.6652417481196375e-07,
+    "relative_gradient": 1.962761990381146e-10,
+    "final_value": 145.82914180660939,
+    "stage_iterations": [
+      956,
+      451,
+      389
+    ],
+    "stage_seconds": [
+      464.2168792349985,
+      227.0177364780102,
+      233.49788054497913
+    ],
+    "baseline_iterations": 487,
+    "baseline_seconds": 200.8275533320848,
+    "total_iterations": 2283,
+    "total_seconds": 1125.5600495900726
+  },
+  {
+    "seed": 20270101,
+    "mode": "mixed",
+    "converged": true,
+    "final_gradient": 9.609271714539573e-07,
+    "relative_gradient": 7.353864516301504e-11,
+    "final_value": 133.22484290598425,
+    "stage_iterations": [
+      1621,
+      111,
+      163
+    ],
+    "stage_seconds": [
+      877.3127113770461,
+      72.1921662890818,
+      115.32957310706843
+    ],
+    "baseline_iterations": 460,
+    "baseline_seconds": 200.29635766905267,
+    "total_iterations": 2355,
+    "total_seconds": 1265.130808442249
+  },
+  {
+    "seed": 20270101,
+    "mode": "walking",
+    "converged": true,
+    "final_gradient": 1.2525615997863903e-11,
+    "relative_gradient": 4.508028044640013e-15,
+    "final_value": 126.64280681647249,
+    "stage_iterations": [
+      103,
+      135,
+      114
+    ],
+    "stage_seconds": [
+      55.24904693500139,
+      67.1780631110305,
+      79.99842304701451
+    ],
+    "baseline_iterations": 269,
+    "baseline_seconds": 160.06195498397574,
+    "total_iterations": 621,
+    "total_seconds": 362.48748807702214
+  },
+  {
+    "seed": 20270102,
+    "mode": "mixed",
+    "converged": true,
+    "final_gradient": 4.1643977050016486e-07,
+    "relative_gradient": 7.770988281539e-12,
+    "final_value": 155.11120724307457,
+    "stage_iterations": [
+      175,
+      255,
+      1255
+    ],
+    "stage_seconds": [
+      131.29018700192682,
+      181.83525539410766,
+      1054.0059729819186
+    ],
+    "baseline_iterations": 398,
+    "baseline_seconds": 164.2805183219025,
+    "total_iterations": 2083,
+    "total_seconds": 1531.4119336998556
+  },
+  {
+    "seed": 20270102,
+    "mode": "walking",
+    "converged": true,
+    "final_gradient": 1.6176171434538426e-07,
+    "relative_gradient": 1.187062927809694e-10,
+    "final_value": 132.02705727667632,
+    "stage_iterations": [
+      148,
+      82,
+      162
+    ],
+    "stage_seconds": [
+      97.67429601994809,
+      46.15460681298282,
+      80.37759020994417
+    ],
+    "baseline_iterations": 258,
+    "baseline_seconds": 94.53677968704142,
+    "total_iterations": 650,
+    "total_seconds": 318.7432727299165
+  }
+]
