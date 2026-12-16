@@ -80,13 +80,35 @@ double circle_wall_step_size(const std::vector<double>& x0, const std::vector<do
     // affinely, so both gap-|v|h and gap+grad(F).v*h-beta*|v|^2*h^2/2
     // are global lower bounds. The second permits motion away from a wall
     // even when the starting gap is too small for distance-only advancement.
+    const auto initial=circle_sdf(points,centers,circle_radius,beta);
+    std::vector<double> active_points,active_motion,active_speed;
+    SDFSamples field;
+    for(size_t q=0;q<Q;++q) {
+        const double gap=initial.value[q]-radius;
+        if(gap<=0.) throw std::invalid_argument("Initial sampled circle wall gap must be positive");
+        // Every point is validated above. A 1-Lipschitz field guarantees that
+        // gap > full displacement stays positive throughout the entire step.
+        // Roundoff padding only makes this exclusion more conservative.
+        const double padding=64*std::numeric_limits<double>::epsilon()*
+            std::max({1.,std::abs(points[2*q]),std::abs(points[2*q+1]),gap,speed[q]});
+        if(gap>speed[q]+padding) continue;
+        active_speed.push_back(speed[q]);field.value.push_back(initial.value[q]);
+        for(int c=0;c<2;++c) {
+            active_points.push_back(points[2*q+c]);active_motion.push_back(motion[2*q+c]);
+            field.gradient.push_back(initial.gradient[2*q+c]);
+        }
+    }
+    if(active_speed.empty()) return 1.;
+    points=std::move(active_points);motion=std::move(active_motion);speed=std::move(active_speed);
     double alpha=0.;
     std::vector<double> trial(points.size());
     for(int iteration=0;iteration<100;++iteration) {
-        for(size_t j=0;j<points.size();++j) trial[j]=points[j]+alpha*motion[j];
-        const auto field=circle_sdf(trial,centers,circle_radius,beta);
+        if(iteration>0) {
+            for(size_t j=0;j<points.size();++j) trial[j]=points[j]+alpha*motion[j];
+            field=circle_sdf(trial,centers,circle_radius,beta);
+        }
         long double bound=std::numeric_limits<long double>::infinity();
-        for(size_t q=0;q<Q;++q) {
+        for(size_t q=0;q<speed.size();++q) {
             const double gap=field.value[q]-radius;
             if(gap<=0.) {
                 if(alpha==0.) throw std::invalid_argument("Initial sampled circle wall gap must be positive");

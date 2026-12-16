@@ -28,6 +28,9 @@ Wall energy, validation and maxstep use the same field and fixed spatial samples
 The sampled points move affinely along a control update. Conservative step bounds
 combine the 1-Lipschitz field with its directional-curvature lower bound
 `F'' >= -beta*|displacement|^2`, allowing departure from tiny positive gaps.
+All initial sampled gaps are checked. A sample whose initial gap exceeds its
+entire displacement is certified safe by the same Lipschitz bound and omitted
+from later advancement iterations. This excludes no possible contact.
 Sample locations between these nodes are not
 constrained. The scalar field is C-infinity outside circle centers; the wall
 energy is C2 on positive sampled gaps. A callback remains accepted for isolated

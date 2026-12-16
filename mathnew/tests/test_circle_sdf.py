@@ -95,6 +95,23 @@ class TestCircleSDF(unittest.TestCase):
             with self.assertRaises(ValueError):backend.circle_sdf(convert([[0.,0.]]),convert([[0.,0.]]),circle_radius=.3,beta=30.)
             with self.assertRaises(ValueError):backend.circle_sdf(convert([[1.,0.]]),convert([[0.,0.]]),circle_radius=.3,beta=0.)
 
+    def test_ccd_safe_samples_preserve_contact_and_still_validate_start(self):
+        centers=np.array([[0.,0.]])
+        def row(x,y):
+            return np.r_[np.tile([x,y],(5,1)).ravel(),np.full(7,.5)]
+        contact0=np.array([row(-1.,0.)]);contact1=np.array([row(1.,0.)])
+        cfg=dict(circle_radius=.3,beta=30.,radius=.1,samples=9,n_g=5,n_d=7)
+        expected=cpp.circle_wall_step_size(contact0,contact1,centers,**cfg)
+        start=np.vstack((contact0,[row(4.+i,3.) for i in range(49)]))
+        end=start.copy();end[0]=contact1[0];end[1:,:10:2]+=.1
+        for permutation in (np.arange(50),np.random.default_rng(17).permutation(50)):
+            actual=cpp.circle_wall_step_size(start[permutation].copy(),end[permutation].copy(),centers,**cfg)
+            self.assertEqual(actual,expected)
+        # A stationary invalid point must be rejected, even though it has no motion.
+        start[-1]=row(.2,0.);end[-1]=start[-1]
+        with self.assertRaisesRegex(ValueError,'Initial sampled circle wall gap'):
+            cpp.circle_wall_step_size(start,end,centers,**cfg)
+
     def test_ccd_allows_departure_from_tiny_wall_gap(self):
         centers=np.array([[0.,0.]])
         x0=np.r_[np.tile([.62+1e-13,0.],(5,1)).ravel(),np.full(7,.5)][None,:]
