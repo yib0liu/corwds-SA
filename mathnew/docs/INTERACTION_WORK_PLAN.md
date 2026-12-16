@@ -29,13 +29,20 @@ Temporary work is under `.experiments/pair20_random/`.
 - Attraction Section 16 and its C++ full-control gradient/Hessian are implemented.
   SymPy, autograd and collision regressions pass. Commit `4427339` records the
   definition before experiment-driven weight selection.
-- Six full-objective 20-agent cases are running at attraction weight 1, with an
-  otherwise identical weight-0.01 comparison. The first weight gives initial
-  attraction energy 123,408–454,414; the comparison reduces that scale by 100.
-  No convergence claims are made for these in-progress cases.
-- Three matched 50-agent mixed/walking fixtures are prepared on the same three
-  random maps with independent routes. Full-objective 50-agent solves await the
-  20-agent complete-objective gate. No new questions are needed from the user.
+- All six full-objective 20-agent cases converged through a collision baseline
+  followed by attraction weights 0.0001 → 0.001 → 0.01. Each final full gradient
+  is below 1e-6. The original fixtures, targets, fixed P0/d0 and convergence
+  thresholds remain unchanged. See `results/attraction20_random_validation/REPORT.md`
+  for complete costs, all-stage activation audits, paths and 40-second animations.
+- Direct agent-block optimization at the final attraction weight converged in
+  four of six cases; both map-20261231 cases reached 4000 proposals. The complete
+  comparison, including failures and earlier interruptions, is recorded in
+  `results/attraction_validation/attempts.json`.
+- The 50-agent extension is running on those three random maps with independent
+  routes (route seed = map seed + 197), matched mixed/walking initializations,
+  and the same staged procedure. The three map files differ; each mode pair has
+  identical spatial controls, targets and fixed controls, with different temporal
+  initialization. No complete-objective 50-agent success is claimed yet.
 
 ### Attraction solver diagnostics
 
@@ -52,10 +59,9 @@ GLOBAL Hessian keeps all cross-agent blocks. This is not independent-agent
 optimization and adds no constraint, control projection, changed energy or
 stopping tolerance. It is selected with `--trust-metric agent-block`.
 Rank-one barrier/tangent, coupled Hessian, fixed-coordinate and strict-barrier
-CCD tests pass. Numerical experiment outcomes remain pending.
-
-The original diagonal-metric, weight-0.01 seed 20270102 walking run has now
-converged (gradient 9.83e-7). Other full-objective cases remain running.
+CCD tests pass. The agent-block metric is used in the six successful attraction
+pipelines. Conditional-agent and time-aware direction prepasses did not improve
+the same-checkpoint comparison and are not used in the selected pipeline.
 
 ### Process interruption and continuation
 
@@ -63,10 +69,19 @@ Both original attraction batch parents returned exit code 143. Their eleven
 unfinished cases have no final solver status and are recorded as interrupted in
 `results/attraction_validation/attempts.json`; one weight-0.01 walking case had
 already converged. Do not label those interruptions as numerical nonconvergence.
-All six agent-block-metric comparisons remain running, with checkpoints.
+All six direct agent-block comparisons have finished: four converged and two
+reached the proposal limit. The staged runs subsequently converged on all six
+original fixtures, without checkpoint restarts.
 `--resume PATH` verifies the original fixture, targets, geometry and objective;
 it preserves the original gradient reference and accumulates accepted-step counts.
-The exact-subproblem walking comparison is also still running.
+The exact-subproblem walking comparison converged in 913 accepted steps and
+982.23 seconds, versus 560 steps and 535.43 seconds for the agent-block comparison.
+
+Pair CCD now evaluates only agents referenced by its existing swept candidate
+pairs during conservative advancement. This changes no candidate pair, sample
+or step bound. Six frozen 50-agent proposals returned bit-identical step sizes;
+17 pair/conditional-pair regression tests passed. Already-running processes keep
+their loaded binary; subsequent processes use the improved implementation.
 
 ## Historical record
 
