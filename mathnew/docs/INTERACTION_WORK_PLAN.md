@@ -319,3 +319,18 @@ PolySolve default remains unchanged. Convergence claims await actual results.
 Common settings: physical duration 40 s, spatial target at the final geometric
 control point, only P0.x/P0.y/d0 fixed. No clamping; only enabled energies have
 matching feasibility checks. Report actual termination and unchanged tolerances.
+
+### Sparse pair assembly cost (2026-12-16)
+
+The sampled 100-agent PolySolve and opt-in trust-region runs remain in progress.
+An independent assembly optimization sums sample contributions inside per-agent
+and interacting-pair Hessian blocks before emitting unique sparse entries. It
+changes neither the energy, derivatives, coupling pattern nor CCD.
+
+At the two original 100-agent/1601-sample fixtures, three-call median pair
+value/gradient/Hessian times changed from 1.224 to 0.148 seconds (mixed), and
+1.451 to 0.165 seconds (walking), while other experiments were running. Values
+and gradients matched bit for bit; Hessian relative Frobenius differences were
+4.60e-16 and 7.14e-16. Full and conditional pair, symbolic and C++ regression
+suites: 36 passed. These are kernel measurements, not convergence results.
+Already-running processes retain their original binary and timings.

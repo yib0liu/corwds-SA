@@ -8,6 +8,7 @@
 #include <cmath>
 #include <numeric>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 
@@ -195,6 +196,10 @@ PairEnergyResult pair_collision_energy(const std::vector<double>& controls,
     }
     PairEnergyResult result;
     if(derivative_order>=1) result.gradient.resize(controls.size(),0.);
+    // Accumulate repeated time samples before emitting sparse entries. Diagonal
+    // blocks belong to agents; cross blocks exist only for interacting pairs.
+    std::vector<double> diagonal(derivative_order==2 ? count*D*D : 0,0.);
+    std::map<std::pair<int,int>,std::vector<double>> cross;
     const double cutoff=minimum_distance+activation_distance;
     if(!std::isfinite(cutoff)) throw std::overflow_error("Nonfinite pair activation distance");
     for(int q=0;q<samples;++q) {
@@ -235,16 +240,38 @@ PairEnergyResult pair_collision_energy(const std::vector<double>& controls,
                 result.gradient[indices[u]]+=w*barrier[1]/rho*radial[u];
             }
             if(derivative_order<2) continue;
+            auto& block=cross.try_emplace(std::minmax(A,B),D*D,0.).first->second;
             const double outer=w*(barrier[2]/(rho*rho)-barrier[1]/(rho*rho*rho));
             const double inner=w*barrier[1]/rho;
             for(int u=0;u<m;++u) for(int v=0;v<m;++v) {
+                // The lower cross block is the transpose of the upper one.
+                if(u>=ma && v<ma) continue;
                 double second=0.;
                 if(u<ma && v<ma) second=delta[0]*a.H[u*ma+v][0]+delta[1]*a.H[u*ma+v][1];
                 else if(u>=ma && v>=ma)
                     second=-delta[0]*b.H[(u-ma)*mb+v-ma][0]-delta[1]*b.H[(u-ma)*mb+v-ma][1];
                 const double value=outer*radial[u]*radial[v]+inner*(J[u][0]*J[v][0]+J[u][1]*J[v][1]+second);
                 if(!std::isfinite(value)) throw std::overflow_error("Nonfinite pair Hessian");
-                if(value!=0.) result.hessian.push_back({indices[u],indices[v],value});
+                if(u<ma && v<ma)
+                    diagonal[(A*D+a.indices[u])*D+a.indices[v]]+=value;
+                else if(u>=ma && v>=ma)
+                    diagonal[(B*D+b.indices[u-ma])*D+b.indices[v-ma]]+=value;
+                else if(A<B) block[a.indices[u]*D+b.indices[v-ma]]+=value;
+                else block[b.indices[v-ma]*D+a.indices[u]]+=value;
+            }
+        }
+    }
+    if(derivative_order==2) {
+        for(int agent=0;agent<count;++agent) for(int i=0;i<D;++i) for(int j=0;j<D;++j) {
+            const double value=diagonal[(agent*D+i)*D+j];
+            if(value!=0.) result.hessian.push_back({agent*D+i,agent*D+j,value});
+        }
+        for(const auto& entry:cross) for(int i=0;i<D;++i) for(int j=0;j<D;++j) {
+            const double value=entry.second[i*D+j];
+            if(value!=0.) {
+                const int row=entry.first.first*D+i,column=entry.first.second*D+j;
+                result.hessian.push_back({row,column,value});
+                result.hessian.push_back({column,row,value});
             }
         }
     }

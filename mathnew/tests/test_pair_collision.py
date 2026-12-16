@@ -18,6 +18,36 @@ def fixture(ng,nd):
 
 
 class TestPairCollision(unittest.TestCase):
+    def test_sparse_blocks_equal_sum_of_individual_pairs(self):
+        ng,nd=7,7
+        base=fixture(ng,nd)[0]
+        rows=[]
+        for i in range(4):
+            row=base.copy()
+            row[1:2*ng:2]+=.66*i
+            row[2*ng:]=np.linspace(.08+.01*i,.92-.01*i,nd)
+            rows.append(row)
+        x=np.array(rows)
+        D=x.shape[1]
+        cfg=dict(t1=40.,samples=129,minimum_distance=.6,
+                 activation_distance=1.5,n_g=ng,n_d=nd)
+        value,gradient,csc=cpp.pair_collision_energy(x,**cfg)
+        expected_value=0.
+        expected_gradient=np.zeros(x.size)
+        expected_hessian=np.zeros((x.size,x.size))
+        for i in range(len(x)):
+            for j in range(i+1,len(x)):
+                e,g,h=cpp.pair_collision_energy(x[[i,j]].copy(),**cfg)
+                indices=np.r_[np.arange(i*D,(i+1)*D),np.arange(j*D,(j+1)*D)]
+                expected_value+=e
+                expected_gradient[indices]+=g
+                expected_hessian[np.ix_(indices,indices)]+=sparse.csc_matrix(
+                    h,shape=(2*D,2*D)).toarray()
+        self.assertAlmostEqual(value,expected_value,places=11)
+        np.testing.assert_allclose(gradient,expected_gradient,rtol=1e-12,atol=1e-10)
+        np.testing.assert_allclose(sparse.csc_matrix(csc,shape=expected_hessian.shape).toarray(),
+                                   expected_hessian,rtol=1e-12,atol=1e-9)
+
     def test_noninteger_duration_includes_exact_endpoint(self):
         x=fixture(7,7)
         # Multiplying t1 by the sample index before dividing rounded the last

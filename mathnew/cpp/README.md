@@ -449,6 +449,10 @@ It counts each unordered pair once at common physical-time nodes with trapezoid
 weights. The explicit Hessian retains cross-agent terms. Exact x-sweep pruning
 omits only pairs outside the barrier's compact support; no dense global matrix
 is allocated. Autograd is used only for independent tests.
+Hessian contributions are accumulated into per-agent diagonal blocks and
+interacting-pair cross blocks before CSC conversion. This avoids sorting a
+separate duplicate entry for every time sample; the complete coupled Hessian
+is retained.
 
 `energy.pair_collision_step_size(controls0, controls1, t1=40., samples=401,
 minimum_distance=.6, n_g=15, n_d=7, k_g=5)` bounds the nonlinear control update
