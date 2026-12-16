@@ -110,6 +110,27 @@ class TestIterationEnergyAudit(unittest.TestCase):
         self.assertEqual(values[0, 5], raw_value)
         np.testing.assert_array_equal(gradients[0, 5], raw_gradient)
 
+    def test_pair_mismatch_preserves_reduction_inputs(self):
+        from mathnew._cpp import energy
+        x=np.tile(self.controls(),(2,1));x[1,1:10:2]+=.72
+        evaluator=TermEvaluator(self.settings(),[0.,0.,0.,0.],x[:,8:10].copy(),
+            pair_weight=1.,pair_settings=dict(t1=2.,samples=17,minimum_distance=.6,
+                activation_distance=.25,n_g=5,n_d=7,k_g=5))
+        original=energy.pair_collision_energy
+        def changed_value(*args,**kwargs):
+            value,gradient,hessian=original(*args,**kwargs)
+            return value+1.,gradient,hessian
+        with patch.object(energy,'pair_collision_energy',side_effect=changed_value):
+            with self.assertRaises(AssertionError):evaluator.evaluate(x)
+        data=evaluator.failure_data
+        self.assertTrue(np.all(data['pair_integrands']>=0.))
+        self.assertTrue(np.all(data['pair_time_weights']>0.))
+        total=np.sum(data['pair_integrands']*data['pair_time_weights'])
+        self.assertAlmostEqual(total,data['pair_values'].sum())
+        self.assertAlmostEqual(float(data['pair_cpp_value'])-total,1.)
+        evaluator.evaluate(x)
+        self.assertEqual(evaluator.failure_data,{})
+
     def test_near_contact_values_use_the_recorded_position_arithmetic(self):
         x=np.tile(self.controls(),(2,1))
         x[:,:10]+=20.

@@ -55,6 +55,7 @@ class TermEvaluator:
             self.term_weights=np.r_[self.term_weights,attraction_weight]
         self.minimum_pair_distance = float('inf')
         self.active_pairs = set()
+        self.failure_data = {}
         # Only P0.x, P0.y and d0 are fixed in this experiment family.
         self.free = np.ones(self.dimension, dtype=bool)
         self.free[[0, 1, 2*self.ng]] = False
@@ -111,6 +112,7 @@ class TermEvaluator:
             n_g=self.ng, n_d=self.nd, k_g=cfg['k_g'])[0] for row in controls])
 
     def evaluate(self, controls):
+        self.failure_data = {}
         controls = np.asarray(controls).reshape(-1, self.dimension)
         values = np.zeros((len(controls), len(self.names)))
         gradients = np.zeros((len(controls), len(self.names), self.dimension))
@@ -150,7 +152,12 @@ class TermEvaluator:
             np.add.at(values[:, self.names.index("pair_collision")], a, pair_values/2)
             np.add.at(values[:, self.names.index("pair_collision")], b, pair_values/2)
             gradients[:, self.names.index("pair_collision")] = self.pair_weight*g.reshape(controls.shape)
-            np.testing.assert_allclose(pair_values.sum(), self.pair_weight*e, rtol=2e-10, atol=2e-9)
+            try:
+                np.testing.assert_allclose(pair_values.sum(), self.pair_weight*e, rtol=2e-10, atol=2e-9)
+            except AssertionError:
+                self.failure_data=dict(pair_integrands=v.copy(),pair_time_weights=w.copy(),
+                    pair_values=pair_values.copy(),pair_cpp_value=np.asarray(self.pair_weight*e))
+                raise
         if self.attraction_weight:
             cfg=self.attraction_settings
             e,g,_=attraction.evaluate(controls,derivative_order=1,**cfg)
@@ -305,7 +312,14 @@ def audit_iterations(directory):
             total_gradients[snapshot] = total_gradients[earlier]
         else:
             seen[key] = snapshot
-            value, gradient = evaluator.evaluate(controls)
+            try:
+                value, gradient = evaluator.evaluate(controls)
+            except Exception:
+                np.savez_compressed(directory/'audit_failure.npz',snapshot=snapshot,
+                    controls=controls,**evaluator.failure_data)
+                print(f'{directory.name}: audit failed at snapshot {snapshot}; '
+                      'saved audit_failure.npz',flush=True)
+                raise
             values[snapshot] = value
             free_gradient = gradient[:, :, evaluator.free]
             gradient_l2[snapshot] = np.linalg.norm(free_gradient, axis=2)
