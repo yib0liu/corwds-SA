@@ -6,6 +6,8 @@ Each case starts from its retained collision-only solution, followed by attracti
 
 The selected results use the uninterrupted staged runs. Checkpoint restarts, conditional prepasses and time-aware quadratic directions were auxiliary comparisons; none is required for these six retained solutions.
 
+These are convergence results for the sampled objective. The separate 2001-point display grid finds one out-of-range value in seed 20261231/mixed: agent 11 has g(0.66 s) = -1.06049e-6. The optimization nodes remain feasible. The renderer now omits only that invalid display sample, retaining all other paths and agents, and records it in `display_domain_audit.json`; it never clips or extrapolates. That time is not one of the 400 rendered animation frames. The optimizer, sample grid and saved solution are unchanged.
+
 | Seed | Mode | Attraction-stage accepted steps | Complete pipeline steps | Complete solve seconds | Final gradient L2 | Animation |
 |---|---|---|---:|---:|---:|---|
 | 20261231 | mixed | 519+190+1899 | 3194 | 1873.52 | 6.79e-07 | [GIF](20261231/mixed/motion_20.gif) · [MP4](20261231/mixed/motion_20.mp4) |
