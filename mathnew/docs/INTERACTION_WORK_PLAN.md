@@ -151,6 +151,17 @@ Requested 2026-12-14. Complete each stage before starting the next.
   1601-node cached CCD call measured 3.74 ms versus NumPy's 10.04 ms (25-repeat
   medians). Running probes keep their previously loaded evaluator; this timing
   is not an end-to-end solver speedup.
+- `PairBlocks` assembles exact moving-subset restrictions using those kernels.
+  Each moving-fixed pair contributes once, as does each moving-moving pair;
+  cross-agent Hessian blocks are retained. Tests check energy changes, all
+  derivatives, CCD and cache refresh against full C++ evaluation for one, two
+  and three moving agents, several control counts and both spatial orders.
+  A temporary greedy two-agent grouping probe passed its five-agent preflight
+  in 14 sweeps / 90 group updates, 3.530 s, gradient 9.59e-7, with plots and
+  animation saved. A 20-sweep diagnostic on a saved 100-agent walking state is
+  underway alongside the two original block probes. This is a solver diagnostic,
+  not a completed requested 100-agent experiment. The production default solver
+  and energy formulas remain unchanged.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.

@@ -484,6 +484,13 @@ are checked by the full energy, not repeated by this conditional interface.
 Tests compare against full joint CCD with a single moving agent, including
 nonlinear updates, an interior crossing and departure from a tiny gap.
 
+`src.pair_blocks.PairBlocks` assembles an exact restriction to a moving subset.
+`evaluate(agents, controls)` keeps interactions with fixed agents and all
+interactions within the subset, including cross-agent Hessians. Its `step_size`
+combines fixed-agent CCD with joint CCD within the subset. Call `update` only
+after accepting the update, then use the full objective's gradient for stopping.
+This is an evaluation/cache interface; it does not change the default optimizer.
+
 The benchmark enables the full pair kernel with `--pair-weight`, and uses the same nodes for its
 energy and CCD. Coupled Hessian entries are added to the base global CSC matrix.
 A five-agent integration check reached absolute-gradient convergence in 164
