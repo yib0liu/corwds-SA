@@ -7,7 +7,7 @@ Three random maps, each with mixed-speed and walking initializations. Every row 
 | 20261231 | mixed | running_or_pending | — | — | — | — |
 | 20261231 | walking | converged | 1936 | 2049.92 | 5.52e-07 | [GIF](20261231/walking/motion_50.gif) · [MP4](20261231/walking/motion_50.mp4) |
 | 20270101 | mixed | running_or_pending | — | — | — | — |
-| 20270101 | walking | converged_awaiting_audits | — | — | — | — |
+| 20270101 | walking | converged | 1935 | 2492.65 | 2.04e-07 | [GIF](20270101/walking/motion_50.gif) · [MP4](20270101/walking/motion_50.mp4) |
 | 20270102 | mixed | running_or_pending | — | — | — | — |
 | 20270102 | walking | running_or_pending | — | — | — | — |
 
@@ -18,3 +18,5 @@ Original geometry, targets and fixed P0/d0 are preserved. Physical duration 40 s
 Mutual collision: minimum separation 0.6 m on 1601 same-time samples. Attraction: fixed groups, 2 m soft threshold, physical-time window [10,30] s and 801 samples. All nine energy terms activate somewhere in every retained baseline-plus-attraction pipeline. The energy audits cover every recorded accepted state; feasibility uses the optimizer's sampled points.
 
 Convergence is separate from achieving the soft 2 m group threshold. Each case includes `attraction_effect.json` and `attraction_distances.png`. Finite successful cases do not prove convergence for every initialization.
+
+One seed-20270101 walking stage first reported a negative Python pair-energy aggregation while the C++ value was positive. The matching state, all 277 component evaluations, and the full audit subsequently passed without changing arithmetic or tolerances. The original anomaly was not reproduced and its cause remains undetermined. The original failure, replay and independent checks are preserved in `continuation/stage_1/audit_replay_record.json` and both audit logs for that case. Future failures save their input arrays.

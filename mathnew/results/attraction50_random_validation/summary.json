@@ -62,6 +62,7 @@
         }
       ],
       "all_nine_terms_activated": true,
+      "audit_replays": [],
       "gradient_norm": 5.516426782716479e-07,
       "relative_gradient_norm": 1.9134753922653675e-10,
       "stage_steps": [
@@ -97,8 +98,8 @@
     {
       "seed": 20270101,
       "mode": "walking",
-      "retained": false,
-      "status": "converged_awaiting_audits",
+      "retained": true,
+      "status": "converged",
       "stages": [
         {
           "weight": 0.0001,
@@ -139,7 +140,56 @@
           "relative_gradient_norm": 1.0447123170705701e-10,
           "converged": true
         }
-      ]
+      ],
+      "all_nine_terms_activated": true,
+      "audit_replays": [
+        {
+          "stage": 1,
+          "original_returncode": 1,
+          "returncode": 0,
+          "original_log": "energy_audit.log",
+          "replay_log": "energy_audit_replay.log",
+          "original_failure": "Pair energy aggregation reported a negative value while the C++ value was positive.",
+          "matching_snapshot": 15,
+          "snapshot_identification": "Unique match to the rounded C++ energy from the original error among all 277 states.",
+          "matching_snapshot_recalculation": {
+            "snapshot": 15,
+            "cpp_value": 0.5104017340097953,
+            "matmul": 0.5104017340097963,
+            "explicit_sum": 0.5104017340097964,
+            "minimum_integrand": 0.0,
+            "minimum_weight": 0.0125,
+            "minimum_gap": 0.027359254471454597
+          },
+          "alignment_reduction_check": {
+            "reductions": 256,
+            "maximum_absolute_error": 9.992007221626409e-16,
+            "numpy_version": "1.24.4",
+            "status": "passed"
+          },
+          "independent_component_replay_snapshots": 277,
+          "full_audit_replay_snapshots": 277,
+          "maximum_combined_gradient_error": 5.551115123125783e-17,
+          "root_cause": "Not reproduced; undetermined. Formula, arithmetic and tolerances were unchanged for the successful full replay. Failure-array capture was added for any recurrence."
+        }
+      ],
+      "gradient_norm": 2.0364713006216705e-07,
+      "relative_gradient_norm": 1.0447123170705701e-10,
+      "stage_steps": [
+        758,
+        276,
+        231
+      ],
+      "stage_seconds": [
+        852.642862028908,
+        413.7525514130248,
+        346.5649482619483
+      ],
+      "total_steps": 1935,
+      "total_seconds": 2492.6460564598674,
+      "final_group_mean_distance": 1.8146993191017688,
+      "final_group_fraction_within_threshold": 0.6064337386486071,
+      "directory": "20270101/walking"
     },
     {
       "seed": 20270102,
@@ -183,5 +233,5 @@
       ]
     }
   ],
-  "retained_cases": 1
+  "retained_cases": 2
 }
