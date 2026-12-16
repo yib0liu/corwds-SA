@@ -15,7 +15,7 @@
       "all_eight_terms_activated": true,
       "minimum_recorded_pair_distance": 0.600000090778704,
       "hessian_nnz": 71313,
-      "directory": "20261231/mixed"
+      "directory": "20261231_mixed"
     },
     {
       "seed": 20261231,
@@ -31,7 +31,7 @@
       "all_eight_terms_activated": true,
       "minimum_recorded_pair_distance": 0.602173053710497,
       "hessian_nnz": 84501,
-      "directory": "20261231/walking"
+      "directory": "20261231_walking"
     },
     {
       "seed": 20270101,
@@ -47,7 +47,7 @@
       "all_eight_terms_activated": true,
       "minimum_recorded_pair_distance": 0.6000096375357372,
       "hessian_nnz": 68484,
-      "directory": "20270101/mixed"
+      "directory": "20270101_mixed"
     },
     {
       "seed": 20270101,
@@ -63,7 +63,7 @@
       "all_eight_terms_activated": true,
       "minimum_recorded_pair_distance": 0.6149512303271168,
       "hessian_nnz": 99396,
-      "directory": "20270101/walking"
+      "directory": "20270101_walking"
     },
     {
       "seed": 20270102,
@@ -79,7 +79,7 @@
       "all_eight_terms_activated": true,
       "minimum_recorded_pair_distance": 0.6000000927963622,
       "hessian_nnz": 69757,
-      "directory": "20270102/mixed"
+      "directory": "20270102_mixed"
     },
     {
       "seed": 20270102,
@@ -95,7 +95,7 @@
       "all_eight_terms_activated": true,
       "minimum_recorded_pair_distance": 0.6019412570457581,
       "hessian_nnz": 90513,
-      "directory": "20270102/walking"
+      "directory": "20270102_walking"
     }
   ],
   "retained_cases": 6

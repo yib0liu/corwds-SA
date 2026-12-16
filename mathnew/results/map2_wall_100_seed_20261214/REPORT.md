@@ -61,8 +61,8 @@ The repository includes the scene, fixture, initial/final controls, reports and 
 
 | Run | Detailed report | Paths | Physical-time animation | Iteration audit |
 |---|---|---|---|---|
-| Mixed | [Report](mixed/REPORT.md) | [PNG](mixed/paths_100.png) | [MP4](mixed/motion_100.mp4) · [GIF](mixed/motion_100.gif) | [JSON](mixed/iteration_energy_audit.json) · [Plot](mixed/iteration_energy_history.png) |
-| Walking | [Report](walking/REPORT.md) | [PNG](walking/paths_100.png) | [MP4](walking/motion_100.mp4) · [GIF](walking/motion_100.gif) | [JSON](walking/iteration_energy_audit.json) · [Plot](walking/iteration_energy_history.png) |
+| Mixed | [Report](mixed/REPORT.md) | [PNG](mixed/plots/paths_100.png) | [MP4](mixed/animations/motion_100.mp4) · [GIF](mixed/animations/motion_100.gif) | [JSON](mixed/checks/iteration_energy_audit.json) · [Plot](mixed/plots/iteration_energy_history.png) |
+| Walking | [Report](walking/REPORT.md) | [PNG](walking/plots/paths_100.png) | [MP4](walking/animations/motion_100.mp4) · [GIF](walking/animations/motion_100.gif) | [JSON](walking/checks/iteration_energy_audit.json) · [Plot](walking/plots/iteration_energy_history.png) |
 
 [Machine-readable summary](summary.json) · [Configuration and source hashes](experiment.json) · [Independent initialization audit](input/independent_audit.json).
 

@@ -1,6 +1,6 @@
 {
   "settings": {
-    "t1": 40.0,
+    "t1": 60.0,
     "n_g": 15,
     "n_d": 7,
     "k_g": 5,
@@ -36,14 +36,14 @@
           "free_gradient_l2": 0.0
         },
         "speed": {
-          "weighted_value": 2055.9883883485268,
-          "active_agents": 20,
-          "free_gradient_l2": 71218.22057725136
+          "weighted_value": 47.12627080133054,
+          "active_agents": 17,
+          "free_gradient_l2": 3184.849916243392
         },
         "lower": {
-          "weighted_value": 0.02092146332821478,
+          "weighted_value": 0.031382194992322164,
           "active_agents": 100,
-          "free_gradient_l2": 1.014960394354713
+          "free_gradient_l2": 1.5224405915320696
         },
         "upper": {
           "weighted_value": 0.0,
@@ -51,60 +51,60 @@
           "free_gradient_l2": 0.0
         }
       },
-      "total_value": 2378.4331815032474,
-      "free_gradient_l2": 71218.25246408118,
-      "independent_range_integral_error_estimate_max": 7.344162762299151e-15,
+      "total_value": 369.5815246877157,
+      "free_gradient_l2": 3184.9008312568317,
+      "independent_range_integral_error_estimate_max": 1.1016244143448729e-14,
       "continuous_time_map_valid": true,
       "motion_diagnostics": {
-        "max_speed": 4.000000000000059,
+        "max_speed": 2.6666666666667065,
         "min_speed": 0.0,
-        "agents_over_limit": 20,
+        "agents_over_limit": 13,
         "min_g": 0.004999999999999998,
         "max_g": 0.9626043074943881,
-        "min_g_dot": -2.928701118426469e-17,
+        "min_g_dot": -2.3391661871374758e-17,
         "max_target_error": 15.28264158677649
       }
     },
     "final": {
       "terms": {
         "squared_length": {
-          "weighted_value": 207.79415465643368,
+          "weighted_value": 207.7941546564979,
           "active_agents": 100,
-          "free_gradient_l2": 3.6037668315135325
+          "free_gradient_l2": 3.6037668315908618
         },
         "target": {
-          "weighted_value": 0.649356768795275,
+          "weighted_value": 0.6493567687310288,
           "active_agents": 100,
-          "free_gradient_l2": 3.6037668315119253
+          "free_gradient_l2": 3.60376683133365
         },
         "speed": {
-          "weighted_value": 1.9848260751409483e-10,
+          "weighted_value": 8.52810004935861e-11,
           "active_agents": 100,
-          "free_gradient_l2": 6.9023434551686076e-06
+          "free_gradient_l2": 3.7863331642963384e-06
         },
         "lower": {
-          "weighted_value": 1.133494376077709e-05,
+          "weighted_value": 1.1324577651113588e-05,
           "active_agents": 100,
-          "free_gradient_l2": 2.2268103247901837e-06
+          "free_gradient_l2": 1.5216397871811363e-06
         },
         "upper": {
-          "weighted_value": 1.6246574627128198e-11,
-          "active_agents": 87,
-          "free_gradient_l2": 2.1878018511024747e-07
+          "weighted_value": 1.0195865188417806e-11,
+          "active_agents": 59,
+          "free_gradient_l2": 3.345597300870629e-07
         }
       },
-      "total_value": 208.44352276038745,
-      "free_gradient_l2": 4.383099650145445e-06,
-      "independent_range_integral_error_estimate_max": 4.6385196882964136e-18,
+      "total_value": 208.44352274990206,
+      "free_gradient_l2": 8.99641725743312e-07,
+      "independent_range_integral_error_estimate_max": 4.632788647265412e-18,
       "continuous_time_map_valid": true,
       "motion_diagnostics": {
-        "max_speed": 2.0081936045547204,
-        "min_speed": 2.7777332694258182e-08,
+        "max_speed": 2.0000518732614476,
+        "min_speed": 8.544090052383152e-09,
         "agents_over_limit": 100,
         "min_g": 0.005,
-        "max_g": 0.9900984155364094,
-        "min_g_dot": -0.24437492307440745,
-        "max_target_error": 15.941782876106812
+        "max_g": 0.9903097884845393,
+        "min_g_dot": -0.2336270334336137,
+        "max_target_error": 15.941522071090281
       }
     }
   },

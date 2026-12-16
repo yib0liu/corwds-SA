@@ -10,12 +10,12 @@ Wall energy and wall CCD enabled: True. Time feasibility checks and maxstep enab
 
 Initialization wall legality uses 65 spatial samples per agent; it is not a whole-curve certificate. No agent-agent collision term is included.
 
-![Initialization](initialization.png)
+![Initialization](plots/initialization.png)
 
-![Speed profiles](initial_speeds.png)
+![Speed profiles](plots/initial_speeds.png)
 
-![Initial and final paths](paths_100.png)
+![Initial and final paths](plots/paths_100.png)
 
-![Physical-time animation](motion_100.gif)
+![Physical-time animation](animations/motion_100.gif)
 
-[MP4](motion_100.mp4)
+[MP4](animations/motion_100.mp4)

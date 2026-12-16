@@ -14,6 +14,7 @@ from mathnew import _cpp
 from mathnew._cpp import energy
 from mathnew.src import attraction
 from mathnew.tests.audit_iteration_energy import TermEvaluator
+from mathnew.tests.result_layout import artifact_path
 
 seeds = (20261231, 20270101, 20270102)
 
@@ -22,10 +23,16 @@ def load(path):
     return json.loads(path.read_text())
 
 
-def current_evaluation(directory, x):
-    d = load(directory / "results.json")
-    m = load(directory / "initialization.json")
-    with np.load(directory / "curves.npz") as data:
+def saved_file(directory, name, stage=None):
+    if stage is None:
+        return artifact_path(directory, name)
+    group = "checks" if "audit" in name else "history"
+    return directory / group / f"stage_{stage}_{name}"
+
+
+def current_evaluation(directory, x, stage=None):
+    m = load(saved_file(directory, "initialization.json", stage))
+    with np.load(saved_file(directory, "curves.npz", stage)) as data:
         ev = TermEvaluator(
             m["settings"],
             m["weights"],
@@ -67,7 +74,7 @@ def audit():
         maps = []
         for seed in seeds:
             fixtures = {
-                mode: baseline / str(seed) / "input" / f"{mode}.npz"
+                mode: baseline / "inputs" / str(seed) / f"{mode}.npz"
                 for mode in ("mixed", "walking")
             }
             with np.load(fixtures["mixed"]) as a, np.load(fixtures["walking"]) as b:
@@ -76,30 +83,25 @@ def audit():
                 )
                 np.testing.assert_array_equal(a["targets"], b["targets"])
                 assert not np.array_equal(a["initial"][:, 30:], b["initial"][:, 30:])
-            with np.load(baseline / str(seed) / "mixed/curves.npz") as data:
+            with np.load(baseline / f"{seed}_mixed" / "curves.npz") as data:
                 maps.append(data["centers"].copy())
             for mode in ("mixed", "walking"):
                 with np.load(fixtures[mode]) as f:
                     initial = f["initial"].copy()
                     targets = f["targets"].copy()
                 assert initial.shape == (count, 37)
-                base = baseline / str(seed) / mode
-                case = full / str(seed) / mode
-                directories = [
-                    base,
-                    case / "continuation/stage_0",
-                    case / "continuation/stage_1",
-                    case,
-                ]
+                base = baseline / f"{seed}_{mode}"
+                case = full / f"{seed}_{mode}"
+                directories = [(base, None), (case, 0), (case, 1), (case, None)]
                 previous = None
                 active = set()
                 stage_rows = []
-                for stage, directory in enumerate(directories):
-                    if not (directory / "results.json").exists():
+                for stage, (directory, stored_stage) in enumerate(directories):
+                    if not (saved_file(directory, "results.json", stored_stage)).exists():
                         missing.append(str(directory.relative_to(root)))
                         break
-                    d = load(directory / "results.json")
-                    audit = load(directory / "iteration_energy_audit.json")
+                    d = load(saved_file(directory, "results.json", stored_stage))
+                    audit = load(saved_file(directory, "iteration_energy_audit.json", stored_stage))
                     assert d["solver_params"]["grad_norm_tol"] == 1e-6
                     assert d["solver_params"]["rel_grad_norm_tol"] == 1e-10
                     assert (
@@ -114,7 +116,7 @@ def audit():
                         == [0.0, 0.0001, 0.001, 0.01][stage]
                     )
                     assert d.get("continued_from") is None and not d.get("block_polish")
-                    with np.load(directory / "curves.npz") as data:
+                    with np.load(saved_file(directory, "curves.npz", stored_stage)) as data:
                         np.testing.assert_array_equal(data["initial"], initial)
                         np.testing.assert_array_equal(data["targets"], targets)
                         final = data["final"].copy()
@@ -125,7 +127,7 @@ def audit():
                             np.testing.assert_array_equal(
                                 data["optimization_start"], previous
                             )
-                    with np.load(directory / "accepted_iterates.npz") as data:
+                    with np.load(saved_file(directory, "accepted_iterates.npz", stored_stage)) as data:
                         assert (
                             len(data["parameters"])
                             == audit["snapshots"]
@@ -142,8 +144,8 @@ def audit():
                         for name, value in audit["terms"].items()
                         if value["strict_positive_in_any_recorded_state"]
                     )
-                    value, norm = current_evaluation(directory, final)
-                    _, reference = current_evaluation(directory, initial)
+                    value, norm = current_evaluation(directory, final, stored_stage)
+                    _, reference = current_evaluation(directory, initial, stored_stage)
                     expected = d["history"][-1]
                     np.testing.assert_allclose(
                         value, expected["value"], rtol=2e-12, atol=2e-10
@@ -167,7 +169,7 @@ def audit():
                             f"motion_{count}.gif",
                             f"motion_{count}.mp4",
                         ):
-                            assert (directory / name).stat().st_size > 0
+                            assert artifact_path(directory, name).stat().st_size > 0
                         duration = float(
                             subprocess.check_output(
                                 [
@@ -178,7 +180,7 @@ def audit():
                                     "format=duration",
                                     "-of",
                                     "default=noprint_wrappers=1:nokey=1",
-                                    str(directory / f"motion_{count}.mp4"),
+                                    str(artifact_path(directory, f"motion_{count}.mp4")),
                                 ]
                             )
                         )
@@ -186,6 +188,7 @@ def audit():
                     stage_rows.append(
                         dict(
                             directory=str(directory.relative_to(root)),
+                            stored_stage=stored_stage,
                             status=d["status"],
                             gradient=norm,
                             reference_gradient=reference,

@@ -9,8 +9,8 @@
       "stages": [
         {
           "weight": 0.0001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20261231/mixed/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_0",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20261231_mixed/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_mixed/history",
           "status": "relative_gradient_tolerance",
           "returncode": 0,
           "seconds": 5082.3758902760455,
@@ -18,12 +18,13 @@
           "trials": 4466,
           "gradient_norm": 7.409993712574188e-06,
           "relative_gradient_norm": 6.012544171653217e-11,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_0_"
         },
         {
           "weight": 0.001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_0/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_1",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_mixed/history/stage_0_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_mixed/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 859.2185553529998,
@@ -31,12 +32,13 @@
           "trials": 930,
           "gradient_norm": 9.501937969156915e-07,
           "relative_gradient_norm": 7.709798764992909e-12,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_1_"
         },
         {
           "weight": 0.01,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_1/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/mixed",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_mixed/history/stage_1_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_mixed",
           "status": "relative_gradient_tolerance",
           "returncode": 0,
           "seconds": 395.4286877420964,
@@ -44,7 +46,8 @@
           "trials": 447,
           "gradient_norm": 2.8298875539847366e-06,
           "relative_gradient_norm": 2.2922108360357145e-11,
-          "converged": true
+          "converged": true,
+          "data_prefix": ""
         }
       ],
       "process_replay": {
@@ -61,7 +64,7 @@
         ],
         "diagnostic": "Saved quadratic models; no changes to objective, algorithm or tolerances.",
         "cause": "Not reproduced on replay; undetermined. Sanitizer checkpoint checks passed.",
-        "retained_evidence": "mathnew/results/attraction50_random_validation/20261231/mixed/recovery_evidence",
+        "retained_evidence": "mathnew/results/attraction50_random_validation/20261231_mixed/checks",
         "temporary_replay_outputs_removed": true
       },
       "all_nine_terms_activated": true,
@@ -117,7 +120,7 @@
       "total_seconds": 7972.958803225076,
       "final_group_mean_distance": 2.4688507625542035,
       "final_group_fraction_within_threshold": 0.3271595437210336,
-      "directory": "20261231/mixed",
+      "directory": "20261231_mixed",
       "display_domain_audit": {
         "scope": "2001 diagnostic/display samples; optimization nodes are unchanged",
         "invalid_samples": [
@@ -146,8 +149,8 @@
       "stages": [
         {
           "weight": 0.0001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20261231/walking/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_0",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20261231_walking/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_walking/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 420.8570281059947,
@@ -155,12 +158,13 @@
           "trials": 436,
           "gradient_norm": 7.206616205076516e-07,
           "relative_gradient_norm": 3.4829836575411966e-10,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_0_"
         },
         {
           "weight": 0.001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_0/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_1",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_walking/history/stage_0_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_walking/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 323.23097203904763,
@@ -168,12 +172,13 @@
           "trials": 259,
           "gradient_norm": 8.729542274672507e-07,
           "relative_gradient_norm": 4.200135587640295e-10,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_1_"
         },
         {
           "weight": 0.01,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_1/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231/walking",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_walking/history/stage_1_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20261231_walking",
           "status": "converged",
           "returncode": 0,
           "seconds": 524.6326650559204,
@@ -181,7 +186,8 @@
           "trials": 377,
           "gradient_norm": 5.516426782716479e-07,
           "relative_gradient_norm": 1.9134753922653675e-10,
-          "converged": true
+          "converged": true,
+          "data_prefix": ""
         }
       ],
       "all_nine_terms_activated": true,
@@ -216,7 +222,7 @@
       "total_seconds": 2049.9186639499385,
       "final_group_mean_distance": 2.3434038279876015,
       "final_group_fraction_within_threshold": 0.3745489371162759,
-      "directory": "20261231/walking"
+      "directory": "20261231_walking"
     },
     {
       "seed": 20270101,
@@ -226,8 +232,8 @@
       "stages": [
         {
           "weight": 0.0001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270101/mixed/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_0",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270101_mixed/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_mixed/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 3720.1842345630284,
@@ -235,12 +241,13 @@
           "trials": 3243,
           "gradient_norm": 2.5556500379653696e-07,
           "relative_gradient_norm": 2.9958774154044412e-12,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_0_"
         },
         {
           "weight": 0.001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_0/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_1",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_mixed/history/stage_0_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_mixed/history",
           "status": "relative_gradient_tolerance",
           "returncode": 0,
           "seconds": 610.3887083190493,
@@ -248,12 +255,13 @@
           "trials": 622,
           "gradient_norm": 5.299223108385107e-06,
           "relative_gradient_norm": 6.211432481407894e-11,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_1_"
         },
         {
           "weight": 0.01,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_1/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/mixed",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_mixed/history/stage_1_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_mixed",
           "status": "relative_gradient_tolerance",
           "returncode": 0,
           "seconds": 398.89025880908594,
@@ -261,7 +269,8 @@
           "trials": 470,
           "gradient_norm": 4.021335096754461e-06,
           "relative_gradient_norm": 4.6891277479683594e-11,
-          "converged": true
+          "converged": true,
+          "data_prefix": ""
         }
       ],
       "all_nine_terms_activated": true,
@@ -296,7 +305,7 @@
       "total_seconds": 5975.630822680192,
       "final_group_mean_distance": 2.401509711033717,
       "final_group_fraction_within_threshold": 0.43035247037094043,
-      "directory": "20270101/mixed",
+      "directory": "20270101_mixed",
       "display_domain_audit": {
         "scope": "2001 diagnostic/display samples; optimization nodes are unchanged",
         "invalid_samples": [
@@ -320,8 +329,8 @@
       "stages": [
         {
           "weight": 0.0001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270101/walking/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_0",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270101_walking/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_walking/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 852.642862028908,
@@ -329,12 +338,13 @@
           "trials": 901,
           "gradient_norm": 1.1321073276919627e-07,
           "relative_gradient_norm": 9.484588966009646e-11,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_0_"
         },
         {
           "weight": 0.001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_0/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_1",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_walking/history/stage_0_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_walking/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 413.7525514130248,
@@ -342,12 +352,13 @@
           "trials": 371,
           "gradient_norm": 5.340705550748159e-07,
           "relative_gradient_norm": 4.4402263810986806e-10,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_1_"
         },
         {
           "weight": 0.01,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_1/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101/walking",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_walking/history/stage_1_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270101_walking",
           "status": "converged",
           "returncode": 0,
           "seconds": 346.5649482619483,
@@ -355,7 +366,8 @@
           "trials": 311,
           "gradient_norm": 2.0364713006216705e-07,
           "relative_gradient_norm": 1.0447123170705701e-10,
-          "converged": true
+          "converged": true,
+          "data_prefix": ""
         }
       ],
       "all_nine_terms_activated": true,
@@ -420,7 +432,7 @@
       "total_seconds": 2492.6460564598674,
       "final_group_mean_distance": 1.8146993191017688,
       "final_group_fraction_within_threshold": 0.6064337386486071,
-      "directory": "20270101/walking"
+      "directory": "20270101_walking"
     },
     {
       "seed": 20270102,
@@ -430,8 +442,8 @@
       "stages": [
         {
           "weight": 0.0001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270102/mixed/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_0",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270102_mixed/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_mixed/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 4395.80097519001,
@@ -439,12 +451,13 @@
           "trials": 4087,
           "gradient_norm": 4.2790501267093457e-07,
           "relative_gradient_norm": 4.769536555315747e-12,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_0_"
         },
         {
           "weight": 0.001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_0/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_1",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_mixed/history/stage_0_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_mixed/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 1171.404376268969,
@@ -452,12 +465,13 @@
           "trials": 1115,
           "gradient_norm": 2.4791482422573495e-07,
           "relative_gradient_norm": 2.7631195261681767e-12,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_1_"
         },
         {
           "weight": 0.01,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_1/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/mixed",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_mixed/history/stage_1_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_mixed",
           "status": "converged",
           "returncode": 0,
           "seconds": 416.8206897380296,
@@ -465,7 +479,8 @@
           "trials": 478,
           "gradient_norm": 1.9146019172449674e-07,
           "relative_gradient_norm": 2.1266700650326355e-12,
-          "converged": true
+          "converged": true,
+          "data_prefix": ""
         }
       ],
       "all_nine_terms_activated": true,
@@ -500,7 +515,7 @@
       "total_seconds": 7078.684004444047,
       "final_group_mean_distance": 2.8165382348649297,
       "final_group_fraction_within_threshold": 0.25666546953294683,
-      "directory": "20270102/mixed",
+      "directory": "20270102_mixed",
       "display_domain_audit": {
         "scope": "2001 diagnostic/display samples; optimization nodes are unchanged",
         "invalid_samples": [
@@ -524,8 +539,8 @@
       "stages": [
         {
           "weight": 0.0001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270102/walking/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_0",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/pair50_random_validation/20270102_walking/curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_walking/history",
           "status": "relative_gradient_tolerance",
           "returncode": 0,
           "seconds": 1015.6557977459161,
@@ -533,12 +548,13 @@
           "trials": 851,
           "gradient_norm": 4.2159692097708605e-06,
           "relative_gradient_norm": 9.484165309427968e-11,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_0_"
         },
         {
           "weight": 0.001,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_0/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_1",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_walking/history/stage_0_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_walking/history",
           "status": "converged",
           "returncode": 0,
           "seconds": 385.53659273695666,
@@ -546,12 +562,13 @@
           "trials": 402,
           "gradient_norm": 7.48055764508473e-07,
           "relative_gradient_norm": 1.682850005073001e-11,
-          "converged": true
+          "converged": true,
+          "data_prefix": "stage_1_"
         },
         {
           "weight": 0.01,
-          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_1/curves.npz",
-          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102/walking",
+          "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_walking/history/stage_1_curves.npz",
+          "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/attraction50_random_validation/20270102_walking",
           "status": "converged",
           "returncode": 0,
           "seconds": 356.3382311020978,
@@ -559,7 +576,8 @@
           "trials": 387,
           "gradient_norm": 2.4186717776777217e-07,
           "relative_gradient_norm": 5.439055040130246e-12,
-          "converged": true
+          "converged": true,
+          "data_prefix": ""
         }
       ],
       "all_nine_terms_activated": true,
@@ -594,7 +612,7 @@
       "total_seconds": 3997.975213944912,
       "final_group_mean_distance": 2.234094347274476,
       "final_group_fraction_within_threshold": 0.4274109418021993,
-      "directory": "20270102/walking",
+      "directory": "20270102_walking",
       "display_domain_audit": {
         "scope": "2001 diagnostic/display samples; optimization nodes are unchanged",
         "invalid_samples": [

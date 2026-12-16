@@ -1,5 +1,7 @@
 # Twenty-agent complete-objective random validation
 
+[Complete timing breakdown](../INTERACTION_TIMINGS.md) · [Directory guide](../README.md)
+
 All six original cases converged after adding mutual collision and attraction. Three random 30 m × 30 m maps each use matched mixed-speed and walking initializations. Original spatial geometry, temporal initialization, targets and fixed controls are preserved. This is evidence for these six cases, not a universal convergence theorem.
 
 Each case starts from its retained collision-only solution, followed by attraction weights 0.0001 → 0.001 → 0.01. All three attraction stages use the full coupled trust-region solver with the agent-block metric. Collision baseline solver choices are documented in [the baseline report](../pair20_random_validation/REPORT.md). Every final case reached the absolute free-gradient tolerance 1e-6; the unchanged alternative relative criterion is 1e-10 with an original-fixture reference.
@@ -10,12 +12,12 @@ These are convergence results for the sampled objective. The separate 2001-point
 
 | Seed | Mode | Attraction-stage accepted steps | Complete pipeline steps | Complete solve seconds | Final gradient L2 | Animation |
 |---|---|---|---:|---:|---:|---|
-| 20261231 | mixed | 519+190+1899 | 3194 | 1873.52 | 6.79e-07 | [GIF](20261231/mixed/motion_20.gif) · [MP4](20261231/mixed/motion_20.mp4) |
-| 20261231 | walking | 956+451+389 | 2283 | 1125.56 | 3.67e-07 | [GIF](20261231/walking/motion_20.gif) · [MP4](20261231/walking/motion_20.mp4) |
-| 20270101 | mixed | 1621+111+163 | 2355 | 1265.13 | 9.61e-07 | [GIF](20270101/mixed/motion_20.gif) · [MP4](20270101/mixed/motion_20.mp4) |
-| 20270101 | walking | 103+135+114 | 621 | 362.49 | 1.25e-11 | [GIF](20270101/walking/motion_20.gif) · [MP4](20270101/walking/motion_20.mp4) |
-| 20270102 | mixed | 175+255+1255 | 2083 | 1531.41 | 4.16e-07 | [GIF](20270102/mixed/motion_20.gif) · [MP4](20270102/mixed/motion_20.mp4) |
-| 20270102 | walking | 148+82+162 | 650 | 318.74 | 1.62e-07 | [GIF](20270102/walking/motion_20.gif) · [MP4](20270102/walking/motion_20.mp4) |
+| 20261231 | mixed | 519+190+1899 | 3194 | 1873.52 | 6.79e-07 | [GIF](20261231_mixed/animations/motion_20.gif) · [MP4](20261231_mixed/animations/motion_20.mp4) |
+| 20261231 | walking | 956+451+389 | 2283 | 1125.56 | 3.67e-07 | [GIF](20261231_walking/animations/motion_20.gif) · [MP4](20261231_walking/animations/motion_20.mp4) |
+| 20270101 | mixed | 1621+111+163 | 2355 | 1265.13 | 9.61e-07 | [GIF](20270101_mixed/animations/motion_20.gif) · [MP4](20270101_mixed/animations/motion_20.mp4) |
+| 20270101 | walking | 103+135+114 | 621 | 362.49 | 1.25e-11 | [GIF](20270101_walking/animations/motion_20.gif) · [MP4](20270101_walking/animations/motion_20.mp4) |
+| 20270102 | mixed | 175+255+1255 | 2083 | 1531.41 | 4.16e-07 | [GIF](20270102_mixed/animations/motion_20.gif) · [MP4](20270102_mixed/animations/motion_20.mp4) |
+| 20270102 | walking | 148+82+162 | 650 | 318.74 | 1.62e-07 | [GIF](20270102_walking/animations/motion_20.gif) · [MP4](20270102_walking/animations/motion_20.mp4) |
 
 Complete pipeline costs include the collision baseline and all three attraction solves. Plotting and offline audits are excluded. Runs were concurrent, with one compute thread per process; these are observed solve times, not isolated performance benchmarks.
 
@@ -37,3 +39,5 @@ Attraction is a soft penalty. Distances below report exactly its pair/time sampl
 | 20270102 | walking | 6.675 | 2.266 | 4.719 | 40.23% |
 
 Per-case directories contain the final paths, 40 s animations, original fixture and targets, full solver traces and intermediate-stage data. Every retained collision baseline and attraction stage passed its accepted-state energy audit. All nine terms were positive somewhere in each complete pipeline; see `activation_summary.json`. The audit uses the optimizer’s C++ position arithmetic near contact. Independent symbolic/autograd derivative tests remain separate and passed. The [50-agent extension](../attraction50_random_validation/REPORT.md) also has six verified final solutions. The [completion audit](../attraction_validation/completion_audit.json) rechecks all retained stages using the current C++ backend.
+
+These six successes use the three-stage attraction schedule, not a single fixed-weight solve from the original initialization. Direct fixed-weight results are reported separately in [the comparison report](../attraction_validation/REPORT.md).

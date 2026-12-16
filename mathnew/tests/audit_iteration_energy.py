@@ -17,6 +17,7 @@ import numpy as np
 
 from mathnew._cpp import energy, reparam_curve
 from mathnew.src import attraction
+from mathnew.tests.result_layout import artifact_path
 from mathnew.src.time_domain import sampled_time_basis
 
 
@@ -319,7 +320,7 @@ def audit_iterations(directory):
             try:
                 value, gradient = evaluator.evaluate(controls)
             except Exception:
-                np.savez_compressed(directory/'audit_failure.npz',snapshot=snapshot,
+                np.savez_compressed(artifact_path(directory, 'audit_failure.npz'),snapshot=snapshot,
                     controls=controls,**evaluator.failure_data)
                 print(f'{directory.name}: audit failed at snapshot {snapshot}; '
                       'saved audit_failure.npz',flush=True)
@@ -415,7 +416,7 @@ def audit_iterations(directory):
     # alternative definitions of activation or changed stopping tolerances.
     value_levels = np.array([0., 1e-12, 1e-9, 1e-6, 1e-3, 1.])
     magnitude_counts = np.stack([np.count_nonzero(values > level, axis=1) for level in value_levels], axis=-1)
-    output = directory/'iteration_energy_audit.npz'
+    output = artifact_path(directory, 'iteration_energy_audit.npz')
     np.savez_compressed(output, names=np.array(names), weighted_values=values,
         free_gradient_l2=gradient_l2, free_gradient_max=gradient_max,
         total_free_gradient_l2=total_gradient_l2, total_free_gradient_max=total_gradient_max,
@@ -450,7 +451,7 @@ def audit_iterations(directory):
             minimum_recorded_distance=evaluator.minimum_pair_distance if evaluator.pair_weight else None,
             distinct_active_pairs=len(evaluator.active_pairs)),
         arrays_file=output.name, plot_file='iteration_energy_history.png')
-    (directory/'iteration_energy_audit.json').write_text(json.dumps(report, indent=2))
+    (artifact_path(directory, 'iteration_energy_audit.json')).write_text(json.dumps(report, indent=2))
     plot_history(directory, term_values, term_gradient_l2, active_agents, values.max(axis=1), names=names)
     print(json.dumps({name: {key: term[key] for key in ('agents_ever_positive', 'peak_value',
                        'peak_free_gradient_l2')} for name, term in terms.items()}, indent=2), flush=True)
@@ -475,7 +476,7 @@ def plot_history(directory, term_values, term_gradients, active_agents, maximum_
         axis.set_xlabel('Recorded snapshot: initial, accepted steps, final')
     axes[0, 0].legend(ncol=2, fontsize=9)
     figure.suptitle('Energy activation throughout the accepted optimization trajectory')
-    figure.savefig(directory/'iteration_energy_history.png', dpi=160)
+    figure.savefig(artifact_path(directory, 'iteration_energy_history.png'), dpi=160)
     plt.close(figure)
 
 

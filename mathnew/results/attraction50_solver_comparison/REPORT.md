@@ -30,4 +30,4 @@ A separate seed-20270101/mixed comparison starts from the same collision solutio
 
 Both satisfy the same relative criterion. These times exclude the shared collision baseline and are observed concurrent-run times. This is one initialization and does not establish a general speedup; the different final objectives also show sensitivity to the continuation path. It is an auxiliary comparison, not an additional random-case success. Full stage outcomes are recorded in `../attraction_validation/attempts.json`.
 
-The finer-schedule final result and fresh reproduction commands are retained locally in `finer_20270101_mixed/`: [animation](finer_20270101_mixed/motion_50.mp4).
+The finer-schedule final result and fresh reproduction commands are retained locally in `finer_20270101_mixed/`: [animation](finer_20270101_mixed/animations/motion_50.mp4).

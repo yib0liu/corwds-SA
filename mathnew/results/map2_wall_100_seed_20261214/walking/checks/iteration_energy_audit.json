@@ -16882,7 +16882,7 @@
   "final_free_gradient_max": 2.850887631124823e-07,
   "audit_seconds": 312.08982897305395,
   "arrays_file": "iteration_energy_audit.npz",
-  "plot_file": "iteration_energy_history.png",
+  "plot_file": "../plots/iteration_energy_history.png",
   "sampled_wall_feasibility": {
     "status": "passed",
     "scope": "Only the fixed spatial samples used by the wall energy, at recorded accepted states.",

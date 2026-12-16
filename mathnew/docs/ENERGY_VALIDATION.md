@@ -98,7 +98,7 @@
 六项能量在初态或末态均激活；单独积分之和及梯度与联合求值一致。
 
 [报告与动画](../results/reverse_soft_100/REPORT.md) ·
-[逐项核对](../results/reverse_soft_100/energy_activation_audit.json)。
+[逐项核对](../results/reverse_soft_100/checks/energy_activation_audit.json)。
 
 ## 五项基准：40 秒初始化，自适应时间 barrier
 
@@ -144,7 +144,7 @@ Target 初始为零符合端点初始化；优化移动空间末点后激活。�
 
 两组新实验的前后路径图及对应 20/60 秒动画已保存；动画时长和 10 fps 帧数检查通过。改变时长后的速度标签同步缩放，控制点保持不变。
 
-[时长对比完整报告](../results/range_barrier_duration_100/REPORT.md) · [40 秒逐项激活与梯度审计](../results/t40_adaptive_range_ablation/speed_1_100/energy_activation_audit.json)。
+[时长对比完整报告](../results/range_barrier_duration_100/REPORT.md) · [40 秒逐项激活与梯度审计](../results/t40_adaptive_range_ablation/speed_1_100/checks/energy_activation_audit.json)。
 
 ## 极小间隙的数值修复：100 agents
 

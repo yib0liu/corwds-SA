@@ -1,5 +1,7 @@
 # Twenty-agent mutual-collision validation
 
+[Complete timing breakdown](../INTERACTION_TIMINGS.md) · [Directory guide](../README.md)
+
 Three fresh random 30 m × 30 m maps, seven interior obstacles each. Each map has matched mixed-speed and approximately 1 m/s initializations. Original targets and initial controls are preserved. All six cases have a converged result; the last two also used a solver comparison, so this does not establish universal convergence of ordinary Newton.
 
 | Seed | Initialization | Solver | Accepted steps | Solve seconds | Final gradient L2 | Relative gradient |

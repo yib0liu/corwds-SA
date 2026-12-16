@@ -11274,7 +11274,7 @@
   "final_free_gradient_max": 5.444889921302314e-06,
   "audit_seconds": 141.11036203696858,
   "arrays_file": "iteration_energy_audit.npz",
-  "plot_file": "iteration_energy_history.png",
+  "plot_file": "../plots/iteration_energy_history.png",
   "negative_value_policy": "Raw signed kernel outputs are preserved. Negative value counts and minima are reported per term; no clipping or projection is applied.",
   "negative_weighted_value_failure_threshold": -1e-12,
   "sampled_wall_feasibility": {

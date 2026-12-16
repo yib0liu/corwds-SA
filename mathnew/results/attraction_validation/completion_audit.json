@@ -15,7 +15,8 @@
       "mode": "mixed",
       "stages": [
         {
-          "directory": "mathnew/results/pair20_random_validation/20261231/mixed",
+          "directory": "mathnew/results/pair20_random_validation/20261231_mixed",
+          "stored_stage": null,
           "status": "relative_gradient_tolerance",
           "gradient": 1.334641550673204e-06,
           "reference_gradient": 14250.821673572838,
@@ -26,7 +27,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20261231/mixed/continuation/stage_0",
+          "directory": "mathnew/results/attraction20_random_validation/20261231_mixed",
+          "stored_stage": 0,
           "status": "relative_gradient_tolerance",
           "gradient": 1.1263126374334328e-06,
           "reference_gradient": 14251.20344721803,
@@ -37,7 +39,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20261231/mixed/continuation/stage_1",
+          "directory": "mathnew/results/attraction20_random_validation/20261231_mixed",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 6.886436958749751e-07,
           "reference_gradient": 14257.591401836899,
@@ -48,7 +51,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20261231/mixed",
+          "directory": "mathnew/results/attraction20_random_validation/20261231_mixed",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 6.793426136152927e-07,
           "reference_gradient": 14609.379159290494,
@@ -78,7 +82,8 @@
       "mode": "walking",
       "stages": [
         {
-          "directory": "mathnew/results/pair20_random_validation/20261231/walking",
+          "directory": "mathnew/results/pair20_random_validation/20261231_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 5.408437054077723e-07,
           "reference_gradient": 40.57694816144699,
@@ -89,7 +94,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20261231/walking/continuation/stage_0",
+          "directory": "mathnew/results/attraction20_random_validation/20261231_walking",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 1.2650886333426397e-07,
           "reference_gradient": 45.34618586539041,
@@ -100,7 +106,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20261231/walking/continuation/stage_1",
+          "directory": "mathnew/results/attraction20_random_validation/20261231_walking",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 3.7269610985199754e-08,
           "reference_gradient": 192.5050138316283,
@@ -111,7 +118,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20261231/walking",
+          "directory": "mathnew/results/attraction20_random_validation/20261231_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 3.665241748119637e-07,
           "reference_gradient": 1867.3898139875275,
@@ -141,7 +149,8 @@
       "mode": "mixed",
       "stages": [
         {
-          "directory": "mathnew/results/pair20_random_validation/20270101/mixed",
+          "directory": "mathnew/results/pair20_random_validation/20270101_mixed",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 8.253397366955165e-07,
           "reference_gradient": 11461.354025638813,
@@ -152,7 +161,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270101/mixed/continuation/stage_0",
+          "directory": "mathnew/results/attraction20_random_validation/20270101_mixed",
+          "stored_stage": 0,
           "status": "relative_gradient_tolerance",
           "gradient": 1.0337895571416346e-06,
           "reference_gradient": 11462.989185118715,
@@ -163,7 +173,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270101/mixed/continuation/stage_1",
+          "directory": "mathnew/results/attraction20_random_validation/20270101_mixed",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 1.7317468231705658e-07,
           "reference_gradient": 11491.798641571788,
@@ -174,7 +185,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270101/mixed",
+          "directory": "mathnew/results/attraction20_random_validation/20270101_mixed",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 9.609271714539573e-07,
           "reference_gradient": 13066.968657416039,
@@ -204,7 +216,8 @@
       "mode": "walking",
       "stages": [
         {
-          "directory": "mathnew/results/pair20_random_validation/20270101/walking",
+          "directory": "mathnew/results/pair20_random_validation/20270101_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 9.988873838323473e-07,
           "reference_gradient": 2199.242845372844,
@@ -215,7 +228,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270101/walking/continuation/stage_0",
+          "directory": "mathnew/results/attraction20_random_validation/20270101_walking",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 7.577474945706379e-07,
           "reference_gradient": 2199.261116633234,
@@ -226,7 +240,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270101/walking/continuation/stage_1",
+          "directory": "mathnew/results/attraction20_random_validation/20270101_walking",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 2.1451519468371547e-07,
           "reference_gradient": 2205.3600688177335,
@@ -237,7 +252,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270101/walking",
+          "directory": "mathnew/results/attraction20_random_validation/20270101_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 1.2525615997863903e-11,
           "reference_gradient": 2778.5133264103583,
@@ -267,7 +283,8 @@
       "mode": "mixed",
       "stages": [
         {
-          "directory": "mathnew/results/pair20_random_validation/20270102/mixed",
+          "directory": "mathnew/results/pair20_random_validation/20270102_mixed",
+          "stored_stage": null,
           "status": "relative_gradient_tolerance",
           "gradient": 3.5994703705611986e-06,
           "reference_gradient": 53389.307590147444,
@@ -278,7 +295,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270102/mixed/continuation/stage_0",
+          "directory": "mathnew/results/attraction20_random_validation/20270102_mixed",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 4.537590189176599e-07,
           "reference_gradient": 53389.79438569883,
@@ -289,7 +307,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270102/mixed/continuation/stage_1",
+          "directory": "mathnew/results/attraction20_random_validation/20270102_mixed",
+          "stored_stage": 1,
           "status": "relative_gradient_tolerance",
           "gradient": 3.4755658272687623e-06,
           "reference_gradient": 53395.55176804838,
@@ -300,7 +319,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270102/mixed",
+          "directory": "mathnew/results/attraction20_random_validation/20270102_mixed",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 4.1643977050016486e-07,
           "reference_gradient": 53589.03596463683,
@@ -330,7 +350,8 @@
       "mode": "walking",
       "stages": [
         {
-          "directory": "mathnew/results/pair20_random_validation/20270102/walking",
+          "directory": "mathnew/results/pair20_random_validation/20270102_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 9.767516735160928e-07,
           "reference_gradient": 30.017267566941456,
@@ -341,7 +362,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270102/walking/continuation/stage_0",
+          "directory": "mathnew/results/attraction20_random_validation/20270102_walking",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 1.527660493341352e-07,
           "reference_gradient": 32.81054274636477,
@@ -352,7 +374,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270102/walking/continuation/stage_1",
+          "directory": "mathnew/results/attraction20_random_validation/20270102_walking",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 2.204343147368354e-07,
           "reference_gradient": 139.17531521014178,
@@ -363,7 +386,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction20_random_validation/20270102/walking",
+          "directory": "mathnew/results/attraction20_random_validation/20270102_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 1.6176171434538423e-07,
           "reference_gradient": 1362.7054687307811,
@@ -393,7 +417,8 @@
       "mode": "mixed",
       "stages": [
         {
-          "directory": "mathnew/results/pair50_random_validation/20261231/mixed",
+          "directory": "mathnew/results/pair50_random_validation/20261231_mixed",
+          "stored_stage": null,
           "status": "relative_gradient_tolerance",
           "gradient": 2.5980943501404882e-06,
           "reference_gradient": 123242.1382101835,
@@ -404,7 +429,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_0",
+          "directory": "mathnew/results/attraction50_random_validation/20261231_mixed",
+          "stored_stage": 0,
           "status": "relative_gradient_tolerance",
           "gradient": 7.409993712574187e-06,
           "reference_gradient": 123242.23325475754,
@@ -415,7 +441,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_1",
+          "directory": "mathnew/results/attraction50_random_validation/20261231_mixed",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 9.501937969156913e-07,
           "reference_gradient": 123244.95435991646,
@@ -426,7 +453,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20261231/mixed",
+          "directory": "mathnew/results/attraction50_random_validation/20261231_mixed",
+          "stored_stage": null,
           "status": "relative_gradient_tolerance",
           "gradient": 2.829887553984737e-06,
           "reference_gradient": 123456.68685865356,
@@ -456,7 +484,8 @@
       "mode": "walking",
       "stages": [
         {
-          "directory": "mathnew/results/pair50_random_validation/20261231/walking",
+          "directory": "mathnew/results/pair50_random_validation/20261231_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 8.127967097124643e-07,
           "reference_gradient": 2069.0347291971143,
@@ -467,7 +496,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_0",
+          "directory": "mathnew/results/attraction50_random_validation/20261231_walking",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 7.206616205076515e-07,
           "reference_gradient": 2069.092741642092,
@@ -478,7 +508,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_1",
+          "directory": "mathnew/results/attraction50_random_validation/20261231_walking",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 8.729542274672507e-07,
           "reference_gradient": 2078.3953499884296,
@@ -489,7 +520,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20261231/walking",
+          "directory": "mathnew/results/attraction50_random_validation/20261231_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 5.516426782716479e-07,
           "reference_gradient": 2882.9358375942165,
@@ -519,7 +551,8 @@
       "mode": "mixed",
       "stages": [
         {
-          "directory": "mathnew/results/pair50_random_validation/20270101/mixed",
+          "directory": "mathnew/results/pair50_random_validation/20270101_mixed",
+          "stored_stage": null,
           "status": "relative_gradient_tolerance",
           "gradient": 7.48671328175767e-06,
           "reference_gradient": 85305.02590928914,
@@ -530,7 +563,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_0",
+          "directory": "mathnew/results/attraction50_random_validation/20270101_mixed",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 2.55565003796537e-07,
           "reference_gradient": 85305.56106283,
@@ -541,7 +575,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_1",
+          "directory": "mathnew/results/attraction50_random_validation/20270101_mixed",
+          "stored_stage": 1,
           "status": "relative_gradient_tolerance",
           "gradient": 5.299223108385107e-06,
           "reference_gradient": 85314.02577822073,
@@ -552,7 +587,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270101/mixed",
+          "directory": "mathnew/results/attraction50_random_validation/20270101_mixed",
+          "stored_stage": null,
           "status": "relative_gradient_tolerance",
           "gradient": 4.021335096754461e-06,
           "reference_gradient": 85758.70210609572,
@@ -582,7 +618,8 @@
       "mode": "walking",
       "stages": [
         {
-          "directory": "mathnew/results/pair50_random_validation/20270101/walking",
+          "directory": "mathnew/results/pair50_random_validation/20270101_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 8.201404200261844e-07,
           "reference_gradient": 1193.6081496468244,
@@ -593,7 +630,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_0",
+          "directory": "mathnew/results/attraction50_random_validation/20270101_walking",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 1.1321073276919628e-07,
           "reference_gradient": 1193.6282444596673,
@@ -604,7 +642,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_1",
+          "directory": "mathnew/results/attraction50_random_validation/20270101_walking",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 5.340705550748159e-07,
           "reference_gradient": 1202.8002836708215,
@@ -615,7 +654,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270101/walking",
+          "directory": "mathnew/results/attraction50_random_validation/20270101_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 2.0364713006216705e-07,
           "reference_gradient": 1949.312999708902,
@@ -645,7 +685,8 @@
       "mode": "mixed",
       "stages": [
         {
-          "directory": "mathnew/results/pair50_random_validation/20270102/mixed",
+          "directory": "mathnew/results/pair50_random_validation/20270102_mixed",
+          "stored_stage": null,
           "status": "relative_gradient_tolerance",
           "gradient": 8.387420776916815e-06,
           "reference_gradient": 89715.81035848764,
@@ -656,7 +697,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_0",
+          "directory": "mathnew/results/attraction50_random_validation/20270102_mixed",
+          "stored_stage": 0,
           "status": "converged",
           "gradient": 4.2790501267093457e-07,
           "reference_gradient": 89716.26649847679,
@@ -667,7 +709,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_1",
+          "directory": "mathnew/results/attraction50_random_validation/20270102_mixed",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 2.4791482422573495e-07,
           "reference_gradient": 89722.80130405247,
@@ -678,7 +721,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270102/mixed",
+          "directory": "mathnew/results/attraction50_random_validation/20270102_mixed",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 1.9146019172449674e-07,
           "reference_gradient": 90028.15945573515,
@@ -708,7 +752,8 @@
       "mode": "walking",
       "stages": [
         {
-          "directory": "mathnew/results/pair50_random_validation/20270102/walking",
+          "directory": "mathnew/results/pair50_random_validation/20270102_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 8.935041249586214e-07,
           "reference_gradient": 44452.85850610038,
@@ -719,7 +764,8 @@
           "animation_duration": 40.0
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_0",
+          "directory": "mathnew/results/attraction50_random_validation/20270102_walking",
+          "stored_stage": 0,
           "status": "relative_gradient_tolerance",
           "gradient": 4.2159692097708605e-06,
           "reference_gradient": 44452.71747403931,
@@ -730,7 +776,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_1",
+          "directory": "mathnew/results/attraction50_random_validation/20270102_walking",
+          "stored_stage": 1,
           "status": "converged",
           "gradient": 7.48055764508473e-07,
           "reference_gradient": 44451.7195384875,
@@ -741,7 +788,8 @@
           "animation_duration": null
         },
         {
-          "directory": "mathnew/results/attraction50_random_validation/20270102/walking",
+          "directory": "mathnew/results/attraction50_random_validation/20270102_walking",
+          "stored_stage": null,
           "status": "converged",
           "gradient": 2.418671777677721e-07,
           "reference_gradient": 44468.602722942895,

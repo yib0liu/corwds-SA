@@ -25,12 +25,12 @@ These results establish convergence for the six recorded cases, not every initia
 
 ## Plots and 40-second animations
 
-- 100 agents, collision off, mixed: [report](n100_pair0_mixed/REPORT.md), [paths](n100_pair0_mixed/paths_100.png), [GIF](n100_pair0_mixed/motion_100.gif), [MP4](n100_pair0_mixed/motion_100.mp4).
-- 100 agents, collision off, walking: [report](n100_pair0_walking/REPORT.md), [paths](n100_pair0_walking/paths_100.png), [GIF](n100_pair0_walking/motion_100.gif), [MP4](n100_pair0_walking/motion_100.mp4).
-- 20 agents, collision off, mixed: [report](n20_pair0_mixed/REPORT.md), [paths](n20_pair0_mixed/paths_20.png), [GIF](n20_pair0_mixed/motion_20.gif), [MP4](n20_pair0_mixed/motion_20.mp4).
-- 20 agents, collision off, walking: [report](n20_pair0_walking/REPORT.md), [paths](n20_pair0_walking/paths_20.png), [GIF](n20_pair0_walking/motion_20.gif), [MP4](n20_pair0_walking/motion_20.mp4).
-- 20 agents, collision on, mixed: [report](n20_pair1_mixed/REPORT.md), [paths](n20_pair1_mixed/paths_20.png), [GIF](n20_pair1_mixed/motion_20.gif), [MP4](n20_pair1_mixed/motion_20.mp4).
-- 20 agents, collision on, walking: [report](n20_pair1_walking/REPORT.md), [paths](n20_pair1_walking/paths_20.png), [GIF](n20_pair1_walking/motion_20.gif), [MP4](n20_pair1_walking/motion_20.mp4).
+- 100 agents, collision off, mixed: [report](n100_pair0_mixed/REPORT.md), [paths](n100_pair0_mixed/plots/paths_100.png), [GIF](n100_pair0_mixed/animations/motion_100.gif), [MP4](n100_pair0_mixed/animations/motion_100.mp4).
+- 100 agents, collision off, walking: [report](n100_pair0_walking/REPORT.md), [paths](n100_pair0_walking/plots/paths_100.png), [GIF](n100_pair0_walking/animations/motion_100.gif), [MP4](n100_pair0_walking/animations/motion_100.mp4).
+- 20 agents, collision off, mixed: [report](n20_pair0_mixed/REPORT.md), [paths](n20_pair0_mixed/plots/paths_20.png), [GIF](n20_pair0_mixed/animations/motion_20.gif), [MP4](n20_pair0_mixed/animations/motion_20.mp4).
+- 20 agents, collision off, walking: [report](n20_pair0_walking/REPORT.md), [paths](n20_pair0_walking/plots/paths_20.png), [GIF](n20_pair0_walking/animations/motion_20.gif), [MP4](n20_pair0_walking/animations/motion_20.mp4).
+- 20 agents, collision on, mixed: [report](n20_pair1_mixed/REPORT.md), [paths](n20_pair1_mixed/plots/paths_20.png), [GIF](n20_pair1_mixed/animations/motion_20.gif), [MP4](n20_pair1_mixed/animations/motion_20.mp4).
+- 20 agents, collision on, walking: [report](n20_pair1_walking/REPORT.md), [paths](n20_pair1_walking/plots/paths_20.png), [GIF](n20_pair1_walking/animations/motion_20.gif), [MP4](n20_pair1_walking/animations/motion_20.mp4).
 
 [Settings, inputs and reproduction command](manifest.json) · [Machine-readable summary](summary.json).
 Per-case initialization.npz preserves exact input controls and targets. Detailed run outputs and animations remain local.

@@ -38,18 +38,18 @@ Temporary work is under `.experiments/pair20_random/`.
   four of six cases; both map-20261231 cases reached 4000 proposals. The complete
   comparison, including failures and earlier interruptions, is recorded in
   `results/attraction_validation/attempts.json`.
-- The 50-agent extension is running on those three random maps with independent
+- The 50-agent extension completed on those three random maps with independent
   routes (route seed = map seed + 197), matched mixed/walking initializations,
   and the same staged procedure. The three map files differ; each mode pair has
   identical spatial controls, targets and fixed controls, with different temporal
   initialization. All six collision baselines have now converged and passed
-  their accepted-state audits. Verified complete-objective results are being
-  retained in `results/attraction50_random_validation/REPORT.md`; the remaining
-  attraction cases are still running.
+  their accepted-state audits. All six staged complete-objective results are
+  verified in `results/attraction50_random_validation/REPORT.md`.
   Verified collision-only results and animations are retained in
-  `results/pair50_random_validation/REPORT.md`; unfinished or unaudited cases
-  remain explicitly listed. Attraction pipelines run concurrently after their
-  corresponding baseline converges, with one compute thread per solve.
+  `results/pair50_random_validation/REPORT.md`. Failed and interrupted comparison
+  attempts remain recorded separately. Pipelines ran concurrently after their
+  corresponding baseline converged, with one compute thread per solve.
+  `results/INTERACTION_TIMINGS.md` separates baseline, attraction-stage and total costs.
 
 ### Attraction solver diagnostics
 

@@ -5,6 +5,7 @@ python -m mathnew.tests.audit_energy_activation RESULT_DIRECTORY [...]
 import argparse
 from functools import partial
 import json
+from mathnew.tests.result_layout import artifact_path
 from pathlib import Path
 
 import numpy as np
@@ -223,7 +224,7 @@ def audit_saved(directory, *, wall_diagnostic_samples=4097):
     np.testing.assert_allclose(report['states']['final']['total_value'], result['value'], rtol=1e-11, atol=1e-9)
     np.testing.assert_allclose(report['states']['final']['free_gradient_l2'],
                                result['history'][-1]['gradient_norm'], rtol=1e-5, atol=2e-9)
-    (directory/'energy_activation_audit.json').write_text(json.dumps(report, indent=2))
+    (artifact_path(directory, 'energy_activation_audit.json')).write_text(json.dumps(report, indent=2))
     print(f"{directory}: {report['each_term_active_in_initial_or_final']}", flush=True)
 
 

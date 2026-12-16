@@ -530,6 +530,10 @@ def run(args):
         f'![Initialization](initialization.png)\n\n![Speed profiles](initial_speeds.png)\n\n'
         f'![Initial and final paths](paths_{args.agents}.png)\n\n'
         f'![Physical-time animation](motion_{args.agents}.gif)\n\n[MP4](motion_{args.agents}.mp4)\n')
+    from mathnew.tests.result_layout import organize_run
+    organize_run(args.output)
+    if accepted_iterates is not None:
+        result['accepted_iterates_file'] = 'history/accepted_iterates.npz'
     return result
 
 

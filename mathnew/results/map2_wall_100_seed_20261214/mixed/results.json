@@ -5948,7 +5948,7 @@
     "total_time": 1291.512692657,
     "xDelta": NaN
   },
-  "accepted_iterates_file": "accepted_iterates.npz",
+  "accepted_iterates_file": "history/accepted_iterates.npz",
   "accepted_iterate_snapshots": 656,
   "boundary_audit": {
     "min_time": 0.005,

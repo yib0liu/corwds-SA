@@ -119,7 +119,7 @@
     "identical_solver_weights_fixed_variables": true,
     "media": [
       {
-        "path": "mathnew/results/range_barrier_duration_100/t20/motion_100.gif",
+        "path": "mathnew/results/range_barrier_duration_100/t20/animations/motion_100.gif",
         "metadata": {
           "programs": [],
           "streams": [
@@ -133,7 +133,7 @@
         }
       },
       {
-        "path": "mathnew/results/range_barrier_duration_100/t20/motion_100.mp4",
+        "path": "mathnew/results/range_barrier_duration_100/t20/animations/motion_100.mp4",
         "metadata": {
           "programs": [],
           "streams": [
@@ -268,7 +268,7 @@
     "identical_solver_weights_fixed_variables": true,
     "media": [
       {
-        "path": "mathnew/results/t40_adaptive_range_ablation/speed_1_100/motion_100.gif",
+        "path": "mathnew/results/t40_adaptive_range_ablation/speed_1_100/animations/motion_100.gif",
         "metadata": {
           "programs": [],
           "streams": [
@@ -282,7 +282,7 @@
         }
       },
       {
-        "path": "mathnew/results/t40_adaptive_range_ablation/speed_1_100/motion_100.mp4",
+        "path": "mathnew/results/t40_adaptive_range_ablation/speed_1_100/animations/motion_100.mp4",
         "metadata": {
           "programs": [],
           "streams": [
@@ -417,7 +417,7 @@
     "identical_solver_weights_fixed_variables": true,
     "media": [
       {
-        "path": "mathnew/results/range_barrier_duration_100/t60/motion_100.gif",
+        "path": "mathnew/results/range_barrier_duration_100/t60/animations/motion_100.gif",
         "metadata": {
           "programs": [],
           "streams": [
@@ -431,7 +431,7 @@
         }
       },
       {
-        "path": "mathnew/results/range_barrier_duration_100/t60/motion_100.mp4",
+        "path": "mathnew/results/range_barrier_duration_100/t60/animations/motion_100.mp4",
         "metadata": {
           "programs": [],
           "streams": [

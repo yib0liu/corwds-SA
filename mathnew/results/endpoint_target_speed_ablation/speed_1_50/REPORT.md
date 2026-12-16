@@ -8,14 +8,14 @@ Wall energy and wall CCD enabled: False. Time feasibility uses cubic extrema and
 
 Initialization wall legality uses 65 spatial samples per agent; it is not a whole-curve certificate. No agent-agent collision term is included.
 
-![Initialization](initialization.png)
+![Initialization](plots/initialization.png)
 
-![Initial and final paths](paths_50.png)
+![Initial and final paths](plots/paths_50.png)
 
 ## Saved visualization
 
-![Initial speed profiles](initial_speeds.png)
+![Initial speed profiles](plots/initial_speeds.png)
 
-![Physical-time animation](motion_50.gif)
+![Physical-time animation](animations/motion_50.gif)
 
-[MP4 animation](motion_50.mp4). Dashed gray lines show full spatial curves; blue lines show motion during the time horizon. Red dots exceed the speed limit. Wall geometry is displayed for context; wall energy was disabled.
+[MP4 animation](animations/motion_50.mp4). Dashed gray lines show full spatial curves; blue lines show motion during the time horizon. Red dots exceed the speed limit. Wall geometry is displayed for context; wall energy was disabled.

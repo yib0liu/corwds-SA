@@ -1,15 +1,17 @@
 # Fifty-agent complete-objective validation
 
+[Complete timing breakdown](../INTERACTION_TIMINGS.md) · [Directory guide](../README.md)
+
 Three random maps, each with mixed-speed and walking initializations. Every row uses the collision-only solution followed by attraction weights 0.0001, 0.001, 0.01. All six final objectives satisfy the original gradient stopping criteria; one stage required a full replay after a process crash, recorded below.
 
 | Seed | Mode | Status | Total accepted steps | Total solve seconds | Final gradient | Animation |
 |---|---|---|---:|---:|---:|---|
-| 20261231 | mixed | relative_gradient_tolerance | 6941 | 7972.96 | 2.83e-06 | [GIF](20261231/mixed/motion_50.gif) · [MP4](20261231/mixed/motion_50.mp4) |
-| 20261231 | walking | converged | 1936 | 2049.92 | 5.52e-07 | [GIF](20261231/walking/motion_50.gif) · [MP4](20261231/walking/motion_50.mp4) |
-| 20270101 | mixed | relative_gradient_tolerance | 5147 | 5975.63 | 4.02e-06 | [GIF](20270101/mixed/motion_50.gif) · [MP4](20270101/mixed/motion_50.mp4) |
-| 20270101 | walking | converged | 1935 | 2492.65 | 2.04e-07 | [GIF](20270101/walking/motion_50.gif) · [MP4](20270101/walking/motion_50.mp4) |
-| 20270102 | mixed | converged | 6077 | 7078.68 | 1.91e-07 | [GIF](20270102/mixed/motion_50.gif) · [MP4](20270102/mixed/motion_50.mp4) |
-| 20270102 | walking | converged | 3755 | 3997.98 | 2.42e-07 | [GIF](20270102/walking/motion_50.gif) · [MP4](20270102/walking/motion_50.mp4) |
+| 20261231 | mixed | relative_gradient_tolerance | 6941 | 7972.96 | 2.83e-06 | [GIF](20261231_mixed/animations/motion_50.gif) · [MP4](20261231_mixed/animations/motion_50.mp4) |
+| 20261231 | walking | converged | 1936 | 2049.92 | 5.52e-07 | [GIF](20261231_walking/animations/motion_50.gif) · [MP4](20261231_walking/animations/motion_50.mp4) |
+| 20270101 | mixed | relative_gradient_tolerance | 5147 | 5975.63 | 4.02e-06 | [GIF](20270101_mixed/animations/motion_50.gif) · [MP4](20270101_mixed/animations/motion_50.mp4) |
+| 20270101 | walking | converged | 1935 | 2492.65 | 2.04e-07 | [GIF](20270101_walking/animations/motion_50.gif) · [MP4](20270101_walking/animations/motion_50.mp4) |
+| 20270102 | mixed | converged | 6077 | 7078.68 | 1.91e-07 | [GIF](20270102_mixed/animations/motion_50.gif) · [MP4](20270102_mixed/animations/motion_50.mp4) |
+| 20270102 | walking | converged | 3755 | 3997.98 | 2.42e-07 | [GIF](20270102_walking/animations/motion_50.gif) · [MP4](20270102_walking/animations/motion_50.mp4) |
 
 Totals include the collision baseline and all three attraction stages; rendering and offline audits are excluded. Concurrent solves each use one compute thread. These are observed solve times, not isolated benchmarks.
 
@@ -49,3 +51,5 @@ Seed 20261231/mixed originally exited with SIGSEGV in the second attraction stag
 Each retained case includes `reproduce_commands.json`, using retained original fixtures and a fresh output directory for the baseline and attraction stages.
 
 The [completion audit](../attraction_validation/completion_audit.json) re-evaluates all retained stages with the current C++ backend and checks original targets, fixed controls, references and media. Run `python -m mathnew.tests.audit_interaction_validation` to repeat it. [70 related tests passed](../attraction_validation/current_tests.json).
+
+These six successes use the three-stage attraction schedule, not a single fixed-weight solve from the original initialization. Direct fixed-weight results are reported separately in [the comparison report](../attraction_validation/REPORT.md).

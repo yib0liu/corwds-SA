@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 import numpy as np
 from scipy.interpolate import BSpline
+from mathnew.tests.result_layout import artifact_path
 
 def knots(n, k):
     return np.r_[np.zeros(k), np.arange(1, n-k+1)/(n-k+1), np.ones(k)]
@@ -60,7 +61,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
     data = {'Initial': diagnostics(initial, cfg, targets)}
     for name, controls in finals.items():
         data[name] = diagnostics(controls, cfg, targets, allow_invalid=True)
-    (output/'visualization_diagnostics.json').write_text(json.dumps(dict(
+    (artifact_path(output, 'visualization_diagnostics.json')).write_text(json.dumps(dict(
         scope='2001 display time samples; distinct from optimization nodes',
         invalid_policy='No clipping or extrapolation; invalid positions are omitted.',
         states={name:values[0] for name,values in data.items()}), indent=2)+'\n')
@@ -121,7 +122,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
             dot.set_color(dot_colors(speeds[:,q]))
         title.set_text(f'{size} agent(s) | physical time {cfg["t1"]*q/2000:.2f} s | red: speed > {cfg["v_max"]} m/s')
     width, height = fig.canvas.get_width_height()
-    video = output/f'motion_{size}.mp4'
+    video = artifact_path(output, f'motion_{size}.mp4')
     command = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba',
                '-s', f'{width}x{height}', '-framerate', str(fps), '-i', '-', '-an',
                '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-threads', '1',
@@ -141,7 +142,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
         dot.set_visible(False)
     title.set_animated(False)
     title.set_text(f'{size} agents | full spatial curves and travel over {cfg["t1"]:g} s')
-    fig.savefig(output/f'paths_{size}.png', dpi=140, bbox_inches='tight')
+    fig.savefig(artifact_path(output, f'paths_{size}.png'), dpi=140, bbox_inches='tight')
     plt.close(fig)
     # Two encoding passes keep only the palette, rather than every GIF frame, in memory.
     with TemporaryDirectory(prefix='crowds-animation-') as directory:
@@ -153,7 +154,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-filter_complex_threads', '1',
                         '-i', str(video), '-i', str(palette), '-filter_complex',
                         f'[0:v]{scale}[scaled];[scaled][1:v]paletteuse=dither=bayer',
-                        '-loop', '0', str(output/f'motion_{size}.gif')], check=True)
+                        '-loop', '0', str(artifact_path(output, f'motion_{size}.gif'))], check=True)
     fig, ax = plt.subplots(figsize=(8, 4), constrained_layout=True)
     for name, (_, _, speeds) in data.items():
         maximum = np.ma.masked_invalid(speeds).max(axis=0).filled(np.nan)
@@ -161,7 +162,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
     ax.axhline(cfg['v_max'], c='black', ls='--', label='Speed limit')
     ax.set(xlabel='Time (s)', ylabel='Maximum speed across agents (m/s)')
     ax.legend(); ax.grid(alpha=.2)
-    fig.savefig(output/f'speed_{size}.png', dpi=140); plt.close(fig)
+    fig.savefig(artifact_path(output, f'speed_{size}.png'), dpi=140); plt.close(fig)
 
 
 def plot_initialization(output, initial, targets, labels, cfg, scene):
@@ -186,7 +187,7 @@ def plot_initialization(output, initial, targets, labels, cfg, scene):
     ax.legend(handles=[Line2D([], [], color='black', label='Full curve: s = 0 to 1'),
                        Line2D([], [], color='black', marker='o', ls='', label='Spatial start'),
                        Line2D([], [], color='black', marker='x', ls='', label='Target')])
-    fig.savefig(output/'initialization.png', dpi=150); plt.close(fig)
+    fig.savefig(artifact_path(output, 'initialization.png'), dpi=150); plt.close(fig)
     names = list(dict.fromkeys(labels))
     columns = min(5, len(names))
     rows = (len(names)+columns-1)//columns
@@ -200,7 +201,7 @@ def plot_initialization(output, initial, targets, labels, cfg, scene):
         ax.grid(alpha=.2)
     for ax in axes.ravel()[len(names):]: ax.set_visible(False)
     fig.suptitle(f'INITIAL speed profiles | physical duration {cfg["t1"]:g} s | dashed line = speed limit')
-    fig.savefig(output/'initial_speeds.png', dpi=150); plt.close(fig)
+    fig.savefig(artifact_path(output, 'initial_speeds.png'), dpi=150); plt.close(fig)
 
 
 def render_saved(directory):

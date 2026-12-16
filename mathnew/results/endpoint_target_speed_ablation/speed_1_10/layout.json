@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "core": [
+    "results.json",
+    "curves.npz",
+    "initialization.json",
+    "initialization.npz"
+  ],
+  "plots": "Static figures",
+  "animations": "Physical-time GIF and MP4",
+  "checks": "Energy, derivative and feasibility reports",
+  "history": "Accepted controls, iteration traces and continuation-stage data",
+  "logs": "Solver and diagnostic logs"
+}

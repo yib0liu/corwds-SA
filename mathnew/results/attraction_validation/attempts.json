@@ -390,7 +390,7 @@
     "replay_status": "converged",
     "replay_gradient": 9.501937969156915e-07,
     "replay_note": "Replayed from the same completed stage-0 input, not the crash checkpoint; 672 original accepted states match exactly. Original crash cause remains undetermined.",
-    "retained_evidence": "mathnew/results/attraction50_random_validation/20261231/mixed/recovery_evidence",
+    "retained_evidence": "mathnew/results/attraction50_random_validation/20261231_mixed/recovery_evidence",
     "temporary_outputs_removed": true
   },
   {

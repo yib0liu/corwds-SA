@@ -5,6 +5,9 @@
 - If an experiment has no successful result, report the failure honestly; do not relabel it as success or keep its intermediate output by default.
 - Preserve the complete outcomes of a retained benchmark, including all requested cases and repeats. Do not discard failed cases from an aggregate to make it look successful.
 - Preserve shared input fixtures needed to reproduce retained experiments. Keep recorded solver termination criteria unchanged.
+- Use `tests/result_layout.py` for saved-run artifacts: core controls/settings in the run root, figures in `plots/`, physical-time media in `animations/`, validation in `checks/`, accepted-state data in `history/`, and logs in `logs/`.
+- Retained random-case names use `<seed>_<mode>` in one directory level. Share original fixtures under the study's `inputs/<seed>/`. Keep intermediate continuation data as `history/stage_N_*`, with stage audits in `checks/stage_N_*`; retain final-run media rather than duplicate intermediate animations.
+- Reports must distinguish fixed-weight direct solves from continuation. Report baseline time, all continuation stages, and their complete total; do not present only the final stage as the full optimization cost.
 
 # Energy activation and feasibility
 

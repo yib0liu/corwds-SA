@@ -97,14 +97,14 @@ the visualization command below regenerates them from the saved data.
 
 | Run | Paths | Animation |
 |---|---|---|
-| Weight 10, original | [PNG](../reverse_soft_100/paths_100.png) | [GIF](../reverse_soft_100/motion_100.gif) |
-| Weight 30, original | [PNG](weight_30/paths_100.png) | [GIF](weight_30/motion_100.gif) |
-| Weight 100, original | [PNG](weight_100/paths_100.png) | [GIF](weight_100/motion_100.gif) |
-| Weight 100, walking | [PNG](weight_100_walking_1/paths_100.png) | [GIF](weight_100_walking_1/motion_100.gif) · [MP4](weight_100_walking_1/motion_100.mp4) |
+| Weight 10, original | [PNG](../reverse_soft_100/plots/paths_100.png) | [GIF](../reverse_soft_100/animations/motion_100.gif) |
+| Weight 30, original | [PNG](weight_30/plots/paths_100.png) | [GIF](weight_30/animations/motion_100.gif) |
+| Weight 100, original | [PNG](weight_100/plots/paths_100.png) | [GIF](weight_100/animations/motion_100.gif) |
+| Weight 100, walking | [PNG](weight_100_walking_1/plots/paths_100.png) | [GIF](weight_100_walking_1/animations/motion_100.gif) · [MP4](weight_100_walking_1/animations/motion_100.mp4) |
 
-![Walking initialization speeds](weight_100_walking_1/initial_speeds.png)
+![Walking initialization speeds](weight_100_walking_1/plots/initial_speeds.png)
 
-![Walking initialization and optimized paths](weight_100_walking_1/paths_100.png)
+![Walking initialization and optimized paths](weight_100_walking_1/plots/paths_100.png)
 
 ## Reproduction
 

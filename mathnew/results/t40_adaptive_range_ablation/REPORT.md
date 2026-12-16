@@ -35,7 +35,7 @@
 
 ## 图与动画
 
-[运行报告](speed_1_100/REPORT.md) · [初始化](speed_1_100/initialization.png) · [前后路径](speed_1_100/paths_100.png) · [MP4](speed_1_100/motion_100.mp4) · [GIF](speed_1_100/motion_100.gif)
+[运行报告](speed_1_100/REPORT.md) · [初始化](speed_1_100/plots/initialization.png) · [前后路径](speed_1_100/plots/paths_100.png) · [MP4](speed_1_100/animations/motion_100.mp4) · [GIF](speed_1_100/animations/motion_100.gif)
 
 动画按 40 秒物理时间播放，10 fps、400 帧。静态图展示整个时间区间，不标记中途位置。
 
@@ -43,7 +43,7 @@
 
 该修复完成时 33 项相关测试通过：11 项时间 barrier 测试，以及 22 项联合求值、Newton 和全区间值域检查。包含 SymPy、独立 autograd、有限差分、常值闭式结果、1e-9 窄极小值及 2.02e-13 间隙回归。
 
-[逐项激活与梯度审计](speed_1_100/energy_activation_audit.json) 验证五项能量在初态或末态均实际激活；另保留相同控制点、目标和地形的 [20/60 秒验证](../range_barrier_duration_100/REPORT.md)。
+[逐项激活与梯度审计](speed_1_100/checks/energy_activation_audit.json) 验证五项能量在初态或末态均实际激活；另保留相同控制点、目标和地形的 [20/60 秒验证](../range_barrier_duration_100/REPORT.md)。
 
 在 crowds-SA 目录、项目 py39 环境中运行，设置 `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`：
 

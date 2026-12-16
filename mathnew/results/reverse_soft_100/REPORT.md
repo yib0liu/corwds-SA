@@ -63,16 +63,16 @@ PolySolve Newton / Eigen::PardisoLDLT；正则化最低权重 0.01。
 3.47e-18、8.67e-18、2.43e-17。
 六项能量在初态或末态均激活，独立积分之和与联合能量、自由梯度一致。
 
-[配置与迭代记录](results.json) · [逐项审计](energy_activation_audit.json) ·
+[配置与迭代记录](results.json) · [逐项审计](checks/energy_activation_audit.json) ·
 [与五项基准比较](comparison.json) · [验证摘要](verification.json)
 
 ## 图和动画
 
-[初始化速度](initial_speeds.png)
+[初始化速度](plots/initial_speeds.png)
 
-![前后路径](paths_100.png)
+![前后路径](plots/paths_100.png)
 
-[40 秒 GIF](motion_100.gif) · [40 秒 MP4](motion_100.mp4)
+[40 秒 GIF](animations/motion_100.gif) · [40 秒 MP4](animations/motion_100.mp4)
 
 复用 `tests/visualize_curves.py`；MP4 为 400 帧、10 fps，GIF 同为 40 s。
 虚线表示完整空间曲线，蓝线表示这 40 s 内经过的路径，移动圆点显示物理时间位置。

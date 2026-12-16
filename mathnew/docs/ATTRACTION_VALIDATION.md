@@ -110,10 +110,11 @@ unchanged. All six now have complete-objective solutions from the same three
 attraction stages, with final absolute gradients below 1e-6. The
 [six-case report and animations](../results/attraction20_random_validation/REPORT.md)
 include baseline costs, stage costs and achieved group distances. The 50-agent
-extension is running; its [collision baseline report](../results/pair50_random_validation/REPORT.md)
-now contains six verified successful cases. Its
+extension is complete; its [collision baseline report](../results/pair50_random_validation/REPORT.md)
+contains six verified successful cases. Its
 [complete-objective report](../results/attraction50_random_validation/REPORT.md)
-retains only verified successful cases and lists outstanding cases explicitly.
+contains six verified staged solutions. The [timing breakdown](../results/INTERACTION_TIMINGS.md)
+includes each baseline and all attraction stages; failed comparison attempts remain recorded separately.
 The 50-agent system has 1850 total and 1700 free coordinates, with cross-agent
 Hessian blocks retained. Direct agent-block optimization at the final attraction
 weight reached the same gradient criterion in four of six cases; the two map

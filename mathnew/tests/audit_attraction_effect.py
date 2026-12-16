@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from mathnew.tests.visualize_curves import knots
+from mathnew.tests.result_layout import artifact_path
 
 
 def audit(directory):
@@ -36,10 +37,10 @@ def audit(directory):
         ax.axhline(cfg['maximum_distance'],ls='--',c='black',label='Desired distance')
         ax.set(title=state.capitalize(),xlabel='Time (s)',ylabel='Mean pair distance within group (m)');ax.grid(alpha=.2)
     axes[-1].legend(fontsize=7,ncol=2)
-    fig.savefig(directory/'attraction_distances.png',dpi=150);plt.close(fig)
+    fig.savefig(artifact_path(directory, 'attraction_distances.png'),dpi=150);plt.close(fig)
     values['scope']='Exactly the fixed attraction time samples; statistics do not impose extra constraints.'
     values['groups']=groups;values['maximum_distance']=cfg['maximum_distance']
-    (directory/'attraction_effect.json').write_text(json.dumps(values,indent=2)+'\n')
+    (artifact_path(directory, 'attraction_effect.json')).write_text(json.dumps(values,indent=2)+'\n')
     return values
 
 

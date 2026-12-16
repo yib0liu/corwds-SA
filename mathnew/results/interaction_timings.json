@@ -1,0 +1,293 @@
+{
+  "units": "seconds unless explicitly labelled minutes",
+  "scope": "Selected converged pipelines; collision baseline plus all three attraction stages. Rendering and offline audits excluded. Concurrent solves, one compute thread each. Failed/auxiliary attempts are separately retained in attraction_validation/attempts.json.",
+  "attraction_weights": [
+    0.0001,
+    0.001,
+    0.01
+  ],
+  "fixed_final_weight_direct_20_agent_comparison": {
+    "weight": 0.01,
+    "converged": 4,
+    "cases": 6,
+    "trial_limit": 4000
+  },
+  "cases": [
+    {
+      "agents": 20,
+      "seed": 20261231,
+      "mode": "mixed",
+      "collision_seconds": 283.75313597300556,
+      "collision_steps": 586,
+      "attraction_seconds": 1589.7636856610188,
+      "attraction_steps": 2608,
+      "stage_seconds": [
+        319.3232651380822,
+        142.587306041969,
+        1127.8531144809676
+      ],
+      "stage_steps": [
+        519,
+        190,
+        1899
+      ],
+      "total_seconds": 1873.5168216340244,
+      "total_steps": 3194,
+      "final_status": "converged",
+      "final_gradient": 6.793426136152925e-07
+    },
+    {
+      "agents": 20,
+      "seed": 20261231,
+      "mode": "walking",
+      "collision_seconds": 200.8275533320848,
+      "collision_steps": 487,
+      "attraction_seconds": 924.7324962579878,
+      "attraction_steps": 1796,
+      "stage_seconds": [
+        464.2168792349985,
+        227.0177364780102,
+        233.49788054497913
+      ],
+      "stage_steps": [
+        956,
+        451,
+        389
+      ],
+      "total_seconds": 1125.5600495900726,
+      "total_steps": 2283,
+      "final_status": "converged",
+      "final_gradient": 3.6652417481196375e-07
+    },
+    {
+      "agents": 20,
+      "seed": 20270101,
+      "mode": "mixed",
+      "collision_seconds": 200.29635766905267,
+      "collision_steps": 460,
+      "attraction_seconds": 1064.8344507731963,
+      "attraction_steps": 1895,
+      "stage_seconds": [
+        877.3127113770461,
+        72.1921662890818,
+        115.32957310706843
+      ],
+      "stage_steps": [
+        1621,
+        111,
+        163
+      ],
+      "total_seconds": 1265.130808442249,
+      "total_steps": 2355,
+      "final_status": "converged",
+      "final_gradient": 9.609271714539573e-07
+    },
+    {
+      "agents": 20,
+      "seed": 20270101,
+      "mode": "walking",
+      "collision_seconds": 160.06195498397574,
+      "collision_steps": 269,
+      "attraction_seconds": 202.4255330930464,
+      "attraction_steps": 352,
+      "stage_seconds": [
+        55.24904693500139,
+        67.1780631110305,
+        79.99842304701451
+      ],
+      "stage_steps": [
+        103,
+        135,
+        114
+      ],
+      "total_seconds": 362.48748807702214,
+      "total_steps": 621,
+      "final_status": "converged",
+      "final_gradient": 1.2525615997863903e-11
+    },
+    {
+      "agents": 20,
+      "seed": 20270102,
+      "mode": "mixed",
+      "collision_seconds": 164.2805183219025,
+      "collision_steps": 398,
+      "attraction_seconds": 1367.131415377953,
+      "attraction_steps": 1685,
+      "stage_seconds": [
+        131.29018700192682,
+        181.83525539410766,
+        1054.0059729819186
+      ],
+      "stage_steps": [
+        175,
+        255,
+        1255
+      ],
+      "total_seconds": 1531.4119336998556,
+      "total_steps": 2083,
+      "final_status": "converged",
+      "final_gradient": 4.1643977050016486e-07
+    },
+    {
+      "agents": 20,
+      "seed": 20270102,
+      "mode": "walking",
+      "collision_seconds": 94.53677968704142,
+      "collision_steps": 258,
+      "attraction_seconds": 224.20649304287508,
+      "attraction_steps": 392,
+      "stage_seconds": [
+        97.67429601994809,
+        46.15460681298282,
+        80.37759020994417
+      ],
+      "stage_steps": [
+        148,
+        82,
+        162
+      ],
+      "total_seconds": 318.7432727299165,
+      "total_steps": 650,
+      "final_status": "converged",
+      "final_gradient": 1.6176171434538426e-07
+    },
+    {
+      "agents": 50,
+      "seed": 20261231,
+      "mode": "mixed",
+      "collision_seconds": 1635.935669853934,
+      "collision_steps": 1497,
+      "attraction_seconds": 6337.023133371142,
+      "attraction_steps": 5444,
+      "stage_seconds": [
+        5082.3758902760455,
+        859.2185553529998,
+        395.4286877420964
+      ],
+      "stage_steps": [
+        4151,
+        885,
+        408
+      ],
+      "total_seconds": 7972.958803225076,
+      "total_steps": 6941,
+      "final_status": "relative_gradient_tolerance",
+      "final_gradient": 2.8298875539847366e-06
+    },
+    {
+      "agents": 50,
+      "seed": 20261231,
+      "mode": "walking",
+      "collision_seconds": 781.1979987489758,
+      "collision_steps": 974,
+      "attraction_seconds": 1268.7206652009627,
+      "attraction_steps": 962,
+      "stage_seconds": [
+        420.8570281059947,
+        323.23097203904763,
+        524.6326650559204
+      ],
+      "stage_steps": [
+        381,
+        218,
+        363
+      ],
+      "total_seconds": 2049.9186639499385,
+      "total_steps": 1936,
+      "final_status": "converged",
+      "final_gradient": 5.516426782716479e-07
+    },
+    {
+      "agents": 50,
+      "seed": 20270101,
+      "mode": "mixed",
+      "collision_seconds": 1246.1676209890284,
+      "collision_steps": 1173,
+      "attraction_seconds": 4729.463201691164,
+      "attraction_steps": 3974,
+      "stage_seconds": [
+        3720.1842345630284,
+        610.3887083190493,
+        398.89025880908594
+      ],
+      "stage_steps": [
+        3107,
+        488,
+        379
+      ],
+      "total_seconds": 5975.630822680192,
+      "total_steps": 5147,
+      "final_status": "relative_gradient_tolerance",
+      "final_gradient": 4.021335096754461e-06
+    },
+    {
+      "agents": 50,
+      "seed": 20270101,
+      "mode": "walking",
+      "collision_seconds": 879.6856947559863,
+      "collision_steps": 670,
+      "attraction_seconds": 1612.960361703881,
+      "attraction_steps": 1265,
+      "stage_seconds": [
+        852.642862028908,
+        413.7525514130248,
+        346.5649482619483
+      ],
+      "stage_steps": [
+        758,
+        276,
+        231
+      ],
+      "total_seconds": 2492.6460564598674,
+      "total_steps": 1935,
+      "final_status": "converged",
+      "final_gradient": 2.0364713006216705e-07
+    },
+    {
+      "agents": 50,
+      "seed": 20270102,
+      "mode": "mixed",
+      "collision_seconds": 1094.6579632470384,
+      "collision_steps": 799,
+      "attraction_seconds": 5984.026041197008,
+      "attraction_steps": 5278,
+      "stage_seconds": [
+        4395.80097519001,
+        1171.404376268969,
+        416.8206897380296
+      ],
+      "stage_steps": [
+        3734,
+        1085,
+        459
+      ],
+      "total_seconds": 7078.684004444047,
+      "total_steps": 6077,
+      "final_status": "converged",
+      "final_gradient": 1.9146019172449674e-07
+    },
+    {
+      "agents": 50,
+      "seed": 20270102,
+      "mode": "walking",
+      "collision_seconds": 2240.4445923599415,
+      "collision_steps": 2314,
+      "attraction_seconds": 1757.5306215849705,
+      "attraction_steps": 1441,
+      "stage_seconds": [
+        1015.6557977459161,
+        385.53659273695666,
+        356.3382311020978
+      ],
+      "stage_steps": [
+        742,
+        369,
+        330
+      ],
+      "total_seconds": 3997.975213944912,
+      "total_steps": 3755,
+      "final_status": "converged",
+      "final_gradient": 2.4186717776777217e-07
+    }
+  ]
+}

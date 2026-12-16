@@ -48,9 +48,9 @@
 
 | 时长 | 路径图 | 动画 | 激活审计 |
 |---:|---|---|---|
-| 20 s | [PNG](t20/paths_100.png) | [MP4](t20/motion_100.mp4) · [GIF](t20/motion_100.gif) | [JSON](t20/energy_activation_audit.json) |
-| 40 s | [PNG](../t40_adaptive_range_ablation/speed_1_100/paths_100.png) | [MP4](../t40_adaptive_range_ablation/speed_1_100/motion_100.mp4) · [GIF](../t40_adaptive_range_ablation/speed_1_100/motion_100.gif) | [JSON](../t40_adaptive_range_ablation/speed_1_100/energy_activation_audit.json) |
-| 60 s | [PNG](t60/paths_100.png) | [MP4](t60/motion_100.mp4) · [GIF](t60/motion_100.gif) | [JSON](t60/energy_activation_audit.json) |
+| 20 s | [PNG](t20/plots/paths_100.png) | [MP4](t20/animations/motion_100.mp4) · [GIF](t20/animations/motion_100.gif) | [JSON](t20/checks/energy_activation_audit.json) |
+| 40 s | [PNG](../t40_adaptive_range_ablation/speed_1_100/plots/paths_100.png) | [MP4](../t40_adaptive_range_ablation/speed_1_100/animations/motion_100.mp4) · [GIF](../t40_adaptive_range_ablation/speed_1_100/animations/motion_100.gif) | [JSON](../t40_adaptive_range_ablation/speed_1_100/checks/energy_activation_audit.json) |
+| 60 s | [PNG](t60/plots/paths_100.png) | [MP4](t60/animations/motion_100.mp4) · [GIF](t60/animations/motion_100.gif) | [JSON](t60/checks/energy_activation_audit.json) |
 
 动画按各自物理时长播放，10 fps。无墙壁能量的这三组允许优化轨迹穿过背景障碍，不能用来验证避墙。
 
