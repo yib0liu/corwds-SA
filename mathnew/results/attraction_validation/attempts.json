@@ -384,8 +384,14 @@
     "last_seconds": 636.5369841440115,
     "last_value": 290.65819824460806,
     "last_gradient": 827.7690691129937,
-    "source_directory": "mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_1",
-    "note": "No result file; stage 2 was not launched. Original failure is preserved; diagnostic replay uses the same stage-0 input."
+    "source_directory": "mathnew/.experiments/attraction50_crash_original",
+    "note": "No result file; stage 2 was not launched. Original failure is preserved; diagnostic replay uses the same stage-0 input.",
+    "original_output_directory": "mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_1",
+    "replay_status": "converged",
+    "replay_gradient": 9.501937969156915e-07,
+    "replay_note": "Replayed from the same completed stage-0 input, not the crash checkpoint; 672 original accepted states match exactly. Original crash cause remains undetermined.",
+    "retained_evidence": "mathnew/results/attraction50_random_validation/20261231/mixed/recovery_evidence",
+    "temporary_outputs_removed": true
   },
   {
     "experiment": "all_energy50_small_start",
@@ -420,6 +426,48 @@
     "value": 369.9948575114211,
     "scope": "Additional continuation comparison on one existing case; not an additional random initialization.",
     "source_directory": "mathnew/.experiments/all_energy50_small_start/20270101/mixed",
-    "same_original_fixture_and_targets": true
+    "same_original_fixture_and_targets": true,
+    "retained_final_directory": "mathnew/results/attraction50_solver_comparison/finer_20270101_mixed",
+    "temporary_outputs_removed": true
+  },
+  {
+    "experiment": "all_energy50_finer_last",
+    "seed": 20261231,
+    "mode": "mixed",
+    "agents": 50,
+    "status": "stopped_auxiliary_after_main_pipeline_converged",
+    "reason": "The selected original schedule reached the final-weight gradient criterion; this optional finer-stage comparison was stopped, not counted as a convergence failure or success.",
+    "starting_solution": "original main attraction stage_0 at weight 0.0001",
+    "stages": [
+      {
+        "weight": 0.0003,
+        "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_continuation/20261231/mixed/stage_0/curves.npz",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_finer_last/20261231/mixed/stage_0",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 119.23092401295435,
+        "iterations": 122,
+        "trials": 142,
+        "gradient_norm": 1.525315362105365e-07,
+        "relative_gradient_norm": 1.237653221434513e-12,
+        "converged": true
+      },
+      {
+        "weight": 0.001,
+        "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_finer_last/20261231/mixed/stage_0/curves.npz",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/all_energy50_finer_last/20261231/mixed/stage_1",
+        "status": "manually_stopped",
+        "returncode": 130
+      }
+    ],
+    "last_accepted_state": {
+      "iteration": 637,
+      "accepted_steps": 591,
+      "value": 290.66221446113724,
+      "gradient_norm": 343.25130963172995,
+      "seconds": 566.9048352679238
+    },
+    "final_weight_reached": false,
+    "temporary_outputs_removed": true
   }
 ]

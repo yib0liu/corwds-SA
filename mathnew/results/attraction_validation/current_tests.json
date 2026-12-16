@@ -1,0 +1,29 @@
+{
+  "status": "passed",
+  "tests": 70,
+  "modules": [
+    "mathnew.tests.test_pair_energy_symbolic",
+    "mathnew.tests.test_pair_collision",
+    "mathnew.tests.test_pair_collision_block",
+    "mathnew.tests.test_attraction_symbolic",
+    "mathnew.tests.test_attraction",
+    "mathnew.tests.test_time_domain",
+    "mathnew.tests.test_trust_newton",
+    "mathnew.tests.test_trust_direction",
+    "mathnew.tests.test_trust_metric",
+    "mathnew.tests.test_iteration_energy_audit",
+    "mathnew.tests.test_attraction_continuation",
+    "mathnew.tests.test_interaction_checkpoint"
+  ],
+  "code_commit": "9068a9491508da83fc212194a86f91debe1fceb7",
+  "recorded_utc": "2026-12-16T12:49:41.992796+00:00",
+  "scope": [
+    "symbolic derivatives and C2 joins",
+    "C++ control gradients and Hessians versus autograd",
+    "pair CCD and time-domain semantics",
+    "trust-region model and metric",
+    "accepted-state audit failure capture",
+    "staged solve exit codes and original checkpoint targets"
+  ],
+  "log_sha256": "6ce2edc829b20932b0b26e294d28d67bb6131f2c4fea66afd01849806ad517d2"
+}

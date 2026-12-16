@@ -1,0 +1,769 @@
+{
+  "expected_pipelines": 12,
+  "verified_pipelines": 12,
+  "expected_stage_solves": 48,
+  "verified_stage_solves": 48,
+  "cpp_sha256": "8726b5099af86171cf2c95a8128420c26bd18b094814c2b493e1df9e24820825",
+  "original_inputs_fixed_controls_and_references_preserved": true,
+  "scope": "Sampled objectives and their recorded accepted states; no continuous-time speed or collision guarantee.",
+  "complete": true,
+  "missing": [],
+  "cases": [
+    {
+      "agents": 20,
+      "seed": 20261231,
+      "mode": "mixed",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair20_random_validation/20261231/mixed",
+          "status": "relative_gradient_tolerance",
+          "gradient": 1.334641550673204e-06,
+          "reference_gradient": 14250.821673572838,
+          "relative_gradient": 9.365365599572439e-11,
+          "value": 123.51296757234992,
+          "audited_states": 588,
+          "minimum_audited_pair_distance": 0.6089026941984444,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20261231/mixed/continuation/stage_0",
+          "status": "relative_gradient_tolerance",
+          "gradient": 1.1263126374334328e-06,
+          "reference_gradient": 14251.20344721803,
+          "relative_gradient": 7.903280881540567e-11,
+          "value": 134.9033119012407,
+          "audited_states": 520,
+          "minimum_audited_pair_distance": 0.615160492207916,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20261231/mixed/continuation/stage_1",
+          "status": "converged",
+          "gradient": 6.886436958749751e-07,
+          "reference_gradient": 14257.591401836899,
+          "relative_gradient": 4.8300142462088844e-11,
+          "value": 192.97341033406644,
+          "audited_states": 191,
+          "minimum_audited_pair_distance": 0.6258315941670938,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20261231/mixed",
+          "status": "converged",
+          "gradient": 6.793426136152927e-07,
+          "reference_gradient": 14609.379159290494,
+          "relative_gradient": 4.650044373605572e-11,
+          "value": 656.0547919868139,
+          "audited_states": 1900,
+          "minimum_audited_pair_distance": 0.6031927527906112,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 20,
+      "seed": 20261231,
+      "mode": "walking",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair20_random_validation/20261231/walking",
+          "status": "converged",
+          "gradient": 5.408437054077723e-07,
+          "reference_gradient": 40.57694816144699,
+          "relative_gradient": 1.3328841372098042e-08,
+          "value": 125.06486904347807,
+          "audited_states": 489,
+          "minimum_audited_pair_distance": 0.6104869823236668,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20261231/walking/continuation/stage_0",
+          "status": "converged",
+          "gradient": 1.2650886333426397e-07,
+          "reference_gradient": 45.34618586539041,
+          "relative_gradient": 2.789845737187334e-09,
+          "value": 128.33483773397833,
+          "audited_states": 957,
+          "minimum_audited_pair_distance": 0.6328273067721254,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20261231/walking/continuation/stage_1",
+          "status": "converged",
+          "gradient": 3.7269610985199754e-08,
+          "reference_gradient": 192.5050138316283,
+          "relative_gradient": 1.9360332618555626e-10,
+          "value": 137.05397887882205,
+          "audited_states": 452,
+          "minimum_audited_pair_distance": 0.6359260456611312,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20261231/walking",
+          "status": "converged",
+          "gradient": 3.665241748119637e-07,
+          "reference_gradient": 1867.3898139875275,
+          "relative_gradient": 1.9627619903811457e-10,
+          "value": 145.82914180660939,
+          "audited_states": 390,
+          "minimum_audited_pair_distance": 0.615955519712896,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 20,
+      "seed": 20270101,
+      "mode": "mixed",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair20_random_validation/20270101/mixed",
+          "status": "converged",
+          "gradient": 8.253397366955165e-07,
+          "reference_gradient": 11461.354025638813,
+          "relative_gradient": 7.201066600414301e-11,
+          "value": 115.75525323718333,
+          "audited_states": 462,
+          "minimum_audited_pair_distance": 0.6068457049758695,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270101/mixed/continuation/stage_0",
+          "status": "relative_gradient_tolerance",
+          "gradient": 1.0337895571416346e-06,
+          "reference_gradient": 11462.989185118715,
+          "relative_gradient": 9.018498931183702e-11,
+          "value": 117.08429197720397,
+          "audited_states": 1622,
+          "minimum_audited_pair_distance": 0.6052390752992963,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270101/mixed/continuation/stage_1",
+          "status": "converged",
+          "gradient": 1.7317468231705658e-07,
+          "reference_gradient": 11491.798641571788,
+          "relative_gradient": 1.5069414955687968e-11,
+          "value": 122.50088984119839,
+          "audited_states": 112,
+          "minimum_audited_pair_distance": 0.626820604551465,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270101/mixed",
+          "status": "converged",
+          "gradient": 9.609271714539573e-07,
+          "reference_gradient": 13066.968657416039,
+          "relative_gradient": 7.353864516301505e-11,
+          "value": 133.22484290598425,
+          "audited_states": 164,
+          "minimum_audited_pair_distance": 0.6075029769010417,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 20,
+      "seed": 20270101,
+      "mode": "walking",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair20_random_validation/20270101/walking",
+          "status": "converged",
+          "gradient": 9.988873838323473e-07,
+          "reference_gradient": 2199.242845372844,
+          "relative_gradient": 4.5419603657412513e-10,
+          "value": 115.33990728766997,
+          "audited_states": 271,
+          "minimum_audited_pair_distance": 0.6249575102957717,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270101/walking/continuation/stage_0",
+          "status": "converged",
+          "gradient": 7.577474945706379e-07,
+          "reference_gradient": 2199.261116633234,
+          "relative_gradient": 3.445463973512363e-10,
+          "value": 116.60599547716004,
+          "audited_states": 104,
+          "minimum_audited_pair_distance": 0.6422780212816247,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270101/walking/continuation/stage_1",
+          "status": "converged",
+          "gradient": 2.1451519468371547e-07,
+          "reference_gradient": 2205.3600688177335,
+          "relative_gradient": 9.726991873880914e-11,
+          "value": 120.46340635921068,
+          "audited_states": 136,
+          "minimum_audited_pair_distance": 0.675860802848484,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270101/walking",
+          "status": "converged",
+          "gradient": 1.2525615997863903e-11,
+          "reference_gradient": 2778.5133264103583,
+          "relative_gradient": 4.508028044640012e-15,
+          "value": 126.64280681647249,
+          "audited_states": 115,
+          "minimum_audited_pair_distance": 0.6436999950752629,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 20,
+      "seed": 20270102,
+      "mode": "mixed",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair20_random_validation/20270102/mixed",
+          "status": "relative_gradient_tolerance",
+          "gradient": 3.5994703705611986e-06,
+          "reference_gradient": 53389.307590147444,
+          "relative_gradient": 6.741931171299647e-11,
+          "value": 125.67944073125328,
+          "audited_states": 399,
+          "minimum_audited_pair_distance": 0.6000000621884517,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270102/mixed/continuation/stage_0",
+          "status": "converged",
+          "gradient": 4.537590189176599e-07,
+          "reference_gradient": 53389.79438569883,
+          "relative_gradient": 8.498984199856843e-12,
+          "value": 129.31427171305452,
+          "audited_states": 176,
+          "minimum_audited_pair_distance": 0.6037477120612218,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270102/mixed/continuation/stage_1",
+          "status": "relative_gradient_tolerance",
+          "gradient": 3.4755658272687623e-06,
+          "reference_gradient": 53395.55176804838,
+          "relative_gradient": 6.509092447188686e-11,
+          "value": 141.37871948260312,
+          "audited_states": 256,
+          "minimum_audited_pair_distance": 0.62314273023778,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270102/mixed",
+          "status": "converged",
+          "gradient": 4.1643977050016486e-07,
+          "reference_gradient": 53589.03596463683,
+          "relative_gradient": 7.770988281539e-12,
+          "value": 155.11120724307457,
+          "audited_states": 1256,
+          "minimum_audited_pair_distance": 0.600012409703573,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 20,
+      "seed": 20270102,
+      "mode": "walking",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair20_random_validation/20270102/walking",
+          "status": "converged",
+          "gradient": 9.767516735160928e-07,
+          "reference_gradient": 30.017267566941456,
+          "relative_gradient": 3.2539659758765205e-08,
+          "value": 125.81720998692572,
+          "audited_states": 259,
+          "minimum_audited_pair_distance": 0.6067414105663907,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270102/walking/continuation/stage_0",
+          "status": "converged",
+          "gradient": 1.527660493341352e-07,
+          "reference_gradient": 32.81054274636477,
+          "relative_gradient": 4.656004946795977e-09,
+          "value": 126.39764124025106,
+          "audited_states": 149,
+          "minimum_audited_pair_distance": 0.6217565545906141,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270102/walking/continuation/stage_1",
+          "status": "converged",
+          "gradient": 2.204343147368354e-07,
+          "reference_gradient": 139.17531521014178,
+          "relative_gradient": 1.5838607184327199e-09,
+          "value": 128.39012647260446,
+          "audited_states": 83,
+          "minimum_audited_pair_distance": 0.6928750815164069,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction20_random_validation/20270102/walking",
+          "status": "converged",
+          "gradient": 1.6176171434538423e-07,
+          "reference_gradient": 1362.7054687307811,
+          "relative_gradient": 1.187062927809694e-10,
+          "value": 132.02705727667632,
+          "audited_states": 163,
+          "minimum_audited_pair_distance": 0.6022758648064662,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 50,
+      "seed": 20261231,
+      "mode": "mixed",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair50_random_validation/20261231/mixed",
+          "status": "relative_gradient_tolerance",
+          "gradient": 2.5980943501404882e-06,
+          "reference_gradient": 123242.1382101835,
+          "relative_gradient": 2.1081217738283345e-11,
+          "value": 275.4131688687865,
+          "audited_states": 1498,
+          "minimum_audited_pair_distance": 0.600000090778704,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_0",
+          "status": "relative_gradient_tolerance",
+          "gradient": 7.409993712574187e-06,
+          "reference_gradient": 123242.23325475754,
+          "relative_gradient": 6.012544171653217e-11,
+          "value": 280.88851048907685,
+          "audited_states": 4152,
+          "minimum_audited_pair_distance": 0.6077614840847281,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20261231/mixed/continuation/stage_1",
+          "status": "converged",
+          "gradient": 9.501937969156913e-07,
+          "reference_gradient": 123244.95435991646,
+          "relative_gradient": 7.709798764992909e-12,
+          "value": 290.6359511534779,
+          "audited_states": 886,
+          "minimum_audited_pair_distance": 0.6066320891948376,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20261231/mixed",
+          "status": "relative_gradient_tolerance",
+          "gradient": 2.829887553984737e-06,
+          "reference_gradient": 123456.68685865356,
+          "relative_gradient": 2.292210836035715e-11,
+          "value": 308.78948099029486,
+          "audited_states": 409,
+          "minimum_audited_pair_distance": 0.602893282802089,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 50,
+      "seed": 20261231,
+      "mode": "walking",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair50_random_validation/20261231/walking",
+          "status": "converged",
+          "gradient": 8.127967097124643e-07,
+          "reference_gradient": 2069.0347291971143,
+          "relative_gradient": 3.928386016158698e-10,
+          "value": 277.9928336807961,
+          "audited_states": 975,
+          "minimum_audited_pair_distance": 0.602173053710497,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_0",
+          "status": "converged",
+          "gradient": 7.206616205076515e-07,
+          "reference_gradient": 2069.092741642092,
+          "relative_gradient": 3.482983657541196e-10,
+          "value": 281.19728749390333,
+          "audited_states": 382,
+          "minimum_audited_pair_distance": 0.6026193878392565,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20261231/walking/continuation/stage_1",
+          "status": "converged",
+          "gradient": 8.729542274672507e-07,
+          "reference_gradient": 2078.3953499884296,
+          "relative_gradient": 4.200135587640294e-10,
+          "value": 290.951494655946,
+          "audited_states": 219,
+          "minimum_audited_pair_distance": 0.6180355834561719,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20261231/walking",
+          "status": "converged",
+          "gradient": 5.516426782716479e-07,
+          "reference_gradient": 2882.9358375942165,
+          "relative_gradient": 1.9134753922653672e-10,
+          "value": 310.2144768704927,
+          "audited_states": 364,
+          "minimum_audited_pair_distance": 0.6013535071489946,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 50,
+      "seed": 20270101,
+      "mode": "mixed",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair50_random_validation/20270101/mixed",
+          "status": "relative_gradient_tolerance",
+          "gradient": 7.48671328175767e-06,
+          "reference_gradient": 85305.02590928914,
+          "relative_gradient": 8.77640350255426e-11,
+          "value": 325.5269465899007,
+          "audited_states": 1174,
+          "minimum_audited_pair_distance": 0.6000096375357372,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_0",
+          "status": "converged",
+          "gradient": 2.55565003796537e-07,
+          "reference_gradient": 85305.56106283,
+          "relative_gradient": 2.9958774154044424e-12,
+          "value": 334.0602542996191,
+          "audited_states": 3108,
+          "minimum_audited_pair_distance": 0.6164281682735339,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270101/mixed/continuation/stage_1",
+          "status": "relative_gradient_tolerance",
+          "gradient": 5.299223108385107e-06,
+          "reference_gradient": 85314.02577822073,
+          "relative_gradient": 6.211432481407894e-11,
+          "value": 348.96001952051205,
+          "audited_states": 489,
+          "minimum_audited_pair_distance": 0.6004540621805767,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270101/mixed",
+          "status": "relative_gradient_tolerance",
+          "gradient": 4.021335096754461e-06,
+          "reference_gradient": 85758.70210609572,
+          "relative_gradient": 4.68912774796836e-11,
+          "value": 379.4216747020277,
+          "audited_states": 380,
+          "minimum_audited_pair_distance": 0.6000128734436132,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 50,
+      "seed": 20270101,
+      "mode": "walking",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair50_random_validation/20270101/walking",
+          "status": "converged",
+          "gradient": 8.201404200261844e-07,
+          "reference_gradient": 1193.6081496468244,
+          "relative_gradient": 6.871102717159354e-10,
+          "value": 327.0783042974736,
+          "audited_states": 671,
+          "minimum_audited_pair_distance": 0.6149512303271168,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_0",
+          "status": "converged",
+          "gradient": 1.1321073276919628e-07,
+          "reference_gradient": 1193.6282444596673,
+          "relative_gradient": 9.48458896600965e-11,
+          "value": 329.454006707049,
+          "audited_states": 759,
+          "minimum_audited_pair_distance": 0.6152101851003805,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270101/walking/continuation/stage_1",
+          "status": "converged",
+          "gradient": 5.340705550748159e-07,
+          "reference_gradient": 1202.8002836708215,
+          "relative_gradient": 4.440226381098681e-10,
+          "value": 332.46315461045083,
+          "audited_states": 277,
+          "minimum_audited_pair_distance": 0.6094906377977948,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270101/walking",
+          "status": "converged",
+          "gradient": 2.0364713006216705e-07,
+          "reference_gradient": 1949.312999708902,
+          "relative_gradient": 1.0447123170705701e-10,
+          "value": 336.02953271896234,
+          "audited_states": 232,
+          "minimum_audited_pair_distance": 0.60140542293928,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 50,
+      "seed": 20270102,
+      "mode": "mixed",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair50_random_validation/20270102/mixed",
+          "status": "relative_gradient_tolerance",
+          "gradient": 8.387420776916815e-06,
+          "reference_gradient": 89715.81035848764,
+          "relative_gradient": 9.348877018891371e-11,
+          "value": 319.4456643213667,
+          "audited_states": 800,
+          "minimum_audited_pair_distance": 0.6000000927963622,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_0",
+          "status": "converged",
+          "gradient": 4.2790501267093457e-07,
+          "reference_gradient": 89716.26649847679,
+          "relative_gradient": 4.769536555315747e-12,
+          "value": 326.2808166382879,
+          "audited_states": 3735,
+          "minimum_audited_pair_distance": 0.6182558481709021,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270102/mixed/continuation/stage_1",
+          "status": "converged",
+          "gradient": 2.4791482422573495e-07,
+          "reference_gradient": 89722.80130405247,
+          "relative_gradient": 2.763119526168177e-12,
+          "value": 341.5569468294531,
+          "audited_states": 1086,
+          "minimum_audited_pair_distance": 0.610538567589801,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270102/mixed",
+          "status": "converged",
+          "gradient": 1.9146019172449674e-07,
+          "reference_gradient": 90028.15945573515,
+          "relative_gradient": 2.1266700650326355e-12,
+          "value": 372.16302553113667,
+          "audited_states": 460,
+          "minimum_audited_pair_distance": 0.6002894595884647,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    },
+    {
+      "agents": 50,
+      "seed": 20270102,
+      "mode": "walking",
+      "stages": [
+        {
+          "directory": "mathnew/results/pair50_random_validation/20270102/walking",
+          "status": "converged",
+          "gradient": 8.935041249586214e-07,
+          "reference_gradient": 44452.85850610038,
+          "relative_gradient": 2.0100037545077184e-11,
+          "value": 322.07618344333935,
+          "audited_states": 2315,
+          "minimum_audited_pair_distance": 0.6019412570457581,
+          "animation_duration": 40.0
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_0",
+          "status": "relative_gradient_tolerance",
+          "gradient": 4.2159692097708605e-06,
+          "reference_gradient": 44452.71747403931,
+          "relative_gradient": 9.484165309427968e-11,
+          "value": 324.80099895852214,
+          "audited_states": 743,
+          "minimum_audited_pair_distance": 0.6243555824825904,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270102/walking/continuation/stage_1",
+          "status": "converged",
+          "gradient": 7.48055764508473e-07,
+          "reference_gradient": 44451.7195384875,
+          "relative_gradient": 1.6828500050730006e-11,
+          "value": 332.6697667637689,
+          "audited_states": 370,
+          "minimum_audited_pair_distance": 0.6045199496263556,
+          "animation_duration": null
+        },
+        {
+          "directory": "mathnew/results/attraction50_random_validation/20270102/walking",
+          "status": "converged",
+          "gradient": 2.418671777677721e-07,
+          "reference_gradient": 44468.602722942895,
+          "relative_gradient": 5.439055040130246e-12,
+          "value": 343.8797325102471,
+          "audited_states": 331,
+          "minimum_audited_pair_distance": 0.6050975189136449,
+          "animation_duration": 40.0
+        }
+      ],
+      "complete": true,
+      "activated_terms": [
+        "attraction",
+        "lower",
+        "pair_collision",
+        "reverse",
+        "speed",
+        "squared_length",
+        "target",
+        "upper",
+        "wall"
+      ]
+    }
+  ]
+}
