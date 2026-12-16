@@ -60,7 +60,7 @@ Requested 2026-12-14. Complete each stage before starting the next.
   SymPy verified this finite limit. In the mixed run, agent 27 had endpoint
   barrier gradient +0.02638 and pair gradient -1.14167 at a gap of 1.11e-16.
   Adding an explicit endpoint barrier to the existing two range terms is a
-  proposed model change, awaiting the user's preference; it is not implemented.
+  proposed model change. The user deferred it on 2026-12-15; it is not implemented.
 - `tests/repair_pair_fixture.py` constructs a refined paired fixture using
   endpoint-preserving spatial fits. Temporal controls are fitted on the reference
   geometry, held during feasibility fitting, and physical speeds audited afterward. Its temporary
@@ -73,15 +73,27 @@ Requested 2026-12-14. Complete each stage before starting the next.
   Walking is an approximate fit: six agents still have local speeds above
   2 m/s, with maximum 2.93989 m/s. No refined optimization has passed yet.
   Temporary input: `/tmp/crowds_pair_refined/final_input/`.
-- Two direct joint reruns on that input have been launched with 1601 pair time
-  nodes, unchanged energy formulas, original tolerances and 4000-step limits.
-  They will determine whether the corrected initialization changes the observed
-  boundary behavior before any proposed endpoint-barrier change is adopted.
+- Two direct joint reruns on that input used 1601 pair time nodes, unchanged
+  formulas and original tolerances. Both were stopped to investigate their slow
+  progress: mixed reached iteration 299 in 928.82 s (gradient 1.379e6), and
+  walking iteration 271 in 926.97 s (gradient 886.464). Neither converged.
   A separate direction diagnostic on the old stalled mixed state temporarily
   held four outward-pointing endpoint variables, then restored all free variables.
   It reduced the full gradient from 2.765e7 to 2.367e7 in the 80-step probe but
   did not resolve the issue; the restored-variable stage was manually stopped.
   That diagnostic is not a convergence result or a permanent model constraint.
+- Pair CCD now bounds only spline supports reached by each candidate update
+  (`9310ea6`). Conservative swept boxes also prune pairs that cannot contact
+  anywhere along that update. Neither change modifies the energy or time nodes.
+- Temporary solver probes use independently scaled agent blocks or sparse QP
+  directions with linearized time/wall/pair gaps. All retain the original full
+  objective, full gradient, CCD, Armijo check and convergence tolerances. Trust
+  bounds and positive curvature approximations affect directions only.
+  The five-agent QP preflight converged in 139 steps (absolute gradient 7.40e-7).
+  Two stricter 100-agent QP probes stopped at the inner QP iteration limit;
+  inexact QP directions and block directions remain under evaluation. No
+  100-agent collision convergence has been established, and attraction has
+  not started. Prototypes and intermediate outputs remain under `/tmp`.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.

@@ -195,6 +195,7 @@ double pair_collision_step_size(const std::vector<double>& controls0,
     struct Motion {
         SpatialControls cg,delta;
         std::vector<double> s,ds,L,K;
+        std::vector<Vec> lower,upper;
     };
     std::vector<Motion> agents(count);
     for(int i=0;i<count;++i) {
@@ -223,21 +224,46 @@ double pair_collision_step_size(const std::vector<double>& controls0,
             const double first=std::max(bound(start1,1),bound(end1,1));
             const double second=std::max(bound(start2,2),bound(end2,2));
             const auto N=basis_derivative(s,n_g,k_g);
-            Vec direct{};
-            for(int j=0;j<n_g;++j) for(int a=0;a<2;++a) direct[a]+=N[j]*agent.delta[2*j+a];
+            Vec direct{},origin{};
+            for(int j=0;j<n_g;++j) for(int a=0;a<2;++a) {
+                direct[a]+=N[j]*agent.delta[2*j+a];
+                origin[a]+=N[j]*agent.cg[2*j+a];
+            }
             const double speed=std::min(delta_position,std::hypot(direct[0],direct[1])+delta_first*std::abs(ds))
                                +first*std::abs(ds);
             const double curvature=2*delta_first*std::abs(ds)+second*ds*ds;
             if(!std::isfinite(speed) || !std::isfinite(curvature))
                 throw std::overflow_error("Nonfinite pair CCD derivative bound");
             agent.s.push_back(s);agent.ds.push_back(ds);agent.L.push_back(speed);agent.K.push_back(curvature);
+            // A bound on the entire swept position, not just its endpoints.
+            // ||p(alpha)-p(0)|| <= L for 0 <= alpha <= 1.
+            const double padding=64*std::numeric_limits<double>::epsilon()*
+                std::max({1.,std::abs(origin[0]),std::abs(origin[1]),speed});
+            agent.lower.push_back({origin[0]-speed-padding,origin[1]-speed-padding});
+            agent.upper.push_back({origin[0]+speed+padding,origin[1]+speed+padding});
         }
     }
+    std::vector<std::vector<std::pair<int,int>>> candidates(samples);
+    bool any_candidate=false;
+    for(int q=0;q<samples;++q) {
+        std::vector<int> sorted(count);std::iota(sorted.begin(),sorted.end(),0);
+        std::sort(sorted.begin(),sorted.end(),[&](int i,int j){return agents[i].lower[q][0]<agents[j].lower[q][0];});
+        for(int left=0;left<count;++left) for(int right=left+1;right<count;++right) {
+            const int i=sorted[left],j=sorted[right];
+            if(agents[j].lower[q][0]-agents[i].upper[q][0]>minimum_distance) break;
+            const double dy=std::max(agents[i].lower[q][1]-agents[j].upper[q][1],
+                                     agents[j].lower[q][1]-agents[i].upper[q][1]);
+            if(dy>minimum_distance) continue;
+            candidates[q].push_back({i,j});any_candidate=true;
+        }
+    }
+    if(!any_candidate) return 1.;
     double alpha=0.;
     std::vector<Vec> points(count),velocities(count);
     for(int iteration=0;iteration<200;++iteration) {
         long double bound=std::numeric_limits<long double>::infinity();
         for(int q=0;q<samples;++q) {
+            if(candidates[q].empty()) continue;
             for(int i=0;i<count;++i) {
                 const auto& a=agents[i];
                 const auto N=basis_ders(a.s[q]+alpha*a.ds[q],n_g,k_g,1);
@@ -248,7 +274,8 @@ double pair_collision_step_size(const std::vector<double>& controls0,
                     velocities[i][c]+=N[0][j]*a.delta[2*j+c]+N[1][j]*control*a.ds[q];
                 }
             }
-            for(int i=0;i<count;++i) for(int j=i+1;j<count;++j) {
+            for(const auto& pair:candidates[q]) {
+                const int i=pair.first,j=pair.second;
                 const Vec delta{points[i][0]-points[j][0],points[i][1]-points[j][1]};
                 const double rho=std::hypot(delta[0],delta[1]),gap=rho-minimum_distance;
                 if(!(gap>0.) || !std::isfinite(gap)) {

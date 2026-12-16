@@ -956,3 +956,8 @@ For $K=0$, use $h_*=d/(-a)$ if $a<0$, and $h_*=\infty$ otherwise.
 Advance by a strict fraction of $\min_{A<B,q}\max(d/L,h_*)$, with stationary
 pairs imposing no restriction. Reevaluate along the control step. This checks
 the nonlinear control-update path at the energy's fixed physical-time samples.
+
+For either coordinate $a$, the entire swept position lies in
+$[p_{Aa}(0)-L_A,p_{Aa}(0)+L_A]$. A pair whose swept intervals are separated
+by more than $r$ in either coordinate cannot contact during this step and can
+be excluded from the step calculation.

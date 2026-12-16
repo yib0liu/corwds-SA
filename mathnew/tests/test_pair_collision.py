@@ -122,6 +122,22 @@ class TestPairCollision(unittest.TestCase):
         alpha=cpp.pair_collision_step_size(x0,x1,t1=40.,samples=9,n_g=5,n_d=5)
         self.assertEqual(alpha,1.)
 
+    def test_swept_broadphase_retains_collision_among_distant_agents(self):
+        pair=np.array([np.r_[np.tile([x,0.],(5,1)).ravel(),np.full(5,.5)]
+                       for x in (-1.,1.)])
+        distant=np.array([np.r_[np.tile([20.+3*j,20.],(5,1)).ravel(),np.full(5,.5)]
+                          for j in range(30)])
+        start=np.concatenate((pair,distant))
+        end=start.copy();end[:2]=pair[::-1]
+        cfg=dict(t1=40.,samples=9,n_g=5,n_d=5,minimum_distance=.6)
+        expected=cpp.pair_collision_step_size(pair,pair[::-1].copy(),**cfg)
+        # Endpoints alone are safe; swept positions must retain this pair.
+        cpp.pair_collision_energy(end,derivative_order=0,**cfg)
+        for permutation in (np.arange(len(start)),np.random.default_rng(123).permutation(len(start))):
+            alpha=cpp.pair_collision_step_size(start[permutation].copy(),end[permutation].copy(),**cfg)
+            self.assertAlmostEqual(alpha,expected,places=13)
+            self.assertLess(alpha,.35)
+
     def test_ccd_uses_only_derivative_supports_reached_by_the_step(self):
         ng,nd=15,7
         # Remote geometry has huge derivatives but is never reached by g.
