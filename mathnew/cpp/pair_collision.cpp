@@ -85,9 +85,20 @@ std::vector<Vec> derivative_controls(const SpatialControls& cg,int ng,int kg,int
     return controls;
 }
 
-double maximum_norm(const std::vector<Vec>& values) {
+double maximum_norm_on_interval(const std::vector<Vec>& values,int ng,int kg,int order,
+                                double lower,double upper) {
+    // The order-th derivative basis for control j is supported on
+    // [u_(j+order), u_(j+kg)]. Its nonnegative weights sum to one.
+    const auto knot=[&](int j) {
+        if(j<kg) return 0.;
+        if(j>=ng) return 1.;
+        return double(j-kg+1)/(ng-kg+1);
+    };
     double result=0.;
-    for(const auto& v:values) result=std::max(result,std::hypot(v[0],v[1]));
+    for(size_t j=0;j<values.size();++j) {
+        if(knot(j+order)>upper || knot(j+kg)<lower) continue;
+        result=std::max(result,std::hypot(values[j][0],values[j][1]));
+    }
     return result;
 }
 }
@@ -194,16 +205,23 @@ double pair_collision_step_size(const std::vector<double>& controls0,
         TimeControls cd1(controls1.begin()+i*D+2*n_g,controls1.begin()+(i+1)*D);
         agent.delta.resize(2*n_g);
         for(int j=0;j<2*n_g;++j) agent.delta[j]=end[j]-agent.cg[j];
-        const double delta_position=maximum_norm(derivative_controls(agent.delta,n_g,k_g,0));
-        const double delta_first=maximum_norm(derivative_controls(agent.delta,n_g,k_g,1));
-        const double first=std::max(maximum_norm(derivative_controls(agent.cg,n_g,k_g,1)),
-                                    maximum_norm(derivative_controls(end,n_g,k_g,1)));
-        const double second=std::max(maximum_norm(derivative_controls(agent.cg,n_g,k_g,2)),
-                                     maximum_norm(derivative_controls(end,n_g,k_g,2)));
+        const auto delta0=derivative_controls(agent.delta,n_g,k_g,0);
+        const auto delta1=derivative_controls(agent.delta,n_g,k_g,1);
+        const auto start1=derivative_controls(agent.cg,n_g,k_g,1);
+        const auto end1=derivative_controls(end,n_g,k_g,1);
+        const auto start2=derivative_controls(agent.cg,n_g,k_g,2);
+        const auto end2=derivative_controls(end,n_g,k_g,2);
         for(int q=0;q<samples;++q) {
             const double t=t1*q/(samples-1);
             const double s=spatial_parameter(t,cd0,t1,n_d,4)[0];
             const double ds=spatial_parameter(t,cd1,t1,n_d,4)[0]-s;
+            const double lower=std::min(s,s+ds),upper=std::max(s,s+ds);
+            const auto bound=[&](const std::vector<Vec>& values,int order) {
+                return maximum_norm_on_interval(values,n_g,k_g,order,lower,upper);
+            };
+            const double delta_position=bound(delta0,0),delta_first=bound(delta1,1);
+            const double first=std::max(bound(start1,1),bound(end1,1));
+            const double second=std::max(bound(start2,2),bound(end2,2));
             const auto N=basis_derivative(s,n_g,k_g);
             Vec direct{};
             for(int j=0;j<n_g;++j) for(int a=0;a<2;++a) direct[a]+=N[j]*agent.delta[2*j+a];

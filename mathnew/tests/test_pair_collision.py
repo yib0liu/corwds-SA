@@ -122,5 +122,35 @@ class TestPairCollision(unittest.TestCase):
         alpha=cpp.pair_collision_step_size(x0,x1,t1=40.,samples=9,n_g=5,n_d=5)
         self.assertEqual(alpha,1.)
 
+    def test_ccd_uses_only_derivative_supports_reached_by_the_step(self):
+        ng,nd=15,7
+        # Remote geometry has huge derivatives but is never reached by g.
+        cg=np.tile([-1.,0.],(ng,1));cg[-1]=[1e9,1e9]
+        other=np.tile([1.,0.],(ng,1))
+        x0=np.array([np.r_[cg.ravel(),np.full(nd,.05)],
+                     np.r_[other.ravel(),np.full(nd,.5)]])
+        x1=x0.copy();x1[0,2*ng:]=.06
+        for kg in (4,5):
+            cfg=dict(t1=40.,samples=7,n_g=ng,n_d=nd,k_g=kg)
+            self.assertEqual(cpp.pair_collision_step_size(x0,x1,**cfg),1.)
+            for alpha in np.linspace(0.,1.,11):
+                self.assertEqual(cpp.pair_collision_energy(
+                    np.ascontiguousarray(x0+alpha*(x1-x0)),derivative_order=0,**cfg)[0],0.)
+
+    def test_local_ccd_bounds_with_random_geometry_and_time_updates(self):
+        rng=np.random.default_rng(471)
+        for ng,nd,kg in ((5,5,4),(7,7,5),(15,7,4),(15,7,5)):
+            for repeat in range(2):
+                x0=fixture(ng,nd);x0[1,:2*ng:2]+=2.
+                x1=x0.copy()
+                x1[:,:2*ng]+=rng.normal(0.,2.,x1[:,:2*ng].shape)
+                x1[:,2*ng:]=rng.uniform(.04,.96,x1[:,2*ng:].shape)
+                cfg=dict(t1=40.,samples=11,n_g=ng,n_d=nd,k_g=kg)
+                alpha=cpp.pair_collision_step_size(x0,x1,**cfg)
+                self.assertGreater(alpha,0.)
+                for a in np.linspace(0.,alpha,51):
+                    cpp.pair_collision_energy(np.ascontiguousarray(x0+a*(x1-x0)),
+                                              derivative_order=0,**cfg)
+
 
 if __name__=='__main__':unittest.main()

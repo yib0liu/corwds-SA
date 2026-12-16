@@ -931,7 +931,11 @@ $$
 \partial_\alpha^2p_{Aa}=2\Delta g_A\sum_iN_i'(g_A)\Delta P^A_{ia}
 +(\Delta g_A)^2\sum_iN_i''(g_A)(P^{A,0}_{ia}+\alpha\Delta P^A_{ia}).
 $$
-Derivative-control convex hulls give global bounds
+At each $t_q$, the parameter stays in
+$[\min(g_A^0,g_A^1),\max(g_A^0,g_A^1)]$. For derivative order $r$, retain
+the derivative controls whose basis support $[u_{i+r},u_{i+k_g}]$ intersects
+this interval. Their convex hulls, at both control-step endpoints, bound the
+derivatives throughout the step. They give
 $\|\partial_\alpha p_A\|\le L_A$ and
 $\|\partial_\alpha^2p_A\|\le K_A$ on the candidate step. For one pair,
 $$
