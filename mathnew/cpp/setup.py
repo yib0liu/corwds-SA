@@ -25,9 +25,10 @@ setup(
     package_dir={"mathnew": str(here.parent)},
     ext_modules=[Pybind11Extension(
         "mathnew._cpp",
-        [str(here / name) for name in ("bindings.cpp", "bspline.cpp", "reparam_curve.cpp", "energy.cpp", "pair_collision.cpp")],
+        [str(here / name) for name in ("bindings.cpp", "bspline.cpp", "reparam_curve.cpp", "energy.cpp", "pair_collision.cpp", "attraction.cpp")],
         include_dirs=[str(here)],
-        depends=[str(here / name) for name in ("quartic_coefficients.h", "cubic_coefficients.h")],
+        depends=[str(here / name) for name in ("quartic_coefficients.h", "cubic_coefficients.h",
+                 "pair_geometry.h", "attraction.h", "pair_collision.h", "bspline.h", "reparam_curve.h", "energy.h")],
         cxx_std=17,
         # Finite/domain checks must remain valid; do not enable fast-math.
         extra_compile_args=["-O3"],

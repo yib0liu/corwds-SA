@@ -11,6 +11,7 @@
 #include "bspline.h"
 #include "energy.h"
 #include "pair_collision.h"
+#include "attraction.h"
 #include "reparam_curve.h"
 
 namespace py = pybind11;
@@ -222,6 +223,45 @@ PYBIND11_MODULE(_cpp, m) {
      py::arg("minimum_distance")=.6,py::arg("activation_distance")=.25,
      py::arg("n_g")=15,py::arg("n_d")=7,py::arg("k_g")=5,py::arg("derivative_order")=2,
      "Same-time inter-agent IPC barrier: (value, control gradient, global CSC Hessian).");
+  energy.def("attraction_energy", [](Array controls,const std::vector<std::array<int,2>>& pairs,Array times,
+              double t1,double maximum_distance,int n_g,int n_d,int k_g,int derivative_order) {
+    if(controls.ndim()!=2 || controls.shape(1)!=2*n_g+n_d || times.ndim()!=1)
+      throw py::value_error("Expected controls (agents,2*n_g+n_d)");
+    mathnew::PairEnergyResult result;
+    std::vector<double> values;
+    std::vector<py::ssize_t> rows,pointers{0};
+    {
+      py::gil_scoped_release release;
+      result=mathnew::attraction_energy({controls.data(),controls.data()+controls.size()},
+          pairs,{times.data(),times.data()+times.size()},t1,maximum_distance,n_g,n_d,k_g,derivative_order);
+      auto& entries=result.hessian;
+      std::sort(entries.begin(),entries.end(),[](const auto& a,const auto& b){
+        return a.column<b.column || (a.column==b.column && a.row<b.row);
+      });
+      size_t index=0;
+      for(py::ssize_t column=0;column<controls.size();++column) {
+        while(index<entries.size() && entries[index].column==column) {
+          const int row=entries[index].row;
+          double value=0.;
+          do {value+=entries[index++].value;}
+          while(index<entries.size() && entries[index].column==column && entries[index].row==row);
+          if(!std::isfinite(value)) throw std::overflow_error("Nonfinite assembled pair Hessian");
+          if(value!=0.) {rows.push_back(row);values.push_back(value);}
+        }
+        pointers.push_back(values.size());
+      }
+    }
+    Array gradient(result.gradient.size()),data(values.size());
+    py::array_t<py::ssize_t> indices(rows.size()),indptr(pointers.size());
+    std::copy(result.gradient.begin(),result.gradient.end(),gradient.mutable_data());
+    std::copy(values.begin(),values.end(),data.mutable_data());
+    std::copy(rows.begin(),rows.end(),indices.mutable_data());
+    std::copy(pointers.begin(),pointers.end(),indptr.mutable_data());
+    return py::make_tuple(result.value,gradient,py::make_tuple(data,indices,indptr));
+  },py::arg("controls").noconvert(),py::arg("pairs"),py::arg("times").noconvert(),
+     py::kw_only(),py::arg("t1"),py::arg("maximum_distance")=2.,
+     py::arg("n_g")=15,py::arg("n_d")=7,py::arg("k_g")=5,py::arg("derivative_order")=2,
+     "Fixed-window group attraction: (value, control gradient, global CSC Hessian).");
   auto energy_arrays = [](const mathnew::EnergyResult& result) {
     const py::ssize_t dimension = result.gradient.size();
     Array gradient(dimension), hessian(std::vector<py::ssize_t>{dimension, dimension});

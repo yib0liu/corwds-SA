@@ -1,5 +1,6 @@
 """Random scene initialization and joint Newton, with optional sampled walls."""
 import argparse
+from mathnew.src import attraction
 from functools import partial
 import json
 from pathlib import Path
@@ -178,17 +179,33 @@ def run(args):
                   minimum_distance=getattr(args,'pair_distance',.6),
                   activation_distance=getattr(args,'pair_activation_distance',.25),
                   n_g=ng,n_d=nd,k_g=kg)
+    attraction_weight=getattr(args,'attraction_weight',0.)
+    if not np.isfinite(attraction_weight) or attraction_weight<0.:
+        raise ValueError('Attraction weight must be finite and nonnegative')
+    attraction_cfg=None
+    attraction_groups=[]
+    if attraction_weight:
+        if args.attraction_groups is None:
+            raise ValueError('Enabled attraction requires an explicit group JSON file')
+        attraction_groups=json.loads(args.attraction_groups.read_text())['groups']
+        if not 0.<=args.attraction_start<args.attraction_end<=args.t1 or args.attraction_samples<2:
+            raise ValueError('Invalid attraction window or sample count')
+        attraction_cfg=dict(t1=args.t1,n_g=ng,n_d=nd,k_g=kg,
+            maximum_distance=args.attraction_distance,pairs=attraction.group_pairs(attraction_groups),
+            times=np.linspace(args.attraction_start,args.attraction_end,args.attraction_samples).tolist())
     # One immutable union for the range ENERGY and its update checks. Include
     # every enabled evaluator that sends g(t) into the spatial spline.
     grids=[getattr(args,'range_samples',65),cfg['time_samples']]
     if pair_weight: grids.append(pair_cfg['samples'])
     range_nodes=shared_time_nodes(cfg['t1'],*grids)
+    if attraction_cfg:
+        range_nodes=np.unique(np.r_[range_nodes,np.asarray(attraction_cfg['times'])/args.t1])
     cfg['time_nodes']=range_nodes.tolist()
     domain.update(time_nodes=range_nodes)
     counters=dict(wall_rejections=0,time_rejections=0,wall_limited_steps=0,time_limited_steps=0,
                   min_wall_step=1.,min_time_step=1.,pair_rejections=0,pair_limited_steps=0,
                   min_pair_step=1.)
-    cost=dict(pair_energy_seconds=0.,base_energy_seconds=0.,ccd_seconds=0.,
+    cost=dict(attraction_energy_seconds=0.,pair_energy_seconds=0.,base_energy_seconds=0.,ccd_seconds=0.,
               pair_calls=[0,0,0],max_hessian_nonzeros=0)
     def validate(x):
         data=x.reshape(-1,D)
@@ -228,6 +245,13 @@ def run(args):
             if derivative_order>=1:g=g+pair_weight*pair[1]
             if derivative_order==2:
                 h=h+pair_weight*sparse.csc_matrix(pair[2],shape=h.shape)
+        if attraction_weight:
+            begin=perf_counter()
+            ae,ag,ah=attraction.evaluate(x.reshape(-1,D),derivative_order=derivative_order,**attraction_cfg)
+            cost['attraction_energy_seconds']+=perf_counter()-begin
+            e+=attraction_weight*ae
+            if derivative_order>=1:g=g+attraction_weight*ag
+            if derivative_order==2:h=h+attraction_weight*sparse.csc_matrix(ah,shape=h.shape)
         if h is not None:cost['max_hessian_nonzeros']=max(cost['max_hessian_nonzeros'],h.nnz)
         if perf_counter()-progress>=30.:
             print(f'Current trial energy: {e:.9g}; time-domain rejections: {counters["time_rejections"]}',flush=True)
@@ -286,6 +310,7 @@ def run(args):
                  fixed_controls=['P0.x','P0.y','d0'],free_parameters=int(free.sum()),
                  wall_enabled=wall_enabled,scene=str(args.scene),
                  pair_weight=pair_weight,pair_settings=pair_cfg,
+                 attraction_weight=attraction_weight,attraction_settings=attraction_cfg,attraction_groups=attraction_groups,
                  min_target_wall_gap=float(target_gaps.min()),
                  weights=weights.tolist(),time_min=float(gmin.min()),time_max=float(gmax.max()),
                  min_sampled_wall_gap=float(gaps.min()),wall_active_agents=int(np.count_nonzero(wall_values)),
@@ -387,7 +412,8 @@ def run(args):
                   final_d_last_range=[float(final[:,-1].min()),float(final[:,-1].max())],
                   changed_d_last_agents=int(np.count_nonzero(final[:,-1]!=initial[:,-1])),
                   weights=weights.tolist(),wall_enabled=wall_enabled,scene=str(args.scene))
-    result.update(pair_weight=pair_weight,pair_settings=pair_cfg,cost=cost)
+    result.update(pair_weight=pair_weight,pair_settings=pair_cfg,cost=cost,
+                  attraction_weight=attraction_weight,attraction_settings=attraction_cfg,attraction_groups=attraction_groups)
     np.savez_compressed(args.output/'curves.npz',initial=initial,final=final,targets=targets,centers=centers)
     (args.output/'results.json').write_text(json.dumps(result,indent=2))
     animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene)
@@ -417,6 +443,8 @@ def run(args):
         'Pair feasibility and CCD run only when this weight is positive. '
         'Pair CCD is continuous along the control update at those time nodes; '
         'physical motion between time nodes is not certified.\n\n'
+        f'Attraction weight: {attraction_weight:g}; fixed groups: {attraction_groups}. '
+        'Attraction uses its stored time window and adds no CCD constraint.\n\n'
         f'![Initialization](initialization.png)\n\n![Speed profiles](initial_speeds.png)\n\n'
         f'![Initial and final paths](paths_{args.agents}.png)\n\n'
         f'![Physical-time animation](motion_{args.agents}.gif)\n\n[MP4](motion_{args.agents}.mp4)\n')
@@ -431,6 +459,12 @@ def parse_args(argv=None):
     parser.add_argument('--target-weight',type=float,default=10.,help='Weight on the final spatial control point target penalty')
     parser.add_argument('--speed-weight',type=float,default=1.)
     parser.add_argument('--reverse-weight',type=float,default=0.,help='Soft penalty on negative physical-time progress rate; no hard monotonicity constraint')
+    parser.add_argument('--attraction-weight',type=float,default=0.)
+    parser.add_argument('--attraction-groups',type=Path,help='JSON with groups: lists of zero-based agent indices')
+    parser.add_argument('--attraction-distance',type=float,default=2.)
+    parser.add_argument('--attraction-start',type=float,default=10.)
+    parser.add_argument('--attraction-end',type=float,default=30.)
+    parser.add_argument('--attraction-samples',type=int,default=801)
     parser.add_argument('--pair-weight',type=float,default=0.)
     parser.add_argument('--pair-samples',type=int,default=401)
     parser.add_argument('--range-samples',type=int,default=65,

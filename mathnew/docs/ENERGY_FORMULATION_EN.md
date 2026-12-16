@@ -960,3 +960,67 @@ For either coordinate $a$, the entire swept position lies in
 $[p_{Aa}(0)-L_A,p_{Aa}(0)+L_A]$. A pair whose swept intervals are separated
 by more than $r$ in either coordinate cannot contact during this step and can
 be excluded from the step calculation.
+
+## 16. Group attraction during a fixed time window
+
+Let $\mathcal P$ contain each unordered pair of distinct agents in the specified
+ groups once. Choose fixed times $t_q\in[t_a,t_b]\subseteq[0,t_1]$ and positive
+trapezoidal weights $\omega_q$. For $R>0$,
+$$
+\rho_{ABq}=\sqrt{\sum_{a\in\{x,y\}}(p_{Aa}(t_q)-p_{Ba}(t_q))^2},\qquad
+\boxed{E_{\mathrm{attr}}=\sum_q\omega_q\sum_{(A,B)\in\mathcal P}\phi(\rho_{ABq}),}
+$$
+$$
+\boxed{\phi(\rho)=\begin{cases}0,&\rho\le R,\\(\rho-R)^3/3,&\rho>R.\end{cases}}
+$$
+The experiments use $R=2$ m, a $[10,30]$ s window, and 801 samples for a
+40 s horizon. Groups and times remain fixed throughout optimization. The
+attraction weight multiplies the entire expression. Collision retains its
+separate minimum separation. Attraction is a soft penalty; it adds no CCD test.
+
+### 16.1 Scalar derivatives and $C^2$ regularity
+
+$$
+\phi'(\rho)=\begin{cases}0,&\rho\le R,\\(\rho-R)^2,&\rho>R,\end{cases}\qquad
+\phi''(\rho)=\begin{cases}0,&\rho\le R,\\2(\rho-R),&\rho>R.\end{cases}
+$$
+Value, first derivative and second derivative match zero at $R$. The energy is
+constant on $\rho<R$, including coincident positions. Thus it is $C^2$ in
+positions everywhere. With fixed knots and $k_g\ge4$, it is $C^2$ in all controls.
+Its Hessian in positions is positive semidefinite; composition with the temporal
+controls can produce an indefinite control Hessian.
+
+### 16.2 First and second derivatives in individual controls
+
+Write $\Delta_a=p_{Aa}(t_q)-p_{Ba}(t_q)$ and $\sigma_A=1$, $\sigma_B=-1$.
+For $C\in\{A,B\}$, $T_j(t)=N^d_{j,4}(t/t_1)$ and $g_C=\sum_j T_jd^C_j$,
+$$
+\frac{\partial\Delta_a}{\partial P^C_{ib}}=\sigma_C\delta_{ab}N^g_{i,k_g}(g_C),\qquad
+\frac{\partial\Delta_a}{\partial d^C_j}=\sigma_C T_j\sum_i {N^g_{i,k_g}}'(g_C)P^C_{ia},
+$$
+$$
+\frac{\partial^2\Delta_a}{\partial P^C_{ib}\partial d^C_j}
+=\sigma_C\delta_{ab}{N^g_{i,k_g}}'(g_C)T_j,\qquad
+\frac{\partial^2\Delta_a}{\partial d^C_j\partial d^C_h}
+=\sigma_C T_jT_h\sum_i {N^g_{i,k_g}}''(g_C)P^C_{ia}.
+$$
+Pure spatial and mixed-agent second derivatives of $\Delta_a$ vanish.
+For scalar controls $u,v$, summing only active pairs with $\rho>R$,
+$$
+\boxed{\frac{\partial E_{\mathrm{attr}}}{\partial u}
+=\sum_q\omega_q\sum_{\substack{(A,B)\in\mathcal P\\\rho>R}}
+\frac{(\rho-R)^2}{\rho}\sum_a\Delta_a\frac{\partial\Delta_a}{\partial u}.}
+$$
+$$
+\boxed{\begin{aligned}
+\frac{\partial^2 E_{\mathrm{attr}}}{\partial u\partial v}
+=\sum_q\omega_q\sum_{\substack{(A,B)\in\mathcal P\\\rho>R}}\Bigg[
+&\left(\frac{2(\rho-R)}{\rho^2}-\frac{(\rho-R)^2}{\rho^3}\right)
+\left(\sum_a\Delta_a\frac{\partial\Delta_a}{\partial u}\right)
+\left(\sum_b\Delta_b\frac{\partial\Delta_b}{\partial v}\right)\\
+&+\frac{(\rho-R)^2}{\rho}\sum_a\left(
+\frac{\partial\Delta_a}{\partial u}\frac{\partial\Delta_a}{\partial v}
++\Delta_a\frac{\partial^2\Delta_a}{\partial u\partial v}\right)\Bigg].
+\end{aligned}}
+$$
+Inactive pairs contribute exactly zero to the value, gradient and Hessian.

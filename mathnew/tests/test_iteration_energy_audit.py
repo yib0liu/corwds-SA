@@ -77,6 +77,23 @@ class TestIterationEnergyAudit(unittest.TestCase):
         self.assertEqual(values[0, 5], raw_value)
         np.testing.assert_array_equal(gradients[0, 5], raw_gradient)
 
+    def test_attraction_and_collision_remain_separate_terms(self):
+        x = np.tile(self.controls(), (3, 1))
+        x[1, 1:10:2] += .72
+        x[2, 1:10:2] += 4.
+        cfg = self.settings()
+        evaluator = TermEvaluator(cfg, [1., 10., 0., 0.], x[:, 8:10].copy(),
+            pair_weight=3., pair_settings=dict(t1=2., samples=17, minimum_distance=.6,
+                activation_distance=.25, n_g=5, n_d=7, k_g=5),
+            attraction_weight=2., attraction_settings=dict(t1=2., pairs=[(0,2),(1,2)],
+                times=[.2,.7,1.8], maximum_distance=2., n_g=5, n_d=7, k_g=5))
+        values, gradients = evaluator.evaluate(x)
+        value, gradient = evaluator.combined(x)
+        np.testing.assert_allclose(values.sum(), value, rtol=1e-12)
+        np.testing.assert_allclose(gradients.sum(axis=1).ravel(), gradient, rtol=1e-12, atol=1e-11)
+        self.assertGreater(values[:, evaluator.names.index('pair_collision')].sum(), 0.)
+        self.assertGreater(values[:, evaluator.names.index('attraction')].sum(), 0.)
+
     def test_materially_negative_energy_fails_the_audit(self):
         evaluator = self.evaluator(self.settings())
         with patch.object(evaluator, '_call', return_value=(-.1, np.zeros(evaluator.dimension))):

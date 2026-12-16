@@ -517,3 +517,20 @@ verified feasible initial states enter the log-barrier solve. The independent
 fixture audit reports time range, wall gaps, pair gaps, actual physical speeds
 and sampling-refinement diagnostics. The accepted-iterate audit also reports
 pair activation, coupled gradients and sampled separation.
+
+## Group attraction
+
+Section 16 is implemented by `energy.attraction_energy(controls, pairs, times,
+ t1=40., maximum_distance=2., n_g=15, n_d=7, k_g=5)`.
+`pairs` contains distinct unordered agent-index pairs; `times` is a strictly
+increasing float64 array of physical times inside the chosen fixed window.
+The return value is `(energy, control_gradient, global_CSC_hessian)`, including
+cross-agent blocks. The scalar penalty is zero for distance <= R and
+`(distance-R)**3/3` otherwise. Explicit derivatives are tested against autograd.
+
+`src/attraction.py` exposes this evaluator and converts overlapping groups into
+unique pairs. `bench_wall_newton --attraction-weight 1 --attraction-groups FILE`
+uses the same global objective and the existing CCD hooks. Attraction introduces
+no additional feasibility test. Its time nodes join the immutable range-barrier
+grid before optimization. The default attraction window is 10–30 seconds with
+801 samples; all are configurable.

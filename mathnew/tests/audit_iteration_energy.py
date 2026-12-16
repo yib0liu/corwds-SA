@@ -17,6 +17,7 @@ import numpy as np
 from scipy.interpolate import BSpline
 
 from mathnew._cpp import energy
+from mathnew.src import attraction
 from mathnew.tests.visualize_curves import knots
 
 
@@ -28,7 +29,8 @@ class TermEvaluator:
     """Use existing C++ kernels, requesting gradients without Hessians."""
 
     def __init__(self, settings, weights, targets, *, centers=None, geometry=None,
-                 wall_enabled=False, pair_weight=0., pair_settings=None):
+                 wall_enabled=False, pair_weight=0., pair_settings=None,
+                 attraction_weight=0., attraction_settings=None):
         if 'quadrature_rtol' in settings or 'quadrature_atol' in settings:
             raise ValueError('Historical integrated-barrier results require their original code revision')
         self.cfg = {key: value for key, value in settings.items() if key != 'k_d'}
@@ -47,6 +49,11 @@ class TermEvaluator:
         self.names = NAMES+('pair_collision',) if pair_weight else NAMES
         if pair_weight:
             self.term_weights = np.r_[self.term_weights, pair_weight]
+        self.attraction_weight=attraction_weight
+        self.attraction_settings=attraction_settings
+        if attraction_weight:
+            self.names+=('attraction',)
+            self.term_weights=np.r_[self.term_weights,attraction_weight]
         self.minimum_pair_distance = float('inf')
         self.active_pairs = set()
         # Only P0.x, P0.y and d0 are fixed in this experiment family.
@@ -125,10 +132,27 @@ class TermEvaluator:
             v[active] = -(d[active]-h)**2*np.log(d[active]/h)
             w = np.full(cfg['samples'], cfg['t1']/(cfg['samples']-1)); w[[0, -1]] *= .5
             pair_values = v@w*self.pair_weight
-            np.add.at(values[:, -1], a, pair_values/2)
-            np.add.at(values[:, -1], b, pair_values/2)
-            gradients[:, -1] = self.pair_weight*g.reshape(controls.shape)
+            np.add.at(values[:, self.names.index("pair_collision")], a, pair_values/2)
+            np.add.at(values[:, self.names.index("pair_collision")], b, pair_values/2)
+            gradients[:, self.names.index("pair_collision")] = self.pair_weight*g.reshape(controls.shape)
             np.testing.assert_allclose(pair_values.sum(), self.pair_weight*e, rtol=2e-10, atol=2e-9)
+        if self.attraction_weight:
+            cfg=self.attraction_settings
+            e,g,_=attraction.evaluate(controls,derivative_order=1,**cfg)
+            times=np.asarray(cfg['times'])
+            T=BSpline(knots(self.nd,4),np.eye(self.nd),3)(times/cfg['t1'])
+            N=BSpline(knots(self.ng,cfg['k_g']),np.eye(self.ng),cfg['k_g']-1)
+            points=np.array([N(T@row[2*self.ng:])@row[:2*self.ng].reshape(-1,2) for row in controls])
+            weights=np.zeros(len(times));weights[:-1]+=np.diff(times)/2;weights[1:]+=np.diff(times)/2
+            total=0.
+            for a,b in cfg['pairs']:
+                excess=np.linalg.norm(points[a]-points[b],axis=-1)-cfg['maximum_distance']
+                # The piecewise penalty itself, not a clamp of trajectory parameters.
+                v=np.zeros_like(excess);active=excess>0.;v[active]=excess[active]**3/3
+                pair_value=self.attraction_weight*(weights@v)
+                values[a,-1]+=pair_value/2;values[b,-1]+=pair_value/2;total+=pair_value
+            gradients[:,-1]=self.attraction_weight*g.reshape(controls.shape)
+            np.testing.assert_allclose(total,self.attraction_weight*e,rtol=2e-10,atol=2e-9)
         if not np.all(np.isfinite(values)) or not np.all(np.isfinite(gradients)):
             raise ValueError('Nonfinite energy audit result')
         # Keep raw signs: polynomial quadrature near a zero-rate interval can
@@ -151,6 +175,10 @@ class TermEvaluator:
                               derivative_order=1, **self.pair_settings)
             value += self.pair_weight*e
             gradient = gradient+self.pair_weight*g
+        if self.attraction_weight:
+            e,g,_=attraction.evaluate(controls,derivative_order=1,**self.attraction_settings)
+            value+=self.attraction_weight*e
+            gradient=gradient+self.attraction_weight*g
         return value, gradient
 
 
@@ -204,7 +232,8 @@ def audit_iterations(directory):
     evaluator = TermEvaluator(result['settings'], result['weights'], saved['targets'],
                               centers=saved['centers'] if 'centers' in saved else None,
                               geometry=result.get('geometry'), wall_enabled=result['wall_enabled'],
-                              pair_weight=result.get('pair_weight', 0.), pair_settings=result.get('pair_settings'))
+                              pair_weight=result.get('pair_weight', 0.), pair_settings=result.get('pair_settings'),
+                              attraction_weight=result.get('attraction_weight',0.),attraction_settings=result.get('attraction_settings'))
     names = evaluator.names
     if result.get('fixed_controls') != ['P0.x', 'P0.y', 'd0']:
         raise ValueError('This audit expects the saved fixed controls P0.x, P0.y and d0')

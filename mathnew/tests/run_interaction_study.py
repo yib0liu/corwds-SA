@@ -43,6 +43,13 @@ def run_seed(seed, args):
         with np.load(fixtures/f'{mode}.npz') as saved:
             if len(saved['initial']) != args.agents or float(saved['times'][-1]) != args.t1:
                 raise ValueError('Existing fixture has different agent count or physical duration; use a new output directory')
+    groups=fixtures/'groups.json'
+    if args.attraction_weight and not groups.exists():
+        code=execute('groups',['mathnew.tests.build_attraction_groups','--fixture',str(fixtures/'walking.npz'),
+            '--output',str(groups),'--t1',str(args.t1),'--seed',str(seed+401)])
+        if code:return dict(seed=seed,stage='groups',returncode=code,cases=[])
+    attraction_arguments=(['--attraction-weight',str(args.attraction_weight),'--attraction-groups',str(groups)]
+                          if args.attraction_weight else [])
     cases = []
     for mode in args.modes:
         output = root/mode
@@ -55,7 +62,8 @@ def run_seed(seed, args):
                 '--t1', str(args.t1), '--target-mode', 'fixture', '--target-weight', '100',
                 '--reverse-weight', '1000', '--pair-weight', '1',
                 '--range-samples', str(args.samples), '--pair-samples', str(args.samples),
-                '--record-iterates', '--max-iterations', str(args.max_iterations)])
+                '--record-iterates', '--max-iterations', str(args.max_iterations),
+                '--solver',args.solver,*attraction_arguments])
         row = dict(seed=seed, mode=mode, returncode=code, directory=str(output))
         if result_path.exists():
             result = json.loads(result_path.read_text())
@@ -65,7 +73,8 @@ def run_seed(seed, args):
                     or result.get('pair_weight') != 1.
                     or result['weights'] != [1.,100.,1.,1.]
                     or result['settings']['reverse_weight'] != 1000.
-                    or result.get('solver_backend', 'polysolve') != 'polysolve'):
+                    or result.get('solver_backend', 'polysolve') != args.solver
+                    or result.get('attraction_weight',0.) != args.attraction_weight):
                 raise ValueError('Existing result uses a different study configuration; use a new output directory')
             with np.load(fixtures/f'{mode}.npz') as fixture, np.load(output/'curves.npz') as saved:
                 np.testing.assert_array_equal(saved['initial'], fixture['initial'])
@@ -99,6 +108,8 @@ def main():
     parser.add_argument('--t1', type=float, required=True)
     parser.add_argument('--samples', type=int, default=1601)
     parser.add_argument('--max-iterations', type=int, default=4000)
+    parser.add_argument('--solver',choices=['polysolve','trust-region'],default='polysolve')
+    parser.add_argument('--attraction-weight',type=float,default=0.)
     parser.add_argument('--workers', type=int, default=3)
     parser.add_argument('--modes', choices=['mixed', 'walking'], nargs='+',
                         default=['mixed', 'walking'])
