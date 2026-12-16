@@ -54,7 +54,7 @@ def _quadratic_proposal(gradient, hessian, radius, backend, dense_limit):
 def solve(parameters, objective, free, *, solver_params=None, validate=None,
           step_size=None, derivative_orders=False, record_iterates=False,
           iteration_callback=None, parameter_scale=None, direction_filter=None,
-          reference_gradient_norm=None):
+          reference_gradient_norm=None, checkpoint_callback=None):
     """Minimize a joint objective, stopping only on the original gradient tests.
 
     ``max_iterations`` limits trial directions, including rejected trials.
@@ -112,6 +112,8 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
     reference = initial_norm if reference_gradient_norm is None else float(reference_gradient_norm)
     if not np.isfinite(reference) or reference < 0.:
         raise ValueError('reference_gradient_norm must be finite and nonnegative')
+    if checkpoint_callback:
+        checkpoint_callback(x.copy(), reference, 0)
 
     def gradient_status():
         norm = float(np.linalg.norm(gradient[free]))
@@ -201,6 +203,8 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
             change = float(np.linalg.norm(trial-x))
             x, value, gradient, hessian = trial, te, tg, th
             accepted += 1
+            if checkpoint_callback:
+                checkpoint_callback(x.copy(), reference, accepted)
             if record_iterates:
                 snapshots.append(x.copy())
                 snapshot_iterations.append(iteration)

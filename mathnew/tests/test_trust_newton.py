@@ -10,6 +10,21 @@ from mathnew.src.trust_newton import solve
 
 
 class TestTrustNewton(unittest.TestCase):
+    def test_checkpoint_receives_copies_and_original_reference(self):
+        records=[]
+        def objective(x):
+            return .5*x@x,x.copy(),sparse.eye(len(x),format='csc')
+        def checkpoint(x,reference,accepted):
+            records.append((x.copy(),reference,accepted))
+            x[:]=999.  # A diagnostic cannot modify the optimization state.
+        result=solve(np.array([3.,4.]),objective,[0,1],checkpoint_callback=checkpoint,
+                     solver_params={'initial_radius':10.})
+        self.assertEqual(result['status'],'converged')
+        np.testing.assert_allclose(result['parameters'],0.,atol=1e-12)
+        np.testing.assert_array_equal(records[0][0],[3.,4.])
+        self.assertTrue(all(row[1]==5. for row in records))
+        self.assertEqual([r[2] for r in records],list(range(result['iterations']+1)))
+
     def test_coupled_sparse_quadratic_and_fixed_coordinates(self):
         matrix = np.array([[1., 2., 0., 0.], [0., 1., 1., 0.],
                            [0., 0., 1., 1.], [2., 0., 1., 0.]])

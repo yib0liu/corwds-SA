@@ -1,5 +1,6 @@
 """Random scene initialization and joint Newton, with optional sampled walls."""
 import argparse
+import os
 from mathnew.src import attraction
 from functools import partial
 import json
@@ -373,14 +374,25 @@ def run(args):
             accepted_progress=now
     solver_backend=getattr(args,'solver','polysolve')
     optimizer=optimize_joint
+    optimizer_options={}
+    solver_options=dict(max_iterations=args.max_iterations)
     if solver_backend=='trust-region':
         from mathnew.src.trust_newton import solve
         optimizer=solve
+        solver_options['subproblem']=getattr(args,'trust_subproblem','krylov')
+        def checkpoint(parameters,reference_gradient,accepted):
+            interval=getattr(args,'checkpoint_every',100)
+            if interval and accepted%interval==0:
+                temporary=args.output/'checkpoint.tmp.npz'
+                np.savez_compressed(temporary,parameters=parameters,initial=initial,targets=targets,
+                    reference_gradient_norm=reference_gradient,accepted_steps=accepted)
+                os.replace(temporary,args.output/'checkpoint.npz')
+        optimizer_options['checkpoint_callback']=checkpoint
     result=optimizer(initial.ravel(),objective,np.flatnonzero(free.ravel()),
                           validate=validate,step_size=maxstep,derivative_orders=True,
                           record_iterates=getattr(args,'record_iterates',False),
                           iteration_callback=log_iteration,
-                          solver_params=dict(max_iterations=args.max_iterations))
+                          solver_params=solver_options,**optimizer_options)
     elapsed=perf_counter()-started
     accepted_iterates=result.pop('accepted_iterates',None)
     if accepted_iterates is not None:
@@ -489,6 +501,8 @@ def parse_args(argv=None):
     temporal_fit.add_argument('--initial-walking-speed',type=float,help='Refit c_d only: exact starting speed in m/s, approximate uniform walking followed by rest')
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
+    parser.add_argument('--checkpoint-every',type=int,default=100,help='Trust-region accepted steps between diagnostic checkpoints; 0 disables')
+    parser.add_argument('--trust-subproblem',choices=['krylov','exact'],default='krylov')
     parser.add_argument('--solver',choices=['polysolve','trust-region'],default='polysolve',
                         help='Opt-in trust-region comparison; same objective, targets, feasibility hooks and gradient tolerances')
     parser.add_argument('--output',type=Path,default=Path('mathnew/results/circle_softmin_wall'))
