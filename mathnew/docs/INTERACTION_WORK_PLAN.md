@@ -162,6 +162,24 @@ Requested 2026-12-14. Complete each stage before starting the next.
   underway alongside the two original block probes. This is a solver diagnostic,
   not a completed requested 100-agent experiment. The production default solver
   and energy formulas remain unchanged.
+- At the user's request, eight 20-agent cases now run alongside the two
+  original 100-agent probes, without waiting for 100-agent convergence. Four
+  use identical rows selected from the refined 100-agent input: a seed-20261220
+  speed-stratified subset and a subset with stronger initial pair interactions,
+  each with mixed/walking controls. Four use newly constructed paired A* inputs
+  on the random maps with seeds 20261217 and 20261218. Selection precedes
+  optimization; all outcomes will be reported, including failures. The same
+  conditional-Newton/DAQP method, 300-sweep first-pass limit, physical 40 s,
+  weights, 1601 pair samples, 65 wall samples and gradient tolerances are used.
+  Inputs, accepted-update traces and intermediate output are under
+  `/tmp/crowds_pair20_study`. This is an empirical scale/interaction comparison,
+  not a proof that every 20-agent initialization converges.
+- The two-agent grouping diagnostic completed its 20-sweep limit without
+  convergence. An Anderson-acceleration diagnostic exited with signal 11;
+  replaying its saved input with Python fault reporting completed 25 sweeps
+  without reproducing that crash. Its cause remains unverified. A reduced-space
+  joint-direction diagnostic is still running. None of these diagnostic results
+  establishes 100-agent convergence, and no endpoint barrier was added.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.
