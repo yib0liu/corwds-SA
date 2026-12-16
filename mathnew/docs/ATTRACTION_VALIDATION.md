@@ -26,7 +26,7 @@ CCD remain enabled. No trajectory parameter is clamped.
 ## Comparison with the current legacy implementation
 
 This design was derived before reading the legacy attraction formula.
-`math/grad_hess.py::h_attr` uses a one-sided pseudo-Huber penalty
+`math/grad_hess.py::h_attr` and `math/cpp/grad_hess_core.cpp::h_attr_energy` use a one-sided pseudo-Huber penalty
 `R²(sqrt(1 + max(rho-R,0)²/R²) - 1)`. Its force saturates for large separation;
 its second derivative approaches 1 from the active side at R, versus 0 on the
 inactive side. That join is C1, not C2. The new cubic joins through second order,

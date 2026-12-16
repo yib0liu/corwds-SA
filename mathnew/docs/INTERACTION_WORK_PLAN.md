@@ -37,6 +37,26 @@ Temporary work is under `.experiments/pair20_random/`.
   random maps with independent routes. Full-objective 50-agent solves await the
   20-agent complete-objective gate. No new questions are needed from the user.
 
+### Attraction solver diagnostics
+
+An exact-subproblem comparison on seed 20270102 walking uses the same weight
+0.01 and original initialization. At accepted checkpoint 100, the upper time
+barrier contributes gradient norm 32,283 versus attraction 146; the largest
+Hessian diagonal is 3.37e14. The scalar barrier is being evaluated; the issue is
+not an omitted sample in this checkpoint.
+
+An opt-in agent-block trust metric is now compared from the same original input.
+Each agent's Hessian block defines a spectral scale that compresses stiff
+normal directions while retaining soft tangent directions. The transformed
+GLOBAL Hessian keeps all cross-agent blocks. This is not independent-agent
+optimization and adds no constraint, control projection, changed energy or
+stopping tolerance. It is selected with `--trust-metric agent-block`.
+Rank-one barrier/tangent, coupled Hessian, fixed-coordinate and strict-barrier
+CCD tests pass. Numerical experiment outcomes remain pending.
+
+The original diagonal-metric, weight-0.01 seed 20270102 walking run has now
+converged (gradient 9.83e-7). Other full-objective cases remain running.
+
 ## Historical record
 
 Requested 2026-12-14. Complete each stage before starting the next.

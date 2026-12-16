@@ -388,6 +388,8 @@ def run(args):
                     reference_gradient_norm=reference_gradient,accepted_steps=accepted)
                 os.replace(temporary,args.output/'checkpoint.npz')
         optimizer_options['checkpoint_callback']=checkpoint
+        if getattr(args,'trust_metric','diagonal')=='agent-block':
+            optimizer_options['block_sizes']=free.sum(axis=1).tolist()
     result=optimizer(initial.ravel(),objective,np.flatnonzero(free.ravel()),
                           validate=validate,step_size=maxstep,derivative_orders=True,
                           record_iterates=getattr(args,'record_iterates',False),
@@ -502,6 +504,7 @@ def parse_args(argv=None):
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
     parser.add_argument('--checkpoint-every',type=int,default=100,help='Trust-region accepted steps between diagnostic checkpoints; 0 disables')
+    parser.add_argument('--trust-metric',choices=['diagonal','agent-block'],default='diagonal')
     parser.add_argument('--trust-subproblem',choices=['krylov','exact'],default='krylov')
     parser.add_argument('--solver',choices=['polysolve','trust-region'],default='polysolve',
                         help='Opt-in trust-region comparison; same objective, targets, feasibility hooks and gradient tolerances')

@@ -54,7 +54,7 @@ def _quadratic_proposal(gradient, hessian, radius, backend, dense_limit):
 def solve(parameters, objective, free, *, solver_params=None, validate=None,
           step_size=None, derivative_orders=False, record_iterates=False,
           iteration_callback=None, parameter_scale=None, direction_filter=None,
-          reference_gradient_norm=None, checkpoint_callback=None):
+          reference_gradient_norm=None, checkpoint_callback=None, block_sizes=None):
     """Minimize a joint objective, stopping only on the original gradient tests.
 
     ``max_iterations`` limits trial directions, including rejected trials.
@@ -73,6 +73,9 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
                    subproblem='krylov', dense_fallback_limit=1000)
     if solver_params:
         options.update(solver_params)
+    if block_sizes is not None and direction_filter is not None:
+        raise ValueError('Block metric does not support the optional direction filter')
+    options['metric']='agent-block' if block_sizes is not None else 'diagonal'
     if options['subproblem'] not in ('krylov', 'exact'):
         raise ValueError('subproblem must be krylov or exact')
     if not 0. < options['min_radius'] <= options['initial_radius'] <= options['max_radius']:
@@ -138,9 +141,15 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
         trials += 1
         before = perf_counter()
         h = hessian[free][:, free]
-        scale = np.minimum(units[free], 1. / np.sqrt(np.maximum(abs(h.diagonal()), 1e-8)))
-        hs = sparse.diags(scale) @ h @ sparse.diags(scale)
-        gs = scale * gradient[free]
+        if block_sizes is None:
+            scale = np.minimum(units[free], 1. / np.sqrt(np.maximum(abs(h.diagonal()), 1e-8)))
+            transform=sparse.diags(scale,format='csc')
+        else:
+            from .trust_metric import agent_block_scale
+            transform=agent_block_scale(h,units[free],block_sizes)
+            scale=transform.diagonal()
+        hs = transform.T @ h @ transform
+        gs = transform.T @ gradient[free]
         proposal, fallback = _quadratic_proposal(
             gs, hs, radius, options['subproblem'], options['dense_fallback_limit'])
         model_fallbacks += int(fallback)
@@ -149,7 +158,7 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
 
         def make_feasible(scaled_proposal):
             direction = np.zeros_like(x)
-            direction[free] = scale * scaled_proposal
+            direction[free] = transform @ scaled_proposal
             if direction_filter is not None:
                 direction = np.asarray(direction_filter(x.copy(), direction, full_scale.copy()), dtype=float)
                 if direction.shape != x.shape or not np.all(np.isfinite(direction)):
@@ -161,14 +170,15 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
                 raise ValueError('step_size must return a finite fraction in [0,1]')
             if alpha < 1.:
                 alpha *= .9
-            return alpha * direction[free] / scale
+            return (alpha * direction[free] / scale if block_sizes is None
+                    else alpha * scaled_proposal)
 
         chosen = choose_step(gs, hs, proposal, radius, make_feasible=make_feasible)
         model_seconds += perf_counter()-before
         actual = chosen['step']
         predicted = float(chosen['predicted_reduction'])
         trial = x.copy()
-        trial[free] += scale * actual
+        trial[free] += transform @ actual
         row = dict(iteration=iteration, predicted_reduction=predicted,
                    step_source=chosen['source'], boundary=bool(chosen['boundary']),
                    scaled_step_norm=float(np.linalg.norm(actual)), trust_radius=radius)
