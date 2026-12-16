@@ -140,6 +140,10 @@ class TermEvaluator:
                 self.minimum_pair_distance = min(self.minimum_pair_distance, float(rho.min()))
             d = rho-cfg['minimum_distance']
             if np.any(d<=0.):
+                self.failure_data=dict(pair_points=points.copy(),
+                    pair_indices=np.column_stack((a,b)),pair_deltas=delta.copy(),
+                    pair_distances=rho.copy(),pair_gaps=d.copy(),pair_times=times.copy(),
+                    pair_cpp_value=np.asarray(e))
                 raise ValueError('Accepted iterate has infeasible sampled inter-agent distance')
             h = cfg['activation_distance']
             active = d<h

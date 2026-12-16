@@ -131,6 +131,22 @@ class TestIterationEnergyAudit(unittest.TestCase):
         evaluator.evaluate(x)
         self.assertEqual(evaluator.failure_data,{})
 
+    def test_pair_distance_failure_preserves_coordinates_and_distances(self):
+        x=np.tile(self.controls(),(2,1));x[1,1:10:2]+=.72
+        evaluator=TermEvaluator(self.settings(),[0.,0.,0.,0.],x[:,8:10].copy(),
+            pair_weight=1.,pair_settings=dict(t1=2.,samples=17,minimum_distance=.6,
+                activation_distance=.25,n_g=5,n_d=7,k_g=5))
+        with patch('mathnew.tests.audit_iteration_energy.np.hypot',return_value=np.zeros((1,17))):
+            with self.assertRaisesRegex(ValueError,'infeasible sampled'):
+                evaluator.evaluate(x)
+        data=evaluator.failure_data
+        np.testing.assert_array_equal(data['pair_indices'],[[0,1]])
+        np.testing.assert_array_equal(data['pair_distances'],np.zeros((1,17)))
+        np.testing.assert_allclose(data['pair_gaps'],-.6)
+        np.testing.assert_allclose(np.linalg.norm(data['pair_deltas'],axis=-1),.72)
+        np.testing.assert_array_equal(data['pair_deltas'][0],data['pair_points'][0]-data['pair_points'][1])
+        self.assertGreater(data['pair_cpp_value'],0.)
+
     def test_near_contact_values_use_the_recorded_position_arithmetic(self):
         x=np.tile(self.controls(),(2,1))
         x[:,:10]+=20.
