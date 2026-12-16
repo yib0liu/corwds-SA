@@ -91,6 +91,8 @@ def build(args):
     names = np.array(['walking', 'walking', 'stationary', 'slow', 'stop_go',
                       'threshold', 'overspeed_early', 'overspeed_late', 'backward', 'full_progress'])
     categories = names[rng.permutation(np.arange(args.agents)%len(names))]
+    route_seed = getattr(args, 'route_seed', None)
+    route_rng = rng if route_seed is None else np.random.default_rng(route_seed)
     times = np.linspace(0., args.t1, args.samples)
     fit_times = np.linspace(0., args.t1, 2001)
     rows = {mode: [] for mode in ('mixed', 'walking')}
@@ -107,7 +109,7 @@ def build(args):
     dense_basis = bspline.basis(np.linspace(0., 1., 2001), n=15, k=5)
     sampled_basis = bspline.basis(np.linspace(0., 1., 65), n=15, k=5)
     started = perf_counter()
-    for candidate, (cg, audit) in enumerate(spatial_routes(scene, rng, args.max_candidates*50), 1):
+    for candidate, (cg, audit) in enumerate(spatial_routes(scene, route_rng, args.max_candidates*50), 1):
         i = len(audits)
         if i == args.agents:
             break
@@ -176,7 +178,7 @@ def build(args):
         (args.output/mode).mkdir(parents=True, exist_ok=True)
         plot_initialization(args.output/mode, initial, targets, labels,
                             dict(t1=args.t1, n_g=15, n_d=7, k_g=5, k_d=4, v_max=2.), scene)
-    summary = dict(seed=args.seed, agents=args.agents, t1=args.t1, samples=args.samples,
+    summary = dict(seed=args.seed, route_seed=route_seed, agents=args.agents, t1=args.t1, samples=args.samples,
                    minimum_distance=args.minimum_distance, initial_margin=args.initial_margin,
                    scene=str(args.scene), seconds=perf_counter()-started, routes=audits)
     (args.output/'fixture_audit.json').write_text(json.dumps(summary, indent=2))
@@ -187,6 +189,7 @@ if __name__ == '__main__':
     parser.add_argument('--scene', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--seed', type=int, default=20261214)
+    parser.add_argument('--route-seed', type=int, help='Optional independent route proposals; preserves speed categories')
     parser.add_argument('--agents', type=int, default=100)
     parser.add_argument('--t1', type=float, required=True)
     parser.add_argument('--samples', type=int, default=401)

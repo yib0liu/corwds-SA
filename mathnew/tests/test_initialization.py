@@ -9,7 +9,7 @@ from mathnew.tests.visualize_curves import diagnostics
 
 
 class TestInitialization(unittest.TestCase):
-    def test_walking_fit_preserves_geometry_and_physical_start_speed(self):
+    def test_walking_fit_preserves_geometry_and_walks_then_rests(self):
         cg=np.column_stack((np.linspace(2.,14.,15),3.+np.sin(np.linspace(0.,4.,15))))
         original=cg.copy()
         cg.setflags(write=False)
@@ -23,9 +23,20 @@ class TestInitialization(unittest.TestCase):
             self.assertAlmostEqual(cd[-1],.995,places=12)
             _,velocity=reparam_curve.evaluate(times,cg,cd,duration,n_g=15,n_d=7,k_g=5)
             speeds=np.linalg.norm(velocity,axis=1)
-            self.assertAlmostEqual(speeds[0],1.,places=10)
             self.assertGreater(np.median(speeds[times<8.]),.5)
             self.assertLess(speeds[-1],.01)
+
+    def test_walking_fit_can_finish_partway_through_a_long_curve(self):
+        from mathnew.tests.visualize_curves import knots
+        u=knots(15,5)
+        greville=np.array([np.mean(u[i+1:i+5]) for i in range(15)])
+        cg=np.column_stack((80.*greville,np.zeros(15)))
+        times=np.linspace(0.,40.,2001)
+        cd=fit_walking_time_controls(cg,1.,times,40.)
+        p,v=reparam_curve.evaluate(times,cg,cd,40.,n_g=15,n_d=7,k_g=5)
+        self.assertAlmostEqual(cd[-1],.505,places=10)
+        self.assertAlmostEqual(p[-1,0]-p[0,0],40.,places=9)
+        np.testing.assert_allclose(v[:,0],1.,atol=1e-3)
 
     def test_add_overspeed_preserves_geometry_and_stops(self):
         cg=np.column_stack((np.linspace(2.,14.,15),3.+np.sin(np.linspace(0.,4.,15))))

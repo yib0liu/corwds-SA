@@ -64,8 +64,6 @@ def audit(directory, *, t1=40., samples=401, minimum_distance=.6, activation_dis
         np.testing.assert_allclose(actual, reference, rtol=2e-10, atol=2e-9)
         _, velocities = motion(x, np.linspace(0., t1, 2001), t1)
         speeds = np.linalg.norm(velocities, axis=-1)
-        if mode == 'walking':
-            np.testing.assert_allclose(speeds[:, 0], 1., rtol=1e-10, atol=1e-10)
         refined = {}
         for q in (2*samples-1, 4*samples-3):
             positions, _ = motion(x, np.linspace(0., t1, q), t1)
@@ -76,6 +74,7 @@ def audit(directory, *, t1=40., samples=401, minimum_distance=.6, activation_dis
                 independent_value_error=float(abs(actual-reference)),
                 refined_time_grid_minimum_distances=refined,
                 starting_speed_range=[float(speeds[:, 0].min()), float(speeds[:, 0].max())],
+                median_speed_range=[float(np.median(speeds,axis=1).min()),float(np.median(speeds,axis=1).max())],
                 peak_speed_range=[float(speeds.max(axis=1).min()), float(speeds.max())],
                 overspeed_agents=int(np.count_nonzero(speeds.max(axis=1)>2.)),
                 regimes={str(k):int(v) for k, v in zip(*np.unique(fixture['regimes'], return_counts=True))})

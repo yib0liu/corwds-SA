@@ -40,7 +40,7 @@ def fit_time_controls(cg, peak_speed, stop_go, rng, times, t1, *, n_d=7, k_g=5):
 
 
 def fit_walking_time_controls(cg, speed, times, t1, *, start=.005, n_d=7, k_g=5):
-    """Fit c_d to walking then resting; set the initial physical speed exactly.
+    """Fit c_d to approximately constant physical speed, then rest if reached.
 
     Arc-length inversion is used only to construct this initialization. The
     trajectory evaluator remains p(t)=gamma(g(t)). Nonnegative increments are
@@ -56,24 +56,19 @@ def fit_walking_time_controls(cg, speed, times, t1, *, start=.005, n_d=7, k_g=5)
         raise ValueError('Walking initialization requires positive sampled chord lengths')
     # The reference deliberately rests at end after covering the available path.
     desired=np.interp(speed*times,arc,s)
-    tangent=np.linalg.norm(bspline.basis(np.array([start]),n=len(cg),k=k_g,derivative=1)[0]@cg)
-    first_increment=speed*t1/(3*(n_d-3)*tangent) if tangent>0. else np.inf
-    if not 0. < first_increment < end-start:
-        raise ValueError(f'Cannot initialize speed {speed}: required first increment {first_increment}')
     cumulative=np.tril(np.ones((n_d,n_d-1)),-1)
     matrix=bspline.basis(times/t1,n=n_d,k=4)@cumulative
-    base=start+matrix[:,0]*first_increment
-    matrix=matrix[:,1:]
-    remaining=end-start-first_increment
-    fit=minimize(lambda x: .5*np.mean((matrix@x+base-desired)**2),
-                 np.full(n_d-2,remaining/(n_d-2)),
-                 jac=lambda x: matrix.T@(matrix@x+base-desired)/len(times),
+    # Forty seconds at 1 m/s need not reach the end of a longer curve.
+    remaining=desired[-1]-start
+    fit=minimize(lambda x: .5*np.mean((matrix@x+start-desired)**2),
+                 np.full(n_d-1,remaining/(n_d-1)),
+                 jac=lambda x: matrix.T@(matrix@x+start-desired)/len(times),
                  method='SLSQP',bounds=Bounds(0.,np.inf),
-                 constraints=[LinearConstraint(np.ones((1,n_d-2)),remaining,remaining)],
+                 constraints=[LinearConstraint(np.ones((1,n_d-1)),remaining,remaining)],
                  options={'ftol':1e-12,'maxiter':500})
     if not fit.success:
         raise RuntimeError(f'Walking initialization fit failed: {fit.message}')
-    return start+cumulative@np.r_[first_increment,fit.x]
+    return start+cumulative@fit.x
 
 
 def add_overspeed_samples(initial, labels, count, times, t1, rng, *, n_g=15, n_d=7, k_g=5):

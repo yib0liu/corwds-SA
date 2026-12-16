@@ -40,6 +40,27 @@ Requested 2026-12-14. Complete each stage before starting the next.
   formula, normalization, parameters, or correctness criteria.
 - Record accepted energy, gradient norm, step norm, feasibility counters and
   evaluation/CCD cost during the solve, without extra objective evaluations.
+- The first matched Map2 100-agent pair runs did not converge. Both reached
+  4000 iterations: mixed 5416.794 s, relative gradient 0.972294; walking
+  6556.307 s, relative gradient 0.367921. They used the original tolerances.
+  Time-domain trial rejections were 76956 and 127990; final upper gaps reached
+  1.1102230246251565e-16. Maximum global Hessian nonzeros were 185034 and
+  245376 (3700 total controls). Raw intermediate runs remain in /tmp.
+- Sampling diagnosis: the initial 401-node mixed fixture had minimum pair
+  distance 0.622984 m, but 801/1601-node checks found 0.342874 m. This fixture
+  is insufficient for refined validation. Rebuild the paired initialization
+  on 1601 common time nodes and check a finer diagnostic grid.
+- Initialization correction: the walking fit previously fixed the initial
+  instantaneous speed and forced the final progress to 0.995. It now fits the
+  physical-distance reference without fixing that slope, and permits partial
+  progress when 40 seconds at 1 m/s cannot cover the curve. A straight 80 m
+  regression verifies 40 m travel and approximately 1 m/s throughout.
+- Boundary diagnosis: for gap epsilon + a(T-t), the integral of the current
+  compact log barrier tends to 11 h^3/(18 a) at endpoint contact (aT >= h).
+  SymPy verified this finite limit. In the mixed run, agent 27 had endpoint
+  barrier gradient +0.02638 and pair gradient -1.14167 at a gap of 1.11e-16.
+  Adding an explicit endpoint barrier to the existing two range terms is a
+  proposed model change, awaiting the user's preference; it is not implemented.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.
