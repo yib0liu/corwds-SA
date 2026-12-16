@@ -33,6 +33,27 @@ inactive side. That join is C1, not C2. The new cubic joins through second order
 with force `(rho-R)²` above R. These are different objectives; numerical equality
 between old and new attraction is neither expected nor used for validation.
 
+## Numerical method comparisons
+
+The solver always evaluates the complete joint objective and its coupled Hessian.
+`trust_newton.py` offers diagonal, per-agent spectral, and global spectral trust
+metrics. A per-agent metric transforms coordinates in the quadratic subproblem;
+it retains all cross-agent Hessian blocks. Actual objective decrease and the
+enabled wall, pair and time-domain feasibility checks decide acceptance.
+
+`run_attraction_continuation.py` additionally tests a collision-only solution
+followed by attraction weights 0.0001, 0.001, 0.01. The final objective uses 0.01.
+Each stage retains the original geometry, targets, fixed controls and convergence
+reference evaluated at the original fixture for that stage's objective. Reports
+separate baseline cost, intermediate stages and the final solve. A converged
+intermediate stage alone is not a complete-objective success.
+
+Periodic checkpoints preserve accepted controls, original targets and original
+gradient reference. Resuming checks that the physical objective is unchanged.
+Warm starts are a separate explicit option that changes only the starting iterate.
+Plots compare the original fixture and final state; energy audits label the
+individual solve segment they cover.
+
 ## Experiments in progress
 
 Six fresh 20-agent cases use three random obstacle maps and matched mixed/walking
@@ -42,5 +63,11 @@ Attraction weight 1 and 0.01 are compared from identical initial controls; the
 initial attraction energy at weight 1 is 123,408–454,414. Window [10,30] s,
 801 samples. Other weights, original
 targets, 40 s duration, fixed P0/d0, pair CCD and convergence thresholds are
-unchanged. All six use the full coupled trust-region solver. Results will record
-convergence separately from whether the soft attraction achieves the 2 m target.
+unchanged. All six use the full coupled trust-region solver. The initial two
+diagonal-metric batches were interrupted externally; those unfinished runs are
+recorded separately from solver failures. Agent-block and staged-attraction
+comparisons continue. [The retained report](../results/attraction_validation/REPORT.md)
+records convergence separately from whether the soft attraction achieves the
+2 m target. The completed cases have 740 total and 680 free coordinates; their
+Hessians are sparse, so their convergence difficulty cannot be attributed simply
+to a prohibitively large dense matrix.
