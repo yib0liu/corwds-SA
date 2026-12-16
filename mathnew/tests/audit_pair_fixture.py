@@ -28,6 +28,7 @@ def audit(directory, *, t1=40., samples=401, minimum_distance=.6, activation_dis
     directory = Path(directory)
     fixtures = {mode: np.load(directory/f'{mode}.npz') for mode in ('mixed', 'walking')}
     np.testing.assert_array_equal(fixtures['mixed']['initial'][:, :30], fixtures['walking']['initial'][:, :30])
+    np.testing.assert_array_equal(fixtures['mixed']['targets'], fixtures['walking']['targets'])
     scene = fixtures['mixed']
     geometry = dict(radius=float(scene['circle_radius']), beta=float(scene['beta']))
     cg = scene['initial'][:, :30].reshape(-1, 15, 2)
@@ -43,7 +44,6 @@ def audit(directory, *, t1=40., samples=401, minimum_distance=.6, activation_dis
     plotted = {}
     for mode, fixture in fixtures.items():
         x = fixture['initial']
-        np.testing.assert_array_equal(fixture['targets'], cg[:, -1])
         low, high = time_map_bounds(x[:, 30:], n_d=7)
         if np.any(low<=0.) or np.any(high>=1.):
             raise ValueError('Initialization must satisfy strict time-map bounds')

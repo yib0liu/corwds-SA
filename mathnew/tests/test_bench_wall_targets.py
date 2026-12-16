@@ -1,5 +1,6 @@
 """Loading optimized controls must not silently change the geometric target."""
 import inspect
+from argparse import Namespace
 from unittest.mock import patch
 
 import numpy as np
@@ -47,3 +48,36 @@ def test_fixture_targets_reach_actual_objective_unchanged(tmp_path, explicit_end
             bench.run(args)
     np.testing.assert_array_equal(np.load(tmp_path/'result'/'initialization.npz')['targets'], expected)
     np.testing.assert_array_equal(np.load(fixture)['targets'], targets)
+
+
+@pytest.mark.parametrize('resume', [False, True])
+def test_initialization_repair_preserves_source_targets(tmp_path, resume):
+    from mathnew.tests import repair_pair_fixture as repair
+
+    source = tmp_path/'source'
+    source.mkdir()
+    cg = np.column_stack((np.linspace(3., 8., 15), np.full(15, 4.)))
+    controls = np.array([np.r_[row.ravel(), np.linspace(.005, .995, 7)]
+                         for row in (cg, cg+[0., 3.])])
+    targets = np.array([[10., 4.5], [9., 7.5]])
+    centers = np.array([[0., 0.]])
+    scene = tmp_path/'scene.npz'
+    np.savez(scene, centers=centers, circle_radius=.5, beta=30., extent=[0., 30., 0., 30.])
+    np.savez(source/'mixed.npz', initial=controls, targets=targets,
+             regimes=['walking', 'walking'], centers=centers, circle_radius=.5, beta=30.)
+    checkpoint = tmp_path/'checkpoint.npz'
+    resumed = controls.copy()
+    resumed[0, 3:28:2] += .1
+    np.savez(checkpoint, mixed=resumed)
+    args = Namespace(input=source, output=tmp_path/'repaired', scene=scene,
+                     t1=40., samples=9, minimum_distance=.6, seed=1, rounds=0,
+                     resample_geometry=False, resume=checkpoint if resume else None)
+    # Exercise saving and the independent fixture audit with targets away from endpoints.
+    with patch.object(repair, 'plot_initialization'):
+        repair.repair(args)
+    for mode in ('mixed', 'walking'):
+        saved = np.load(args.output/f'{mode}.npz')
+        np.testing.assert_array_equal(saved['targets'], targets)
+        np.testing.assert_array_equal(saved['initial'][:, :30],
+                                      (resumed if resume else controls)[:, :30])
+    np.testing.assert_array_equal(np.load(source/'mixed.npz')['targets'], targets)

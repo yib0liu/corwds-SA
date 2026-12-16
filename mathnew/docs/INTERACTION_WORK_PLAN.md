@@ -193,6 +193,13 @@ Requested 2026-12-14. Complete each stage before starting the next.
   objective. Saved-input audits confirmed unchanged targets for both original
   100-agent runs, all eight 20-agent runs and the two new joint-direction
   diagnostics; the latter already explicitly selected fixture targets.
+- The initialization-repair utility also preserves source fixture targets,
+  including when it resumes a feasibility-fit checkpoint. Its audit compares
+  targets between speed modes without assuming they equal current curve
+  endpoints. Four regression cases now exercise the benchmark objective and
+  fresh/resumed repair output, using targets deliberately different from the
+  loaded endpoints. Existing requested fixtures already used those endpoints
+  as targets, so this correction does not change their inputs.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.

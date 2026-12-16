@@ -34,6 +34,7 @@ def nearby_pairs(points, distance):
 def repair(args):
     source = Path(args.input)
     fixture = np.load(source/'mixed.npz')
+    targets = fixture['targets'].copy()
     reference = fixture['initial'][:, :30].reshape(-1, 15, 2).copy()
     cg = reference.copy()
     categories = fixture['regimes']
@@ -89,10 +90,10 @@ def repair(args):
             for mode, x in initial.items():
                 validate_time_map(x[:, 30:], n_d=7, strict=True)
                 labels = categories if mode=='mixed' else np.array(['walking fit 1 m/s']*len(cg))
-                np.savez_compressed(args.output/f'{mode}.npz', initial=x, targets=reference[:, -1],
+                np.savez_compressed(args.output/f'{mode}.npz', initial=x, targets=targets,
                     regimes=labels, times=fitting_times, centers=centers, **geometry)
                 (args.output/mode).mkdir(exist_ok=True)
-                plot_initialization(args.output/mode,x,reference[:,-1],list(labels),
+                plot_initialization(args.output/mode,x,targets,list(labels),
                     dict(t1=args.t1,n_g=15,n_d=7,k_g=5,k_d=4,v_max=2.),scene)
             result = audit(args.output, t1=args.t1, samples=args.samples,
                            minimum_distance=args.minimum_distance)
