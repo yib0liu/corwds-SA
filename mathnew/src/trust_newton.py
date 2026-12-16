@@ -54,7 +54,8 @@ def _quadratic_proposal(gradient, hessian, radius, backend, dense_limit):
 def solve(parameters, objective, free, *, solver_params=None, validate=None,
           step_size=None, derivative_orders=False, record_iterates=False,
           iteration_callback=None, parameter_scale=None, direction_filter=None,
-          reference_gradient_norm=None, checkpoint_callback=None, block_sizes=None):
+          reference_gradient_norm=None, checkpoint_callback=None, block_sizes=None,
+          linear_constraints=None):
     """Minimize a joint objective, stopping only on the original gradient tests.
 
     ``max_iterations`` limits trial directions, including rejected trials.
@@ -151,8 +152,13 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
             scale=transform.diagonal()
         hs = transform.T @ h @ transform
         gs = transform.T @ gradient[free]
-        proposal, fallback = _quadratic_proposal(
-            gs, hs, radius, options['subproblem'], options['dense_fallback_limit'])
+        if linear_constraints is None:
+            proposal, fallback = _quadratic_proposal(
+                gs, hs, radius, options['subproblem'], options['dense_fallback_limit'])
+        else:
+            from .trust_constraints import constrained_proposal
+            matrix,lower,upper=linear_constraints(x,free)
+            proposal,fallback=constrained_proposal(gs,hs,radius,matrix@transform,lower,upper)
         model_fallbacks += int(fallback)
         full_scale = np.array(units, copy=True)
         full_scale[free] = scale

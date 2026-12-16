@@ -397,9 +397,22 @@ def run(args):
         from mathnew.src.block_polish import polish
         if reference_gradient is None:
             reference_gradient=float(np.linalg.norm(objective(initial.ravel(),derivative_order=1)[1][free.ravel()]))
+        linear_constraints=None
+        if getattr(args,'polish_time_aware',False) and weights[3]!=0.:
+            from scipy.interpolate import BSpline
+            from mathnew.tests.visualize_curves import knots
+            T=BSpline(knots(nd,4),np.eye(nd),3)(range_nodes)
+            A=sparse.kron(sparse.eye(args.agents),sparse.hstack([sparse.csr_matrix((len(T),2*ng)),
+                sparse.csr_matrix(T)]),format='csr')
+            def linear_constraints(x,indices):
+                low,high=sampled_time_gaps(x.reshape(-1,D)[:,2*ng:],n_d=nd,time_nodes=range_nodes)
+                return A[:,indices],-.99*low.ravel(),.99*high.ravel()
         start,polishing=polish(start,objective,free,rounds=args.polish_blocks,
             trials=args.polish_trials,validate=validate,step_size=maxstep,
-            record_iterates=getattr(args,'record_iterates',False))
+            record_iterates=getattr(args,'record_iterates',False),linear_constraints=linear_constraints)
+        polishing['time_aware_directions']=linear_constraints is not None
+        (args.output/'block_polish.json').write_text(json.dumps(
+            {k:v for k,v in polishing.items() if k!='snapshots'},indent=2)+'\n')
     optimizer=optimize_joint
     optimizer_options={}
     solver_options=dict(max_iterations=args.max_iterations)
@@ -557,6 +570,7 @@ def parse_args(argv=None):
     parser.add_argument('--warm-start',type=Path,help='curves.npz final state; original fixture, targets and fixed controls must match')
     parser.add_argument('--polish-blocks',type=int,default=0,help='Optional largest-gradient-agent conditional rounds before the joint solve')
     parser.add_argument('--polish-trials',type=int,default=40,help='Trust trials per conditional round')
+    parser.add_argument('--polish-time-aware',action='store_true',help='Include existing sampled time-domain limits in conditional quadratic directions')
     parser.add_argument('--resume',type=Path,help='Accepted-state checkpoint; original fixture, targets and objective must match')
     parser.add_argument('--checkpoint-every',type=int,default=100,help='Trust-region accepted steps between diagnostic checkpoints; 0 disables')
     parser.add_argument('--trust-metric',choices=['diagonal','agent-block','global-spectral'],default='diagonal')

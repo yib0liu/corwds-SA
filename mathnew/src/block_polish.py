@@ -5,7 +5,7 @@ from .trust_newton import solve
 
 
 def polish(parameters, objective, free, *, rounds=4, trials=40,
-           validate=None, step_size=None, record_iterates=False):
+           validate=None, step_size=None, record_iterates=False,linear_constraints=None):
     """Update the agent with the largest free-gradient norm at each round.
 
     The full coupled objective and global CCD evaluate every candidate. Other
@@ -27,6 +27,7 @@ def polish(parameters, objective, free, *, rounds=4, trials=40,
         before=x.copy()
         result=solve(x,objective,np.flatnonzero(selected.ravel()),validate=validate,
             step_size=step_size,derivative_orders=True,record_iterates=record_iterates,
+            linear_constraints=linear_constraints,
             block_sizes=[int(selected.sum())],solver_params=dict(max_iterations=trials,
                 grad_norm_tol=1e-8,rel_grad_norm_tol=0.))
         x=result['parameters']
