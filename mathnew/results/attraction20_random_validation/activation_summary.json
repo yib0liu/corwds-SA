@@ -1,0 +1,134 @@
+[
+  {
+    "seed": 20261231,
+    "mode": "mixed",
+    "terms": {
+      "squared_length": true,
+      "target": true,
+      "speed": true,
+      "lower": true,
+      "upper": true,
+      "reverse": true,
+      "wall": true,
+      "pair_collision": true,
+      "attraction": true
+    },
+    "snapshot_counts": [
+      588,
+      520,
+      191,
+      1900
+    ],
+    "scope": "Collision baseline and all three attraction solve segments; accepted states only."
+  },
+  {
+    "seed": 20261231,
+    "mode": "walking",
+    "terms": {
+      "squared_length": true,
+      "target": true,
+      "speed": true,
+      "lower": true,
+      "upper": true,
+      "reverse": true,
+      "wall": true,
+      "pair_collision": true,
+      "attraction": true
+    },
+    "snapshot_counts": [
+      489,
+      957,
+      452,
+      390
+    ],
+    "scope": "Collision baseline and all three attraction solve segments; accepted states only."
+  },
+  {
+    "seed": 20270101,
+    "mode": "mixed",
+    "terms": {
+      "squared_length": true,
+      "target": true,
+      "speed": true,
+      "lower": true,
+      "upper": true,
+      "reverse": true,
+      "wall": true,
+      "pair_collision": true,
+      "attraction": true
+    },
+    "snapshot_counts": [
+      462,
+      1622,
+      112,
+      164
+    ],
+    "scope": "Collision baseline and all three attraction solve segments; accepted states only."
+  },
+  {
+    "seed": 20270101,
+    "mode": "walking",
+    "terms": {
+      "squared_length": true,
+      "target": true,
+      "speed": true,
+      "lower": true,
+      "upper": true,
+      "reverse": true,
+      "wall": true,
+      "pair_collision": true,
+      "attraction": true
+    },
+    "snapshot_counts": [
+      271,
+      104,
+      136,
+      115
+    ],
+    "scope": "Collision baseline and all three attraction solve segments; accepted states only."
+  },
+  {
+    "seed": 20270102,
+    "mode": "mixed",
+    "terms": {
+      "squared_length": true,
+      "target": true,
+      "speed": true,
+      "lower": true,
+      "upper": true,
+      "reverse": true,
+      "wall": true,
+      "pair_collision": true,
+      "attraction": true
+    },
+    "snapshot_counts": [
+      399,
+      176,
+      256,
+      1256
+    ],
+    "scope": "Collision baseline and all three attraction solve segments; accepted states only."
+  },
+  {
+    "seed": 20270102,
+    "mode": "walking",
+    "terms": {
+      "squared_length": true,
+      "target": true,
+      "speed": true,
+      "lower": true,
+      "upper": true,
+      "reverse": true,
+      "wall": true,
+      "pair_collision": true,
+      "attraction": true
+    },
+    "snapshot_counts": [
+      259,
+      149,
+      83,
+      163
+    ],
+    "scope": "Collision baseline and all three attraction solve segments; accepted states only."
+  }
+]

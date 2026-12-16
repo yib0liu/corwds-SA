@@ -32,4 +32,4 @@ Attraction is a soft penalty. Distances below report exactly its pair/time sampl
 | 20270102 | mixed | 11.073 | 2.601 | 7.631 | 37.54% |
 | 20270102 | walking | 6.675 | 2.266 | 4.719 | 40.23% |
 
-Per-case directories contain the final paths, 40 s animations, original fixture and targets, full solver traces and intermediate-stage data. Offline energy audits are being completed for the two longest final traces; all kernels and derivative tests passed before these runs. The 50-agent extension has started.
+Per-case directories contain the final paths, 40 s animations, original fixture and targets, full solver traces and intermediate-stage data. Every retained collision baseline and attraction stage passed its accepted-state energy audit. All nine terms were positive somewhere in each complete pipeline; see `activation_summary.json`. The audit uses the optimizer’s C++ position arithmetic near contact. Independent symbolic/autograd derivative tests remain separate and passed. The 50-agent extension has started.
