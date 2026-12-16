@@ -21,13 +21,17 @@
       "seed": 20261231,
       "mode": "walking",
       "status": "converged",
-      "retained": false,
+      "retained": true,
       "steps": 974,
       "trials": 1196,
       "seconds": 781.1979987489758,
       "gradient_norm": 8.127967097124642e-07,
       "relative_gradient_norm": 3.9283860161586985e-10,
-      "converged": true
+      "converged": true,
+      "all_eight_terms_activated": true,
+      "minimum_recorded_pair_distance": 0.602173053710497,
+      "hessian_nnz": 84501,
+      "directory": "20261231/walking"
     },
     {
       "seed": 20270101,
@@ -84,5 +88,5 @@
       "retained": false
     }
   ],
-  "retained_cases": 4
+  "retained_cases": 5
 }
