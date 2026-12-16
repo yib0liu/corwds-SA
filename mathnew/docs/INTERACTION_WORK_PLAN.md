@@ -158,28 +158,29 @@ Requested 2026-12-14. Complete each stage before starting the next.
   and three moving agents, several control counts and both spatial orders.
   A temporary greedy two-agent grouping probe passed its five-agent preflight
   in 14 sweeps / 90 group updates, 3.530 s, gradient 9.59e-7, with plots and
-  animation saved. A 20-sweep diagnostic on a saved 100-agent walking state is
-  underway alongside the two original block probes. This is a solver diagnostic,
-  not a completed requested 100-agent experiment. The production default solver
-  and energy formulas remain unchanged.
-- At the user's request, eight 20-agent cases now run alongside the two
+  animation saved. The 20-sweep diagnostic on a saved 100-agent walking state
+  did not converge and was later excluded because its checkpoint wrapper
+  changed targets, as recorded below. The production default solver and energy
+  formulas remain unchanged.
+- At the user's request, eight 20-agent cases were run alongside the two
   original 100-agent probes, without waiting for 100-agent convergence. Four
   use identical rows selected from the refined 100-agent input: a seed-20261220
   speed-stratified subset and a subset with stronger initial pair interactions,
   each with mixed/walking controls. Four use newly constructed paired A* inputs
   on the random maps with seeds 20261217 and 20261218. Selection precedes
-  optimization; all outcomes will be reported, including failures. The same
-  conditional-Newton/DAQP method, 300-sweep first-pass limit, physical 40 s,
+  optimization; all outcomes, including incomplete phases, are retained in the
+  aggregate below. The same conditional-Newton/DAQP method,
+  300-sweep first-pass limit, physical 40 s,
   weights, 1601 pair samples, 65 wall samples and gradient tolerances are used.
   Inputs, accepted-update traces and intermediate output are under
-  `/tmp/crowds_pair20_study`. This is an empirical scale/interaction comparison,
-  not a proof that every 20-agent initialization converges.
+  `/tmp/crowds_pair20_study`.
 - The two-agent grouping diagnostic completed its 20-sweep limit without
   convergence. An Anderson-acceleration diagnostic exited with signal 11;
   replaying its saved input with Python fault reporting completed 25 sweeps
-  without reproducing that crash. Its cause remains unverified. A reduced-space
-  joint-direction diagnostic is still running. None of these diagnostic results
-  establishes 100-agent convergence, and no endpoint barrier was added.
+  without reproducing that crash. Its cause remains unverified. The reduced-space
+  joint-direction diagnostic was stopped after the target-preservation error
+  below was identified. None of these diagnostics establishes 100-agent
+  convergence, and no endpoint barrier was added.
 - Target-preservation correction: the benchmark previously defaulted to
   replacing fixture targets with the loaded curve endpoints. Four temporary
   walking-checkpoint diagnostics (grouping, Anderson, Anderson replay and
@@ -200,6 +201,55 @@ Requested 2026-12-14. Complete each stage before starting the next.
   fresh/resumed repair output, using targets deliberately different from the
   loaded endpoints. Existing requested fixtures already used those endpoints
   as targets, so this correction does not change their inputs.
+
+### Completed 20-agent comparison
+
+All eight first phases reached their 300-sweep conditional-Newton/DAQP limit
+without meeting the gradient criterion. Joint trust-region continuations then
+reached the original criterion in all eight cases: four absolute and four
+relative. The full coupled objective and its cross-agent Hessian terms were
+retained. No energy formula, weight, fixed control or endpoint barrier was added
+for these continuations.
+
+| Case | Initial speed | Gradient after 300 sweeps | Final gradient norm | Final relative gradient | Criterion | Accumulated time (s) |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| Map2 speed-stratified | Mixed | 5.5180e-3 | 1.4670e-6 | 9.6052e-11 | Relative | 296.29 |
+| Map2 speed-stratified | Approximately 1 m/s | 9.4382e-4 | 7.9893e-7 | 8.5803e-9 | Absolute | 412.06 |
+| Map2 stronger interactions | Mixed | 4.2494e-2 | 1.8088e-6 | 8.6692e-11 | Relative | 368.12 |
+| Map2 stronger interactions | Approximately 1 m/s | 3.5049e-1 | 8.9763e-7 | 9.3535e-10 | Absolute | 442.30 |
+| Random map 20261217 | Mixed | 3.3306e-4 | 1.5753e-6 | 6.7237e-11 | Relative | 310.58 |
+| Random map 20261217 | Approximately 1 m/s | 1.1567e-3 | 8.6739e-7 | 9.5676e-9 | Absolute | 226.04 |
+| Random map 20261218 | Mixed | 2.4672e-2 | 4.8643e-6 | 9.4895e-11 | Relative | 265.29 |
+| Random map 20261218 | Approximately 1 m/s | 1.4733e-2 | 2.4021e-7 | 2.8739e-10 | Absolute | 214.24 |
+
+The stopping thresholds remain absolute gradient norm <= 1e-6 **or** relative
+gradient norm <= 1e-10. The relative denominator is each original fixture's
+initial gradient norm, carried through every restart, not the checkpoint's
+gradient norm. Saved chain audits confirm original targets and P0.x/P0.y/d0
+were preserved throughout all phases.
+
+Three first trust-region continuations (Map2 stratified mixed, Map2 dense mixed,
+and random-20261217 mixed) stopped with `step_too_small`. Two others (Map2
+stratified walking and Map2 dense walking) reached their continuation trial
+limit. They subsequently passed after continuation with a refreshed quadratic
+model or a model-decrease safeguard. These incomplete phases are included in
+the table's times; each time is the sum of all sequential phases for that case.
+Cases ran concurrently, so these times are not isolated performance benchmarks.
+Coordinate sweeps and accepted joint steps are different iteration units and
+are recorded separately in each result's `continuation_stages`.
+
+Local output: `results/pair20_scale_study/`, with `mixed` and `walking` runs under
+each of `map2_stratified`, `map2_dense`, `random_20261217` and `random_20261218`.
+Each contains original-to-final path plots, physical-time animations, results
+and chain records. These raw
+multi-case outputs remain local and are not included in the code commit.
+This establishes convergence under the recorded criterion for these eight
+initializations; it does not prove universal convergence or local minimality.
+The two required 100-agent collision cases remain pending. Attraction has not
+started.
+
+### Remaining collision gate
+
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.
