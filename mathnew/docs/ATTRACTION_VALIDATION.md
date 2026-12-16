@@ -82,6 +82,16 @@ variant converged from the same checkpoint in 398.06 s, versus 362.49 s for join
 continuation alone. It is an auxiliary comparison, not part of the retained
 six-case pipeline.
 
+For the 50-agent extension, a frozen seed-20270101 mixed checkpoint has full
+gradient norm 858.23; three agents contribute norms 435–536, predominantly from
+the lower time barrier. The joint proposal's sampled time-domain cap is 0.01364.
+An additional opt-in `--polish-time-only` comparison restricts each conditional
+update to that agent's free temporal controls before resuming the full joint
+solve. It can be combined with `--polish-time-aware`. Spatial controls and other
+agents are held fixed only during the prepass; all coupled energies and CCD
+still evaluate each candidate. The original full-gradient test decides final
+convergence. This is an auxiliary experiment, not yet a selected pipeline.
+
 ## Random initialization validation
 
 Six fresh 20-agent cases use three random obstacle maps and matched mixed/walking

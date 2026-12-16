@@ -409,7 +409,8 @@ def run(args):
                 return A[:,indices],-.99*low.ravel(),.99*high.ravel()
         start,polishing=polish(start,objective,free,rounds=args.polish_blocks,
             trials=args.polish_trials,validate=validate,step_size=maxstep,
-            record_iterates=getattr(args,'record_iterates',False),linear_constraints=linear_constraints)
+            record_iterates=getattr(args,'record_iterates',False),linear_constraints=linear_constraints,
+            columns=np.arange(2*ng,D) if getattr(args,'polish_time_only',False) else None)
         polishing['time_aware_directions']=linear_constraints is not None
         (args.output/'block_polish.json').write_text(json.dumps(
             {k:v for k,v in polishing.items() if k!='snapshots'},indent=2)+'\n')
@@ -571,6 +572,7 @@ def parse_args(argv=None):
     parser.add_argument('--polish-blocks',type=int,default=0,help='Optional largest-gradient-agent conditional rounds before the joint solve')
     parser.add_argument('--polish-trials',type=int,default=40,help='Trust trials per conditional round')
     parser.add_argument('--polish-time-aware',action='store_true',help='Include existing sampled time-domain limits in conditional quadratic directions')
+    parser.add_argument('--polish-time-only',action='store_true',help='Update only temporal controls during the optional conditional prepass')
     parser.add_argument('--resume',type=Path,help='Accepted-state checkpoint; original fixture, targets and objective must match')
     parser.add_argument('--checkpoint-every',type=int,default=100,help='Trust-region accepted steps between diagnostic checkpoints; 0 disables')
     parser.add_argument('--trust-metric',choices=['diagonal','agent-block','global-spectral'],default='diagonal')
