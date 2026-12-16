@@ -20,26 +20,33 @@ def knots(n, k):
     return np.r_[np.zeros(k), np.arange(1, n-k+1)/(n-k+1), np.ones(k)]
 
 
-def diagnostics(controls, cfg, targets):
+def diagnostics(controls, cfg, targets, *, allow_invalid=False):
     times = np.linspace(0., cfg['t1'], 2001)
     temporal = BSpline(knots(cfg['n_d'], cfg['k_d']), np.eye(cfg['n_d']), cfg['k_d']-1)
     T = temporal(times/cfg['t1']); Tt = temporal(times/cfg['t1'], nu=1)/cfg['t1']
     spatial = BSpline(knots(cfg['n_g'], cfg['k_g']), np.eye(cfg['n_g']), cfg['k_g']-1)
-    positions, speeds, ranges, derivatives = [], [], [], []
-    for row in controls:
+    positions, speeds, ranges, derivatives, invalid = [], [], [], [], []
+    for agent, row in enumerate(controls):
         cg, cd = row[:2*cfg['n_g']].reshape(-1, 2), row[2*cfg['n_g']:]
         s, st = T@cd, Tt@cd
         # Diagnostic evaluation never clips or extrapolates an invalid map.
-        if np.any(s < 0) or np.any(s > 1):
+        valid = np.isfinite(s) & (s >= 0) & (s <= 1)
+        if not valid.all() and not allow_invalid:
             raise ValueError(f'Dense time map outside [0,1]: {s.min()}, {s.max()}')
-        positions.append(spatial(s)@cg)
-        speeds.append(np.linalg.norm((spatial(s, nu=1)@cg)*st[:, None], axis=1))
+        invalid.extend(dict(agent=agent, time=float(times[q]), g=float(s[q]))
+                       for q in np.flatnonzero(~valid))
+        p = np.full((len(times), 2), np.nan)
+        v = np.full(len(times), np.nan)
+        p[valid] = spatial(s[valid])@cg
+        v[valid] = np.linalg.norm((spatial(s[valid], nu=1)@cg)*st[valid, None], axis=1)
+        positions.append(p); speeds.append(v)
         ranges.extend((s.min(), s.max())); derivatives.append(st.min())
     positions, speeds = np.array(positions), np.array(speeds)
-    return dict(max_speed=float(speeds.max()), min_speed=float(speeds.min()),
-                agents_over_limit=int(np.sum(speeds.max(axis=1) > cfg['v_max'])),
+    return dict(max_speed=float(np.nanmax(speeds)), min_speed=float(np.nanmin(speeds)),
+                agents_over_limit=int(np.sum(np.any(speeds > cfg['v_max'], axis=1))),
                 min_g=float(min(ranges)), max_g=float(max(ranges)), min_g_dot=float(min(derivatives)),
-                max_target_error=float(np.linalg.norm(positions[:, -1]-targets, axis=1).max())), positions, speeds
+                max_target_error=float(np.nanmax(np.linalg.norm(positions[:, -1]-targets, axis=1))),
+                invalid_time_samples=invalid), positions, speeds
 
 
 def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, groups=None):
@@ -51,12 +58,12 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
     def dot_colors(speeds):
         result=colors.copy();result[speeds>cfg['v_max']]=to_rgba('#d62728');return result
     data = {'Initial': diagnostics(initial, cfg, targets)}
-    invalid = {}
     for name, controls in finals.items():
-        try:
-            data[name] = diagnostics(controls, cfg, targets)
-        except ValueError as error:
-            invalid[name] = str(error)
+        data[name] = diagnostics(controls, cfg, targets, allow_invalid=True)
+    (output/'visualization_diagnostics.json').write_text(json.dumps(dict(
+        scope='2001 display time samples; distinct from optimization nodes',
+        invalid_policy='No clipping or extrapolation; invalid positions are omitted.',
+        states={name:values[0] for name,values in data.items()}), indent=2)+'\n')
     names = ('Initial', *finals)
     fig, axes = plt.subplots(1, len(names), figsize=(6*len(names), 6), constrained_layout=True, squeeze=False)
     axes = axes.ravel()
@@ -65,12 +72,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
     all_controls = {'Initial': initial, **finals}
     dots = []
     for ax, name in zip(axes, names):
-        if name in invalid:
-            ax.set_title(name)
-            ax.text(.5, .5, 'Invalid time map\nNo trajectory extrapolated',
-                    transform=ax.transAxes, ha='center', va='center')
-            continue
-        _, positions, speeds = data[name]
+        summary, positions, speeds = data[name]
         if scene is not None:
             ax.contourf(scene['grid_axis'], scene['grid_axis'], scene['sdf'],
                         levels=[scene['sdf'].min()-1, 0], colors=['.8'])
@@ -83,10 +85,16 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
         dots.append(ax.scatter(positions[:, 0, 0], positions[:, 0, 1], s=35 if size == 1 else 12,
                                c=dot_colors(speeds[:,0])))
         ax.set(title=name, xlabel='x (m)', ylabel='y (m)', aspect='equal')
+        if summary['invalid_time_samples']:
+            bad = summary['invalid_time_samples']
+            agents = len({point['agent'] for point in bad})
+            ax.text(.02, .02, f'Omitted out-of-range samples: {len(bad)} | affected agents: {agents}',
+                    transform=ax.transAxes, fontsize=8, color='darkred',
+                    bbox=dict(facecolor='white', alpha=.9, edgecolor='none'))
         ax.grid(alpha=.15)
     all_positions = np.concatenate([d[1].reshape(-1, 2) for d in data.values()])
-    lo = np.minimum(all_positions.min(axis=0), targets.min(axis=0))-.5
-    hi = np.maximum(all_positions.max(axis=0), targets.max(axis=0))+.5
+    lo = np.minimum(np.nanmin(all_positions, axis=0), targets.min(axis=0))-.5
+    hi = np.maximum(np.nanmax(all_positions, axis=0), targets.max(axis=0))+.5
     if scene is not None:
         lo = scene['extent'][[0, 2]]
         hi = scene['extent'][[1, 3]]
@@ -149,7 +157,8 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
                         '-loop', '0', str(output/f'motion_{size}.gif')], check=True)
     fig, ax = plt.subplots(figsize=(8, 4), constrained_layout=True)
     for name, (_, _, speeds) in data.items():
-        ax.plot(np.linspace(0, cfg['t1'], 2001), speeds.max(axis=0), label=name)
+        maximum = np.ma.masked_invalid(speeds).max(axis=0).filled(np.nan)
+        ax.plot(np.linspace(0, cfg['t1'], 2001), maximum, label=name)
     ax.axhline(cfg['v_max'], c='black', ls='--', label='Speed limit')
     ax.set(xlabel='Time (s)', ylabel='Maximum speed across agents (m/s)')
     ax.legend(); ax.grid(alpha=.2)
