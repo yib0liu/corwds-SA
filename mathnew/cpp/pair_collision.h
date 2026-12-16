@@ -27,4 +27,9 @@ EnergyResult pair_collision_block_energy(const std::vector<double>& cg,
 double pair_collision_step_size(const std::vector<double>& controls0,
     const std::vector<double>& controls1,double t1,int samples,double minimum_distance,
     int n_g,int n_d,int k_g,double fraction);
+
+// One moving agent against cached fixed positions at the same time samples.
+double pair_collision_block_step_size(const std::vector<double>& cg0,const std::vector<double>& cd0,
+    const std::vector<double>& cg1,const std::vector<double>& cd1,const std::vector<double>& other_positions,
+    double t1,int samples,double minimum_distance,int n_g,int n_d,int k_g,double fraction);
 }

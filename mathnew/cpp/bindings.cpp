@@ -259,6 +259,23 @@ PYBIND11_MODULE(_cpp, m) {
      py::arg("activation_distance")=.25,py::arg("n_g")=15,py::arg("n_d")=7,
      py::arg("k_g")=5,py::arg("derivative_order")=2,
      "Exact one-agent restriction of pair collision with other sampled positions held fixed.");
+  energy.def("pair_collision_block_step_size", [energy_controls](Array cg0,Array cd0,Array cg1,Array cd1,
+              Array other_positions,double t1,int samples,double minimum_distance,
+              int n_g,int n_d,int k_g,double fraction) {
+    energy_controls(cg0,cd0,n_g,n_d);energy_controls(cg1,cd1,n_g,n_d);
+    if(other_positions.ndim()!=3 || other_positions.shape(1)!=samples || other_positions.shape(2)!=2)
+      throw py::value_error("Expected fixed other positions (other_agents,samples,2)");
+    py::gil_scoped_release release;
+    return mathnew::pair_collision_block_step_size({cg0.data(),cg0.data()+cg0.size()},
+        {cd0.data(),cd0.data()+cd0.size()},{cg1.data(),cg1.data()+cg1.size()},
+        {cd1.data(),cd1.data()+cd1.size()},
+        {other_positions.data(),other_positions.data()+other_positions.size()},
+        t1,samples,minimum_distance,n_g,n_d,k_g,fraction);
+  },py::arg("c_g0").noconvert(),py::arg("c_d0").noconvert(),
+     py::arg("c_g1").noconvert(),py::arg("c_d1").noconvert(),py::arg("other_positions").noconvert(),
+     py::kw_only(),py::arg("t1"),py::arg("samples")=401,py::arg("minimum_distance")=.6,
+     py::arg("n_g")=15,py::arg("n_d")=7,py::arg("k_g")=5,py::arg("fraction")=.99,
+     "Conservative one-agent CCD against cached positions at the same physical times.");
   energy.def("circle_sdf", [](Array points, Array centers, double circle_radius, double beta) {
     if(points.ndim()!=2 || points.shape(1)!=2 || centers.ndim()!=2 || centers.shape(1)!=2)
       throw py::value_error("Expected points (Q,2) and centers (M,2)");

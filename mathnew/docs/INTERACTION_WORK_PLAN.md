@@ -143,6 +143,14 @@ Requested 2026-12-14. Complete each stage before starting the next.
   CCD or add a new energy. Tests check the extrema against SciPy, all supported
   temporal control counts, batched constant maps and a violation between the
   original 65 samples.
+- Conditional one-agent CCD now has a C++ interface, sharing motion bounds and
+  the conservative advancement formula with joint CCD. Its step fractions match
+  joint CCD when only that agent moves, including nonlinear geometry/time
+  updates. Crossing, tiny-gap departure and invalid-input tests pass; the pair,
+  symbolic and time-domain suites contain 27 passing tests. One 100-agent,
+  1601-node cached CCD call measured 3.74 ms versus NumPy's 10.04 ms (25-repeat
+  medians). Running probes keep their previously loaded evaluator; this timing
+  is not an end-to-end solver speedup.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.

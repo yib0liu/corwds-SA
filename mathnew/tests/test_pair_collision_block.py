@@ -9,6 +9,53 @@ from mathnew.tests.test_pair_collision import fixture
 
 
 class TestPairCollisionBlock(unittest.TestCase):
+    def test_block_ccd_matches_joint_ccd_with_one_moving_agent(self):
+        rng = np.random.default_rng(84)
+        for ng, nd, kg in ((5, 5, 4), (7, 7, 5), (15, 7, 5)):
+            start = fixture(ng, nd)
+            cfg = dict(t1=3.7, samples=41, n_g=ng, n_d=nd, k_g=kg)
+            times = cfg['t1']*(np.arange(cfg['samples'])/(cfg['samples']-1))
+            positions = np.array([reparam_curve.evaluate(
+                times, row[:2*ng].reshape(ng, 2).copy(), row[2*ng:].copy(),
+                cfg['t1'], n_g=ng, n_d=nd, k_g=kg)[0] for row in start])
+            for agent in range(len(start)):
+                end = start.copy()
+                end[agent, :2*ng] += rng.normal(0., 1., 2*ng)
+                end[agent, 2*ng:] = rng.uniform(.1, .9, nd)
+                other = np.delete(positions, agent, axis=0).copy()
+                cap = energy.pair_collision_block_step_size(
+                    start[agent, :2*ng].reshape(ng, 2).copy(), start[agent, 2*ng:].copy(),
+                    end[agent, :2*ng].reshape(ng, 2).copy(), end[agent, 2*ng:].copy(),
+                    other, **cfg)
+                joint = energy.pair_collision_step_size(start, end, **cfg)
+                np.testing.assert_allclose(cap, joint, rtol=1e-10, atol=1e-12)
+                for alpha in np.linspace(0., cap, 21):
+                    energy.pair_collision_energy(
+                        np.ascontiguousarray(start+alpha*(end-start)), derivative_order=0, **cfg)
+
+    def test_block_ccd_blocks_crossing_and_allows_departure(self):
+        cg = np.tile([-1., 0.], (7, 1))
+        cd = np.full(7, .5)
+        other = np.zeros((1, 17, 2))
+        cfg = dict(t1=40., samples=17, n_g=7, n_d=7, k_g=5)
+        end = -cg
+        cap = energy.pair_collision_block_step_size(cg, cd, end, cd, other, **cfg)
+        self.assertGreater(cap, .19)
+        self.assertLess(cap, .2)  # First contact at alpha=(1-.6)/2.
+        cg[:, 0] = -.6-1e-12
+        end = cg.copy(); end[:, 0] -= 1.
+        self.assertEqual(energy.pair_collision_block_step_size(cg, cd, end, cd, other, **cfg), 1.)
+        with self.assertRaisesRegex(ValueError, 'Initial conditional inter-agent gaps'):
+            energy.pair_collision_block_step_size(np.zeros_like(cg), cd, end, cd, other, **cfg)
+        empty = np.empty((0, 17, 2))
+        self.assertEqual(energy.pair_collision_block_step_size(cg, cd, end, cd, empty, **cfg), 1.)
+        invalid = cd.copy(); invalid[-1] = 1.1
+        with self.assertRaises(ValueError):
+            energy.pair_collision_block_step_size(cg, cd, end, invalid, empty, **cfg)
+        other[0, 0, 0] = np.nan
+        with self.assertRaisesRegex(ValueError, 'Nonfinite conditional pair CCD input'):
+            energy.pair_collision_block_step_size(cg, cd, end, cd, other, **cfg)
+
     def test_value_changes_and_derivatives_match_global_objective(self):
         for ng, nd, kg in ((5, 5, 4), (7, 7, 5), (15, 7, 5)):
             controls = fixture(ng, nd)

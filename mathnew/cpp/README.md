@@ -474,6 +474,16 @@ update and check the full coupled gradient to determine convergence.
 `derivative_order=0/1/2` selects value/gradient/Hessian; unrequested arrays are empty.
 This kernel accelerates block solvers without changing the pair energy.
 
+`energy.pair_collision_block_step_size(c_g0, c_d0, c_g1, c_d1,
+other_positions, t1=40., samples=401, minimum_distance=.6,
+n_g=15, n_d=7, k_g=5)` bounds that one-agent update against the cached other
+positions. It uses the same swept boxes and first/second derivative bounds as
+the full joint CCD. Other agents must remain fixed during this update; refresh
+their cached positions whenever they change. Initial fixed-agent interactions
+are checked by the full energy, not repeated by this conditional interface.
+Tests compare against full joint CCD with a single moving agent, including
+nonlinear updates, an interior crossing and departure from a tiny gap.
+
 The benchmark enables the full pair kernel with `--pair-weight`, and uses the same nodes for its
 energy and CCD. Coupled Hessian entries are added to the base global CSC matrix.
 A five-agent integration check reached absolute-gradient convergence in 164
