@@ -5,6 +5,7 @@ reference. Only its starting iterate and attraction weight change. The final
 stage is evaluated using the requested final weight and original tolerances.
 """
 import argparse
+import fcntl
 import json
 from pathlib import Path
 import subprocess
@@ -20,6 +21,15 @@ def option(command, name, value):
 
 def run(args):
     args.output.mkdir(parents=True, exist_ok=True)
+    with (args.output/'.continuation.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise RuntimeError(f'Continuation already running in {args.output}') from error
+        return run_stages(args)
+
+
+def run_stages(args):
     command = json.loads(args.command.read_text())
     command[0] = sys.executable
     if '--resume' in command or '--warm-start' in command:
