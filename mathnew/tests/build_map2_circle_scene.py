@@ -85,7 +85,7 @@ def build_scene(map_path, output):
     for center in centers:
         axes[0].add_patch(Circle(center, radius, fill=False, edgecolor='#d18d40', lw=.3))
     axes[0].contour(xx, yy, field, levels=[0.], colors='black', linewidths=1.)
-    axes[0].set_title('map2: occupied cells and overlapping 1 m circles')
+    axes[0].set_title(f'{source.stem}: occupied cells and overlapping 1 m circles')
     heat = axes[1].pcolormesh(xx, yy, field, cmap='RdBu', shading='auto',
                             norm=TwoSlopeNorm(vmin=field.min(), vcenter=0., vmax=field.max()),
                             rasterized=True)

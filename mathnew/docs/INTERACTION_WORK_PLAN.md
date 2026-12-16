@@ -1,5 +1,26 @@
 # Interaction validation sequence
 
+## Current priority (updated 2026-12-16)
+
+The user's updated goal supersedes the historical 100-agent gate below.
+
+1. Test mutual collision on additional independent 20-agent initializations.
+   First batch: seeds 20261231, 20270101 and 20270102, each with a different
+   30 m map and matched mixed/walking fixtures (six cases). Use fresh original
+   inputs, ordinary joint PolySolve, physical duration 40 s, 1601 shared
+   range/pair nodes, original weights and gradient criteria.
+2. After these collision cases converge, derive and validate attraction, then
+   test the complete objective on the same 20-agent cases. Keep collision active.
+3. Extend successful complete-objective tests to additional seeds and 50 agents.
+
+Check activation and preserve every requested case's actual termination,
+plots and physical-time animations. A finite successful batch establishes
+only that batch's convergence, not universal convergence. Existing 100-agent
+processes may finish in the background; they no longer block the 20-agent gate.
+Temporary work is under `.experiments/pair20_random/`.
+
+## Historical record
+
 Requested 2026-12-14. Complete each stage before starting the next.
 
 ## 1. Existing wall experiments
