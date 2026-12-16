@@ -390,6 +390,16 @@ def run(args):
         from mathnew.tests.interaction_checkpoint import load_checkpoint
         start,reference_gradient,prior_steps=load_checkpoint(args.resume,initial,targets,centers,summary,free)
         validate(start)
+    segment_start=start.copy()
+    polishing=None
+    if getattr(args,'polish_blocks',0):
+        if solver_backend!='trust-region':raise ValueError('Block polish currently supports trust-region')
+        from mathnew.src.block_polish import polish
+        if reference_gradient is None:
+            reference_gradient=float(np.linalg.norm(objective(initial.ravel(),derivative_order=1)[1][free.ravel()]))
+        start,polishing=polish(start,objective,free,rounds=args.polish_blocks,
+            trials=args.polish_trials,validate=validate,step_size=maxstep,
+            record_iterates=getattr(args,'record_iterates',False))
     optimizer=optimize_joint
     optimizer_options={}
     solver_options=dict(max_iterations=args.max_iterations)
@@ -402,7 +412,8 @@ def run(args):
             if interval and accepted%interval==0:
                 temporary=args.output/'checkpoint.tmp.npz'
                 np.savez_compressed(temporary,parameters=parameters,initial=initial,targets=targets,
-                    reference_gradient_norm=reference_gradient,accepted_steps=prior_steps+accepted)
+                    reference_gradient_norm=reference_gradient,accepted_steps=prior_steps+accepted+
+                    (polishing['accepted_steps'] if polishing else 0))
                 os.replace(temporary,args.output/'checkpoint.npz')
         optimizer_options['checkpoint_callback']=checkpoint
         optimizer_options['reference_gradient_norm']=reference_gradient
@@ -421,6 +432,16 @@ def run(args):
                   continued_from=str(args.resume) if getattr(args,'resume',None) else None,
                   prior_accepted_steps=prior_steps,cumulative_accepted_steps=prior_steps+result['iterations'])
     accepted_iterates=result.pop('accepted_iterates',None)
+    if polishing is not None:
+        prefix=polishing.pop('snapshots')
+        result['block_polish']=polishing
+        result['cumulative_accepted_steps']+=polishing['accepted_steps']
+        if accepted_iterates is not None:
+            accepted_iterates={
+                'parameters':np.concatenate([prefix,accepted_iterates['parameters']]),
+                'kind':np.r_[['block_initial']+['block_step']*(len(prefix)-1),accepted_iterates['kind']],
+                'iteration':np.r_[np.arange(-1,len(prefix)-1),accepted_iterates['iteration']],
+                'solver_status':np.r_[np.zeros(len(prefix),dtype=int),accepted_iterates['solver_status']]}
     if accepted_iterates is not None:
         np.savez_compressed(args.output/'accepted_iterates.npz',**accepted_iterates)
         result['accepted_iterates_file']='accepted_iterates.npz'
@@ -452,7 +473,7 @@ def run(args):
                   weights=weights.tolist(),wall_enabled=wall_enabled,scene=str(args.scene))
     result.update(pair_weight=pair_weight,pair_settings=pair_cfg,cost=cost,
                   attraction_weight=attraction_weight,attraction_settings=attraction_cfg,attraction_groups=attraction_groups)
-    np.savez_compressed(args.output/'curves.npz',initial=initial,optimization_start=start.reshape(-1,D),
+    np.savez_compressed(args.output/'curves.npz',initial=initial,optimization_start=segment_start.reshape(-1,D),
                         final=final,targets=targets,centers=centers)
     (args.output/'results.json').write_text(json.dumps(result,indent=2))
     animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene,groups=attraction_groups)
@@ -471,6 +492,8 @@ def run(args):
         f'Warm-start source: {result.get("warm_started_from")}; checkpoint source: {result.get("continued_from")}. '
         'Original fixture and targets are preserved; plots compare the original fixture with the final state. '
         'Recorded accepted iterates cover this solve segment only.\n\n'
+        f'Conditional block prepass: {result.get("block_polish")}. '
+        'The reported final convergence test uses the full free gradient.\n\n'
         f'Wall energy and wall CCD enabled: {wall_enabled}. '
         f'Time feasibility checks and maxstep enabled: {weights[3]!=0.}. '
         f'Range barrier and maxstep use the same {len(range_nodes)} fixed time nodes, including endpoints and enabled pair/speed nodes. '
@@ -532,6 +555,8 @@ def parse_args(argv=None):
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
     parser.add_argument('--warm-start',type=Path,help='curves.npz final state; original fixture, targets and fixed controls must match')
+    parser.add_argument('--polish-blocks',type=int,default=0,help='Optional largest-gradient-agent conditional rounds before the joint solve')
+    parser.add_argument('--polish-trials',type=int,default=40,help='Trust trials per conditional round')
     parser.add_argument('--resume',type=Path,help='Accepted-state checkpoint; original fixture, targets and objective must match')
     parser.add_argument('--checkpoint-every',type=int,default=100,help='Trust-region accepted steps between diagnostic checkpoints; 0 disables')
     parser.add_argument('--trust-metric',choices=['diagonal','agent-block','global-spectral'],default='diagonal')
