@@ -73,5 +73,22 @@
       "directory": "mathnew/results/pair20_random_validation/20270102/walking"
     }
   ],
-  "ordinary_newton_additional_attempts": "Seed 20270102 mixed and walking remain in progress as of this report; their final outcomes will be appended."
+  "ordinary_newton_additional_attempts": [
+    {
+      "seed": 20270102,
+      "mode": "mixed",
+      "solver": "polysolve",
+      "status": "relative_gradient_tolerance",
+      "iterations": 3762,
+      "seconds": 1671.3842361009447,
+      "gradient": 5.010079534920568e-06,
+      "relative": 9.384050404589134e-11
+    },
+    {
+      "seed": 20270102,
+      "mode": "walking",
+      "solver": "polysolve",
+      "status": "running"
+    }
+  ]
 }

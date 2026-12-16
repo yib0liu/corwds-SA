@@ -42,7 +42,14 @@ def diagnostics(controls, cfg, targets):
                 max_target_error=float(np.linalg.norm(positions[:, -1]-targets, axis=1).max())), positions, speeds
 
 
-def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10):
+def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, groups=None):
+    from matplotlib.colors import to_rgba
+    colors=np.tile(to_rgba('#0072b2'),(size,1))
+    if groups:
+        palette=plt.cm.viridis(np.linspace(.05,.9,len(groups)))
+        for i,group in enumerate(groups):colors[group]=palette[i]
+    def dot_colors(speeds):
+        result=colors.copy();result[speeds>cfg['v_max']]=to_rgba('#d62728');return result
     data = {'Initial': diagnostics(initial, cfg, targets)}
     invalid = {}
     for name, controls in finals.items():
@@ -70,11 +77,11 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10):
         for row in all_controls[name]:
             curve = spatial_basis @ row[:2*cfg['n_g']].reshape(-1, 2)
             ax.plot(curve[:, 0], curve[:, 1], color='.55', lw=.6, ls='--', alpha=.5)
-        for p in positions:
-            ax.plot(p[:, 0], p[:, 1], color='#0072b2', lw=1, alpha=.65)
+        for i,p in enumerate(positions):
+            ax.plot(p[:, 0], p[:, 1], color=colors[i], lw=1, alpha=.65)
         ax.scatter(targets[:, 0], targets[:, 1], marker='x', c='black', s=18, label='Target')
         dots.append(ax.scatter(positions[:, 0, 0], positions[:, 0, 1], s=35 if size == 1 else 12,
-                               c=np.where(speeds[:, 0] > cfg['v_max'], '#d62728', '#0072b2')))
+                               c=dot_colors(speeds[:,0])))
         ax.set(title=name, xlabel='x (m)', ylabel='y (m)', aspect='equal')
         ax.grid(alpha=.15)
     all_positions = np.concatenate([d[1].reshape(-1, 2) for d in data.values()])
@@ -89,6 +96,8 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10):
         Line2D([], [], color='.55', ls='--', label='Full spatial curve'),
         Line2D([], [], color='#0072b2', label='Travel during this time horizon'),
         Line2D([], [], color='black', marker='x', ls='', label='Target')], fontsize=8)
+    if groups:
+        axes[-1].legend(handles=[Line2D([],[],color=palette[i],label=f'Group {i+1}') for i in range(len(groups))],fontsize=7,ncol=2)
     title = fig.suptitle(f'{size} agents | physical time | red: speed > {cfg["v_max"]} m/s')
     # Geometry and labels stay fixed throughout the physical-time animation.
     fig.set_dpi(120)
@@ -102,7 +111,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10):
         q = frames[frame]
         for dot, (_, positions, speeds) in zip(dots, data.values()):
             dot.set_offsets(positions[:, q])
-            dot.set_color(np.where(speeds[:, q] > cfg['v_max'], '#d62728', '#0072b2'))
+            dot.set_color(dot_colors(speeds[:,q]))
         title.set_text(f'{size} agent(s) | physical time {cfg["t1"]*q/2000:.2f} s | red: speed > {cfg["v_max"]} m/s')
     width, height = fig.canvas.get_width_height()
     video = output/f'motion_{size}.mp4'
@@ -197,7 +206,8 @@ def render_saved(directory):
         result = json.loads((directory/'results.json').read_text())
         curves = np.load(directory/'curves.npz')
         finals[f"Optimized: {result['status']}"] = curves['final']
-    animate(directory, len(saved['initial']), saved['initial'], finals, cfg, saved['targets'], scene)
+    animate(directory, len(saved['initial']), saved['initial'], finals, cfg, saved['targets'], scene,
+            groups=meta.get('attraction_groups'))
     print(f'Wrote plots and animations: {directory}', flush=True)
 
 

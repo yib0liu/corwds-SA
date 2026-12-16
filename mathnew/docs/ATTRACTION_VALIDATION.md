@@ -38,7 +38,9 @@ between old and new attraction is neither expected nor used for validation.
 Six fresh 20-agent cases use three random obstacle maps and matched mixed/walking
 initializations. Each has five fixed groups of four, selected once from the
 original walking positions at 20 s. Both speed modes reuse the same groups.
-Attraction weight is 1; window [10,30] s, 801 samples. Other weights, original
+Attraction weight 1 and 0.01 are compared from identical initial controls; the
+initial attraction energy at weight 1 is 123,408–454,414. Window [10,30] s,
+801 samples. Other weights, original
 targets, 40 s duration, fixed P0/d0, pair CCD and convergence thresholds are
 unchanged. All six use the full coupled trust-region solver. Results will record
 convergence separately from whether the soft attraction achieves the 2 m target.

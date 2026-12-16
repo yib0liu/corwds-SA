@@ -19,6 +19,24 @@ only that batch's convergence, not universal convergence. Existing 100-agent
 processes may finish in the background; they no longer block the 20-agent gate.
 Temporary work is under `.experiments/pair20_random/`.
 
+### Current evidence and implementation
+
+- Six additional 20-agent collision cases have converged results (three random
+  maps, mixed/walking initialization). Four use ordinary Newton; two use the
+  trust-region comparison. The difficult mixed case also eventually converged
+  with ordinary Newton in 3762 steps. Its walking comparison remains running.
+  See `results/pair20_random_validation/REPORT.md` for both methods and criteria.
+- Attraction Section 16 and its C++ full-control gradient/Hessian are implemented.
+  SymPy, autograd and collision regressions pass. Commit `4427339` records the
+  definition before experiment-driven weight selection.
+- Six full-objective 20-agent cases are running at attraction weight 1, with an
+  otherwise identical weight-0.01 comparison. The first weight gives initial
+  attraction energy 123,408–454,414; the comparison reduces that scale by 100.
+  No convergence claims are made for these in-progress cases.
+- Three matched 50-agent mixed/walking fixtures are prepared on the same three
+  random maps with independent routes. Full-objective 50-agent solves await the
+  20-agent complete-objective gate. No new questions are needed from the user.
+
 ## Historical record
 
 Requested 2026-12-14. Complete each stage before starting the next.

@@ -416,7 +416,10 @@ def run(args):
                   attraction_weight=attraction_weight,attraction_settings=attraction_cfg,attraction_groups=attraction_groups)
     np.savez_compressed(args.output/'curves.npz',initial=initial,final=final,targets=targets,centers=centers)
     (args.output/'results.json').write_text(json.dumps(result,indent=2))
-    animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene)
+    animate(args.output,args.agents,initial,{f'Optimized: {result["status"]}':final},cfg,targets,scene,groups=attraction_groups)
+    if attraction_weight:
+        from mathnew.tests.audit_attraction_effect import audit
+        audit(args.output)
     (args.output/'REPORT.md').write_text(
         f'# Joint Newton ({solver_backend}): {args.agents} agents\n\n'
         f'Physical duration: {cfg["t1"]:g} seconds; normalized time is t/t1.\n\n'

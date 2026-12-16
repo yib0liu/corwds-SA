@@ -1,6 +1,6 @@
 # Twenty-agent mutual-collision validation
 
-Three fresh random 30 m × 30 m maps, seven interior obstacles each. Each map has matched mixed-speed and approximately 1 m/s initializations. Original targets and initial controls are preserved. All six cases have a converged result; the last two required a solver comparison, so this does not establish universal convergence of ordinary Newton.
+Three fresh random 30 m × 30 m maps, seven interior obstacles each. Each map has matched mixed-speed and approximately 1 m/s initializations. Original targets and initial controls are preserved. All six cases have a converged result; the last two also used a solver comparison, so this does not establish universal convergence of ordinary Newton.
 
 | Seed | Initialization | Solver | Accepted steps | Solve seconds | Final gradient L2 | Relative gradient |
 |---|---|---|---:|---:|---:|---:|
@@ -15,6 +15,6 @@ Convergence: absolute free-gradient L2 ≤ 1e-6 or relative gradient ≤ 1e-10, 
 
 T = 40 s; 15 spatial controls, order 5; 7 temporal controls, order 4. P0 and d0 fixed; last temporal control free. Weights: squared length 1, target 100, speed 1, each time barrier 1, reverse 1000, wall 1, mutual collision 1. Minimum pair separation 0.6 m, barrier activation clearance 0.25 m. Pair and time-domain checks share 1601 time nodes; wall checks use the energy’s 65 spatial nodes. CCD is continuous in the control update at those nodes.
 
-Five completed accepted-iterate audits show every enabled term became positive. The final walking audit is still being generated. Ordinary Newton comparisons for seed 20270102 remain running in temporary output; their final outcomes will be retained in the aggregate. Concurrent single-thread runs were used, so times are not isolated benchmarks.
+All six accepted-iterate audits show every enabled term became positive. The ordinary Newton comparison for seed 20270102 mixed also converged: 3762 steps, 1671.38 seconds, final gradient 5.01e-6 and relative gradient below 1e-10. Its walking comparison is still running; its final outcome will be retained in the aggregate. Concurrent single-thread runs were used, so times are not isolated benchmarks.
 
 Each case directory contains initialization, curves, solver history, path plots and physical-time `motion_20.gif` / `motion_20.mp4` animations. Media stay local under the repository’s media ignore rules.

@@ -76,6 +76,8 @@ def run_seed(seed, args):
                     or result.get('solver_backend', 'polysolve') != args.solver
                     or result.get('attraction_weight',0.) != args.attraction_weight):
                 raise ValueError('Existing result uses a different study configuration; use a new output directory')
+            if args.attraction_weight and result.get('attraction_groups') != json.loads(groups.read_text())['groups']:
+                raise ValueError('Existing result uses different attraction groups')
             with np.load(fixtures/f'{mode}.npz') as fixture, np.load(output/'curves.npz') as saved:
                 np.testing.assert_array_equal(saved['initial'], fixture['initial'])
                 np.testing.assert_array_equal(saved['targets'], fixture['targets'])
@@ -83,6 +85,10 @@ def run_seed(seed, args):
                       output/f'motion_{args.agents}.mp4']
             if not all(path.exists() for path in images):
                 execute(mode+'_render', ['mathnew.tests.visualize_curves', str(output)])
+            if not (output/'iteration_energy_audit.json').exists():
+                execute(mode+'_audit',['mathnew.tests.audit_iteration_energy',str(output)])
+            if args.attraction_weight and not (output/'attraction_effect.json').exists():
+                execute(mode+'_attraction_effect',['mathnew.tests.audit_attraction_effect',str(output)])
             # Both tolerances are checked from numerical results, not status text.
             norm = result['history'][-1]['gradient_norm']
             relative = result['relative_gradient_norm']
