@@ -376,6 +376,15 @@ def run(args):
     prior_steps=0
     start=initial.ravel()
     reference_gradient=None
+    if getattr(args,'resume',None) and getattr(args,'warm_start',None):
+        raise ValueError('Choose checkpoint continuation or warm start, not both')
+    if getattr(args,'warm_start',None):
+        if solver_backend!='trust-region':raise ValueError('Warm start currently supports trust-region')
+        from mathnew.tests.interaction_checkpoint import load_warm_start
+        start=load_warm_start(args.warm_start,initial,targets,centers,free)
+        validate(start)
+        # Preserve the reference of THIS objective at the ORIGINAL fixture.
+        reference_gradient=float(np.linalg.norm(objective(initial.ravel(),derivative_order=1)[1][free.ravel()]))
     if getattr(args,'resume',None):
         if solver_backend!='trust-region':raise ValueError('Checkpoint continuation currently supports trust-region')
         from mathnew.tests.interaction_checkpoint import load_checkpoint
@@ -397,15 +406,19 @@ def run(args):
                 os.replace(temporary,args.output/'checkpoint.npz')
         optimizer_options['checkpoint_callback']=checkpoint
         optimizer_options['reference_gradient_norm']=reference_gradient
-        if getattr(args,'trust_metric','diagonal')=='agent-block':
+        metric=getattr(args,'trust_metric','diagonal')
+        if metric=='agent-block':
             optimizer_options['block_sizes']=free.sum(axis=1).tolist()
+        elif metric=='global-spectral':
+            optimizer_options['block_sizes']=[int(free.sum())]
     result=optimizer(start,objective,np.flatnonzero(free.ravel()),
                           validate=validate,step_size=maxstep,derivative_orders=True,
                           record_iterates=getattr(args,'record_iterates',False),
                           iteration_callback=log_iteration,
                           solver_params=solver_options,**optimizer_options)
     elapsed=perf_counter()-started
-    result.update(continued_from=str(args.resume) if getattr(args,'resume',None) else None,
+    result.update(warm_started_from=str(args.warm_start) if getattr(args,'warm_start',None) else None,
+                  continued_from=str(args.resume) if getattr(args,'resume',None) else None,
                   prior_accepted_steps=prior_steps,cumulative_accepted_steps=prior_steps+result['iterations'])
     accepted_iterates=result.pop('accepted_iterates',None)
     if accepted_iterates is not None:
@@ -514,9 +527,10 @@ def parse_args(argv=None):
     temporal_fit.add_argument('--initial-walking-speed',type=float,help='Refit c_d only: exact starting speed in m/s, approximate uniform walking followed by rest')
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
+    parser.add_argument('--warm-start',type=Path,help='curves.npz final state; original fixture, targets and fixed controls must match')
     parser.add_argument('--resume',type=Path,help='Accepted-state checkpoint; original fixture, targets and objective must match')
     parser.add_argument('--checkpoint-every',type=int,default=100,help='Trust-region accepted steps between diagnostic checkpoints; 0 disables')
-    parser.add_argument('--trust-metric',choices=['diagonal','agent-block'],default='diagonal')
+    parser.add_argument('--trust-metric',choices=['diagonal','agent-block','global-spectral'],default='diagonal')
     parser.add_argument('--trust-subproblem',choices=['krylov','exact'],default='krylov')
     parser.add_argument('--solver',choices=['polysolve','trust-region'],default='polysolve',
                         help='Opt-in trust-region comparison; same objective, targets, feasibility hooks and gradient tolerances')

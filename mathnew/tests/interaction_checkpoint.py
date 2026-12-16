@@ -21,3 +21,14 @@ def load_checkpoint(path, initial, targets, centers, model, free):
         reference=float(checkpoint['reference_gradient_norm'])
         if not np.isfinite(reference) or reference<0.:raise ValueError('Invalid original gradient reference')
         return parameters,reference,int(checkpoint['accepted_steps'])
+
+
+def load_warm_start(path, initial, targets, centers, free):
+    """Change only the starting iterate, never targets or fixed controls."""
+    with np.load(path) as saved:
+        np.testing.assert_array_equal(saved['initial'],initial)
+        np.testing.assert_array_equal(saved['targets'],targets)
+        np.testing.assert_array_equal(saved['centers'],centers)
+        parameters=saved['final'].ravel().copy()
+        np.testing.assert_array_equal(parameters[~free.ravel()],initial.ravel()[~free.ravel()])
+    return parameters

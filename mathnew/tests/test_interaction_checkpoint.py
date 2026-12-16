@@ -2,10 +2,22 @@
 from pathlib import Path
 import json,tempfile,unittest
 import numpy as np
-from mathnew.tests.interaction_checkpoint import load_checkpoint
+from mathnew.tests.interaction_checkpoint import load_checkpoint, load_warm_start
 
 
 class TestInteractionCheckpoint(unittest.TestCase):
+    def test_warm_start_preserves_original_targets_and_start_controls(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path=Path(temporary)/'curves.npz'
+            initial=np.array([[1.,2.,3.]])
+            final=np.array([[1.,4.,5.]])
+            targets=np.array([[8.,9.]]);centers=np.array([[0.,0.]])
+            np.savez(path,initial=initial,final=final,targets=targets,centers=centers)
+            free=np.array([[False,True,True]])
+            np.testing.assert_array_equal(load_warm_start(path,initial,targets,centers,free),final.ravel())
+            with self.assertRaises(AssertionError):
+                load_warm_start(path,initial,final[:,-2:],centers,free)
+
     def test_original_targets_model_and_fixed_coordinates_are_enforced(self):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);initial=np.array([[1.,2.,3.]])
