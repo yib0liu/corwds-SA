@@ -65,8 +65,29 @@ gradient reference.
 The exact-subproblem 20270102 walking comparison converged in 913 accepted steps,
 982.23 seconds. The agent-block version converged in 560 steps, 535.43 seconds;
 its 561 recorded states passed the energy audit, with all nine terms active.
-For 20270101 walking, direct agent-block optimization also converged; its numerical
-result is included in the aggregate when postprocessing finishes. A global spectral
-metric comparison on this same case was stopped after 848.90 seconds, before
+The direct agent-block comparisons currently have these terminal outcomes:
+
+| Seed / mode | Status | Accepted steps / proposals | Seconds | Final gradient L2 |
+|---|---|---:|---:|---:|
+| 20261231 walking | Iteration limit; not converged | 3938 / 4000 | 3221.55 | 3599.87 |
+| 20270101 mixed | Absolute convergence | 2297 / 2488 | 2708.63 | 1.85e-7 |
+| 20270101 walking | Absolute convergence | 2297 / 2344 | 1264.43 | 1.02e-7 |
+| 20270102 mixed | Relative convergence | 2079 / 2144 | 1515.30 | 1.04e-6 |
+| 20270102 walking | Absolute convergence | 560 / 631 | 535.43 | 3.59e-7 |
+
+The remaining 20261231 mixed direct comparison is still running. This batch does
+not establish that adding the final attraction weight directly always converges.
+The six successful results above use the documented staged procedure.
+
+A global spectral
+metric comparison on 20270101 walking was stopped after 848.90 seconds, before
 convergence (gradient 9746.8), once the two other methods had succeeded. It is
 recorded as an early-stopped comparison, not a numerical failure or success.
+
+From one identical frozen checkpoint of the difficult 20261231 mixed staged run,
+three continuations all reached the original absolute tolerance. Joint continuation
+alone took 362.49 s (862 accepted steps); a conditional-agent prepass followed by
+joint optimization took 370.24 s (160 + 711 steps); adding time-range linearized
+step bounds to that prepass took 398.06 s (130 + 719 steps). The optional prepasses
+did not improve elapsed time in this comparison and are not used in the selected
+six-case pipeline. These are checkpoint-to-convergence costs, not complete runs.

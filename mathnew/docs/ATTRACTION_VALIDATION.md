@@ -68,7 +68,9 @@ nodes. It uses [SciPy SLSQP](https://docs.scipy.org/doc/scipy/reference/optimize
 with analytic objective and constraint derivatives. These are step bounds from
 the current interior point; the underlying energy and domain remain unchanged.
 Actual candidates still pass the full CCD and objective acceptance check. This
-is an auxiliary comparison, not part of the retained six-case pipeline.
+variant converged from the same checkpoint in 398.06 s, versus 362.49 s for joint
+continuation alone. It is an auxiliary comparison, not part of the retained
+six-case pipeline.
 
 ## Random initialization validation
 
