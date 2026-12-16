@@ -61,6 +61,12 @@ Requested 2026-12-14. Complete each stage before starting the next.
   barrier gradient +0.02638 and pair gradient -1.14167 at a gap of 1.11e-16.
   Adding an explicit endpoint barrier to the existing two range terms is a
   proposed model change, awaiting the user's preference; it is not implemented.
+- `tests/repair_pair_fixture.py` constructs a refined paired fixture using
+  endpoint-preserving spatial fits and repeated speed refits. Its temporary
+  overlap/wall penalties are initialization machinery, not simulation energies.
+  Same-time neighbor filtering and its analytic gradient have independent tests.
+  The current 1601-node construction is still in progress; it is not a completed
+  100-agent convergence validation.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.
