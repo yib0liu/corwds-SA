@@ -487,7 +487,7 @@ Their first and second control derivatives use the same weighted sum.
 
 Impose
 $$
-\boxed{0<g(t;c_d)<1,\qquad 0\le t\le t_1.}
+\boxed{0<g(t^{(q)};c_d)<1,\qquad q=0,\ldots,Q-1.}
 $$
 With activation distance $\hat d>0$, use the barrier from
 [IPC, Eq. (6)](https://ipc-sim.github.io/file/IPC-paper-350ppi.pdf#page=7):
@@ -510,68 +510,67 @@ Both derivatives are zero for $d\ge\hat d$. The value and first two
 derivatives match at $\hat d$; $b$ is $C^2$ for $d>0$, and
 $b(d)\to+\infty$ as $d\to0^+$. Values $d\le0$ are outside its domain.
 
-### 12.2 Continuous energy and control derivatives
+### 12.2 Fixed sampled energy and control derivatives
 
-With the scalar basis $T_j(t)$ from Section 11.1, define
+Use one fixed set of physical times
 $$
-\boxed{E_{\mathrm{range}}=\int_0^{t_1}
-\left[b(g(t))+b(1-g(t))\right]\,dt.}
+0=t^{(0)}<t^{(1)}<\cdots<t^{(Q-1)}=t_1.
 $$
-Since $\partial g(t)/\partial d_j=T_j(t)$ and
-$\partial^2g(t)/(\partial d_j\partial d_h)=0$,
+The set contains the time nodes used by every enabled velocity and pair-collision
+evaluator. With $\Delta_q=t^{(q+1)}-t^{(q)}$, the fixed positive weights are
+$$
+w_0=\frac{\Delta_0}{2},\qquad
+w_q=\frac{\Delta_{q-1}+\Delta_q}{2}\quad(0<q<Q-1),\qquad
+w_{Q-1}=\frac{\Delta_{Q-2}}{2}.
+$$
+Define
+$$
+\boxed{E_{\mathrm{range}}=\sum_{q=0}^{Q-1}w_q
+\left[b(g(t^{(q)}))+b(1-g(t^{(q)}))\right].}
+$$
+The endpoint terms have positive fixed weights. The nodes and weights remain
+constant during optimization. With $T_j(t)=N_{j,4}(t/t_1)$,
 $$
 \boxed{\frac{\partial E_{\mathrm{range}}}{\partial d_j}
-=\int_0^{t_1}\left[b'(g(t))-b'(1-g(t))\right]T_j(t)\,dt.}
+=\sum_q w_q\left[b'(g(t^{(q)}))-b'(1-g(t^{(q)}))\right]T_j(t^{(q)}).}
 $$
 $$
 \boxed{\frac{\partial^2 E_{\mathrm{range}}}{\partial d_j\partial d_h}
-=\int_0^{t_1}\left[b''(g(t))+b''(1-g(t))\right]
-T_j(t)T_h(t)\,dt.}
+=\sum_q w_q\left[b''(g(t^{(q)}))+b''(1-g(t^{(q)}))\right]T_j(t^{(q)})T_h(t^{(q)}).}
 $$
-All spatial-control and mixed spatial/time-control derivatives vanish:
+All spatial-control and mixed derivatives vanish:
 $$
-\frac{\partial E_{\mathrm{range}}}{\partial P_{ix}}
-=\frac{\partial E_{\mathrm{range}}}{\partial P_{iy}}=0,
+\frac{\partial E_{\mathrm{range}}}{\partial P_{ia}}=0,\qquad
+\frac{\partial^2 E_{\mathrm{range}}}{\partial P_{ia}\partial P_{hb}}=0,\qquad
+\frac{\partial^2 E_{\mathrm{range}}}{\partial P_{ia}\partial d_j}=0.
 $$
-$$
-\frac{\partial^2 E_{\mathrm{range}}}{\partial P_{ia}\partial P_{hb}}
-=\frac{\partial^2 E_{\mathrm{range}}}{\partial P_{ia}\partial d_j}=0,
-\qquad a,b\in\{x,y\}.
-$$
-For a weight $\kappa>0$, multiply the energy and both derivatives by $\kappa$.
-On the open feasible set $\min_{t\in[0,t_1]}\{g(t),1-g(t)\}>0$,
-the energy is $C^2$ in the controls, and its temporal Hessian is positive
-semidefinite.
+The sampled energy is $C^2$ wherever $0<g(t^{(q)})<1$ for every $q$.
+Its temporal Hessian is positive semidefinite. Multiply the value and both
+derivatives by the chosen energy weight.
 
-Numerical integration partitions at cubic knots, extrema, and barrier-activation
-crossings. Each active monotone interval is subdivided at successive gap levels
-$d_{\min},2d_{\min},4d_{\min},\ldots,\hat d$.
-Adaptive Gauss rules integrate the value and both derivative integrands on the
-same partition. The reported derivatives approximate the continuous-integral
-derivatives above to the quadrature accuracy.
+### 12.3 Feasible update at the same time nodes
 
-### 12.3 Continuous feasibility along a Newton step
-
-For an update $d_j(\alpha)=d_j+\alpha\Delta d_j$,
+For a proposed control update,
 $$
-g(t;\alpha)=\sum_jT_j(t)(d_j+\alpha\Delta d_j)
-=g(t;0)+\alpha\sum_jT_j(t)\Delta d_j.
+g_q=g(t^{(q)}),\qquad \Delta g_q=\sum_jT_j(t^{(q)})\Delta d_j,\qquad
+g(t^{(q)};\alpha)=g_q+\alpha\Delta g_q.
 $$
-For either the closed bounds $[0,1]$ or the strict bounds
-$(0,1)$, define the feasible controls by requiring the
-bounds for every $t\in[0,t_1]$. This set is convex. If the initial and trial
-controls are feasible, the whole update segment is feasible.
+The first boundary-contact step is
+$$
+\alpha_{\mathrm{contact}}=
+\min\left\{
+\min_{q:\Delta g_q<0}\frac{g_q}{-\Delta g_q},\quad
+\min_{q:\Delta g_q>0}\frac{1-g_q}{\Delta g_q}
+\right\},
+$$
+where an empty minimum is $+\infty$. Accept a full step when all trial sample
+values lie strictly inside $(0,1)$; otherwise use a fraction
+$\eta\alpha_{\mathrm{contact}}$, $0<\eta<1$.
 
-On each cubic time-spline span, the extrema occur at the span endpoints or
-at roots of its quadratic first derivative. Checking those values gives a
-continuous-time range test. A feasible step fraction can be found by bisection
-along $\alpha\in[0,1]$, retaining a fraction of the last feasible value when
-the full step is invalid.
-
-The barrier integral supplies inward forces near either boundary. Its value can
-remain finite at an isolated boundary touch, while its derivatives become
-singular. Continuous feasibility checking therefore remains part of the step
-selection. Floating-point extremum calculations have finite numerical precision.
+This covers every update fraction from zero to the accepted step at the fixed
+time nodes. The energy and feasibility check use exactly the same nodes.
+Between-node extrema impose no additional optimizer constraint. Nonpositive
+sample gaps raise errors; controls are never clamped.
 
 ### 12.4 Endpoints and stopping
 

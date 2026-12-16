@@ -6,6 +6,7 @@
 
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
 
 #include "bspline.h"
 #include "energy.h"
@@ -314,7 +315,7 @@ PYBIND11_MODULE(_cpp, m) {
              double activation_distance, int n_g, int n_d,
              int k_g, int derivative_order, py::object sdf, double radius,
              double wall_activation_distance, double wall_weight, int wall_samples,
-             double quadrature_rtol, double quadrature_atol, double reverse_weight) {
+             const std::vector<double>& time_nodes, double reverse_weight) {
     const py::ssize_t D = 2*n_g+n_d;
     if (n_g < 5 || n_g > 15 || n_d < 5 || n_d > 15 || controls.ndim() != 2 || controls.shape(1) != D)
       throw py::value_error("Expected controls (agents,2*n_g+n_d) with counts 5..15, got " +
@@ -356,7 +357,7 @@ PYBIND11_MODULE(_cpp, m) {
         if (w[1] != 0.) terms[1] = mathnew::target_energy(cg, cd, target, n_g, n_d, derivative_order);
         if (w[2] != 0.) terms[2] = mathnew::speed_energy(cg, cd, t1, time_samples, v_max, n_g, n_d, k_g, 4, derivative_order);
         if (w[3] != 0.) terms[3] = mathnew::time_range_energy(cg, cd, t1, time_samples, activation_distance,
-                                                          n_g, n_d, derivative_order, quadrature_rtol, quadrature_atol);
+                                                          n_g, n_d, derivative_order, time_nodes);
         const mathnew::EnergyResult wall_term = !field ? mathnew::EnergyResult{} :
           mathnew::wall_energy(cg, cd, field, radius, wall_samples, wall_activation_distance,
                               n_g, n_d, k_g, derivative_order);
@@ -404,7 +405,7 @@ PYBIND11_MODULE(_cpp, m) {
      py::arg("n_g")=15, py::arg("n_d")=7, py::arg("k_g")=5, py::arg("derivative_order")=2,
      py::arg("sdf")=py::none(), py::arg("radius")=0., py::arg("wall_activation_distance")=.2,
      py::arg("wall_weight")=1., py::arg("wall_samples")=65,
-     py::arg("quadrature_rtol")=1e-9, py::arg("quadrature_atol")=1e-11, py::arg("reverse_weight")=0.,
+     py::arg("time_nodes")=std::vector<double>{}, py::arg("reverse_weight")=0.,
      "Base energies with optional backward penalty and walls; return (E, gradient, CSC arrays).");
   energy.def("reverse_energy", [energy_arrays, energy_controls](Array cg, Array cd, double t1,
              int n_g, int n_d) {
@@ -415,15 +416,15 @@ PYBIND11_MODULE(_cpp, m) {
      py::kw_only(), py::arg("n_g")=7, py::arg("n_d")=7,
      "Cubic backward-progress integral with explicit control derivatives.");
   energy.def("time_range_energy", [energy_arrays, energy_controls](Array cg, Array cd, double t1, int samples,
-             double activation_distance, int n_g, int n_d, double quadrature_rtol, double quadrature_atol) {
+             double activation_distance, int n_g, int n_d, const std::vector<double>& time_nodes) {
     energy_controls(cg, cd, n_g, n_d);
     return energy_arrays(mathnew::time_range_energy({cg.data(), cg.data()+cg.size()},
         {cd.data(), cd.data()+cd.size()}, t1, samples, activation_distance, n_g, n_d, 2,
-        quadrature_rtol, quadrature_atol));
+        time_nodes));
   }, py::arg("c_g").noconvert(), py::arg("c_d").noconvert(), py::arg("t1"), py::arg("samples").noconvert(),
      py::kw_only(), py::arg("activation_distance")=1e-2,
      py::arg("n_g")=7, py::arg("n_d")=7,
-     py::arg("quadrature_rtol")=1e-9, py::arg("quadrature_atol")=1e-11);
+     py::arg("time_nodes")=std::vector<double>{});
   energy.def("speed_energy", [energy_arrays, energy_controls](Array cg, Array cd, double t1, int samples,
              double v_max, int n_g, int n_d, int k_g, int k_d) {
     energy_controls(cg, cd, n_g, n_d);

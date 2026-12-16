@@ -14,8 +14,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from scipy.integrate import quad_vec
-from scipy.interpolate import BSpline, PPoly
+from scipy.interpolate import BSpline
 
 from mathnew._cpp import energy
 from mathnew.tests.visualize_curves import knots
@@ -30,6 +29,8 @@ class TermEvaluator:
 
     def __init__(self, settings, weights, targets, *, centers=None, geometry=None,
                  wall_enabled=False, pair_weight=0., pair_settings=None):
+        if 'quadrature_rtol' in settings or 'quadrature_atol' in settings:
+            raise ValueError('Historical integrated-barrier results require their original code revision')
         self.cfg = {key: value for key, value in settings.items() if key != 'k_d'}
         self.ng, self.nd = settings['n_g'], settings['n_d']
         self.dimension = 2*self.ng+self.nd
@@ -81,8 +82,7 @@ class TermEvaluator:
         transformed = controls.copy()
         cd = controls[2*self.ng:]
         transformed[2*self.ng:] = (cd if side == 0 else 1-cd)/2
-        options = dict(self.cfg, activation_distance=h/2,
-                       quadrature_atol=self.cfg['quadrature_atol']/4)
+        options = dict(self.cfg, activation_distance=h/2)
         value, gradient = self._call(transformed, target, 3+side, cfg=options)
         return 4*value, (2 if side == 0 else -2)*gradient
 
@@ -155,30 +155,20 @@ class TermEvaluator:
 
 
 def independent_boundary(cd, settings, side):
-    """Independent SciPy basis and quadrature for one unweighted barrier side."""
-    nd, h, t1 = settings['n_d'], settings['activation_distance'], settings['t1']
-    basis = BSpline(knots(nd, 4), np.eye(nd), 3)
-    gap = BSpline(knots(nd, 4), cd if side == 0 else 1-cd, 3)
-    polynomial = PPoly.from_spline(gap)
-    activation = PPoly(polynomial.c.copy(), polynomial.x)
-    activation.c[-1] -= h
-    points = np.r_[np.unique(polynomial.x), polynomial.derivative().roots(extrapolate=False),
-                   activation.roots(extrapolate=False)]
-    points = np.unique(points[np.isfinite(points) & (points > 0) & (points < 1)])
-
-    def integrand(tau):
-        d = float(gap(tau))
-        if d <= 0:
-            raise ValueError(f'Invalid boundary gap {d} at tau={tau}')
-        if d >= h:
-            return np.zeros(1+nd)
-        delta, logarithm = d-h, np.log(d/h)
-        value = -delta**2*logarithm
-        derivative = -2*delta*logarithm-delta**2/d
-        return t1*np.r_[value, (1 if side == 0 else -1)*derivative*basis(tau)]
-
-    integral, error = quad_vec(integrand, 0., 1., points=points, epsabs=1e-12, epsrel=1e-10)
-    return integral[0], integral[1:], float(error)
+    """Independent SciPy basis evaluation of the fixed sampled barrier."""
+    from mathnew.src.time_domain import uniform_time_nodes
+    nd,h,t1=settings['n_d'],settings['activation_distance'],settings['t1']
+    nodes=np.asarray(settings.get('time_nodes',uniform_time_nodes(settings['time_samples'],t1)))
+    basis=BSpline(knots(nd,4),np.eye(nd),3)(nodes)
+    d=BSpline(knots(nd,4),cd if side==0 else 1-cd,3)(nodes)
+    if np.any(d<=0): raise ValueError('Nonpositive gap at an energy sample')
+    widths=t1*np.diff(nodes);weights=np.zeros(len(nodes))
+    weights[:-1]+=widths/2;weights[1:]+=widths/2
+    active=d<h;d=d[active];delta=d-h;log=np.log(d/h)
+    value=-delta**2*log
+    derivative=-2*delta*log-delta**2/d
+    return (weights[active]@value,
+            (1 if side==0 else -1)*(weights[active]*derivative)@basis[active],0.)
 
 
 def _first_positive(values):

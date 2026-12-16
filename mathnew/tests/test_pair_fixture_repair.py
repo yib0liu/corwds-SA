@@ -23,7 +23,7 @@ class TestFixtureRepair(unittest.TestCase):
             cg=np.array([np.column_stack((np.linspace(1.,12.,15),np.full(15,.6+.62*i)))
                          for i in range(4)])
             x=np.column_stack((cg.reshape(4,-1),np.full((4,7),.005)))
-            np.savez(root/'mixed.npz',initial=x,regimes=['walking']*4,
+            np.savez(root/'mixed.npz',initial=x,targets=cg[:,-1]+[.2,.1],regimes=['walking']*4,
                      centers=np.array([[3.,0.],[20.,20.]]),circle_radius=.5,beta=30.)
             args=SimpleNamespace(input=root,output=root/'output',t1=40.,samples=31,
                   minimum_distance=.6,resample_geometry=False,rounds=1,iterations=1,seed=23)

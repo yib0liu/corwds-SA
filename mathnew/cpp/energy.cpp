@@ -3,8 +3,6 @@
 #include "reparam_curve.h"
 #include "cubic_coefficients.h"
 
-#include <boost/multiprecision/cpp_bin_float.hpp>
-
 #include <cmath>
 #include <algorithm>
 #include <limits>
@@ -161,208 +159,72 @@ EnergyResult wall_energy(const std::vector<double>& cg, const std::vector<double
     return result;
 }
 
-namespace {
-
-using RangeIntegral = std::array<long double, 21>; // E, four local gradients, 4x4 Hessian.
-
-template <typename T>
-T polynomial(const std::array<T, 4>& p, const T& u) {
-    return ((p[3]*u+p[2])*u+p[1])*u+p[0];
-}
-
-// Both rules integrate the same analytic derivative integrands. Geometry-based
-// subdivisions below resolve narrow peaks before estimating quadrature error.
-constexpr long double gauss8_x[] = {
-    -.960289856497536176L,-.796666477413626728L,-.525532409916328991L,-.18343464249564978L,
-     .18343464249564978L,.525532409916328991L,.796666477413626728L,.960289856497536176L};
-constexpr long double gauss8_w[] = {
-    .101228536290376689L,.222381034453374343L,.313706645877887047L,.362683783378361768L,
-    .362683783378361768L,.313706645877887047L,.222381034453374343L,.101228536290376689L};
-constexpr long double gauss16_x[] = {
-    -.989400934991649939L,-.9445750230732326L,-.865631202387831755L,-.755404408355002999L,
-    -.617876244402643771L,-.45801677765722737L,-.281603550779258915L,-.0950125098376374544L,
-     .0950125098376374544L,.281603550779258915L,.45801677765722737L,.617876244402643771L,
-     .755404408355002999L,.865631202387831755L,.9445750230732326L,.989400934991649939L};
-constexpr long double gauss16_w[] = {
-    .0271524594117540374L,.0622535239386477063L,.0951585116824925914L,.12462897125553403L,
-    .149595988816576764L,.169156519395002619L,.182603415044923612L,.189450610455068585L,
-    .189450610455068585L,.182603415044923612L,.169156519395002619L,.149595988816576764L,
-    .12462897125553403L,.0951585116824925914L,.0622535239386477063L,.0271524594117540374L};
-
-template <typename Integrand>
-RangeIntegral integrate_range(const Integrand& f, long double left, long double right,
-                              long double absolute_density, long double relative_tolerance, int depth=0) {
-    const long double half=(right-left)/2, middle=left+half;
-    RangeIntegral low{}, high{};
-    for (int q=0; q<8; ++q) {
-        const auto v=f(middle+half*gauss8_x[q]);
-        for (int j=0; j<21; ++j) low[j]+=half*gauss8_w[q]*v[j];
-    }
-    for (int q=0; q<16; ++q) {
-        const auto v=f(middle+half*gauss16_x[q]);
-        for (int j=0; j<21; ++j) high[j]+=half*gauss16_w[q]*v[j];
-    }
-    bool accepted=true;
-    for (int j=0; j<21; ++j) {
-        if (!std::isfinite(high[j])) throw std::overflow_error("Nonfinite time-range integral");
-        if (std::abs(high[j]-low[j])>absolute_density*(right-left)+relative_tolerance*std::abs(high[j]))
-            accepted=false;
-    }
-    if (accepted) return high;
-    if (depth>=24 || middle==left || middle==right)
-        throw std::runtime_error("Time-range quadrature failed to reach requested accuracy");
-    auto first=integrate_range(f,left,middle,absolute_density,relative_tolerance,depth+1);
-    const auto second=integrate_range(f,middle,right,absolute_density,relative_tolerance,depth+1);
-    for (int j=0; j<21; ++j) first[j]+=second[j];
-    return first;
-}
-
-} // namespace
-
 EnergyResult time_range_energy(const std::vector<double>& cg, const std::vector<double>& cd,
-                              double t1, int samples,
-                              double activation_distance, int n_g, int n_d, int derivative_order,
-                              double quadrature_rtol, double quadrature_atol) {
-    if (derivative_order < 0 || derivative_order > 2)
-        throw std::invalid_argument("Expected derivative_order in 0..2, got " + std::to_string(derivative_order));
-    if (samples < 2 || !std::isfinite(t1) || t1 <= 0.)
-        throw std::invalid_argument("Expected samples >= 2 and finite t1 > 0");
-    if (!std::isfinite(activation_distance) || activation_distance <= 0.)
-        throw std::invalid_argument("Expected positive finite activation distance, got " + std::to_string(activation_distance));
-    if (n_g < 1 || cg.size() != size_t(2*n_g) || n_d < 5 || n_d > 15 || cd.size() != size_t(n_d))
-        throw std::invalid_argument("Time-range energy control sizes disagree with n_g, n_d");
-    if (!std::isfinite(quadrature_rtol) || quadrature_rtol<=0. ||
-        !std::isfinite(quadrature_atol) || quadrature_atol<=0.)
-        throw std::invalid_argument("Time-range quadrature tolerances must be finite and positive");
+                              double t1, int samples, double activation_distance,
+                              int n_g, int n_d, int derivative_order,
+                              const std::vector<double>& time_nodes) {
+    if (samples<2 || !std::isfinite(t1) || t1<=0. || derivative_order<0 || derivative_order>2 ||
+        !std::isfinite(activation_distance) || activation_distance<=0. ||
+        n_g<1 || cg.size()!=size_t(2*n_g) || n_d<5 || n_d>15 || cd.size()!=size_t(n_d))
+        throw std::invalid_argument("Invalid sampled time-range settings or controls");
     for (double d:cd) if (!std::isfinite(d)) throw std::invalid_argument("Nonfinite time control");
-    const int D = 2*n_g+n_d;
-    EnergyResult result{0., std::vector<double>(derivative_order >= 1 ? D : 0, 0.),
-                       std::vector<double>(derivative_order >= 2 ? D*D : 0, 0.)};
+    auto nodes=time_nodes;
+    if (nodes.empty()) {
+        nodes.resize(samples);
+        for (int q=0;q<samples;++q) nodes[q]=(t1*(double(q)/(samples-1)))/t1;
+    }
+    if (nodes.size()<2 || nodes.front()!=0. || nodes.back()!=1.)
+        throw std::invalid_argument("time_nodes must include 0 and 1");
+    for (size_t q=0;q<nodes.size();++q)
+        if (!std::isfinite(nodes[q]) || (q && nodes[q]<=nodes[q-1]))
+            throw std::invalid_argument("time_nodes must be finite and strictly increasing");
+    const int D=2*n_g+n_d, spans=n_d-3, offset=(n_d-5)*(n_d-2)/2;
+    EnergyResult result{0.,std::vector<double>(derivative_order>=1?D:0,0.),
+                          std::vector<double>(derivative_order>=2?D*D:0,0.)};
     const long double h=activation_distance;
-    const int spans=n_d-3, offset=(n_d-5)*(n_d-2)/2;
-    for (int span=0; span<spans; ++span) for (int side=0; side<2; ++side) {
+    long double value=0.;
+    std::vector<long double> gradient(n_d,0.),hessian(n_d*n_d,0.);
+    for (size_t q=0;q<nodes.size();++q) {
+        int span=0;
+        while (span<spans-1 && nodes[q]>=double(span+1)/spans) ++span;
+        const long double u=(long double)nodes[q]*spans-span;
         const auto& table=cubic_coefficients[offset+span];
-        const auto& reverse_table=cubic_coefficients[offset+spans-1-span];
-        // Accurate constants at narrow minima; quadrature itself stays long double.
-        // Endpoint Horner evaluation can lose 1e-19 while a trial gap is 1e-13.
-        using Quad=boost::multiprecision::cpp_bin_float_quad;
-        std::array<Quad,4> controls{},p{},reverse{};
-        for (int j=0; j<4; ++j) controls[j]=side==0 ? Quad(cd[span+j]) : Quad(1)-cd[span+j];
-        for (int power=0; power<4; ++power) for (int j=1; j<4; ++j) {
-            p[power]+=(controls[j]-controls[0])*table[j][power];
-            reverse[power]+=(controls[3-j]-controls[3])*reverse_table[j][power];
+        long double T[4]{},sum=0.;
+        for (int j=1;j<4;++j) {
+            T[j]=((table[j][3]*u+table[j][2])*u+table[j][1])*u+table[j][0];sum+=T[j];
         }
-        p[0]+=controls[0]; reverse[0]+=controls[3];
-        auto endpoint_gap=[&](long double u) {
-            return (u<=.5L ? polynomial(p,Quad(u)) : polynomial(reverse,Quad(1)-u)).convert_to<long double>();
-        };
-        std::vector<long double> cuts{0.L,.5L,1.L};
-        for (int reflected=0; reflected<2; ++reflected) {
-            const auto& coeff=reflected?reverse:p;
-            const Quad a=3*coeff[3], b=2*coeff[2], c=coeff[1], discriminant=b*b-4*a*c;
-            auto add_root=[&](const Quad& root) {
-                const long double u=(reflected?Quad(1)-root:root).convert_to<long double>();
-                if (u>0 && u<1 && (reflected?u>.5L:u<=.5L)) cuts.push_back(u);
-            };
-            if (a==0) {if (b!=0) add_root(-c/b);}
-            else if (discriminant>=0) {
-                const Quad sqrt_discriminant=sqrt(discriminant);
-                const Quad q=-Quad(.5)*(b+(b>=0?sqrt_discriminant:-sqrt_discriminant));
-                add_root(q/a); if (q!=0) add_root(c/q);
+        T[0]=1-sum;
+        long double displacement=0.;
+        for (int j=0;j<4;++j) displacement+=T[j]*((long double)cd[span+j]-cd[0]);
+        const long double low=(long double)cd[0]+displacement;
+        const long double high=(1.L-cd[0])-displacement;
+        if (!(low>0.) || !(high>0.))
+            throw std::invalid_argument("Time-range barrier requires positive gaps at its samples");
+        const long double w=(long double)t1*.5L*((q? (long double)nodes[q]-nodes[q-1]:0.L)+
+                                              (q+1<nodes.size()? (long double)nodes[q+1]-nodes[q]:0.L));
+        for (int side=0;side<2;++side) {
+            const long double d=side?high:low;
+            if (d>=h) continue;
+            const long double delta=d-h, log=std::log(d/h);
+            value-=w*delta*delta*log;
+            const long double first=(side?-1:1)*w*(-2*delta*log-delta*delta/d);
+            const long double second=w*(-2*log-4*delta/d+(delta/d)*(delta/d));
+            for (int j=0;derivative_order>=1 && j<4;++j) {
+                gradient[span+j]+=first*T[j];
+                for (int k=0;derivative_order>=2 && k<4;++k)
+                    hessian[(span+j)*n_d+span+k]+=second*T[j]*T[k];
             }
-        }
-        // The user's sample count seeds the mesh; it no longer limits coverage.
-        for (int q=1; q<samples-1; ++q) {
-            const long double u=(long double)q*spans/(samples-1)-span;
-            if (u>0 && u<1) cuts.push_back(u);
-        }
-        std::sort(cuts.begin(),cuts.end());
-        cuts.erase(std::unique(cuts.begin(),cuts.end()),cuts.end());
-        for (long double u:cuts) if (!(endpoint_gap(u)>0) || !std::isfinite(endpoint_gap(u)))
-            throw std::invalid_argument("Time-range barrier requires a positive gap over the entire time interval");
-        std::array<long double,4> centered{};
-        long double anchor=0;
-        bool reflected=false;
-        // Integrate in distance from the minimum, including the Gauss nodes.
-        // Forming u near 1 and then subtracting the anchor loses tiny offsets.
-        auto gap=[&](long double z) {return polynomial(centered,z);};
-        auto integrand=[&](long double z) {
-            RangeIntegral v{};
-            const long double d=gap(z);
-            if (!(d>0)) throw std::invalid_argument("Nonpositive time-range gap during quadrature");
-            if (d>=h) return v;
-            const long double delta=d-h, log_ratio=std::log(d/h), weight=(long double)t1/spans;
-            const long double first=(-2*delta*log_ratio-delta*delta/d)*weight*(side==0?1:-1);
-            const long double second=(-2*log_ratio-4*delta/d+(delta/d)*(delta/d))*weight;
-            v[0]=-delta*delta*log_ratio*weight;
-            long double T[4]{};
-            const auto& coeff=reflected?reverse_table:table;
-            const long double x=reflected?(1-anchor)-z:anchor+z;
-            long double sum=0;
-            for (int j=1; j<4; ++j) {
-                const long double value=((coeff[j][3]*x+coeff[j][2])*x+coeff[j][1])*x+coeff[j][0];
-                T[reflected?3-j:j]=value;sum+=value;
-            }
-            T[reflected?3:0]=1-sum;
-            for (int j=0; j<4; ++j) {
-                v[1+j]=first*T[j];
-                for (int k=0; k<4; ++k) v[5+4*j+k]=second*T[j]*T[k];
-            }
-            return v;
-        };
-        RangeIntegral integrated{};
-        for (size_t interval=1; interval<cuts.size(); ++interval) {
-            const long double left=cuts[interval-1], right=cuts[interval];
-            reflected=(left+right)/2>.5L;
-            const auto& coeff=reflected?reverse:p;
-            const long double dl=polynomial(coeff,reflected?Quad(1)-left:Quad(left)).convert_to<long double>();
-            const long double dr=polynomial(coeff,reflected?Quad(1)-right:Quad(right)).convert_to<long double>();
-            if (dl<=0 || dr<=0)
-                throw std::invalid_argument("Nonpositive time-range gap at an interval endpoint");
-            const long double minimum=std::min(dl,dr), maximum=std::max(dl,dr);
-            if (minimum>=h) continue;
-            anchor=dl<=dr?left:right;
-            const Quad x=reflected?Quad(1)-anchor:Quad(anchor);
-            centered[0]=polynomial(coeff,x).convert_to<long double>();
-            centered[1]=((coeff[1]+x*(2*coeff[2]+3*x*coeff[3]))*(reflected?-1:1)).convert_to<long double>();
-            centered[2]=(coeff[2]+3*x*coeff[3]).convert_to<long double>();
-            centered[3]=(coeff[3]*(reflected?-1:1)).convert_to<long double>();
-            const bool increasing=dr>=dl;
-            auto crossing=[&](long double level) {
-                long double lo=left-anchor,hi=right-anchor;
-                for (int iteration=0; iteration<80; ++iteration) {
-                    const long double mid=lo+(hi-lo)/2;
-                    if (mid==lo || mid==hi) break;
-                    if ((gap(mid)<level)==increasing) lo=mid; else hi=mid;
-                }
-                return lo+(hi-lo)/2;
-            };
-            std::vector<long double> cells{left-anchor,right-anchor};
-            if (maximum>h) cells[increasing?1:0]=crossing(h);
-            // A peak narrower than either Gaussian rule is still resolved:
-            // each active cell spans at most a factor two in boundary gap.
-            for (long double level=2*minimum; level<std::min(h,maximum); level*=2)
-                cells.push_back(crossing(level));
-            std::sort(cells.begin(),cells.end());
-            cells.erase(std::unique(cells.begin(),cells.end()),cells.end());
-            for (size_t cell=1; cell<cells.size(); ++cell) {
-                const auto value=integrate_range(integrand,cells[cell-1],cells[cell],
-                                                 (long double)quadrature_atol/(2*spans),quadrature_rtol);
-                for (int j=0; j<21; ++j) integrated[j]+=value[j];
-            }
-        }
-        result.value+=(double)integrated[0];
-        for (int j=0; derivative_order>=1 && j<4; ++j) {
-            result.gradient[2*n_g+span+j]+=(double)integrated[1+j];
-            for (int k=0; derivative_order>=2 && k<4; ++k)
-                result.hessian[(2*n_g+span+j)*D+2*n_g+span+k]+=(double)integrated[5+4*j+k];
         }
     }
-    if (!std::isfinite(result.value)) throw std::overflow_error("Nonfinite time-range barrier");
-    for (double v : result.gradient)
-        if (!std::isfinite(v)) throw std::overflow_error("Nonfinite time-range gradient");
-    for (double v : result.hessian)
-        if (!std::isfinite(v)) throw std::overflow_error("Nonfinite time-range Hessian");
+    result.value=(double)value;
+    for (int j=0;derivative_order>=1 && j<n_d;++j) {
+        result.gradient[2*n_g+j]=(double)gradient[j];
+        for (int k=0;derivative_order>=2 && k<n_d;++k)
+            result.hessian[(2*n_g+j)*D+2*n_g+k]=(double)hessian[j*n_d+k];
+    }
+    if (!std::isfinite(result.value)) throw std::overflow_error("Nonfinite sampled time-range energy");
+    for (double v:result.gradient) if (!std::isfinite(v)) throw std::overflow_error("Nonfinite sampled time-range gradient");
+    for (double v:result.hessian) if (!std::isfinite(v)) throw std::overflow_error("Nonfinite sampled time-range Hessian");
     return result;
 }
 

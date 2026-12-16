@@ -108,6 +108,8 @@ def audit_saved(directory, *, wall_diagnostic_samples=4097):
     result = json.loads((directory/'results.json').read_text())
     saved = np.load(directory/'curves.npz')
     cfg = result['settings']
+    if 'quadrature_rtol' in cfg:
+        raise ValueError('Historical integrated-barrier results require their original code revision')
     ng, nd = cfg['n_g'], cfg['n_d']
     D = 2*ng+nd
     weights = np.asarray(result['weights'])
@@ -131,7 +133,8 @@ def audit_saved(directory, *, wall_diagnostic_samples=4097):
     report = {'settings': cfg, 'weights': weights.tolist(), 'wall_enabled': wall_enabled, 'states': {}}
     for state in ('initial', 'final'):
         controls = saved[state]
-        validate_time_map(controls[:, 2*ng:], n_d=nd, strict=True)
+        validate_time_map(controls[:, 2*ng:], n_d=nd, strict=True, samples=cfg['time_samples'],
+                          time_nodes=cfg.get('time_nodes'), t1=cfg['t1'])
         values = np.zeros((len(controls), len(names)))
         gradients = np.zeros((len(controls), len(names), D))
         integral_errors = []
@@ -147,35 +150,14 @@ def audit_saved(directory, *, wall_diagnostic_samples=4097):
             for index, (value, gradient, _) in enumerate(terms):
                 values[agent, index] = weights[index]*value
                 gradients[agent, index] = weights[index]*gradient
-            # Independent SciPy basis/integrator separates lower and upper terms.
-            # Activation crossings prevent a narrow active interval being skipped.
-            for side in (0, 1):
-                sign = 1 if side == 0 else -1
-                gap = BSpline(knots(nd, 4), cd if side == 0 else 1-cd, 3)
-                poly = PPoly.from_spline(gap)
-                activation = PPoly(poly.c.copy(), poly.x)
-                activation.c[-1] -= h
-                points = np.r_[np.unique(poly.x), poly.derivative().roots(extrapolate=False),
-                               activation.roots(extrapolate=False)]
-                points = np.unique(points[np.isfinite(points) & (points > 0) & (points < 1)])
-                def integrand(tau):
-                    d = float(gap(tau))
-                    if d <= 0:
-                        raise ValueError(f'Invalid {state} gap {d}, agent {agent}, tau {tau}')
-                    if d >= h:
-                        return np.zeros(1+nd)
-                    delta, logarithm = d-h, np.log(d/h)
-                    b = -delta**2*logarithm
-                    derivative = -2*delta*logarithm-delta**2/d
-                    return cfg['t1']*np.r_[b, sign*derivative*temporal(tau)]
-                integral, error = quad_vec(integrand, 0., 1., points=points,
-                                           epsabs=1e-12, epsrel=1e-10)
-                values[agent, 3+side] = weights[3]*integral[0]
-                gradients[agent, 3+side, 2*ng:] = weights[3]*integral[1:]
-                integral_errors.append(float(error))
-            reference = energy.time_range_energy(cg, cd, cfg['t1'], cfg['time_samples'],
-                activation_distance=h, n_g=ng, n_d=nd,
-                quadrature_rtol=cfg['quadrature_rtol'], quadrature_atol=cfg['quadrature_atol'])
+            from mathnew.tests.audit_iteration_energy import independent_boundary
+            for side in (0,1):
+                value,derivative,error=independent_boundary(cd,cfg,side)
+                values[agent,3+side]=weights[3]*value
+                gradients[agent,3+side,2*ng:]=weights[3]*derivative
+                integral_errors.append(error)
+            reference = energy.time_range_energy(cg,cd,cfg['t1'],cfg['time_samples'],
+                activation_distance=h,n_g=ng,n_d=nd,time_nodes=cfg.get('time_nodes',[]))
             np.testing.assert_allclose(values[agent, 3:5].sum(), weights[3]*reference[0], rtol=2e-8, atol=2e-11)
             np.testing.assert_allclose(gradients[agent, 3:5].sum(axis=0), weights[3]*reference[1], rtol=2e-7, atol=2e-10)
             if reverse_weight:
@@ -220,8 +202,8 @@ def audit_saved(directory, *, wall_diagnostic_samples=4097):
                              free_gradient_l2=float(np.linalg.norm(gradients[:, index][free])))
                    for index, name in enumerate(names)},
             total_value=float(values.sum()), free_gradient_l2=float(np.linalg.norm(total_gradient[free])),
-            independent_range_integral_error_estimate_max=max(integral_errors),
-            continuous_time_map_valid=True, motion_diagnostics=stats,
+            independent_range_sum_error_estimate_max=max(integral_errors),
+            sampled_time_map_valid=True, motion_diagnostics=stats,
             backward_motion=backward_motion(controls, cfg),
         )
         if wall_enabled:

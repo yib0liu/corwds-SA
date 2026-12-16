@@ -248,6 +248,31 @@ initializations; it does not prove universal convergence or local minimality.
 The two required 100-agent collision cases remain pending. Attraction has not
 started.
 
+### Shared sampled time-range model (2026-12-16)
+
+Following the user's instruction, the range barrier is now a fixed weighted
+sum on the same time nodes as its feasibility/maxstep checks. The immutable
+node set includes both endpoints and every enabled speed/pair evaluation node.
+Positive trapezoidal weights replace the adaptive integral. Maxstep computes
+the first affine boundary contact along the control update at these nodes;
+between-node extrema impose no additional optimizer constraint. No clamping,
+extra endpoint energy, or change to the spatial target is introduced.
+
+Python and C++ implement the same sampled energy and explicit derivatives.
+The regression checks passed 68 tests, including SymPy, independent
+SciPy/Torch-autograd derivatives, Python/C++ agreement, endpoint behavior,
+sample-grid consistency through the benchmark, analytic feasible steps, and
+pair-collision kernels/blocks. A fixture-repair test was updated to provide the
+explicit source targets required by the earlier target-preservation fix.
+The eight converged 20-agent cases above used the previous integral model;
+they are historical evidence, not validation of this new objective.
+
+The two 100-agent cases must restart from their original feasible fixtures
+using the ordinary joint PolySolve Newton/Pardiso solver and fresh initial
+gradient references. No temporal-direction QP or trust-region continuation is
+part of these reruns. Original targets, weights, fixed controls and convergence
+thresholds are preserved. Attraction still waits for the collision gate.
+
 ### Remaining collision gate
 
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.

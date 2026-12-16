@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 from mathnew.tests.visualize_curves import knots, diagnostics, animate
 from mathnew._cpp import energy
 from mathnew.src.newton import assemble_energy, optimize_joint
-from mathnew.src.time_domain import validate_time_map, time_map_bounds, time_map_step_size
+from mathnew.src.time_domain import validate_time_map, sampled_time_gaps, time_map_step_size
 
 
 def audit(old, cg, cd, cfg):
@@ -89,7 +89,8 @@ def main(args):
     cfg = dict(n_g=15, n_d=7, k_g=5, k_d=4, t1=2., length_samples=65,
                speed_samples=65, v_max=2., beta=100., length_weight=1., target_weight=10., speed_weight=1.,
                range_activation_distance=1e-2, range_weight=1.)
-    domain = dict(n_d=cfg['n_d'], lower=0., upper=1., strict=True)
+    domain = dict(n_d=cfg['n_d'], lower=0., upper=1., strict=True,
+                  samples=cfg['speed_samples'], t1=cfg['t1'])
     margin = cfg['range_activation_distance']
     assert 0 < margin < .5, f"Invalid initial margin: {margin}"
     legacy = ROOT/'math/cpp'
@@ -163,7 +164,7 @@ def main(args):
                   if old is not None else dict(tests='test_speed_energy.py and test_time_range_energy.py'))
     print('Derivative audit:', json.dumps(validation), flush=True)
     report = dict(settings=cfg, seed=20261209, derivative_audit=validation, runs=[], threads=threadpool_info(),
-        scope=f'Global PolySolve Newton/Pardiso, no per-agent solve or interactions. New objective: squared length, target, speed, and IPC time-range barrier. Optional old backend retains its three native energies and has no new barrier. Fixed spatial starts and d0={margin}; all other spatial/time controls, including d_last, are free. Both use strict continuous time-map feasibility.',
+        scope=f'Global PolySolve Newton/Pardiso, no per-agent solve or interactions. New objective: squared length, target, speed, and IPC time-range barrier. Optional old backend retains its three native energies and has no new barrier. Fixed spatial starts and d0={margin}; all other spatial/time controls, including d_last, are free. Both use strict feasibility at the energy time samples.',
         timing='Single thread; complete solve includes E/g/H, global assembly, line search and sparse solve. Compilation, audits, diagnostics and animation excluded. Three repeats unless overridden; median reported.',
         initialization=('Seeded random starts, headings and curve shapes; identical arrays for both backends. '
                         'Mixed-speed initialization stratifies stationary, near-zero, low, below-limit, '
@@ -273,8 +274,10 @@ def main(args):
                     validate_time_map(final[:,2*ng:], **domain)
                     diag, _, _ = diagnostics(final,cfg,targets[:size])
                     diag['valid_dense_time_map'] = True
-                    lower, upper = time_map_bounds(final[:,2*ng:], n_d=nd)
-                    diag.update(valid_continuous_time_map=True, min_g=float(lower.min()), max_g=float(upper.max()))
+                    lower, upper_gap = sampled_time_gaps(final[:,2*ng:], n_d=nd,
+                        samples=cfg['speed_samples'], t1=cfg['t1'])
+                    diag.update(valid_sampled_time_map=True, min_g=float(lower.min()),
+                                max_g=float(1-upper_gap.min()))
                 except ValueError as error:
                     # Preserve failed validation and continue the other backend.
                     diag = dict(valid_dense_time_map=False, error=str(error), max_speed=None)
@@ -282,8 +285,9 @@ def main(args):
                 np.testing.assert_array_equal(final.ravel()[fixed],theta[fixed])
                 domain_failure = None
                 if last_rejected_cd is not None:
-                    lower, _ = time_map_bounds(last_rejected_cd.astype(np.longdouble)-domain['lower'], n_d=nd)
-                    upper_gap, _ = time_map_bounds(domain['upper']-last_rejected_cd.astype(np.longdouble), n_d=nd)
+                    lower_values, upper_values = sampled_time_gaps(last_rejected_cd, n_d=nd,
+                        samples=cfg['speed_samples'], t1=cfg['t1'])
+                    lower, upper_gap = lower_values.min(axis=-1), upper_values.min(axis=-1)
                     bad = np.flatnonzero((lower <= 0) | (upper_gap <= 0))
                     domain_failure = dict(agent_indices_zero_based=bad.tolist(),
                         min_lower_gap=[float(lower[i]) for i in bad],
@@ -300,7 +304,7 @@ def main(args):
         if not args.skip_animation:
             animate(output,size,initial[:size],final_controls,cfg,targets[:size])
     lines = ['# Newton optimization with an interior time map','',report['scope'],'',report['initialization'],'',report['timing'],'',
-             f'Settings: `{cfg}`. Same global full-stage PolySolve tolerances: absolute gradient 1e-6, relative gradient 1e-10, Newton decrement 1e-8, iteration cap 1000. Only spatial P0 and temporal d0 are fixed; the final time control is free. Both backends validate the full cubic time-map range before evaluating energy.','',
+             f'Settings: `{cfg}`. Same global full-stage PolySolve tolerances: absolute gradient 1e-6, relative gradient 1e-10, Newton decrement 1e-8, iteration cap 1000. Only spatial P0 and temporal d0 are fixed; the final time control is free. Both backends validate the time-map at the energy sample nodes before evaluating energy.','',
              'New speed density: `(max(v*v - 4, 0))**3/3`. Old configured box density: `(softplus(100*(v-2))/100)**2`. Their values and derivatives are intentionally different. No legacy energy implementation was modified.','',
              '| Agents | Backend | Median seconds | Seconds (all repeats) | Newton steps | Solver status | Valid dense time map | Max dense speed |',
              '|---:|---|---:|---|---|---|---|---:|']
@@ -318,7 +322,7 @@ def main(args):
     lines += ['', '## Verification','',
               'SymPy verifies the density derivatives, general control chain rule and C2 threshold limits in test_speed_energy.py. Autograd is used only as an independent SciPy-polynomial test oracle. Both native speed models are checked against their own mathematical definitions; cross-model differences are recorded in results.json.',
               '', '```json', json.dumps(validation,indent=2), '```','',
-              'The solver rejects continuous-time out-of-domain g values using every cubic-span endpoint and derivative root. Checks precede E/g/H. No controls are clipped. Speed diagnostics still use 2001 time samples; their speed maxima are not certified continuous-time bounds.',
+              'The solver rejects out-of-domain g values at the energy sample nodes. Checks precede E/g/H. No controls are clipped. Speed diagnostics still use 2001 time samples; their speed maxima are not certified continuous-time bounds.',
               'The status converged denotes the absolute gradient criterion; other native stop criteria are named explicitly. Failed line searches retain the last accepted iterate and error message. These are different objectives, so total time is not a like-for-like kernel speedup.',
               '', '## Motion animations','',
               'Dots move with physical time using p(t)=gamma(g(t)). Grey curves show the paths; red dots exceed 2 m/s, blue dots do not. Crosses mark targets. This animates before/after trajectories, not optimizer iterations.']
@@ -342,7 +346,7 @@ def main(args):
                      f'{step["minimum_fraction"]} | {row["rejected_domain_evaluations"]} |')
     lines += ['', 'PolySolve performs invalid-value backtracking before its max_step_size hook. '
               'A returned fraction of 1 therefore means the already backtracked trial is feasible; '
-              'the rejected-domain counter records earlier continuous-range failures.']
+              'the rejected-domain counter records earlier sampled-range failures.']
     lines += ['', 'Reproduce:', '', '```bash',
               'LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1 python mathnew/tests/compare_speed_newton_cpp.py '
               + '--counts ' + ' '.join(map(str,args.counts)) + f' --repeats {args.repeats} --initialization {args.initialization} --backends ' + ' '.join(args.backends)

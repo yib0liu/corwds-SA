@@ -3,7 +3,9 @@ import unittest
 import numpy as np
 from scipy.interpolate import BSpline, PPoly
 
-from mathnew.src.time_domain import time_map_bounds, validate_time_map, time_map_step_size
+from mathnew.src.time_domain import (time_map_bounds,
+    validate_time_map_continuous as validate_time_map,
+    time_map_step_size_continuous as time_map_step_size)
 
 
 class TestTimeDomain(unittest.TestCase):

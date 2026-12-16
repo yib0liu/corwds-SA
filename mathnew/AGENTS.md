@@ -10,6 +10,7 @@
 
 - Enable each maxstep/CCD check and its matching optimization feasibility check only when the corresponding energy has nonzero weight. Disabled wall or time-boundary energies must not leave their checks active.
 - Speed is a soft penalty. Do not add a hard speed-limit rejection or speed CCD. Invalid inputs to an evaluated function still raise errors; never clamp or project them.
+- Time-range barrier, its feasibility check, and its maxstep use the same immutable time nodes, including endpoints and the nodes of every enabled evaluator that passes g(t) to the spatial spline. Maxstep is continuous in the control-update fraction at those nodes. Do not impose additional between-node extrema constraints.
 
 # Initialization and visualization
 

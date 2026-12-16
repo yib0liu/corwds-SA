@@ -15,7 +15,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from mathnew._cpp import bspline, energy, reparam_curve
 from mathnew.tests.visualize_curves import plot_initialization, animate
 from mathnew.src.newton import optimize_joint
-from mathnew.src.time_domain import validate_time_map, time_map_step_size, time_map_bounds
+from mathnew.src.time_domain import (validate_time_map, time_map_step_size, sampled_time_gaps,
+                                      shared_time_nodes)
 
 
 def fit_time_controls(cg, peak_speed, stop_go, rng, times, t1, *, n_d=7, k_g=5):
@@ -110,7 +111,7 @@ def run(args):
     extent=scene['extent']
     field=partial(energy.circle_sdf,centers=centers,**geometry)
     cfg=dict(t1=args.t1,n_g=ng,n_d=nd,k_g=kg,k_d=4,length_samples=65,time_samples=65,
-             v_max=2.,activation_distance=.01,quadrature_rtol=1e-9,quadrature_atol=1e-11,radius=.12,
+             v_max=2.,activation_distance=.01,radius=.12,
              wall_activation_distance=.3,wall_weight=1.,wall_samples=Q,
              reverse_weight=args.reverse_weight)
     N=bspline.basis(np.linspace(0.,1.,Q),n=ng,k=kg)
@@ -177,6 +178,13 @@ def run(args):
                   minimum_distance=getattr(args,'pair_distance',.6),
                   activation_distance=getattr(args,'pair_activation_distance',.25),
                   n_g=ng,n_d=nd,k_g=kg)
+    # One immutable union for the range ENERGY and its update checks. Include
+    # every enabled evaluator that sends g(t) into the spatial spline.
+    grids=[cfg['time_samples']]
+    if pair_weight: grids.append(pair_cfg['samples'])
+    range_nodes=shared_time_nodes(cfg['t1'],*grids)
+    cfg['time_nodes']=range_nodes.tolist()
+    domain.update(time_nodes=range_nodes)
     counters=dict(wall_rejections=0,time_rejections=0,wall_limited_steps=0,time_limited_steps=0,
                   min_wall_step=1.,min_time_step=1.,pair_rejections=0,pair_limited_steps=0,
                   min_pair_step=1.)
@@ -260,7 +268,8 @@ def run(args):
         wall_values.append(energy.wall_energy(cg,cd,field,radius=.12,samples=Q,activation_distance=.3,n_g=ng)[0])
         speed_values.append(energy.speed_energy(cg,cd,cfg['t1'],cfg['time_samples'],n_g=ng)[0])
     speeds=np.array(velocities);sampled_peaks=np.array(sampled_peaks)
-    gmin,gmax=time_map_bounds(initial[:,2*ng:],n_d=nd)
+    initial_lo,initial_hi=sampled_time_gaps(initial[:,2*ng:],n_d=nd,time_nodes=range_nodes)
+    gmin,gmax=initial_lo.min(axis=-1),1-initial_hi.min(axis=-1)
     points=np.einsum('qi,aic->aqc',N,initial[:,:2*ng].reshape(-1,ng,2))
     gaps=field(np.ascontiguousarray(points.reshape(-1,2)))[0].reshape(args.agents,Q)-.12
     straight=(1-np.linspace(0.,1.,Q)[None,:,None])*np.array(initial_positions)[:,None,:]+np.linspace(0.,1.,Q)[None,:,None]*targets[:,None,:]
@@ -308,7 +317,7 @@ def run(args):
             'Geometry is generated before setting speed. Only temporal controls are adjusted to set speed; '
             f'Target selection: {args.target_mode}; stored fixture targets are preserved unless endpoint mode is explicit. '
             'Spatial P0 and temporal d0 are fixed; d_last is free.\n\n'
-            f'Continuous time-map range: [{gmin.min():.9g}, {gmax.max():.9g}] within (0, 1). '
+            f'Shared sampled time-map range: [{gmin.min():.9g}, {gmax.max():.9g}] within (0, 1). '
             f'Minimum wall clearance after agent radius: {gaps.min():.9g} m at 65 spatial samples. '
             'This is a sampled wall check, not a continuous collision certificate.\n\n'
             f'{summary["speed_active_agents"]} agents activate the speed penalty on its 65 time samples. '
@@ -354,12 +363,12 @@ def run(args):
     if pair_weight:
         energy.pair_collision_energy(final,derivative_order=0,**pair_cfg)
     print(f'{args.agents} agents: {result["status"]}, {result["iterations"]} steps, {elapsed:.3f}s',flush=True)
-    fmin,fmax=time_map_bounds(final[:,2*ng:],n_d=nd)
+    lower_values,upper_values=sampled_time_gaps(final[:,2*ng:],n_d=nd,time_nodes=range_nodes)
+    fmin,fmax=lower_values.min(axis=-1),1-upper_values.min(axis=-1)
     final_points=np.einsum('qi,aic->aqc',N,final[:,:2*ng].reshape(-1,ng,2))
     final_gap=field(np.ascontiguousarray(final_points.reshape(-1,2)))[0]-.12
-    lower_gap,_=time_map_bounds(final[:,2*ng:].astype(np.longdouble),n_d=nd)
-    upper_gap,_=time_map_bounds(1-final[:,2*ng:].astype(np.longdouble),n_d=nd)
-    result['boundary_audit']=dict(min_time=float(fmin.min()),max_time=float(fmax.max()),
+    lower_gap,upper_gap=lower_values.min(axis=-1),upper_values.min(axis=-1)
+    result['boundary_audit']=dict(scope='shared time samples',samples=len(range_nodes),min_time=float(fmin.min()),max_time=float(fmax.max()),
         min_lower_gap=str(lower_gap.min()),min_upper_gap=str(upper_gap.min()),
         min_wall_gap=float(final_gap.min()),counters=counters)
     print(json.dumps(dict(status=result['status'],iterations=result['iterations'],seconds=elapsed,
@@ -367,7 +376,7 @@ def run(args):
           boundary_audit=result['boundary_audit'],rejected_steps=result['rejected_steps'],
           solver_params=result['solver_params']),indent=2),flush=True)
     args.output.mkdir(parents=True,exist_ok=True)
-    result.update(seconds=elapsed,settings=cfg,geometry=geometry,seed=args.seed,agents=args.agents,
+    result.update(time_range_model='fixed_sampled_ipc',seconds=elapsed,settings=cfg,geometry=geometry,seed=args.seed,agents=args.agents,
                   target_mode=args.target_mode,
                   fixed_controls=['P0.x','P0.y','d0'],free_parameters=int(free.sum()),
                   final_d_last_range=[float(final[:,-1].min()),float(final[:,-1].max())],
@@ -386,8 +395,8 @@ def run(args):
         'Absolute convergence requires <= 1e-6. Other stop criteria retain their names.\n\n'
         f'Wall energy and wall CCD enabled: {wall_enabled}. '
         f'Time feasibility checks and maxstep enabled: {weights[3]!=0.}. '
-        'When enabled, time feasibility uses cubic extrema; the time barrier uses a continuous integral, '
-        'with 65 initial seeds, extrema/gap-based refinement and shared Gauss 8/16 quadrature for derivatives. '
+        f'Range barrier and maxstep use the same {len(range_nodes)} fixed time nodes, including endpoints and enabled pair/speed nodes. '
+        'No between-node time extrema are enforced by the optimizer. '
         f'Weights [squared length, target, speed, both time barriers] = {weights.tolist()}. '
         f'Backward-progress soft weight = {args.reverse_weight:g}; exact span-wise integral, no backward CCD. '
         'Zero-weight terms are skipped by the joint C++ evaluator. '

@@ -14,7 +14,6 @@ class TestIterationEnergyAudit(unittest.TestCase):
     def settings(self, nd=7):
         return dict(t1=2., n_g=5, n_d=nd, k_g=5, k_d=4, length_samples=17,
                     time_samples=17, v_max=.2, activation_distance=.05,
-                    quadrature_rtol=1e-9, quadrature_atol=1e-11,
                     radius=.12, wall_activation_distance=.3, wall_weight=2.,
                     wall_samples=17, reverse_weight=1000.)
 
@@ -27,7 +26,7 @@ class TestIterationEnergyAudit(unittest.TestCase):
                              centers=np.array([[1., .8]]),
                              geometry=dict(circle_radius=.5, beta=30.), wall_enabled=True)
 
-    def test_separate_boundary_matches_independent_integral(self):
+    def test_separate_boundary_matches_independent_sampled_sum(self):
         for nd in (5, 7, 15):
             cfg, row = self.settings(nd), self.controls(nd)
             evaluator = self.evaluator(cfg)

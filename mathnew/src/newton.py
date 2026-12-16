@@ -145,9 +145,10 @@ def optimize_joint(parameters, objective, free, *, solver_params=None, validate=
     is added here. Invalid initial inputs raise; invalid trials are rejected by
     PolySolve's step-validity hook without clamping the parameters.
     Optional validate(full_parameters) runs before any objective evaluation;
-    use it for continuous-time constraints independent of energy sampling.
+    use the same sample nodes as the corresponding enabled energy.
     Optional step_size(full0, full1) supplies PolySolve's max_step_size hook;
-    use time_domain.time_map_step_size for the continuous time-map bounds.
+    time_domain.time_map_step_size bounds the control update continuously in
+    step fraction at those same fixed time nodes.
     Register feasibility checks only for enabled energy terms.
     PolySolve performs its initial invalid-value backtracking before this hook.
     With derivative_orders=True, objective(full, derivative_order=0/1/2) returns

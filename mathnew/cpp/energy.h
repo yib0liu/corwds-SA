@@ -33,12 +33,12 @@ std::array<double, 3> ipc_barrier(double gap, double activation_distance, int de
 // For kernels with derivative_order: 0 returns value only, 1 adds gradient,
 // 2 adds Hessian. Unrequested derivative vectors are empty.
 
-// Integral of IPC Eq. (6) for g and 1-g; fixed cubic time basis.
-// samples seeds adaptive quadrature, which refines E/gradient/Hessian together.
+// Fixed sampled IPC barriers for g and 1-g, with positive trapezoidal endpoint weights.
+// Optional normalized time_nodes replaces the uniform samples grid.
 EnergyResult time_range_energy(const std::vector<double>& cg, const std::vector<double>& cd,
                               double t1, int samples,
                               double activation_distance = 1e-2, int n_g = 7, int n_d = 7, int derivative_order = 2,
-                              double quadrature_rtol = 1e-9, double quadrature_atol = 1e-11);
+                              const std::vector<double>& time_nodes = {});
 
 // Fixed uniform physical-time samples, trapezoidal weights, speed limit > 0.
 // C2 for k_g=5; returns derivatives in all spatial and temporal controls.
