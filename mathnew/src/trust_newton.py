@@ -156,6 +156,7 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
         model_fallbacks += int(fallback)
         full_scale = np.array(units, copy=True)
         full_scale[free] = scale
+        candidate_fractions=[]
 
         def make_feasible(scaled_proposal):
             direction = np.zeros_like(x)
@@ -171,6 +172,7 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
                 raise ValueError('step_size must return a finite fraction in [0,1]')
             if alpha < 1.:
                 alpha *= .9
+            candidate_fractions.append(alpha)
             return (alpha * direction[free] / scale if block_sizes is None
                     else alpha * scaled_proposal)
 
@@ -183,6 +185,9 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
         row = dict(iteration=iteration, predicted_reduction=predicted,
                    step_source=chosen['source'], boundary=bool(chosen['boundary']),
                    scaled_step_norm=float(np.linalg.norm(actual)), trust_radius=radius)
+        # choose_step evaluates Newton first and Cauchy second. Record both
+        # fractions so a small CCD cap can be distinguished from poor model fit.
+        row['candidate_ccd_fractions']=candidate_fractions
         if predicted <= 0. or not np.isfinite(predicted) or np.array_equal(trial, x):
             rejected += 1
             radius *= .25
@@ -227,7 +232,7 @@ def solve(parameters, objective, free, *, solver_params=None, validate=None,
                 step_source=chosen['source'], boundary=bool(chosen['boundary']),
                 model_seconds=model_seconds, elapsed_seconds=perf_counter()-started,
                 accepted_steps=accepted, rejected_steps=rejected,
-                model_fallbacks=model_fallbacks)
+                model_fallbacks=model_fallbacks,candidate_ccd_fractions=candidate_fractions)
             history.append(entry)
             if iteration_callback:
                 iteration_callback(entry.copy())
