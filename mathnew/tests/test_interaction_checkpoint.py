@@ -1,0 +1,31 @@
+"""Checkpoint continuation must not reset targets or the gradient reference."""
+from pathlib import Path
+import json,tempfile,unittest
+import numpy as np
+from mathnew.tests.interaction_checkpoint import load_checkpoint
+
+
+class TestInteractionCheckpoint(unittest.TestCase):
+    def test_original_targets_model_and_fixed_coordinates_are_enforced(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);initial=np.array([[1.,2.,3.]])
+            targets=np.array([[8.,9.]]);centers=np.array([[0.,0.]])
+            model=dict(settings=dict(t1=40.),weights=[1.,100.,1.,1.])
+            free=np.array([[False,True,True]])
+            (root/'initialization.json').write_text(json.dumps(model))
+            np.savez(root/'initialization.npz',centers=centers)
+            checkpoint=root/'checkpoint.npz'
+            def save(parameters):
+                np.savez(checkpoint,parameters=np.array(parameters),initial=initial,targets=targets,
+                         reference_gradient_norm=1234.,accepted_steps=300)
+            save([1.,4.,5.])
+            x,ref,count=load_checkpoint(checkpoint,initial,targets,centers,model,free)
+            np.testing.assert_array_equal(x,[1.,4.,5.]);self.assertEqual(ref,1234.);self.assertEqual(count,300)
+            with self.assertRaises(AssertionError):load_checkpoint(checkpoint,initial,targets+1,centers,model,free)
+            with self.assertRaisesRegex(ValueError,'weights'):
+                load_checkpoint(checkpoint,initial,targets,centers,dict(model,weights=[1.,1.,1.,1.]),free)
+            save([2.,4.,5.])
+            with self.assertRaises(AssertionError):load_checkpoint(checkpoint,initial,targets,centers,model,free)
+
+
+if __name__=='__main__':unittest.main()

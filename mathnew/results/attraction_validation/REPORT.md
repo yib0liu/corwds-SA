@@ -1,7 +1,7 @@
 # Complete-objective validation with attraction
 
 The first completed case is seed 20270102, 20 agents, walking initialization.
-Other seeds and mixed-speed cases are still running; 50-agent full-objective
+Other seeds and mixed-speed cases continue with the agent-block metric comparison; 50-agent full-objective
 experiments have not started.
 
 - Attraction weight 0.01, five fixed groups of four, R=2 m, window 10–30 s.
@@ -28,6 +28,11 @@ experiments have not started.
 ## Comparisons in progress
 
 All six matched 20-agent cases are tested at attraction weights 1 and 0.01.
-The large-weight cases and remaining weight-0.01 cases have no final result yet.
+Both initial batch parent processes exited with code 143 (SIGTERM). One case had
+already completed; the other eleven have no solver termination result and are
+recorded as interrupted, not as numerical failures. See `attempts.json`.
 An exact quadratic subproblem and an agent-block trust metric are additional
-same-objective comparisons. All outcomes, including failures, will be reported.
+same-objective comparisons. All outcomes, including interruptions and failures, are retained. The block-metric
+cases use periodic accepted-state checkpoints. Continuation validates the original
+fixture, targets, physical objective and fixed coordinates, and retains the original
+gradient reference.

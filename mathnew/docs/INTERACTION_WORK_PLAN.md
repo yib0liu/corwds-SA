@@ -57,6 +57,17 @@ CCD tests pass. Numerical experiment outcomes remain pending.
 The original diagonal-metric, weight-0.01 seed 20270102 walking run has now
 converged (gradient 9.83e-7). Other full-objective cases remain running.
 
+### Process interruption and continuation
+
+Both original attraction batch parents returned exit code 143. Their eleven
+unfinished cases have no final solver status and are recorded as interrupted in
+`results/attraction_validation/attempts.json`; one weight-0.01 walking case had
+already converged. Do not label those interruptions as numerical nonconvergence.
+All six agent-block-metric comparisons remain running, with checkpoints.
+`--resume PATH` verifies the original fixture, targets, geometry and objective;
+it preserves the original gradient reference and accumulates accepted-step counts.
+The exact-subproblem walking comparison is also still running.
+
 ## Historical record
 
 Requested 2026-12-14. Complete each stage before starting the next.

@@ -373,6 +373,14 @@ def run(args):
                   f'step norm {entry["accepted_step_norm"]:.9g}',flush=True)
             accepted_progress=now
     solver_backend=getattr(args,'solver','polysolve')
+    prior_steps=0
+    start=initial.ravel()
+    reference_gradient=None
+    if getattr(args,'resume',None):
+        if solver_backend!='trust-region':raise ValueError('Checkpoint continuation currently supports trust-region')
+        from mathnew.tests.interaction_checkpoint import load_checkpoint
+        start,reference_gradient,prior_steps=load_checkpoint(args.resume,initial,targets,centers,summary,free)
+        validate(start)
     optimizer=optimize_joint
     optimizer_options={}
     solver_options=dict(max_iterations=args.max_iterations)
@@ -385,17 +393,20 @@ def run(args):
             if interval and accepted%interval==0:
                 temporary=args.output/'checkpoint.tmp.npz'
                 np.savez_compressed(temporary,parameters=parameters,initial=initial,targets=targets,
-                    reference_gradient_norm=reference_gradient,accepted_steps=accepted)
+                    reference_gradient_norm=reference_gradient,accepted_steps=prior_steps+accepted)
                 os.replace(temporary,args.output/'checkpoint.npz')
         optimizer_options['checkpoint_callback']=checkpoint
+        optimizer_options['reference_gradient_norm']=reference_gradient
         if getattr(args,'trust_metric','diagonal')=='agent-block':
             optimizer_options['block_sizes']=free.sum(axis=1).tolist()
-    result=optimizer(initial.ravel(),objective,np.flatnonzero(free.ravel()),
+    result=optimizer(start,objective,np.flatnonzero(free.ravel()),
                           validate=validate,step_size=maxstep,derivative_orders=True,
                           record_iterates=getattr(args,'record_iterates',False),
                           iteration_callback=log_iteration,
                           solver_params=solver_options,**optimizer_options)
     elapsed=perf_counter()-started
+    result.update(continued_from=str(args.resume) if getattr(args,'resume',None) else None,
+                  prior_accepted_steps=prior_steps,cumulative_accepted_steps=prior_steps+result['iterations'])
     accepted_iterates=result.pop('accepted_iterates',None)
     if accepted_iterates is not None:
         np.savez_compressed(args.output/'accepted_iterates.npz',**accepted_iterates)
@@ -503,6 +514,7 @@ def parse_args(argv=None):
     temporal_fit.add_argument('--initial-walking-speed',type=float,help='Refit c_d only: exact starting speed in m/s, approximate uniform walking followed by rest')
     parser.add_argument('--seed',type=int,default=20261210)
     parser.add_argument('--max-iterations',type=int,default=1500)
+    parser.add_argument('--resume',type=Path,help='Accepted-state checkpoint; original fixture, targets and objective must match')
     parser.add_argument('--checkpoint-every',type=int,default=100,help='Trust-region accepted steps between diagnostic checkpoints; 0 disables')
     parser.add_argument('--trust-metric',choices=['diagonal','agent-block'],default='diagonal')
     parser.add_argument('--trust-subproblem',choices=['krylov','exact'],default='krylov')
