@@ -16,7 +16,7 @@ from time import perf_counter
 import numpy as np
 from scipy.interpolate import BSpline
 
-from mathnew._cpp import energy
+from mathnew._cpp import energy, reparam_curve
 from mathnew.src import attraction
 from mathnew.tests.visualize_curves import knots
 
@@ -93,6 +93,18 @@ class TermEvaluator:
         value, gradient = self._call(transformed, target, 3+side, cfg=options)
         return 4*value, (2 if side == 0 else -2)*gradient
 
+    def positions(self, controls, times, cfg):
+        """Replay the optimizer's arithmetic for near-contact log barriers.
+
+        Independent basis/derivative comparisons belong to the numerical tests;
+        changing the position evaluator here amplifies last-bit differences by
+        the reciprocal contact gap and misattributes the recorded energy.
+        """
+        return np.array([reparam_curve.evaluate(
+            np.ascontiguousarray(times), np.ascontiguousarray(row[:2*self.ng].reshape(-1,2)),
+            np.ascontiguousarray(row[2*self.ng:]), cfg['t1'],
+            n_g=self.ng, n_d=self.nd, k_g=cfg['k_g'])[0] for row in controls])
+
     def evaluate(self, controls):
         controls = np.asarray(controls).reshape(-1, self.dimension)
         values = np.zeros((len(controls), len(self.names)))
@@ -112,13 +124,11 @@ class TermEvaluator:
             # Half of each pair value is attributed to each agent for display;
             # gradients are the full coupled objective's true agent blocks.
             cfg = self.pair_settings
-            tau = np.linspace(0., 1., cfg['samples'])
-            T = BSpline(knots(self.nd, 4), np.eye(self.nd), 3)(tau)
-            N = BSpline(knots(self.ng, cfg['k_g']), np.eye(self.ng), cfg['k_g']-1)
-            points = np.array([N(T@row[2*self.ng:])@row[:2*self.ng].reshape(-1, 2)
-                               for row in controls])
+            times = cfg['t1']*(np.arange(cfg['samples'], dtype=float)/(cfg['samples']-1))
+            points = self.positions(controls, times, cfg)
             a, b = np.triu_indices(len(controls), 1)
-            rho = np.linalg.norm(points[a]-points[b], axis=-1)
+            delta = points[a]-points[b]
+            rho = np.hypot(delta[...,0], delta[...,1])
             if rho.size:
                 self.minimum_pair_distance = min(self.minimum_pair_distance, float(rho.min()))
             d = rho-cfg['minimum_distance']
@@ -140,9 +150,7 @@ class TermEvaluator:
             cfg=self.attraction_settings
             e,g,_=attraction.evaluate(controls,derivative_order=1,**cfg)
             times=np.asarray(cfg['times'])
-            T=BSpline(knots(self.nd,4),np.eye(self.nd),3)(times/cfg['t1'])
-            N=BSpline(knots(self.ng,cfg['k_g']),np.eye(self.ng),cfg['k_g']-1)
-            points=np.array([N(T@row[2*self.ng:])@row[:2*self.ng].reshape(-1,2) for row in controls])
+            points=self.positions(controls, times, cfg)
             weights=np.zeros(len(times));weights[:-1]+=np.diff(times)/2;weights[1:]+=np.diff(times)/2
             total=0.
             for a,b in cfg['pairs']:

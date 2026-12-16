@@ -77,6 +77,18 @@ class TestIterationEnergyAudit(unittest.TestCase):
         self.assertEqual(values[0, 5], raw_value)
         np.testing.assert_array_equal(gradients[0, 5], raw_gradient)
 
+    def test_near_contact_values_use_the_recorded_position_arithmetic(self):
+        x=np.tile(self.controls(),(2,1))
+        x[:,:10]+=20.
+        x[1,1:10:2]+=.600000001
+        evaluator=TermEvaluator(self.settings(),[0.,0.,0.,0.],x[:,8:10].copy(),
+            pair_weight=1.,pair_settings=dict(t1=2.,samples=65,minimum_distance=.6,
+                activation_distance=.25,n_g=5,n_d=7,k_g=5))
+        values,gradients=evaluator.evaluate(x)
+        value,gradient=evaluator.combined(x)
+        np.testing.assert_allclose(values.sum(),value,rtol=2e-10,atol=2e-9)
+        np.testing.assert_array_equal(gradients.sum(axis=1).ravel(),gradient)
+
     def test_attraction_and_collision_remain_separate_terms(self):
         x = np.tile(self.controls(), (3, 1))
         x[1, 1:10:2] += .72
