@@ -63,6 +63,26 @@ class TestIterationEnergyAudit(unittest.TestCase):
         self.assertTrue(np.all(values[0] > 0), values)
         self.assertGreater(np.linalg.norm(gradients[0, 5, evaluator.free]), 0.)
 
+    def test_boundary_split_preserves_tiny_interior_gap(self):
+        cfg=self.settings()
+        cfg.update(t1=40.,activation_distance=.01,reverse_weight=0.,
+                   time_nodes=(40*(np.arange(1601)/1600))/40)
+        row=self.controls()
+        # A recorded feasible map with an interior upper gap around 1e-11.
+        # Transforming float64 controls to (1-cd)/2 changed this gap enough
+        # to fail the energy-component gradient audit.
+        row[10:]=[.005,.6529211441720773,1.4958628223277206,-.2805955500431722,
+                  .7708995899263869,.5649527152935278,.9688581386914064]
+        evaluator=TermEvaluator(cfg,[0.,0.,0.,1.],np.array([[2.,0.]]))
+        pieces=[evaluator.boundary(row,evaluator.targets[0],side) for side in (0,1)]
+        value,gradient=evaluator.combined(row[None,:])
+        np.testing.assert_allclose(sum(p[0] for p in pieces),value,rtol=2e-12,atol=2e-12)
+        np.testing.assert_allclose(sum(p[1] for p in pieces),gradient,rtol=2e-12,atol=2e-10)
+        for side,(v,g) in enumerate(pieces):
+            reference,derivative,_=independent_boundary(row[10:],cfg,side)
+            np.testing.assert_allclose(v,reference,rtol=2e-8,atol=2e-11)
+            np.testing.assert_allclose(g[10:],derivative,rtol=2e-7,atol=2e-10)
+
     def test_pair_values_are_not_double_counted_and_gradients_remain_coupled(self):
         x = np.tile(self.controls(), (3, 1))
         x[1, 1:10:2] += .72

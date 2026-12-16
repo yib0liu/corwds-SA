@@ -14,11 +14,10 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from scipy.interpolate import BSpline
 
 from mathnew._cpp import energy, reparam_curve
 from mathnew.src import attraction
-from mathnew.tests.visualize_curves import knots
+from mathnew.src.time_domain import sampled_time_basis
 
 
 NAMES = ('squared_length', 'target', 'speed', 'lower', 'upper', 'reverse', 'wall')
@@ -59,6 +58,12 @@ class TermEvaluator:
         # Only P0.x, P0.y and d0 are fixed in this experiment family.
         self.free = np.ones(self.dimension, dtype=bool)
         self.free[[0, 1, 2*self.ng]] = False
+        if self.weights[3] != 0:
+            nodes,self.time_basis=sampled_time_basis(n_d=self.nd,
+                samples=settings['time_samples'],time_nodes=settings.get('time_nodes'),t1=settings['t1'])
+            widths=np.diff(nodes.astype(np.longdouble))*np.longdouble(settings['t1'])/2
+            self.time_weights=np.zeros(len(nodes),dtype=np.longdouble)
+            self.time_weights[:-1]+=widths;self.time_weights[1:]+=widths
 
     def _call(self, controls, target, term, *, cfg=None):
         options = dict(self.cfg if cfg is None else cfg)
@@ -77,21 +82,21 @@ class TermEvaluator:
         return value, gradient
 
     def boundary(self, controls, target, side):
-        """Separate the two barriers using b(d/2,h/2)=b(d,h)/4.
-
-        For 0<g<1 and 0<h<1, g/2 has only the lower barrier active.
-        Applying the same identity to (1-g)/2 gives the original upper term.
-        These transformed controls are temporary audit inputs only.
-        """
-        h = self.cfg['activation_distance']
-        if not 0 < h < 1:
-            raise ValueError('Separated boundary audit requires 0 < activation_distance < 1')
-        transformed = controls.copy()
-        cd = controls[2*self.ng:]
-        transformed[2*self.ng:] = (cd if side == 0 else 1-cd)/2
-        options = dict(self.cfg, activation_distance=h/2)
-        value, gradient = self._call(transformed, target, 3+side, cfg=options)
-        return 4*value, (2 if side == 0 else -2)*gradient
+        """Evaluate each original gap without rounding transformed controls."""
+        cd=np.asarray(controls[2*self.ng:],dtype=np.longdouble)
+        offset=self.time_basis@(cd-cd[0])
+        low=cd[0]+offset;high=(np.longdouble(1)-cd[0])-offset
+        if not (np.all(low>0) and np.all(high>0)):
+            raise ValueError('Time-range audit requires positive original sampled gaps')
+        gap=high if side else low
+        h=np.longdouble(self.cfg['activation_distance']);active=gap<h
+        gap=gap[active];delta=gap-h;log=np.log(gap/h)
+        weights=self.time_weights[active]*np.longdouble(self.weights[3])
+        value=-np.sum(weights*delta*delta*log)
+        first=(1 if side==0 else -1)*weights*(-2*delta*log-delta*delta/gap)
+        gradient=np.zeros(self.dimension)
+        gradient[2*self.ng:]=first@self.time_basis[active]
+        return float(value),gradient
 
     def positions(self, controls, times, cfg):
         """Replay the optimizer's arithmetic for near-contact log barriers.
@@ -191,20 +196,39 @@ class TermEvaluator:
 
 
 def independent_boundary(cd, settings, side):
-    """Independent SciPy basis evaluation of the fixed sampled barrier."""
+    """High-precision arithmetic oracle for the implemented cubic coefficients.
+
+    Exact rational knots and the stored float coefficients differ at roundoff
+    scale. Tiny barrier gaps amplify that difference, so this audit checks the
+    recorded coefficient model; independent spline-basis tests cover its accuracy.
+    """
+    import mpmath as mp
+    from mathnew.src.spline_basis.cubic_coefficients import COEFFICIENTS
     from mathnew.src.time_domain import uniform_time_nodes
     nd,h,t1=settings['n_d'],settings['activation_distance'],settings['t1']
     nodes=np.asarray(settings.get('time_nodes',uniform_time_nodes(settings['time_samples'],t1)))
-    basis=BSpline(knots(nd,4),np.eye(nd),3)(nodes)
-    d=BSpline(knots(nd,4),cd if side==0 else 1-cd,3)(nodes)
-    if np.any(d<=0): raise ValueError('Nonpositive gap at an energy sample')
-    widths=t1*np.diff(nodes);weights=np.zeros(len(nodes))
-    weights[:-1]+=widths/2;weights[1:]+=widths/2
-    active=d<h;d=d[active];delta=d-h;log=np.log(d/h)
-    value=-delta**2*log
-    derivative=-2*delta*log-delta**2/d
-    return (weights[active]@value,
-            (1 if side==0 else -1)*(weights[active]*derivative)@basis[active],0.)
+    with mp.workdps(60):
+        controls=[mp.mpf(float(c)) for c in cd]
+        times=[mp.mpf(float(t)) for t in nodes]
+        height=mp.mpf(h);duration=mp.mpf(t1)
+        value=mp.mpf(0);gradient=[mp.mpf(0) for _ in cd]
+        for q,time in enumerate(times):
+            span=int(np.searchsorted(np.arange(1,nd-3)/(nd-3),nodes[q],side='right'))
+            u=time*(nd-3)-span
+            local=[sum(mp.mpf(float(c))*u**power for power,c in enumerate(row))
+                   for row in COEFFICIENTS[nd][span]]
+            local[0]=1-sum(local[1:])
+            offset=sum(local[j]*(controls[span+j]-controls[0]) for j in range(4))
+            gap=1-controls[0]-offset if side else controls[0]+offset
+            if gap<=0:raise ValueError('Nonpositive gap at an energy sample')
+            if gap>=height:continue
+            weight=duration*((time-times[q-1] if q else 0)+
+                             (times[q+1]-time if q+1<len(times) else 0))/2
+            delta=gap-height;log=mp.log(gap/height)
+            value-=weight*delta**2*log
+            first=(1 if side==0 else -1)*weight*(-2*delta*log-delta**2/gap)
+            for j in range(4):gradient[span+j]+=first*local[j]
+        return float(value),np.array([float(v) for v in gradient]),0.
 
 
 def _first_positive(values):
@@ -400,6 +424,8 @@ def audit_iterations(directory):
                                            for index, name in enumerate(names)},
         terms=terms, combined_objective_verification=verification,
         independent_boundary_verification=boundary_checks,
+        boundary_component_arithmetic='Original controls and sampled gaps in numpy.longdouble; no control transformation.',
+        boundary_reference_arithmetic='mpmath, 60 digits, implemented float cubic coefficients.',
         final_total_value=float(term_values[-1].sum()), final_free_gradient_l2=float(total_gradient_l2[-1]),
         final_free_gradient_max=float(total_gradient_max[-1]), audit_seconds=perf_counter()-started,
         pair_feasibility=dict(enabled=bool(evaluator.pair_weight), settings=evaluator.pair_settings,

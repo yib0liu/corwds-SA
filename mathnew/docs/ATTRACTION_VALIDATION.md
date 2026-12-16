@@ -54,6 +54,16 @@ Warm starts are a separate explicit option that changes only the starting iterat
 Plots compare the original fixture and final state; energy audits label the
 individual solve segment they cover.
 
+The component audit evaluates the original lower/upper time gaps directly in
+extended precision. Transforming float64 controls to `(1-cd)/2` changed a roughly
+1e-11 gap enough to fail one 50-agent component comparison; the optimizer's
+combined energy was unchanged. A recorded-case regression now checks the split
+sum against the combined kernel. Its independent arithmetic oracle evaluates
+the stored cubic coefficients and logarithms at 60-digit precision: replacing
+those coefficients with exact rational-knot bases is a different roundoff-level
+model, which a tiny barrier gap can amplify. Existing independent basis tests
+remain separate. This fix changes only offline diagnostics, not the solve.
+
 Two optional conditional prepasses were also tested on the difficult mixed case.
 `--polish-blocks` selects the largest-gradient agent and temporarily holds the
 others fixed, while evaluating the full coupled objective and CCD. After the
