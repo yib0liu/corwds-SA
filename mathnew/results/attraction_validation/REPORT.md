@@ -50,7 +50,7 @@ all cross-agent Hessian blocks and joint feasibility checks remain present.
 
 ![Attraction distances](20270102/walking/attraction_distances.png)
 
-## Comparisons in progress
+## Direct-objective comparisons
 
 All six matched 20-agent cases are tested at attraction weights 1 and 0.01.
 Both initial batch parent processes exited with code 143 (SIGTERM). One case had
@@ -69,15 +69,17 @@ The direct agent-block comparisons currently have these terminal outcomes:
 
 | Seed / mode | Status | Accepted steps / proposals | Seconds | Final gradient L2 |
 |---|---|---:|---:|---:|
+| 20261231 mixed | Iteration limit; not converged | 3661 / 4000 | 4020.35 | 5.71e8 |
 | 20261231 walking | Iteration limit; not converged | 3938 / 4000 | 3221.55 | 3599.87 |
 | 20270101 mixed | Absolute convergence | 2297 / 2488 | 2708.63 | 1.85e-7 |
 | 20270101 walking | Absolute convergence | 2297 / 2344 | 1264.43 | 1.02e-7 |
 | 20270102 mixed | Relative convergence | 2079 / 2144 | 1515.30 | 1.04e-6 |
 | 20270102 walking | Absolute convergence | 560 / 631 | 535.43 | 3.59e-7 |
 
-The remaining 20261231 mixed direct comparison is still running. This batch does
-not establish that adding the final attraction weight directly always converges.
-The six successful results above use the documented staged procedure.
+Direct agent-block optimization converged in four of six cases within 4000
+proposals. Both cases on map 20261231 reached the limit. The six successful
+results above use the documented staged procedure, which preserves these same
+fixtures and final objective weights.
 
 A global spectral
 metric comparison on 20270101 walking was stopped after 848.90 seconds, before

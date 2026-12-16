@@ -85,7 +85,10 @@ unchanged. All six now have complete-objective solutions from the same three
 attraction stages, with final absolute gradients below 1e-6. The
 [six-case report and animations](../results/attraction20_random_validation/REPORT.md)
 include baseline costs, stage costs and achieved group distances. The 50-agent
-extension is running. The initial two
+extension is running. Direct agent-block optimization at the final attraction
+weight reached the same gradient criterion in four of six cases; the two map
+20261231 cases exhausted 4000 proposals. Thus the six-case success applies to
+the staged procedure, not every solver configuration. The initial two
 diagonal-metric batches were interrupted externally; those unfinished runs are
 recorded separately from solver failures. Agent-block and staged-attraction
 comparisons are recorded in [the comparison report](../results/attraction_validation/REPORT.md), which
