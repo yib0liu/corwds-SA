@@ -63,7 +63,7 @@ def run_seed(seed, args):
                 '--reverse-weight', '1000', '--pair-weight', '1',
                 '--range-samples', str(args.samples), '--pair-samples', str(args.samples),
                 '--record-iterates', '--max-iterations', str(args.max_iterations),
-                '--solver',args.solver,*attraction_arguments])
+                '--solver',args.solver,'--trust-metric',args.trust_metric,*attraction_arguments])
         row = dict(seed=seed, mode=mode, returncode=code, directory=str(output))
         if result_path.exists():
             result = json.loads(result_path.read_text())
@@ -74,6 +74,8 @@ def run_seed(seed, args):
                     or result['weights'] != [1.,100.,1.,1.]
                     or result['settings']['reverse_weight'] != 1000.
                     or result.get('solver_backend', 'polysolve') != args.solver
+                    or (args.solver=='trust-region' and
+                        result['solver_params'].get('metric','diagonal')!=args.trust_metric)
                     or result.get('attraction_weight',0.) != args.attraction_weight):
                 raise ValueError('Existing result uses a different study configuration; use a new output directory')
             if args.attraction_weight and result.get('attraction_groups') != json.loads(groups.read_text())['groups']:
@@ -115,6 +117,7 @@ def main():
     parser.add_argument('--samples', type=int, default=1601)
     parser.add_argument('--max-iterations', type=int, default=4000)
     parser.add_argument('--solver',choices=['polysolve','trust-region'],default='polysolve')
+    parser.add_argument('--trust-metric',choices=['diagonal','agent-block','global-spectral'],default='diagonal')
     parser.add_argument('--attraction-weight',type=float,default=0.)
     parser.add_argument('--workers', type=int, default=3)
     parser.add_argument('--modes', choices=['mixed', 'walking'], nargs='+',
