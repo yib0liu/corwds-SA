@@ -73,6 +73,15 @@ Requested 2026-12-14. Complete each stage before starting the next.
   Walking is an approximate fit: six agents still have local speeds above
   2 m/s, with maximum 2.93989 m/s. No refined optimization has passed yet.
   Temporary input: `/tmp/crowds_pair_refined/final_input/`.
+- Two direct joint reruns on that input have been launched with 1601 pair time
+  nodes, unchanged energy formulas, original tolerances and 4000-step limits.
+  They will determine whether the corrected initialization changes the observed
+  boundary behavior before any proposed endpoint-barrier change is adopted.
+  A separate direction diagnostic on the old stalled mixed state temporarily
+  held four outward-pointing endpoint variables, then restored all free variables.
+  It reduced the full gradient from 2.765e7 to 2.367e7 in the 80-step probe but
+  did not resolve the issue; the restored-variable stage was manually stopped.
+  That diagnostic is not a convergence result or a permanent model constraint.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.
