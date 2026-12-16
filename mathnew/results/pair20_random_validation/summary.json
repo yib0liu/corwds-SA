@@ -1,0 +1,77 @@
+{
+  "cases": [
+    {
+      "seed": 20261231,
+      "mode": "mixed",
+      "solver": "polysolve",
+      "status": "relative_gradient_tolerance",
+      "iterations": 586,
+      "trials": null,
+      "seconds": 283.75313597300556,
+      "gradient": 1.334641550673204e-06,
+      "relative": 9.365365599572439e-11,
+      "directory": "mathnew/results/pair20_random_validation/20261231/mixed"
+    },
+    {
+      "seed": 20261231,
+      "mode": "walking",
+      "solver": "polysolve",
+      "status": "converged",
+      "iterations": 487,
+      "trials": null,
+      "seconds": 200.8275533320848,
+      "gradient": 5.408437054077723e-07,
+      "relative": 1.3328841372098042e-08,
+      "directory": "mathnew/results/pair20_random_validation/20261231/walking"
+    },
+    {
+      "seed": 20270101,
+      "mode": "mixed",
+      "solver": "polysolve",
+      "status": "converged",
+      "iterations": 460,
+      "trials": null,
+      "seconds": 200.29635766905267,
+      "gradient": 8.253397366955164e-07,
+      "relative": 7.2010666004143e-11,
+      "directory": "mathnew/results/pair20_random_validation/20270101/mixed"
+    },
+    {
+      "seed": 20270101,
+      "mode": "walking",
+      "solver": "polysolve",
+      "status": "converged",
+      "iterations": 269,
+      "trials": null,
+      "seconds": 160.06195498397574,
+      "gradient": 9.988873838323475e-07,
+      "relative": 4.5419603657412523e-10,
+      "directory": "mathnew/results/pair20_random_validation/20270101/walking"
+    },
+    {
+      "seed": 20270102,
+      "mode": "mixed",
+      "solver": "trust-region",
+      "status": "relative_gradient_tolerance",
+      "iterations": 398,
+      "trials": 519,
+      "seconds": 164.2805183219025,
+      "gradient": 3.5994703705611986e-06,
+      "relative": 6.741931171299647e-11,
+      "directory": "mathnew/results/pair20_random_validation/20270102/mixed"
+    },
+    {
+      "seed": 20270102,
+      "mode": "walking",
+      "solver": "trust-region",
+      "status": "converged",
+      "iterations": 258,
+      "trials": 366,
+      "seconds": 94.53677968704142,
+      "gradient": 9.767516735160926e-07,
+      "relative": 3.253965975876519e-08,
+      "directory": "mathnew/results/pair20_random_validation/20270102/walking"
+    }
+  ],
+  "ordinary_newton_additional_attempts": "Seed 20270102 mixed and walking remain in progress as of this report; their final outcomes will be appended."
+}
