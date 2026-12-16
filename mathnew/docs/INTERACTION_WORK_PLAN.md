@@ -94,6 +94,21 @@ Requested 2026-12-14. Complete each stage before starting the next.
   inexact QP directions and block directions remain under evaluation. No
   100-agent collision convergence has been established, and attraction has
   not started. Prototypes and intermediate outputs remain under `/tmp`.
+- The plain block-direction probes were stopped after their time gaps reached
+  roughly 1e-15. A sequential conditional-Newton probe evaluates every pair
+  involving the updated agent, then checks the full coupled gradient after each
+  sweep. Its value changes, block gradients/Hessians and one-agent CCD matched
+  the complete C++ evaluator in independent tests. The five-agent case converged
+  in 16 sweeps / 133 block updates, 2.371 s, gradient 5.16e-7; pair energy was
+  active. The 100-agent mixed probe subsequently failed time-range quadrature
+  near an endpoint gap around 2e-34; the walking probe was stopped after similar
+  small-gap behavior. These are failed/incomplete 100-agent results.
+- A small-QP variant constrains each proposed block direction using linearized
+  existing time/wall/pair gaps, then retains the same nonlinear CCD and Armijo
+  checks. It adds no energy term, fixed endpoint or projection of controls.
+  Five agents converged in 11 sweeps / 96 block updates, 2.295 s, gradient
+  4.27e-7. Both 100-agent initializations are running with this variant, alongside
+  the global inexact-QP probes. Their full-gradient convergence is still unproven.
 - Analyze joint sparse assembly, active pairs, solve cost and convergence.
 - Validate previous-map 100 agents with mixed-speed and approximately 1 m/s
   initialization; then two additional seeds/maps/initializations and 10/20-agent cases.
