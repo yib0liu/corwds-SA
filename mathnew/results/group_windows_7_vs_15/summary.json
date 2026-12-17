@@ -1,1 +1,129 @@
-[]
+[
+  {
+    "name": "nd7_n20_walking",
+    "agents": 20,
+    "n_d": 7,
+    "mode": "walking",
+    "stages": [
+      {
+        "stage": "collision",
+        "attraction_weight": 0.0,
+        "solver": "polysolve",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n20_walking/collision",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 135.15195679594763,
+        "termination_reason": "gradient_tolerance",
+        "iterations": 269,
+        "trials": null,
+        "gradient_norm": 9.988873838323475e-07,
+        "relative_gradient_norm": 4.5419603657412523e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_0001",
+        "attraction_weight": 0.0001,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n20_walking/attraction_0001",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 30.842465746914968,
+        "termination_reason": "converged",
+        "iterations": 99,
+        "trials": 142,
+        "gradient_norm": 9.88970124767163e-07,
+        "relative_gradient_norm": 4.4968664129901937e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_001",
+        "attraction_weight": 0.001,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n20_walking/attraction_001",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 6.452102886978537,
+        "termination_reason": "converged",
+        "iterations": 14,
+        "trials": 24,
+        "gradient_norm": 8.862374295190266e-07,
+        "relative_gradient_norm": 4.0297389579181206e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_01",
+        "attraction_weight": 0.01,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n20_walking/attraction_01",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 7.785828800988384,
+        "termination_reason": "converged",
+        "iterations": 23,
+        "trials": 35,
+        "gradient_norm": 8.642024738848122e-07,
+        "relative_gradient_norm": 3.9295439799362506e-10,
+        "converged": true
+      }
+    ],
+    "complete": true,
+    "source_fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n20/original_7.npz",
+    "fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n20/original_7.npz",
+    "status": "converged",
+    "total_seconds": 180.23235423082951,
+    "total_iterations": 405
+  },
+  {
+    "name": "nd7_n50_walking",
+    "agents": 50,
+    "n_d": 7,
+    "mode": "walking",
+    "stages": [
+      {
+        "stage": "collision",
+        "attraction_weight": 0.0,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n50_walking/collision",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 478.95556979393587,
+        "termination_reason": "converged",
+        "iterations": 683,
+        "trials": 924,
+        "gradient_norm": 6.191741104574777e-07,
+        "relative_gradient_norm": 5.187415238750544e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_0001",
+        "attraction_weight": 0.0001,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n50_walking/attraction_0001",
+        "status": "running"
+      }
+    ],
+    "complete": false,
+    "source_fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n50/original_7.npz",
+    "fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n50/original_7.npz",
+    "status": "running"
+  },
+  {
+    "name": "nd7_n100_walking",
+    "agents": 100,
+    "n_d": 7,
+    "mode": "walking",
+    "stages": [
+      {
+        "stage": "collision",
+        "attraction_weight": 0.0,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n100_walking/collision",
+        "status": "running"
+      }
+    ],
+    "complete": false,
+    "source_fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n100/original_7.npz",
+    "fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n100/original_7.npz",
+    "status": "running"
+  }
+]
