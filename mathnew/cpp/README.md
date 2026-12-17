@@ -543,9 +543,30 @@ The return value is `(energy, control_gradient, global_CSC_hessian)`, including
 cross-agent blocks. The scalar penalty is zero for distance <= R and
 `(distance-R)**3/3` otherwise. Explicit derivatives are tested against autograd.
 
-`src/attraction.py` exposes this evaluator and converts overlapping groups into
-unique pairs. `bench_wall_newton --attraction-weight 1 --attraction-groups FILE`
-uses the same global objective and the existing CCD hooks. Attraction introduces
-no additional feasibility test. Its time nodes join the immutable range-barrier
-grid before optimization. The default attraction window is 10–30 seconds with
-801 samples; all are configurable.
+`src/attraction.py` sums this C++ evaluator over each group's fixed time window,
+including its explicit gradient and sparse Hessian. Supply the configuration with
+`bench_wall_newton --attraction-weight 0.01 --attraction-groups FILE`:
+
+```json
+{
+  "physical_duration": 40,
+  "groups": [
+    {"agents": [0, 3], "time_window": [6, 10]},
+    {"agents": [2, 5, 7], "time_window": [22, 26]}
+  ]
+}
+```
+
+Agent indices start at zero; windows use physical seconds. Each listed group
+contributes only within its own window. `--attraction-sample-dt 0.025` sets the
+maximum sample spacing, including both endpoints. All nodes join the immutable
+range-barrier grid before optimization. Attraction adds no CCD constraint.
+The original common-window format remains readable for retained experiments.
+
+`tests/build_attraction_groups.py` prepares JSON from initial trajectories:
+small nearby groups receive separate 4-second windows selected by their mean
+pair diameter. It leaves some agents ungrouped and never changes the trajectories.
+The JSON can be edited directly; membership and windows stay fixed during a solve.
+`tests/visualize_curves.py` shows a moving circle enclosing each group's members
+only during that window. Its label lists the agent indices and start/end seconds;
+the circle radius is a display aid, not an energy threshold.

@@ -13,6 +13,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.patches import Circle
 import numpy as np
 from scipy.interpolate import BSpline
 from mathnew.tests.result_layout import artifact_path
@@ -50,14 +51,59 @@ def diagnostics(controls, cfg, targets, *, allow_invalid=False):
                 invalid_time_samples=invalid), positions, speeds
 
 
+class GroupCircles:
+    """Display JSON groups only during their physical-time windows."""
+
+    def __init__(self, ax, groups, palette, t1):
+        self.groups = groups
+        self.t1 = t1
+        self.circles, self.labels = [], []
+        for color in palette:
+            circle = Circle((0., 0.), 0., fill=False, edgecolor=color,
+                            linewidth=1.8, visible=False, zorder=4)
+            ax.add_patch(circle)
+            label = ax.text(0., 0., '', color=color, fontsize=8, ha='center',
+                            va='bottom', visible=False, zorder=5,
+                            bbox=dict(facecolor='white', edgecolor='none', alpha=.8, pad=1.5))
+            self.circles.append(circle)
+            self.labels.append(label)
+
+    @property
+    def artists(self):
+        return self.circles + self.labels
+
+    def update(self, positions, time):
+        for i, (group, circle, label) in enumerate(zip(self.groups, self.circles, self.labels)):
+            members = group['agents'] if isinstance(group, dict) else group
+            start, end = group['time_window'] if isinstance(group, dict) else (0., self.t1)
+            points = positions[members]
+            visible = start <= time <= end and np.isfinite(points).all()
+            circle.set_visible(visible)
+            label.set_visible(visible)
+            if not visible:
+                continue
+            center = points.mean(axis=0)
+            radius = np.linalg.norm(points-center, axis=1).max() + .25
+            circle.center = center
+            circle.set_radius(radius)
+            label.set_position((center[0], center[1]+radius+.1))
+            label.set_text(f'G{i+1}: {members} | {start:g}–{end:g} s')
+
+
 def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, groups=None):
     from matplotlib.colors import to_rgba
     colors=np.tile(to_rgba('#0072b2'),(size,1))
     if groups:
         palette=plt.cm.viridis(np.linspace(.05,.9,len(groups)))
-        for i,group in enumerate(groups):colors[group]=palette[i]
-    def dot_colors(speeds):
-        result=colors.copy();result[speeds>cfg['v_max']]=to_rgba('#d62728');return result
+        for i,group in enumerate(groups):colors[group['agents'] if isinstance(group,dict) else group]=palette[i]
+    def dot_colors(speeds,time):
+        result=colors.copy()
+        if groups and isinstance(groups[0],dict):
+            result[:]=to_rgba('#0072b2')
+            for i,group in enumerate(groups):
+                if group['time_window'][0]<=time<=group['time_window'][1]:
+                    result[group['agents']]=palette[i]
+        result[speeds>cfg['v_max']]=to_rgba('#d62728');return result
     data = {'Initial': diagnostics(initial, cfg, targets)}
     for name, controls in finals.items():
         data[name] = diagnostics(controls, cfg, targets, allow_invalid=True)
@@ -71,7 +117,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
     spatial = BSpline(knots(cfg['n_g'], cfg['k_g']), np.eye(cfg['n_g']), cfg['k_g']-1)
     spatial_basis = spatial(np.linspace(0., 1., 501))
     all_controls = {'Initial': initial, **finals}
-    dots = []
+    dots, group_circles = [], []
     for ax, name in zip(axes, names):
         summary, positions, speeds = data[name]
         if scene is not None:
@@ -84,7 +130,7 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
             ax.plot(p[:, 0], p[:, 1], color=colors[i], lw=1, alpha=.65)
         ax.scatter(targets[:, 0], targets[:, 1], marker='x', c='black', s=18, label='Target')
         dots.append(ax.scatter(positions[:, 0, 0], positions[:, 0, 1], s=35 if size == 1 else 12,
-                               c=dot_colors(speeds[:,0])))
+                               c=dot_colors(speeds[:,0],0.)))
         ax.set(title=name, xlabel='x (m)', ylabel='y (m)', aspect='equal')
         if summary['invalid_time_samples']:
             bad = summary['invalid_time_samples']
@@ -92,6 +138,8 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
             ax.set_title(f'{name}\nOmitted out-of-range samples: {len(bad)} | affected agents: {agents}',
                          fontsize=11)
         ax.grid(alpha=.15)
+        if groups:
+            group_circles.append(GroupCircles(ax, groups, palette, cfg['t1']))
     all_positions = np.concatenate([d[1].reshape(-1, 2) for d in data.values()])
     lo = np.minimum(np.nanmin(all_positions, axis=0), targets.min(axis=0))-.5
     hi = np.maximum(np.nanmax(all_positions, axis=0), targets.max(axis=0))+.5
@@ -105,11 +153,14 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
         Line2D([], [], color='#0072b2', label='Travel during this time horizon'),
         Line2D([], [], color='black', marker='x', ls='', label='Target')], fontsize=8)
     if groups:
-        axes[-1].legend(handles=[Line2D([],[],color=palette[i],label=f'Group {i+1}') for i in range(len(groups))],fontsize=7,ncol=2)
+        labels=[f'Group {i+1}: {g["time_window"][0]:g}–{g["time_window"][1]:g} s'
+                if isinstance(g,dict) else f'Group {i+1}' for i,g in enumerate(groups)]
+        axes[-1].legend(handles=[Line2D([],[],color=palette[i],label=label) for i,label in enumerate(labels)],fontsize=7,ncol=2)
     title = fig.suptitle(f'{size} agents | physical time | red: speed > {cfg["v_max"]} m/s')
     # Geometry and labels stay fixed throughout the physical-time animation.
     fig.set_dpi(120)
-    for artist in dots+[title]:
+    overlays = [artist for group in group_circles for artist in group.artists]
+    for artist in dots+overlays+[title]:
         artist.set_animated(True)
     fig.canvas.draw()
     fig.set_layout_engine('none')
@@ -119,7 +170,9 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
         q = frames[frame]
         for dot, (_, positions, speeds) in zip(dots, data.values()):
             dot.set_offsets(positions[:, q])
-            dot.set_color(dot_colors(speeds[:,q]))
+            dot.set_color(dot_colors(speeds[:,q],cfg['t1']*q/2000))
+        for group, (_, positions, _) in zip(group_circles, data.values()):
+            group.update(positions[:,q], cfg['t1']*q/2000)
         title.set_text(f'{size} agent(s) | physical time {cfg["t1"]*q/2000:.2f} s | red: speed > {cfg["v_max"]} m/s')
     width, height = fig.canvas.get_width_height()
     video = artifact_path(output, f'motion_{size}.mp4')
@@ -133,13 +186,16 @@ def animate(output, size, initial, finals, cfg, targets, scene=None, fps=10, gro
             update(frame)
             for dot in dots:
                 dot.axes.draw_artist(dot)
+            for artist in overlays:
+                if artist.get_visible():
+                    artist.axes.draw_artist(artist)
             fig.draw_artist(title)
             encoder.stdin.write(fig.canvas.buffer_rgba())
         encoder.stdin.close()
         if encoder.wait() != 0:
             raise subprocess.CalledProcessError(encoder.returncode, command)
-    for dot in dots:
-        dot.set_visible(False)
+    for artist in dots+overlays:
+        artist.set_visible(False)
     title.set_animated(False)
     title.set_text(f'{size} agents | full spatial curves and travel over {cfg["t1"]:g} s')
     fig.savefig(artifact_path(output, f'paths_{size}.png'), dpi=140, bbox_inches='tight')

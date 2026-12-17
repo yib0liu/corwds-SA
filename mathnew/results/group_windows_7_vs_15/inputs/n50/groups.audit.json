@@ -1,0 +1,68 @@
+{
+  "source_sha256": "2c2175476b7f7e767ecf52b19b70776df37380f0fbe2f4147277dc0e875a017d",
+  "rule": "nearby initial mean-position candidates; minimum mean diameter over each fixed window",
+  "selection_time_step": 0.1,
+  "groups": [
+    {
+      "mean_diameter": 0.6641457340342175,
+      "min_pair_distance": 0.6580147940047595,
+      "max_pair_distance": 0.6755037779308355
+    },
+    {
+      "mean_diameter": 0.6806595932587696,
+      "min_pair_distance": 0.6332966338879387,
+      "max_pair_distance": 0.7220187353297001
+    },
+    {
+      "mean_diameter": 1.4167288341559179,
+      "min_pair_distance": 0.7265064668755283,
+      "max_pair_distance": 1.7577138609404965
+    },
+    {
+      "mean_diameter": 2.9753869851730874,
+      "min_pair_distance": 0.6338430911352566,
+      "max_pair_distance": 4.607053051074375
+    }
+  ],
+  "ungrouped_agents": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    8,
+    9,
+    10,
+    11,
+    14,
+    15,
+    16,
+    18,
+    19,
+    22,
+    24,
+    25,
+    26,
+    27,
+    30,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49
+  ]
+}

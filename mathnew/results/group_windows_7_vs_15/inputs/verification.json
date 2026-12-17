@@ -1,0 +1,77 @@
+{
+  "scope": "Enabled energy nodes: 65 spatial wall samples; 1601 pair times; shared range union including attraction windows.",
+  "cases": [
+    {
+      "agents": 20,
+      "n_d": 7,
+      "valid": true,
+      "min_g": 0.005,
+      "max_g": 0.9950000000000006,
+      "min_wall_gap": 0.059892251408086156,
+      "collision_value": 0.3485678955451045,
+      "attraction_value": 20.905709068844683,
+      "max_position_velocity_difference_from_7": 0.0,
+      "fixture_sha256": "67299aab59c3e75a13319cb049037e24a113124e775da103c2bed803ecd40ef7"
+    },
+    {
+      "agents": 20,
+      "n_d": 15,
+      "valid": true,
+      "min_g": 0.005,
+      "max_g": 0.9950000000000006,
+      "min_wall_gap": 0.059892251408086156,
+      "collision_value": 0.3485678955451068,
+      "attraction_value": 20.905709068844693,
+      "max_position_velocity_difference_from_7": 7.793765632868599e-14,
+      "fixture_sha256": "4ea8f9e76e4a529672c91726fd743f3d83199025db377c53e5b6a806d87d320d"
+    },
+    {
+      "agents": 50,
+      "n_d": 7,
+      "valid": true,
+      "min_g": 0.005,
+      "max_g": 0.9950000000000006,
+      "min_wall_gap": 0.05998458964732309,
+      "collision_value": 4.102094466561735,
+      "attraction_value": 8.438470600326141,
+      "max_position_velocity_difference_from_7": 0.0,
+      "fixture_sha256": "2c2175476b7f7e767ecf52b19b70776df37380f0fbe2f4147277dc0e875a017d"
+    },
+    {
+      "agents": 50,
+      "n_d": 15,
+      "valid": true,
+      "min_g": 0.005,
+      "max_g": 0.9950000000000006,
+      "min_wall_gap": 0.05998458964732309,
+      "collision_value": 4.102094466561716,
+      "attraction_value": 8.438470600326132,
+      "max_position_velocity_difference_from_7": 9.181544413650045e-14,
+      "fixture_sha256": "a538de8ec33fcbd4b97dcde2f11c65f8ac8cc6179280d4f5c045a154e171638c"
+    },
+    {
+      "agents": 100,
+      "n_d": 7,
+      "valid": true,
+      "min_g": 0.005,
+      "max_g": 0.9950000000000006,
+      "min_wall_gap": 0.07992363171436143,
+      "collision_value": 5.4106262106252725,
+      "attraction_value": 6.815368970245435,
+      "max_position_velocity_difference_from_7": 0.0,
+      "fixture_sha256": "e470d75633a39e6b6aa1e979cf9854f0a7986cd827e507c64a689451d2618f0e"
+    },
+    {
+      "agents": 100,
+      "n_d": 15,
+      "valid": true,
+      "min_g": 0.005,
+      "max_g": 0.9950000000000006,
+      "min_wall_gap": 0.07992363171436143,
+      "collision_value": 5.410626210625257,
+      "attraction_value": 6.81536897024542,
+      "max_position_velocity_difference_from_7": 8.58202398035246e-14,
+      "fixture_sha256": "15c54e036b9cca1434100f0e645e024983c72b6f2630ff80900059ec9c4984b3"
+    }
+  ]
+}

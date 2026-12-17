@@ -1,0 +1,132 @@
+{
+  "source_sha256": "e470d75633a39e6b6aa1e979cf9854f0a7986cd827e507c64a689451d2618f0e",
+  "rule": "nearby initial mean-position candidates; minimum mean diameter over each fixed window",
+  "selection_time_step": 0.1,
+  "groups": [
+    {
+      "mean_diameter": 0.7211974166158208,
+      "min_pair_distance": 0.6600414965262952,
+      "max_pair_distance": 0.8055400572153694
+    },
+    {
+      "mean_diameter": 0.7756644346762672,
+      "min_pair_distance": 0.6741269103968247,
+      "max_pair_distance": 0.9467130438193594
+    },
+    {
+      "mean_diameter": 0.8134244227069153,
+      "min_pair_distance": 0.660492119909818,
+      "max_pair_distance": 0.9569579248810547
+    },
+    {
+      "mean_diameter": 0.8557028419622942,
+      "min_pair_distance": 0.6937990455912769,
+      "max_pair_distance": 1.1423952529643286
+    },
+    {
+      "mean_diameter": 0.8573947404528278,
+      "min_pair_distance": 0.6604350297776597,
+      "max_pair_distance": 1.0539579703741997
+    },
+    {
+      "mean_diameter": 1.878488858182382,
+      "min_pair_distance": 0.7074385789257757,
+      "max_pair_distance": 2.6982659286886332
+    },
+    {
+      "mean_diameter": 1.9800483923178063,
+      "min_pair_distance": 0.6614144247066804,
+      "max_pair_distance": 2.3286523054766226
+    },
+    {
+      "mean_diameter": 2.018196607180711,
+      "min_pair_distance": 0.8915506488514742,
+      "max_pair_distance": 2.533809084797049
+    },
+    {
+      "mean_diameter": 2.735390487175553,
+      "min_pair_distance": 0.6606236704505715,
+      "max_pair_distance": 3.639585630769976
+    },
+    {
+      "mean_diameter": 3.0616069068009244,
+      "min_pair_distance": 0.7288198004182423,
+      "max_pair_distance": 4.016677770218125
+    }
+  ],
+  "ungrouped_agents": [
+    0,
+    1,
+    4,
+    6,
+    8,
+    9,
+    10,
+    11,
+    16,
+    17,
+    18,
+    19,
+    20,
+    22,
+    23,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    33,
+    35,
+    37,
+    38,
+    39,
+    41,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    55,
+    59,
+    60,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    87,
+    90,
+    91,
+    93,
+    94,
+    96,
+    97,
+    98,
+    99
+  ]
+}

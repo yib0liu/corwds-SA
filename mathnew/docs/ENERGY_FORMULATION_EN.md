@@ -961,20 +961,21 @@ $[p_{Aa}(0)-L_A,p_{Aa}(0)+L_A]$. A pair whose swept intervals are separated
 by more than $r$ in either coordinate cannot contact during this step and can
 be excluded from the step calculation.
 
-## 16. Group attraction during a fixed time window
+## 16. Group attraction with individual time windows
 
-Let $\mathcal P$ contain each unordered pair of distinct agents in the specified
- groups once. Choose fixed times $t_q\in[t_a,t_b]\subseteq[0,t_1]$ and positive
-trapezoidal weights $\omega_q$. For $R>0$,
+For each group $m$, let $\mathcal P_m$ contain its unordered agent pairs once.
+Choose fixed times $t_{mq}\in[t_a^m,t_b^m]\subseteq[0,t_1]$ and positive
+trapezoidal weights $\omega_{mq}$. For $R>0$,
 $$
-\rho_{ABq}=\sqrt{\sum_{a\in\{x,y\}}(p_{Aa}(t_q)-p_{Ba}(t_q))^2},\qquad
-\boxed{E_{\mathrm{attr}}=\sum_q\omega_q\sum_{(A,B)\in\mathcal P}\phi(\rho_{ABq}),}
+\rho_{ABmq}=\sqrt{\sum_{a\in\{x,y\}}(p_{Aa}(t_{mq})-p_{Ba}(t_{mq}))^2},\qquad
+\boxed{E_{\mathrm{attr}}=\sum_m\sum_q\omega_{mq}\sum_{(A,B)\in\mathcal P_m}\phi(\rho_{ABmq}),}
 $$
 $$
 \boxed{\phi(\rho)=\begin{cases}0,&\rho\le R,\\(\rho-R)^3/3,&\rho>R.\end{cases}}
 $$
-The experiments use $R=2$ m, a $[10,30]$ s window, and 801 samples for a
-40 s horizon. Groups and times remain fixed throughout optimization. The
+Each group specifies its agent indices and time window. $R=2$ m;
+time samples have spacing at most $0.025$ s within each window, including both endpoints.
+Groups and times remain fixed throughout optimization. The
 attraction weight multiplies the entire expression. Collision retains its
 separate minimum separation. Attraction is a soft penalty; it adds no CCD test.
 
@@ -992,7 +993,7 @@ controls can produce an indefinite control Hessian.
 
 ### 16.2 First and second derivatives in individual controls
 
-Write $\Delta_a=p_{Aa}(t_q)-p_{Ba}(t_q)$ and $\sigma_A=1$, $\sigma_B=-1$.
+At a group sample $t=t_{mq}$, write $\Delta_a=p_{Aa}(t)-p_{Ba}(t)$ and $\sigma_A=1$, $\sigma_B=-1$.
 For $C\in\{A,B\}$, $T_j(t)=N^d_{j,4}(t/t_1)$ and $g_C=\sum_j T_jd^C_j$,
 $$
 \frac{\partial\Delta_a}{\partial P^C_{ib}}=\sigma_C\delta_{ab}N^g_{i,k_g}(g_C),\qquad
@@ -1008,13 +1009,13 @@ Pure spatial and mixed-agent second derivatives of $\Delta_a$ vanish.
 For scalar controls $u,v$, summing only active pairs with $\rho>R$,
 $$
 \boxed{\frac{\partial E_{\mathrm{attr}}}{\partial u}
-=\sum_q\omega_q\sum_{\substack{(A,B)\in\mathcal P\\\rho>R}}
+=\sum_m\sum_q\omega_{mq}\sum_{\substack{(A,B)\in\mathcal P_m\\\rho>R}}
 \frac{(\rho-R)^2}{\rho}\sum_a\Delta_a\frac{\partial\Delta_a}{\partial u}.}
 $$
 $$
 \boxed{\begin{aligned}
 \frac{\partial^2 E_{\mathrm{attr}}}{\partial u\partial v}
-=\sum_q\omega_q\sum_{\substack{(A,B)\in\mathcal P\\\rho>R}}\Bigg[
+=\sum_m\sum_q\omega_{mq}\sum_{\substack{(A,B)\in\mathcal P_m\\\rho>R}}\Bigg[
 &\left(\frac{2(\rho-R)}{\rho^2}-\frac{(\rho-R)^2}{\rho^3}\right)
 \left(\sum_a\Delta_a\frac{\partial\Delta_a}{\partial u}\right)
 \left(\sum_b\Delta_b\frac{\partial\Delta_b}{\partial v}\right)\\

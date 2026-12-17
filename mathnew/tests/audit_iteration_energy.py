@@ -166,16 +166,17 @@ class TermEvaluator:
         if self.attraction_weight:
             cfg=self.attraction_settings
             e,g,_=attraction.evaluate(controls,derivative_order=1,**cfg)
-            times=np.asarray(cfg['times'])
-            points=self.positions(controls, times, cfg)
-            weights=np.zeros(len(times));weights[:-1]+=np.diff(times)/2;weights[1:]+=np.diff(times)/2
             total=0.
-            for a,b in cfg['pairs']:
-                excess=np.linalg.norm(points[a]-points[b],axis=-1)-cfg['maximum_distance']
-                # The piecewise penalty itself, not a clamp of trajectory parameters.
-                v=np.zeros_like(excess);active=excess>0.;v[active]=excess[active]**3/3
-                pair_value=self.attraction_weight*(weights@v)
-                values[a,-1]+=pair_value/2;values[b,-1]+=pair_value/2;total+=pair_value
+            for term in attraction.integration_terms(cfg):
+                times=np.asarray(term['times'])
+                points=self.positions(controls,times,cfg)
+                weights=np.zeros(len(times));weights[:-1]+=np.diff(times)/2;weights[1:]+=np.diff(times)/2
+                for a,b in term['pairs']:
+                    excess=np.linalg.norm(points[a]-points[b],axis=-1)-cfg['maximum_distance']
+                    # The piecewise penalty itself, not a clamp of trajectory parameters.
+                    v=np.zeros_like(excess);active=excess>0.;v[active]=excess[active]**3/3
+                    pair_value=self.attraction_weight*(weights@v)
+                    values[a,-1]+=pair_value/2;values[b,-1]+=pair_value/2;total+=pair_value
             gradients[:,-1]=self.attraction_weight*g.reshape(controls.shape)
             np.testing.assert_allclose(total,self.attraction_weight*e,rtol=2e-10,atol=2e-9)
         if not np.all(np.isfinite(values)) or not np.all(np.isfinite(gradients)):

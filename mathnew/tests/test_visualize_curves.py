@@ -2,7 +2,7 @@
 import unittest
 import numpy as np
 from scipy.interpolate import BSpline
-from mathnew.tests.visualize_curves import diagnostics, knots
+from mathnew.tests.visualize_curves import diagnostics, knots, GroupCircles, plt
 
 
 class TestDisplayDomain(unittest.TestCase):
@@ -26,6 +26,35 @@ class TestDisplayDomain(unittest.TestCase):
         self.assertEqual(len(summary['invalid_time_samples']),int(invalid.sum()))
         self.assertEqual({x['agent'] for x in summary['invalid_time_samples']},{1})
         np.testing.assert_array_equal(controls,original)
+
+
+class TestGroupCircles(unittest.TestCase):
+    def test_independent_windows_and_enclosure(self):
+        groups = [dict(agents=[0, 2], time_window=[2., 4.]),
+                  dict(agents=[1, 3], time_window=[3., 6.])]
+        positions = np.array([[0., 0.], [4., 5.], [2., 0.], [8., 5.]])
+        original = positions.copy()
+        fig, ax = plt.subplots()
+        try:
+            overlay = GroupCircles(ax, groups, ['red', 'blue'], 40.)
+            for time, active in [(1.99, [False, False]), (2., [True, False]),
+                                 (3., [True, True]), (4., [True, True]),
+                                 (4.01, [False, True]), (6., [False, True]),
+                                 (6.01, [False, False])]:
+                overlay.update(positions, time)
+                self.assertEqual([a.get_visible() for a in overlay.circles], active)
+                self.assertEqual([a.get_visible() for a in overlay.labels], active)
+            overlay.update(positions, 3.)
+            for group, circle, label in zip(groups, overlay.circles, overlay.labels):
+                distances = np.linalg.norm(positions[group['agents']]-circle.center, axis=1)
+                self.assertTrue(np.all(distances < circle.radius))
+                self.assertIn(str(group['agents']), label.get_text())
+            shifted = positions + [5., 8.]
+            overlay.update(shifted, 3.)
+            np.testing.assert_allclose(overlay.circles[0].center, [6., 8.])
+            np.testing.assert_array_equal(positions, original)
+        finally:
+            plt.close(fig)
 
 
 if __name__=='__main__':unittest.main()

@@ -182,6 +182,19 @@ class TestIterationEnergyAudit(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Materially negative weighted'):
                 evaluator.evaluate(self.controls().reshape(1, -1))
 
+    def test_attraction_audit_uses_each_group_window(self):
+        from mathnew.src.attraction import window_terms
+        x=np.tile(self.controls(),(3,1));x[1,1:10:2]+=3.;x[2,1:10:2]+=6.
+        groups=[dict(agents=[0,1],time_window=[.1,.5]),dict(agents=[1,2],time_window=[1.,1.8])]
+        cfg=dict(t1=2.,n_g=5,n_d=7,k_g=5,maximum_distance=2.,
+                 terms=window_terms(groups,t1=2.,agents=3,sample_dt=.1))
+        evaluator=TermEvaluator(self.settings(),[1.,10.,0.,0.],x[:,8:10].copy(),
+            attraction_weight=.01,attraction_settings=cfg)
+        values,gradients=evaluator.evaluate(x)
+        e,g=evaluator.combined(x)
+        np.testing.assert_allclose(values.sum(),e,rtol=1e-12)
+        np.testing.assert_allclose(gradients.sum(axis=1).ravel(),g,atol=1e-12)
+
     def test_saved_replay_keeps_duplicate_labels_and_zero_activation(self):
         settings = self.settings()
         evaluator = self.evaluator(settings)

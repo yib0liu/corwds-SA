@@ -193,19 +193,27 @@ def run(args):
     if attraction_weight:
         if args.attraction_groups is None:
             raise ValueError('Enabled attraction requires an explicit group JSON file')
-        attraction_groups=json.loads(args.attraction_groups.read_text())['groups']
-        if not 0.<=args.attraction_start<args.attraction_end<=args.t1 or args.attraction_samples<2:
-            raise ValueError('Invalid attraction window or sample count')
-        attraction_cfg=dict(t1=args.t1,n_g=ng,n_d=nd,k_g=kg,
-            maximum_distance=args.attraction_distance,pairs=attraction.group_pairs(attraction_groups),
-            times=np.linspace(args.attraction_start,args.attraction_end,args.attraction_samples).tolist())
+        payload=json.loads(args.attraction_groups.read_text())
+        attraction_groups=payload['groups']
+        attraction_cfg=dict(t1=args.t1,n_g=ng,n_d=nd,k_g=kg,maximum_distance=args.attraction_distance)
+        if attraction_groups and isinstance(attraction_groups[0],dict):
+            if 'physical_duration' in payload and payload['physical_duration']!=args.t1:
+                raise ValueError('Attraction JSON physical_duration differs from t1')
+            attraction_cfg['terms']=attraction.window_terms(attraction_groups,t1=args.t1,
+                agents=args.agents,sample_dt=args.attraction_sample_dt)
+        else:
+            # Retained experiments keep their original common-window objective.
+            if not 0.<=args.attraction_start<args.attraction_end<=args.t1 or args.attraction_samples<2:
+                raise ValueError('Invalid attraction window or sample count')
+            attraction_cfg.update(pairs=attraction.group_pairs(attraction_groups),
+                times=np.linspace(args.attraction_start,args.attraction_end,args.attraction_samples).tolist())
     # One immutable union for the range ENERGY and its update checks. Include
     # every enabled evaluator that sends g(t) into the spatial spline.
     grids=[getattr(args,'range_samples',65),cfg['time_samples']]
     if pair_weight: grids.append(pair_cfg['samples'])
     range_nodes=shared_time_nodes(cfg['t1'],*grids)
     if attraction_cfg:
-        range_nodes=np.unique(np.r_[range_nodes,np.asarray(attraction_cfg['times'])/args.t1])
+        range_nodes=np.unique(np.r_[range_nodes,attraction.time_nodes(attraction_cfg)/args.t1])
     cfg['time_nodes']=range_nodes.tolist()
     domain.update(time_nodes=range_nodes)
     counters=dict(wall_rejections=0,time_rejections=0,wall_limited_steps=0,time_limited_steps=0,
@@ -340,7 +348,7 @@ def run(args):
     plot_initialization(args.output,initial,targets,labels,cfg,scene)
     print(json.dumps(summary,indent=2),flush=True)
     if args.initialize_only:
-        animate(args.output,args.agents,initial,{},cfg,targets,scene)
+        animate(args.output,args.agents,initial,{},cfg,targets,scene,groups=attraction_groups)
         (args.output/'REPORT.md').write_text(
             f'# Independent spatial and temporal initialization: {args.agents} agents\n\n'
             f'Physical duration: {cfg["t1"]:g} seconds; normalized time is t/t1.\n\n'
@@ -551,7 +559,8 @@ def parse_args(argv=None):
     parser.add_argument('--speed-weight',type=float,default=1.)
     parser.add_argument('--reverse-weight',type=float,default=0.,help='Soft penalty on negative physical-time progress rate; no hard monotonicity constraint')
     parser.add_argument('--attraction-weight',type=float,default=0.)
-    parser.add_argument('--attraction-groups',type=Path,help='JSON with groups: lists of zero-based agent indices')
+    parser.add_argument('--attraction-groups',type=Path,help='JSON groups with agents (zero-based) and time_window (seconds)')
+    parser.add_argument('--attraction-sample-dt',type=float,default=.025,help='Maximum time spacing within each JSON group window')
     parser.add_argument('--attraction-distance',type=float,default=2.)
     parser.add_argument('--attraction-start',type=float,default=10.)
     parser.add_argument('--attraction-end',type=float,default=30.)

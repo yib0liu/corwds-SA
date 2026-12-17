@@ -1,0 +1,40 @@
+{
+  "physical_duration": 40.0,
+  "groups": [
+    {
+      "agents": [
+        6,
+        19
+      ],
+      "time_window": [
+        19.5,
+        23.5
+      ]
+    },
+    {
+      "agents": [
+        11,
+        15,
+        16
+      ],
+      "time_window": [
+        17.3,
+        21.3
+      ]
+    },
+    {
+      "agents": [
+        7,
+        9,
+        10,
+        14
+      ],
+      "time_window": [
+        13.5,
+        17.5
+      ]
+    }
+  ],
+  "source_fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n20/original_7.npz",
+  "seed": 20270121
+}
