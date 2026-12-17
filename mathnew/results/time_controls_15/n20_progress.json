@@ -1,0 +1,69 @@
+{
+  "agents": 20,
+  "n_d": 15,
+  "mode": "walking",
+  "stages": [
+    {
+      "stage": "collision",
+      "attraction_weight": 0.0,
+      "solver": "polysolve",
+      "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/collision",
+      "status": "converged",
+      "returncode": 0,
+      "seconds": 262.6442270859843,
+      "iterations": 512,
+      "trials": null,
+      "gradient_norm": 9.875551446883212e-07,
+      "relative_gradient_norm": 1.4970787952064037e-10,
+      "converged": true
+    },
+    {
+      "stage": "attraction_0001",
+      "attraction_weight": 0.0001,
+      "solver": "trust-region",
+      "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/attraction_0001",
+      "status": "converged",
+      "returncode": 0,
+      "seconds": 104.28681468195282,
+      "iterations": 239,
+      "trials": 336,
+      "gradient_norm": 8.385878368602854e-07,
+      "relative_gradient_norm": 1.2712503196118515e-10,
+      "converged": true
+    },
+    {
+      "stage": "attraction_001",
+      "attraction_weight": 0.001,
+      "solver": "trust-region",
+      "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/attraction_001",
+      "status": "converged",
+      "returncode": 0,
+      "seconds": 96.01544590003323,
+      "iterations": 223,
+      "trials": 326,
+      "gradient_norm": 9.494041349842222e-07,
+      "relative_gradient_norm": 1.4390004375956606e-10,
+      "converged": true
+    },
+    {
+      "stage": "attraction_01",
+      "attraction_weight": 0.01,
+      "solver": "trust-region",
+      "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/attraction_01",
+      "status": "converged",
+      "returncode": 0,
+      "seconds": 60.066727091907524,
+      "iterations": 151,
+      "trials": 204,
+      "gradient_norm": 8.620410798712104e-07,
+      "relative_gradient_norm": 1.2853824553038742e-10,
+      "converged": true
+    }
+  ],
+  "complete": true,
+  "source_fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/time_controls_15/inputs/n20/original_7.npz",
+  "fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/time_controls_15/inputs/n20/refined_15.npz",
+  "status": "converged",
+  "total_seconds": 523.0132147598779,
+  "total_iterations": 1125
+}

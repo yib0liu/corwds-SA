@@ -1,0 +1,85 @@
+{
+  "groups": [
+    [
+      21,
+      4,
+      15,
+      42
+    ],
+    [
+      28,
+      20,
+      27,
+      40
+    ],
+    [
+      16,
+      47,
+      0,
+      10
+    ],
+    [
+      17,
+      6,
+      44,
+      43
+    ],
+    [
+      26,
+      7,
+      41,
+      22
+    ],
+    [
+      19,
+      34,
+      3,
+      30
+    ],
+    [
+      18,
+      9,
+      38,
+      45
+    ],
+    [
+      39,
+      5,
+      36,
+      23
+    ],
+    [
+      29,
+      31,
+      13,
+      1
+    ],
+    [
+      33,
+      24,
+      48,
+      25
+    ],
+    [
+      35,
+      2,
+      46,
+      49
+    ],
+    [
+      11,
+      8,
+      12,
+      37
+    ],
+    [
+      14,
+      32
+    ]
+  ],
+  "source_fixture": "mathnew/.experiments/all_energy50/20270101/input/walking.npz",
+  "seed": 20270502,
+  "physical_duration": 40.0,
+  "reference_time": 20.0,
+  "rule": "seeded greedy nearest groups, fixed before optimization"
+}

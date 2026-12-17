@@ -1,0 +1,25 @@
+{
+  "curves": [
+    {
+      "stage": "collision",
+      "sha256": "612eb81f37271e810f3ffe90722b1c565e94896d65900728327b8fffb924acf1",
+      "unchanged": true
+    },
+    {
+      "stage": "attraction_0001",
+      "sha256": "8c3f4bc0dccc23fa3af415042fc2af16ab90a1b6bbc8ab4f05518c4f2e5f254b",
+      "unchanged": true
+    },
+    {
+      "stage": "attraction_001",
+      "sha256": "805a47f5c3c49da3a8bfb0d839ab798a02656222d679c465e33311ea07eff9f6",
+      "unchanged": true
+    },
+    {
+      "stage": "attraction_01",
+      "sha256": "cca8bc86c540682519223b5f3ae04721680ad5c680e9c9ce12e7aaa62913d07f",
+      "unchanged": true
+    }
+  ],
+  "markdown_links_valid": true
+}

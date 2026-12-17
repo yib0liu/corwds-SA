@@ -1,5 +1,7 @@
 # Temporal-control refinement: 20, 50 and 100 agents
 
+[Results, complete solve times and animations](COMPARISON.md)
+
 These experiments increase the cubic temporal controls from 7 to 15 by knot
 insertion. Initial g(t), its derivatives, physical positions and velocities are
 preserved to floating-point accuracy. Spatial controls, targets and the fixed

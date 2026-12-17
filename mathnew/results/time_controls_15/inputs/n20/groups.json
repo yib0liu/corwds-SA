@@ -1,0 +1,39 @@
+{
+  "groups": [
+    [
+      15,
+      11,
+      16,
+      1
+    ],
+    [
+      12,
+      17,
+      3,
+      13
+    ],
+    [
+      18,
+      14,
+      0,
+      9
+    ],
+    [
+      5,
+      19,
+      6,
+      2
+    ],
+    [
+      4,
+      7,
+      10,
+      8
+    ]
+  ],
+  "source_fixture": "mathnew/.experiments/pair20_random/20270101/input/walking.npz",
+  "seed": 20270502,
+  "physical_duration": 40.0,
+  "reference_time": 20.0,
+  "rule": "seeded greedy nearest groups, fixed before optimization"
+}

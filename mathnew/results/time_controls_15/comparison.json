@@ -1,0 +1,154 @@
+[
+  {
+    "agents": 20,
+    "status": "converged",
+    "complete": true,
+    "stages": [
+      {
+        "stage": "collision",
+        "attraction_weight": 0.0,
+        "solver": "polysolve",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/collision",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 262.6442270859843,
+        "iterations": 512,
+        "trials": null,
+        "gradient_norm": 9.875551446883212e-07,
+        "relative_gradient_norm": 1.4970787952064037e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_0001",
+        "attraction_weight": 0.0001,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/attraction_0001",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 104.28681468195282,
+        "iterations": 239,
+        "trials": 336,
+        "gradient_norm": 8.385878368602854e-07,
+        "relative_gradient_norm": 1.2712503196118515e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_001",
+        "attraction_weight": 0.001,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/attraction_001",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 96.01544590003323,
+        "iterations": 223,
+        "trials": 326,
+        "gradient_norm": 9.494041349842222e-07,
+        "relative_gradient_norm": 1.4390004375956606e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_01",
+        "attraction_weight": 0.01,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n20_walking/attraction_01",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 60.066727091907524,
+        "iterations": 151,
+        "trials": 204,
+        "gradient_norm": 8.620410798712104e-07,
+        "relative_gradient_norm": 1.2853824553038742e-10,
+        "converged": true
+      }
+    ],
+    "recorded_solve_seconds": 523.0132147598779,
+    "accepted_steps": 1125,
+    "previous_7_controls": {
+      "seconds": 362.48748807702214,
+      "accepted_steps": 621
+    },
+    "final_gradient_norm": 8.620410798712104e-07,
+    "final_value": 125.99583075871787,
+    "final_boundary_audit": {
+      "scope": "shared time samples",
+      "samples": 1815,
+      "min_time": 0.0009196789624766372,
+      "max_time": 0.9999923400014045,
+      "min_lower_gap": "0.00091967896247663714045",
+      "min_upper_gap": "7.659998595482104492e-06",
+      "min_wall_gap": 0.0016197254441037146,
+      "counters": {
+        "wall_rejections": 0,
+        "time_rejections": 0,
+        "wall_limited_steps": 48,
+        "time_limited_steps": 104,
+        "min_wall_step": 0.05620859638666849,
+        "min_time_step": 0.0042839602137035955,
+        "pair_rejections": 0,
+        "pair_limited_steps": 2,
+        "min_pair_step": 0.42491864329165496
+      }
+    },
+    "free_parameters": 840,
+    "display_sample_diagnostics": {
+      "max_speed": 2.1370582975159533,
+      "min_speed": 4.987397677291853e-09,
+      "agents_over_limit": 20,
+      "min_g": 0.0009195787959469896,
+      "max_g": 0.9999923400014046,
+      "min_g_dot": -0.056944402073897615,
+      "max_target_error": 4.6692196226061515,
+      "invalid_time_samples": []
+    }
+  },
+  {
+    "agents": 50,
+    "status": "running",
+    "complete": false,
+    "stages": [
+      {
+        "stage": "collision",
+        "attraction_weight": 0.0,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n50_walking/collision",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 511.98667926806957,
+        "iterations": 686,
+        "trials": 940,
+        "gradient_norm": 8.519338176592035e-07,
+        "relative_gradient_norm": 2.4256183393456464e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_0001",
+        "attraction_weight": 0.0001,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n50_walking/attraction_0001",
+        "status": "running"
+      }
+    ],
+    "recorded_solve_seconds": 511.98667926806957,
+    "accepted_steps": 686,
+    "previous_7_controls": {
+      "seconds": 2492.6460564598674,
+      "accepted_steps": 1935
+    }
+  },
+  {
+    "agents": 100,
+    "status": "running",
+    "complete": false,
+    "stages": [
+      {
+        "stage": "collision",
+        "attraction_weight": 0.0,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/time_controls_15/n100_walking/collision",
+        "status": "running"
+      }
+    ],
+    "recorded_solve_seconds": 0.0,
+    "accepted_steps": 0
+  }
+]
