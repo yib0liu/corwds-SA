@@ -106,7 +106,10 @@ def run(args):
         raise ValueError(f'Physical duration t1 must be finite and positive, got {args.t1}')
     rng=np.random.default_rng(args.seed)
     time_rng=np.random.default_rng(args.seed+1)
-    ng,nd,kg,Q,D=15,7,5,65,37
+    ng,nd,kg,Q=15,args.time_controls,5,65
+    if nd not in range(5,16):
+        raise ValueError('Expected 5..15 temporal controls')
+    D=2*ng+nd
     scene=np.load(args.scene)
     centers=scene['centers']
     geometry=dict(circle_radius=float(scene['circle_radius']),beta=float(scene['beta']))
@@ -127,6 +130,8 @@ def run(args):
         saved=np.load(args.fixture)
         assert len(saved['initial'])>=args.agents, f'Fixture has {len(saved["initial"])} agents, requested {args.agents}'
         initial=saved['initial'][:args.agents];targets=saved['targets'][:args.agents];centers=saved['centers']
+        if initial.shape != (args.agents,D):
+            raise ValueError(f'Expected fixture shape {(args.agents,D)} for {nd} temporal controls, got {initial.shape}')
         np.testing.assert_array_equal(centers,scene['centers'])
         labels=saved['regimes'][:args.agents].tolist()
         source_t1=float(saved['times'][-1])
@@ -290,8 +295,8 @@ def run(args):
         positions,velocity=reparam_curve.evaluate(times,cg,cd,cfg['t1'],n_g=ng,n_d=nd)
         initial_positions.append(positions[0]);velocities.append(np.linalg.norm(velocity,axis=1))
         sampled_peaks.append(np.linalg.norm(reparam_curve.evaluate(sample_times,cg,cd,cfg['t1'],n_g=ng,n_d=nd)[1],axis=1).max())
-        wall_values.append(energy.wall_energy(cg,cd,field,radius=.12,samples=Q,activation_distance=.3,n_g=ng)[0])
-        speed_values.append(energy.speed_energy(cg,cd,cfg['t1'],cfg['time_samples'],n_g=ng)[0])
+        wall_values.append(energy.wall_energy(cg,cd,field,radius=.12,samples=Q,activation_distance=.3,n_g=ng,n_d=nd)[0])
+        speed_values.append(energy.speed_energy(cg,cd,cfg['t1'],cfg['time_samples'],n_g=ng,n_d=nd)[0])
     speeds=np.array(velocities);sampled_peaks=np.array(sampled_peaks)
     initial_lo,initial_hi=sampled_time_gaps(initial[:,2*ng:],n_d=nd,time_nodes=range_nodes)
     gmin,gmax=initial_lo.min(axis=-1),1-initial_hi.min(axis=-1)
@@ -561,6 +566,8 @@ def parse_args(argv=None):
                         help='Preserve stored fixture targets by default; endpoint explicitly replaces them with current curve endpoints')
     parser.add_argument('--path-length',type=float,nargs=2,default=(8.,16.),metavar=('MIN','MAX'),help='Spatial longitudinal extent in meters, independent of speed')
     parser.add_argument('--agents',type=int,default=100)
+    parser.add_argument('--time-controls',type=int,default=7,choices=range(5,16),
+                        help='Number of cubic temporal controls; supplied fixture must match')
     parser.add_argument('--initialize-only',action='store_true')
     parser.add_argument('--record-iterates',action='store_true',help='Save accepted control snapshots for an offline energy-activation audit')
     parser.add_argument('--fixture',type=Path)

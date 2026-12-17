@@ -2,6 +2,8 @@
 
 Start with [optimization times](INTERACTION_TIMINGS.md): per-case collision, attraction-stage and complete costs, with accepted-step counts. Physical trajectory duration is 40 s; optimization takes longer.
 
+Current experiment: [7 → 15 temporal controls, 20/50/100 agents](time_controls_15/REPORT.md). Original initial motions are preserved by knot insertion.
+
 | Experiment | Cases | Method | Report |
 |---|---:|---|---|
 | 20 agents, mutual collision | 6 | Selected full coupled solvers | [Results](pair20_random_validation/REPORT.md) |

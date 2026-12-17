@@ -1,0 +1,18 @@
+{
+  "source": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/time_controls_15/inputs/n100/original_7.npz",
+  "source_sha256": "e470d75633a39e6b6aa1e979cf9854f0a7986cd827e507c64a689451d2618f0e",
+  "old_count": 7,
+  "new_count": 15,
+  "agents": 100,
+  "t1": 40.0,
+  "method": "Exact cubic knot insertion; no speed refit or geometry change",
+  "checked_times": 4001,
+  "spatial_controls_unchanged": true,
+  "targets_unchanged": true,
+  "temporal_endpoints_unchanged": true,
+  "position_max_absolute_error": 6.039613253960852e-14,
+  "velocity_max_absolute_error": 1.120215031846783e-13,
+  "g_derivative_0_max_absolute_error": 6.661338147750939e-16,
+  "g_derivative_1_max_absolute_error": 3.404394821604484e-16,
+  "g_derivative_2_max_absolute_error": 1.5634195327240974e-16
+}
