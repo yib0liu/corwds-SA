@@ -1,0 +1,179 @@
+{
+  "status": "converged",
+  "seconds": 69.50945244799368,
+  "iterations": 218,
+  "sample_scope": "The same 1601 pair-collision time nodes used during optimization.",
+  "minimum_pair_distance": 0.6907074874988539,
+  "closest_pair": [
+    3,
+    13
+  ],
+  "required_distance": 0.6,
+  "shared_agents": [
+    {
+      "agent": 5,
+      "final_position": [
+        2.535038278346178,
+        20.1064875954196
+      ],
+      "final_distance_to_target": 1.8688913113723944,
+      "final_speed": 4.973188281660395e-07,
+      "observations": [
+        {
+          "time": 10.0,
+          "distance_to_target": 1.86887160535581,
+          "speed": 5.92854259236135e-06
+        },
+        {
+          "time": 20.0,
+          "distance_to_target": 1.8688643254536708,
+          "speed": 1.193976683158599e-06
+        },
+        {
+          "time": 30.0,
+          "distance_to_target": 1.8688794757061238,
+          "speed": 1.461581008254516e-06
+        },
+        {
+          "time": 40.0,
+          "distance_to_target": 1.8688913113723944,
+          "speed": 4.973188281660395e-07
+        }
+      ],
+      "max_speed_last_5_seconds": 1.2754740725484482e-06,
+      "distance_travelled_last_5_seconds": 5.047893940003824e-06
+    },
+    {
+      "agent": 6,
+      "final_position": [
+        2.713566719032144,
+        18.485160267878907
+      ],
+      "final_distance_to_target": 0.2379658285362881,
+      "final_speed": 6.562324115235226e-07,
+      "observations": [
+        {
+          "time": 10.0,
+          "distance_to_target": 0.2379932983161959,
+          "speed": 8.230343237868705e-05
+        },
+        {
+          "time": 20.0,
+          "distance_to_target": 0.2379289467431995,
+          "speed": 2.386841485088753e-06
+        },
+        {
+          "time": 30.0,
+          "distance_to_target": 0.23794940562126596,
+          "speed": 2.092178508091455e-06
+        },
+        {
+          "time": 40.0,
+          "distance_to_target": 0.2379658285362881,
+          "speed": 6.562324115235226e-07
+        }
+      ],
+      "max_speed_last_5_seconds": 1.5906980798160646e-06,
+      "distance_travelled_last_5_seconds": 6.677537807993058e-06
+    },
+    {
+      "agent": 15,
+      "final_position": [
+        2.5878683756651935,
+        16.81575870801065
+      ],
+      "final_distance_to_target": 1.4433761627714095,
+      "final_speed": 1.5650051793172654e-06,
+      "observations": [
+        {
+          "time": 10.0,
+          "distance_to_target": 1.602898765798942,
+          "speed": 0.01695913529877494
+        },
+        {
+          "time": 20.0,
+          "distance_to_target": 1.474681878909929,
+          "speed": 0.009622909398682409
+        },
+        {
+          "time": 30.0,
+          "distance_to_target": 1.4434004971642551,
+          "speed": 4.970928399504867e-06
+        },
+        {
+          "time": 40.0,
+          "distance_to_target": 1.4433761627714095,
+          "speed": 1.5650051793172654e-06
+        }
+      ],
+      "max_speed_last_5_seconds": 4.013091917800093e-06,
+      "distance_travelled_last_5_seconds": 1.0455773696585207e-05
+    },
+    {
+      "agent": 16,
+      "final_position": [
+        2.7980272526068783,
+        17.639367788756196
+      ],
+      "final_distance_to_target": 0.612518011491468,
+      "final_speed": 1.449291729616542e-06,
+      "observations": [
+        {
+          "time": 10.0,
+          "distance_to_target": 0.7801039275186493,
+          "speed": 0.017880569815926173
+        },
+        {
+          "time": 20.0,
+          "distance_to_target": 0.6427950912729904,
+          "speed": 0.010176792584775832
+        },
+        {
+          "time": 30.0,
+          "distance_to_target": 0.6125401412190244,
+          "speed": 4.102685234816178e-06
+        },
+        {
+          "time": 40.0,
+          "distance_to_target": 0.612518011491468,
+          "speed": 1.449291729616542e-06
+        }
+      ],
+      "max_speed_last_5_seconds": 3.6621362994506233e-06,
+      "distance_travelled_last_5_seconds": 9.276874943104554e-06
+    },
+    {
+      "agent": 19,
+      "final_position": [
+        2.8793052181840664,
+        19.327543483457486
+      ],
+      "final_distance_to_target": 1.0852740659351086,
+      "final_speed": 4.803767192597748e-07,
+      "observations": [
+        {
+          "time": 10.0,
+          "distance_to_target": 1.0852557132555631,
+          "speed": 2.60528387623062e-05
+        },
+        {
+          "time": 20.0,
+          "distance_to_target": 1.085246672756913,
+          "speed": 1.8318562862498752e-06
+        },
+        {
+          "time": 30.0,
+          "distance_to_target": 1.0852621480389517,
+          "speed": 1.4474443251534437e-06
+        },
+        {
+          "time": 40.0,
+          "distance_to_target": 1.0852740659351086,
+          "speed": 4.803767192597748e-07
+        }
+      ],
+      "max_speed_last_5_seconds": 1.2627684822931893e-06,
+      "distance_travelled_last_5_seconds": 5.023328423133521e-06
+    }
+  ]
+}

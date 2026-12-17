@@ -1,0 +1,26 @@
+{
+  "scope": "2001 display time samples; distinct from optimization nodes",
+  "invalid_policy": "No clipping or extrapolation; invalid positions are omitted.",
+  "states": {
+    "Initial": {
+      "max_speed": 2.954380798023808,
+      "min_speed": 0.0,
+      "agents_over_limit": 1,
+      "min_g": 0.005,
+      "max_g": 0.9950000000000003,
+      "min_g_dot": -1.8518173106052416e-16,
+      "max_target_error": 0.1454734685236265,
+      "invalid_time_samples": []
+    },
+    "Optimized: converged": {
+      "max_speed": 2.057608002325594,
+      "min_speed": 7.499656736885311e-13,
+      "agents_over_limit": 19,
+      "min_g": 0.005,
+      "max_g": 0.9959596283399416,
+      "min_g_dot": -0.00864678852713549,
+      "max_target_error": 0.2580526923327934,
+      "invalid_time_samples": []
+    }
+  }
+}

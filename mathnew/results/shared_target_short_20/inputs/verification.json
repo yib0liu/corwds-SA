@@ -1,0 +1,14 @@
+{
+  "map_identical": true,
+  "targets_identical": true,
+  "other_15_initial_controls_identical": true,
+  "initial_min_pair_distance": 0.6252455323394525,
+  "samples": 1601,
+  "short_path_lengths": {
+    "5": 2.8000000000000007,
+    "6": 2.6999999999999993,
+    "15": 3.8000000000000007,
+    "16": 3.599999999999998,
+    "19": 2.1000000000000014
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "map_identical": true,
+  "initial_controls_identical": true,
+  "other_targets_identical": true,
+  "shared_target_agents": [
+    5,
+    6,
+    15,
+    16,
+    19
+  ]
+}

@@ -11,6 +11,7 @@ from time import perf_counter
 
 import numpy as np
 from scipy import sparse
+from scipy.special import logsumexp
 from scipy.optimize import brentq, minimize, Bounds, LinearConstraint
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
@@ -311,7 +312,10 @@ def run(args):
     points=np.einsum('qi,aic->aqc',N,initial[:,:2*ng].reshape(-1,ng,2))
     gaps=field(np.ascontiguousarray(points.reshape(-1,2)))[0].reshape(args.agents,Q)-.12
     straight=(1-np.linspace(0.,1.,Q)[None,:,None])*np.array(initial_positions)[:,None,:]+np.linspace(0.,1.,Q)[None,:,None]*targets[:,None,:]
-    direct_gaps=field(np.ascontiguousarray(straight.reshape(-1,2)))[0].reshape(args.agents,Q)-.12
+    # Diagnostic straight lines may cross circle centers. Only SDF values are
+    # needed here; derivatives at those obstacle-interior points are undefined.
+    straight_distances=np.linalg.norm(straight.reshape(-1,2)[:,None,:]-centers[None,:,:],axis=-1)-geometry['circle_radius']
+    direct_gaps=(-logsumexp(-geometry['beta']*straight_distances,axis=1)/geometry['beta']).reshape(args.agents,Q)-.12
     assert np.all(gaps>0.), f'Initial wall sample gap {gaps.min()}'
     target_gaps=field(targets)[0]-cfg['radius']
     assert np.all(target_gaps>0.), f'Target gap {target_gaps.min()}'

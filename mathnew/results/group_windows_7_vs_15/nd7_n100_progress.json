@@ -1,0 +1,27 @@
+{
+  "name": "nd7_n100_walking",
+  "agents": 100,
+  "n_d": 7,
+  "mode": "walking",
+  "stages": [
+    {
+      "stage": "collision",
+      "attraction_weight": 0.0,
+      "solver": "trust-region",
+      "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n100_walking/collision",
+      "status": "max_iterations",
+      "returncode": 0,
+      "seconds": 4394.576043386944,
+      "termination_reason": "max_iterations",
+      "iterations": 3906,
+      "trials": 4000,
+      "gradient_norm": 127.46934712997866,
+      "relative_gradient_norm": 0.12630601176079506,
+      "converged": false
+    }
+  ],
+  "complete": false,
+  "source_fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n100/original_7.npz",
+  "fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n100/original_7.npz",
+  "status": "incomplete"
+}

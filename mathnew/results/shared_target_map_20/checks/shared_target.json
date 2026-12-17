@@ -1,0 +1,69 @@
+{
+  "status": "converged",
+  "seconds": 96.40126922400668,
+  "iterations": 334,
+  "sample_scope": "The same 1601 pair-collision time nodes used during optimization.",
+  "minimum_pair_distance": 0.6449152535128653,
+  "closest_pair": [
+    5,
+    19
+  ],
+  "required_distance": 0.6,
+  "shared_agents": [
+    {
+      "agent": 5,
+      "final_position": [
+        4.440913748341243,
+        18.87674113281669
+      ],
+      "final_distance_to_target": 1.8033285202352292,
+      "final_speed": 0.2680696952319551,
+      "max_speed_last_5_seconds": 0.2680696952319551,
+      "distance_travelled_last_5_seconds": 0.6113676420857339
+    },
+    {
+      "agent": 6,
+      "final_position": [
+        2.905467279863232,
+        18.21177525026411
+      ],
+      "final_distance_to_target": 0.1600974909248856,
+      "final_speed": 0.17075886457892142,
+      "max_speed_last_5_seconds": 0.23627166293737759,
+      "distance_travelled_last_5_seconds": 0.62698349302588
+    },
+    {
+      "agent": 15,
+      "final_position": [
+        3.264884863509002,
+        16.064120454746874
+      ],
+      "final_distance_to_target": 2.245701629564065,
+      "final_speed": 0.07750417304487293,
+      "max_speed_last_5_seconds": 0.07750417304487293,
+      "distance_travelled_last_5_seconds": 0.1035918973699796
+    },
+    {
+      "agent": 16,
+      "final_position": [
+        3.0913748159179124,
+        16.89622273808039
+      ],
+      "final_distance_to_target": 1.3961553064876222,
+      "final_speed": 0.07703308837146984,
+      "max_speed_last_5_seconds": 0.07703308837146984,
+      "distance_travelled_last_5_seconds": 0.10343939860185647
+    },
+    {
+      "agent": 19,
+      "final_position": [
+        3.620774367350232,
+        18.653422821231135
+      ],
+      "final_distance_to_target": 0.9596863922783763,
+      "final_speed": 0.08567300537685518,
+      "max_speed_last_5_seconds": 0.24012138812606418,
+      "distance_travelled_last_5_seconds": 0.6575034032576084
+    }
+  ]
+}
