@@ -1,0 +1,63 @@
+{
+  "initial": {
+    "mean_distance": 1.621379732689921,
+    "maximum_distance": 4.607053051074377,
+    "fraction_within_threshold": 0.6837944664031621,
+    "rms_excess": 0.5867875069673105,
+    "energy": 0.08438470600326126
+  },
+  "final": {
+    "mean_distance": 2.0958369911049792,
+    "maximum_distance": 3.8005759376656716,
+    "fraction_within_threshold": 0.4839073969508752,
+    "rms_excess": 0.5203461283435502,
+    "energy": 0.042185521626009505
+  },
+  "scope": "Exactly the fixed attraction time samples; statistics do not impose extra constraints.",
+  "groups": [
+    {
+      "agents": [
+        20,
+        28
+      ],
+      "time_window": [
+        17.7,
+        21.7
+      ]
+    },
+    {
+      "agents": [
+        6,
+        17
+      ],
+      "time_window": [
+        1.3,
+        5.3
+      ]
+    },
+    {
+      "agents": [
+        13,
+        29,
+        31
+      ],
+      "time_window": [
+        20.7,
+        24.7
+      ]
+    },
+    {
+      "agents": [
+        12,
+        21,
+        23,
+        39
+      ],
+      "time_window": [
+        13.7,
+        17.7
+      ]
+    }
+  ],
+  "maximum_distance": 2.0
+}

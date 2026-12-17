@@ -17,7 +17,7 @@ The 20-agent collision baseline uses polysolve; other solves use trust-region wi
 | Time controls | Agents | Pipeline status | Recorded solve seconds | Accepted steps | Last gradient | Output |
 |---:|---:|---|---:|---:|---:|---|
 | 7 | 20 | converged | 180.232 | 405 | 8.642e-07 | [Report](nd7_n20_walking/REPORT.md), [MP4](nd7_n20_walking/animations/motion_20.mp4), [Paths](nd7_n20_walking/plots/paths_20.png) |
-| 7 | 50 | running | 478.956 | 683 | — | [Stages](nd7_n50_progress.json) |
+| 7 | 50 | converged | 816.508 | 1134 | 2.044e-07 | [Report](nd7_n50_walking/REPORT.md), [MP4](nd7_n50_walking/animations/motion_50.mp4), [Paths](nd7_n50_walking/plots/paths_50.png) |
 | 7 | 100 | running | 0.000 | 0 | — | [Stages](nd7_n100_progress.json) |
 
 Recorded solve time sums all finished stages, including unsuccessful terminal stages. While running, the current stage time is available in its log. Rendering and offline audits are excluded.

@@ -99,13 +99,53 @@
         "attraction_weight": 0.0001,
         "solver": "trust-region",
         "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n50_walking/attraction_0001",
-        "status": "running"
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 143.14883687905967,
+        "termination_reason": "converged",
+        "iterations": 184,
+        "trials": 265,
+        "gradient_norm": 5.626809717028586e-07,
+        "relative_gradient_norm": 4.714121155985335e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_001",
+        "attraction_weight": 0.001,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n50_walking/attraction_001",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 138.5972252569627,
+        "termination_reason": "converged",
+        "iterations": 199,
+        "trials": 254,
+        "gradient_norm": 2.5426303541182737e-07,
+        "relative_gradient_norm": 2.1302192774924287e-10,
+        "converged": true
+      },
+      {
+        "stage": "attraction_01",
+        "attraction_weight": 0.01,
+        "solver": "trust-region",
+        "directory": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/.experiments/group_windows_7_vs_15/nd7_n50_walking/attraction_01",
+        "status": "converged",
+        "returncode": 0,
+        "seconds": 55.806422453024425,
+        "termination_reason": "converged",
+        "iterations": 68,
+        "trials": 102,
+        "gradient_norm": 2.0435434489825616e-07,
+        "relative_gradient_norm": 1.712182095002813e-10,
+        "converged": true
       }
     ],
-    "complete": false,
+    "complete": true,
     "source_fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n50/original_7.npz",
     "fixture": "/home/liuyibo/myrepo/crowds-llm/crowds-SA/mathnew/results/group_windows_7_vs_15/inputs/n50/original_7.npz",
-    "status": "running"
+    "status": "converged",
+    "total_seconds": 816.5080543829827,
+    "total_iterations": 1134
   },
   {
     "name": "nd7_n100_walking",
