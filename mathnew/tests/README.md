@@ -1,4 +1,4 @@
-# Tests and experiment tools
+# Tests
 
 Run from `crowds-SA` in the project Python environment:
 
@@ -7,22 +7,25 @@ python -m unittest discover -s mathnew/tests -p 'test_*.py'
 ```
 
 `test_*.py` checks current Python/C++ formulas against SciPy, SymPy, autograd,
-finite differences, and geometric identities. Keep coverage of knot joins,
-stops, invalid domains, narrow barrier gaps, feasibility checks, and initialization.
+finite differences, and geometric identities. The tests are grouped by scope:
 
-| Tools | Purpose |
+| Directory | Contents |
 |---|---|
-| `bench_wall_newton.py` | Current initialization and joint optimization workflow |
-| `visualize_curves.py`, `audit_energy_activation.py` | Render and audit saved runs |
-| `bench_basis_four_backends.py`, `bench_control_derivatives.py`, `bench_energy_four_backends.py` | Basis, curve, and energy comparisons; use the matching `*_cpp_bench.cpp` adapters |
-| `compare_newton_cpp.py`, `compare_speed_newton_cpp.py`, `stress_newton_cpp.py` | Reproduce retained historical comparisons |
-| `plot_circle_sdf.py`, `plot_energy_slices.py`, `plot_speed_penalties.py` | Scene and energy illustrations |
+| `energy/` | Energy values, gradients, Hessians, symbolic checks, and backend comparisons |
+| `local/` | Basis, spline, SDF, reparameterization, time-domain, and visualization unit tests |
+| `solver/` | Newton/trust-region, checkpoint, result-layout, and solver-interface tests |
+
+The scripts that create fixtures, run large agent experiments, audit saved runs,
+benchmark backends, and render figures live in `mathnew/scripts/`. They are
+experiment tools, not unit tests.
 
 Basis plots are opt-in; unit-test discovery writes no basis images:
 
 ```bash
-python -m mathnew.tests.test_bspline --plot /tmp/bspline_basis.png
+python -m mathnew.tests.local.test_bspline --plot /tmp/bspline_basis.png
 ```
+
+For experiment commands, see [`mathnew/scripts/README.md`](../scripts/README.md).
 
 Use temporary paths for intermediate benchmark JSON and plots. Final requested
 experiment data and visualizations belong in `mathnew/results/`.
